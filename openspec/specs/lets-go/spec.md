@@ -236,11 +236,11 @@ In *Read the settings*, before it asks GitHub for anything, `lets-go` SHALL run 
 - **THEN** `lets-go` writes `.workspace/lets-go/lets-go-story-review-plan-prompt.md`, and runs `step run --for review-plan --name lets-go-story-review-plan` with it
 
 ### Requirement: Exit 3 runs the step in a subagent
-When `step run` exits 3, `lets-go` SHALL run the step in a subagent. The subagent SHALL start with no context from the `lets-go` session. It SHALL follow the saved prompt, work only in this repository, on the branch `<name>` or, for shape, on the default branch, and make only the changes that the step calls for. Its prompt SHALL be the file `lets` saved, `.workspace/lets-delegate/<session>.prompt.md`. `lets-go` SHALL read the last `step-report` block from the subagent's final message by the rules `lets` uses. The block opens with three or more backticks and `step-report`. It closes with at least as many backticks alone on a line. It holds one YAML mapping whose `outcome` is `done`, `needs-input` or `failed`. A `done` report holds `evidence`, a non-empty list of strings. A `needs-input` report holds `questions`, a non-empty list of mappings, each with a string `question`, an optional string `recommendation` and an optional boolean `ask`, by the rule `lets` uses: `ask: true` is kept, `ask: false` is dropped, and any other value breaks the report, which names `questions[<i>].ask`. A `failed` report holds a string `reason`. A final message that breaks any of these rules SHALL count as a `failed` report whose reason says what is missing or wrong. For a `done` report `lets-go` SHALL stamp the date itself, as the current time in ISO 8601 UTC. It SHALL write the report it read to `.workspace/lets-go/<session>-report.json`.
+When `step run` exits 3 and its meta file names the prompt `lets` saved, `.workspace/lets-delegate/<session>.prompt.md`, `lets-go` SHALL run the step in a subagent. The subagent SHALL start with no context from the `lets-go` session. Its prompt SHALL be that saved file. It SHALL follow the saved prompt, work only in this repository, on the branch `<name>` or, for shape, on the default branch, and make only the changes that the step calls for. `lets-go` SHALL then save the subagent's final message, unchanged, to `.workspace/lets-go/<session>-message.md`, and run `lets delegate step read --message-file .workspace/lets-go/<session>-message.md`, with its stdout written to `.workspace/lets-go/<session>-report.json`. It SHALL read that report as it reads a report from `step run`. It SHALL NOT read the `step-report` block, check the report or add its date itself: `lets delegate step read` does that, as the `delegate-step` capability says. When `step read` exits with any code but 0, `lets-go` SHALL show the user its stderr, name the step, and stop. In an epic run's walk, `lets-go` SHALL save the message file in the story's worktree and run `step read` from that worktree, as it runs every other walk command there.
 
 #### Scenario: The subagent step
 - **WHEN** `step run --for build` exits 3 and its stderr names `.workspace/lets-delegate/lets-go-chore-build.prompt.md`
-- **THEN** `lets-go` runs a subagent with that prompt file, and reads the `step-report` block at the end of its final message
+- **THEN** `lets-go` runs a subagent with that prompt file, saves its final message to `.workspace/lets-go/lets-go-chore-build-message.md`, and runs `lets delegate step read --message-file .workspace/lets-go/lets-go-chore-build-message.md` with its stdout written to `.workspace/lets-go/lets-go-chore-build-report.json`
 
 #### Scenario: What the subagent may change
 - **WHEN** a reader reads *Run a step in a subagent*
@@ -248,15 +248,23 @@ When `step run` exits 3, `lets-go` SHALL run the step in a subagent. The subagen
 
 #### Scenario: A subagent with no block
 - **WHEN** the subagent's final message holds no `step-report` block
-- **THEN** `lets-go` treats the step as `failed`, with a reason that names `step-report`, and stops
+- **THEN** the report file holds the `failed` report that `lets delegate step read` prints, whose reason names `step-report`, and `lets-go` treats the step as `failed` and stops
 
 #### Scenario: A done report with no evidence
 - **WHEN** the subagent's block holds `outcome: done` and no `evidence`
-- **THEN** `lets-go` treats the step as `failed`, with a reason that names `evidence`, and stops
+- **THEN** the report file holds the `failed` report that `lets delegate step read` prints, whose reason names `evidence`, and `lets-go` treats the step as `failed` and stops
 
 #### Scenario: A subagent's marked question
 - **WHEN** the subagent's block holds `outcome: needs-input` and one question with `ask: true`
-- **THEN** `.workspace/lets-go/<session>-report.json` holds that question with `"ask":true`
+- **THEN** `.workspace/lets-go/<session>-report.json` holds that question with `"ask":true`, as `lets delegate step read` printed it
+
+#### Scenario: step read cannot read the message
+- **WHEN** `lets delegate step read` exits 2 because it cannot read the message file
+- **THEN** `lets-go` shows its stderr, names the step, and stops without reading a report
+
+#### Scenario: A subagent step in an epic run's walk
+- **WHEN** an epic run walks the story in the worktree `.workspace/lets-go/worktrees/fix-x`, and a step there exits 3
+- **THEN** `lets-go` saves the subagent's final message under `.workspace/lets-go/worktrees/fix-x/.workspace/lets-go/` and runs `lets delegate step read` from `.workspace/lets-go/worktrees/fix-x`
 
 ### Requirement: lets-go relays a needs-input report in auto mode
 When a report's outcome is `needs-input`, `lets-go` SHALL go through its questions in order. For a question with a `recommendation`, it SHALL take the recommendation as the answer, and tell the user the question and the answer it gave. It SHALL write that answer as the recommendation followed by ` (lets-go accepted the step's recommendation; the user did not decide)`. For a question without one, it SHALL ask the user that question alone, and wait for the answer before the next. It SHALL append every pair, in order, to `.workspace/lets-go/<session>-answers.yaml`. That file is a YAML list of `question` and `answer` mappings, and keeps the pairs of earlier rounds. `lets-go` SHALL then run the step again with the same `--prompt-file` and `--answers-file <that file>`, through the same `step instructions`, `step run` and exit 3 rules.
