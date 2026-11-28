@@ -56,9 +56,11 @@ the route through the run; each linked part gives its detailed actions.
 A run goes through these parts, in this order.
 [Start from an idea](#start-from-an-idea),
 [Run the shape step](#run-the-shape-step) and
-[Run the epic](#run-the-epic) run only when the request or the
+[Run the epic](references/epic-run.md#run-the-epic) run only when the
+request or the
 [packet](references/terms.md#packet) needs them.
-[Run the epic](#run-the-epic) runs only in an epic run, when the run's
+[Run the epic](references/epic-run.md#run-the-epic) runs only in an epic
+run, when the run's
 issue is an epic. An epic run builds the stories of one wave at the
 same time, each in a git worktree of its own, and starts the next wave
 once every story of this one is settled. Each
@@ -79,13 +81,13 @@ procedure ranks it.
 | [Read the settings](#read-the-settings) | Reads the default question mode, the default branch and the current branch | this session | [Read the request](#read-the-request) | `lets go questions` fails |
 | [Read the request](#read-the-request) | Takes a question mode off the request, after asking the user when the mode word sits beside an idea, then finds the issue from the branch and the request | this session | [Check the issue](#check-the-issue), or [Start from an idea](#start-from-an-idea) for an idea; [Take up the story run](references/story-run.md#take-up-the-story-run) in a story run's child | An idea on a change's branch, an idea `lets go shape-name` rejects, no issue that matches the branch, or [Find the source of demand](#find-the-source-of-demand) returns `nothing-ready` |
 | [Start from an idea](#start-from-an-idea) | Resumes a discovery of the idea, or searches for an issue that is the same work | this session | [Check the issue](#check-the-issue) for the same work; otherwise [Run the shape step](#run-the-shape-step) | Never |
-| [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](#run-the-epic) for any other epic on the default branch, after [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story) settles a story, or when a stop ends a story's run; otherwise [Route](#route) | An open blocker with no branch, outside an epic run; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` on a change's branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
+| [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic on the default branch, after [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story) settles a story, or when a stop ends a story's run; otherwise [Route](#route) | An open blocker with no branch, outside an epic run; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` on a change's branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
-| [Run the epic](#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children |
+| [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children |
 | [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
-| [Enter the branch](#enter-the-branch) | Claims the issue and creates the branch, or switches to the branch and brings it up to date, then sets the schema. In an epic run, it checks the branch out in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Claim](#claim) returns `unresolved`, `checkpoint-failed`, `claim-failed` or `branch-failed`, or `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; the epic-run map commit returns `commit-failed` or `restore-failed`; or the branch has diverged |
+| [Enter the branch](#enter-the-branch) | Claims the issue and creates the branch, or switches to the branch and brings it up to date, then sets the schema. In an epic run, it checks the branch out in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Claim](#claim) returns `unresolved`, `checkpoint-failed`, `claim-failed` or `branch-failed`, or `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; the epic-run map commit returns `commit-failed` or `restore-failed`; or the branch has diverged |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Walk the step table](#walk-the-step-table); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
-| [Walk the step table](#walk-the-step-table) | Reads the records, then runs each step that is not done | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the walk stops | The records disagree, the pull request is merged or closed, or a step fails, reports done when its record says otherwise, or asks a settled question again |
+| [Walk the step table](#walk-the-step-table) | Reads the records, then runs each step that is not done | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the walk stops | The records disagree, the pull request is merged or closed, or a step fails, reports done when its record says otherwise, or asks a settled question again |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
 
 Any part also stops when a `lets backlog` command returns an error, as
@@ -112,33 +114,24 @@ reads as it always has.
 
 | Placeholder | What it stands for | Where the run sets it |
 |---|---|---|
-| `<i>` | The run's issue, as its key: the key the user named, the issue `next` or [Run the epic](#run-the-epic) picked, or the issue or parent a shape step shaped. Or, inside `next`, the candidate it is checking | [Read the request](#read-the-request), the shape step's report, or `next`, for each candidate |
+| `<i>` | The run's issue, as its key: the key the user named, the issue `next` or [Run the epic](references/epic-run.md#run-the-epic) picked, or the issue or parent a shape step shaped. Or, inside `next`, the candidate it is checking | [Read the request](#read-the-request), the shape step's report, or `next`, for each candidate |
 | `<issue-url>` | The URL of `<i>` | [Confirm the packet](#confirm-the-packet), from the `url` field that `lets backlog item <i>` prints |
-| `<parent>` | A parent issue, as its key: an epic that discovery filed, a discovery in progress, or the epic of an epic run | The shape report's `epic` line, [Find the input's discovery](references/shape.md#find-the-inputs-discovery), or, for an epic run, [Check the issue](#check-the-issue) before [Run the epic](#run-the-epic) |
-| `<story>` | One story, as its key: a story that a shape step's report names, or a story of an epic run | Each `story` line of the shape report, or [Run the epic](#run-the-epic), for the story it picks or settles |
-| `<blocker>` | An open issue that blocks a story, as its key. For a stacked story, the blocker it stacks on | The story's `blockedBy` field, from `lets backlog item <story>` in [Run the epic](#run-the-epic), the blocker read in [Stack the story](references/epic-run.md#stack-the-story), or a pull request's base in [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) |
+| `<parent>` | A parent issue, as its key: an epic that discovery filed, a discovery in progress, or the epic of an epic run | The shape report's `epic` line, [Find the input's discovery](references/shape.md#find-the-inputs-discovery), or, for an epic run, [Check the issue](#check-the-issue) before [Run the epic](references/epic-run.md#run-the-epic) |
+| `<story>` | One story, as its key: a story that a shape step's report names, or a story of an epic run | Each `story` line of the shape report, or [Run the epic](references/epic-run.md#run-the-epic), for the story it picks or settles |
+| `<blocker>` | An open issue that blocks a story, as its key. For a stacked story, the blocker it stacks on | The story's `blockedBy` field, from `lets backlog item <story>` in [Run the epic](references/epic-run.md#run-the-epic), the blocker read in [Stack the story](references/epic-run.md#stack-the-story), or a pull request's base in [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) |
 | `<blocker-branch>` | A met blocker's branch, the `headRefName` of its pull request. For a stacked story, the branch it stacks on | [Stack the story](references/epic-run.md#stack-the-story), from the `gh pr list` read, or [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base), from `<pr-base>` |
 | `<blocker-pr>` | The number of a stacked story's blocker's pull request | [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from the `gh pr list` read |
-| `<other-branch>` | The branch of another open blocker of the same story, which the base's branch must contain | [Stack the story](references/epic-run.md#stack-the-story) |
 | `<a>` | The first open blocker of a story whose blockers' branches no one branch contains, as its key. The line that names them all shows it | [Stack the story](references/epic-run.md#stack-the-story) |
 | `<b>` | The second such open blocker, as its key, in the same line | [Stack the story](references/epic-run.md#stack-the-story) |
-| `<c>` | The third such open blocker, as its key, in the same line | [Stack the story](references/epic-run.md#stack-the-story) |
-| `<keys>` | The keys of the stories an epic run sorts into waves, in the epic's order, joined by commas, such as `283,285` | [Run the epic](#run-the-epic), from the stories not settled when it starts |
-| `<wave>` | A wave's number in an epic run, counted from 1 | [Run the epic](#run-the-epic), from the order of the waves file's `waves` field |
-| `<wave-stories>` | The `label` field of each story of a wave, in the order `lets backlog waves` gives, joined by `, ` | [Run the epic](#run-the-epic), from the wave's `stories` field in the waves file |
-| `<other>` | The story that a story of an epic run waits for, as its key | [Run the epic](#run-the-epic), from the story's `waitsFor` field in the waves file |
-| `<login>` | The login of a person assigned to a story | The story's `assignees` field, from `lets backlog item <story>` or [Claim](#claim), in [Run the epic](#run-the-epic) |
+| `<login>` | The login of a person assigned to a story | The story's `assignees` field, from `lets backlog item <story>` or [Claim](#claim), in [Run the epic](references/epic-run.md#run-the-epic) |
 | `<failed>` | The story whose run failed or stopped, as its key, in the line of a story that depends on it | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run) |
 | `<step name>` | A step's name in plain words, as its `Failed` line names it, such as `review build` | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from the failed step, or, in a story run's child, [Story run](references/story-run.md), from the step the walk is on |
-| `<story-name>` | The part of a story's title before ` — `, or the whole title when it has none | [Run the epic](#run-the-epic), when it settles the story |
-| `<map>` | One changed discovery map, as a path, in an epic run | [Commit the map in an epic run](references/shape.md#commit-the-map-in-an-epic-run), from its `git status` command |
-| `<copied paths>` | The changed discovery maps that still exist, which an epic run copies into the story's worktree | [Commit the map in an epic run](references/shape.md#commit-the-map-in-an-epic-run) |
-| `<tracked paths>` | The changed discovery maps that Git tracks, every one not marked `??` | [Commit the map in an epic run](references/shape.md#commit-the-map-in-an-epic-run) |
+| `<story-name>` | The part of a story's title before ` — `, or the whole title when it has none | [Run the epic](references/epic-run.md#run-the-epic), when it settles the story |
 | `<paths>` | The changed discovery maps, one path each | [Commit the discovery map](references/shape.md#commit-the-discovery-map), from its `git status` command |
-| `<pr-base>` | The base branch of a story's pull request, its `baseRefName` | [Run the epic](#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
-| `<story-pr>` | The number of a story's pull request, which [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) edits by | [Run the epic](#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
-| `<pr-url>` | The URL of a story's pull request, in an epic run | [Run the epic](#run-the-epic), when it settles a built story, or [End the story run](references/story-run.md#end-the-story-run), in a story run's child |
-| `<pr>` | The number of the change's pull request | [Read the records](references/records.md#read-the-records), from the pull request's `number` |
+| `<pr-base>` | The base branch of a story's pull request, its `baseRefName` | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
+| `<story-pr>` | The number of a story's pull request, which [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) edits by | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
+| `<pr-url>` | The URL of a story's pull request, in an epic run | [Run the epic](references/epic-run.md#run-the-epic), when it settles a built story, or [End the story run](references/story-run.md#end-the-story-run), in a story run's child |
+| `<pr>` | The number of the change's pull request | `lets go records <name>`, from the row's record's `pr`, in [Walk the step table](#walk-the-step-table) |
 | `<name>` | The change's name: the part of `<i>`'s title before ` — `. On a change's branch, it is `<branch>` | [Check the issue](#check-the-issue), from the blocker read's title. After a shape step, [Check the issue](#check-the-issue) sets it again from the shaped issue's title |
 | `<branch>` | The branch the run started on, when it is not the default branch. In a story run's child, the branch it started on, whatever it is | [Read the settings](#read-the-settings), from `git branch --show-current` |
 | `<default>` | The repository's default branch | [Read the settings](#read-the-settings) |
@@ -150,16 +143,13 @@ reads as it always has.
 | `<step>` | One step, as `--for` names it: `shape`, `plan`, `review-plan`, `build` or `review-build` | [The step table](#the-step-table), at the row the walk runs, or `shape` in [Run the shape step](#run-the-shape-step) |
 | `<session>` | A step's session label: `<name>`, a hyphen and `<step>`, or `<shape-name>-shape` for shape | [The change's name](#the-changes-name) |
 | `<mode>` | The question mode, `ask` or `auto` | [Set the question mode](#set-the-question-mode), or [Run the shape step](#run-the-shape-step), before shape. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
-| `<Kind>` | The issue's Kind on the Project | [Confirm the packet](#confirm-the-packet) |
 | `<schema>` | The change's schema | [Enter the branch](#enter-the-branch). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<route line>` | The line [Route](#route) says, such as `Route: lets-minimal, because #<i> is a Chore.` | [Route](#route). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<title>` | The title of the issue the line names | The command or report line that names the issue |
 | `<date>` | The date on a printed line | [The step lines](#the-step-lines), for each kind of line |
-| `<sha>` | A commit's short hash, or the commit a review names | [Read the records](references/records.md#read-the-records), or the review plan report |
-| `<verdict>` | A plan review's verdict | The **Plan review** section, or the review plan report |
-| `<evidence>` | What a `done` report's `evidence` lists | [The step lines](#the-step-lines) |
-| `<reason>` | Why a step failed, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` report's record says otherwise: `the step reported done, but` and what the record holds. In a story's line, [Run the epic](#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](#run-the-epic) |
-| `<YYYY-MM-DD>` | The date in an archive folder's name | The folder's name in `openspec/changes/archive/` |
+| `<sha>` | A commit's short hash, or the commit a review names | `lets go records <name>`, from the row's record's `commit`, in [Walk the step table](#walk-the-step-table), or the review plan report |
+| `<verdict>` | A plan review's verdict | `lets go records <name>`, from the `review-plan` record's `verdict`, in [Walk the step table](#walk-the-step-table), or the review plan report |
+| `<reason>` | Why a step failed, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` report fails its check. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
 | `<first>` | The first model of the ranked options | [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run), when it ranks the options |
 | `<second>` | The second model of the ranked options | [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run), when it ranks the options |
 | `<skill>` | The skill in the step's row of the step table | [Write the prompt](references/step-prompt.md#write-the-prompt) |
@@ -380,10 +370,10 @@ says.
    whether or not the story has an open blocker: a resumed story whose
    blockers have all closed still needs its pull request's base read.
    On its result:
-   - **`stacked`:** go on, below. The story is stacked on the
-     `<blocker>` it carries.
+   - **`stacked`:** go on, below, with the `<blocker>` it carries.
    - **`not-stacked`:** go on, below.
-   - **`settled`:** go back to [Run the epic](#run-the-epic), which
+   - **`settled`:** go back to
+     [Run the epic](references/epic-run.md#run-the-epic), which
      picks again. Do not go on with the story.
    - **`fetch-failed`:** say which branch could not be fetched, with
      Git's error, and stop, as
@@ -408,9 +398,9 @@ says.
      In an epic run, for the story the epic run picked, run
      [Stack the story](references/epic-run.md#stack-the-story) instead
      of stopping. On its result:
-     - **`stacked`:** go on, below. The story is stacked on the
-       `<blocker>` it carries.
-     - **`settled`:** go back to [Run the epic](#run-the-epic), which
+     - **`stacked`:** go on, below, with the `<blocker>` it carries.
+     - **`settled`:** go back to
+       [Run the epic](references/epic-run.md#run-the-epic), which
        picks again. Do not go on with the story.
      - **`fetch-failed`:** say which branch could not be fetched, with
        Git's error, and stop, as
@@ -454,9 +444,7 @@ says.
      [Find the input's discovery](references/shape.md#find-the-inputs-discovery)
      for `#<i>`. When it finds `#<i>`, act on the result as on
      `needs-shape`, below, with the reason that its discovery of `#<i>`
-     is in progress. Otherwise, go on to the shape line, below. For a
-     Story with a parent, the result carries the parent's **Shared
-     decisions**: [Route](#route) needs them.
+     is in progress. Otherwise, go on to the shape line, below.
    - **`needs-shape`:** [run the shape step](#run-the-shape-step) for
      `#<i>` when all of these hold:
      - the user named `<i>`, or said in
@@ -518,7 +506,8 @@ says.
      4. **Any other epic:** When a shape step reported `done` in this
         run, and the run has not printed the `Done shape` line, print it
         first, as [The step lines](#the-step-lines) says. Then go to
-        [Run the epic](#run-the-epic) with `<i>` as `<parent>`, and the
+        [Run the epic](references/epic-run.md#run-the-epic) with `<i>`
+        as `<parent>`, and the
         open sub-issues the result carries.
 6. When [Confirm the packet](#confirm-the-packet) returns `complete`,
    shape is done. Print shape's line, as
@@ -527,7 +516,8 @@ says.
 Next: [Run the shape step](#run-the-shape-step) when
 [Confirm the packet](#confirm-the-packet) returned `needs-shape`, or
 `epic` for an empty epic or one whose discovery stopped, and shape can
-run; [Run the epic](#run-the-epic) when it returned `epic` for any other
+run; [Run the epic](references/epic-run.md#run-the-epic) when it
+returned `epic` for any other
 epic on the default branch, or when
 [Stack the story](references/epic-run.md#stack-the-story) settled the
 story, or
@@ -541,14 +531,6 @@ Follow its steps in
 
 Next: [Check the issue](#check-the-issue), with the issue or the parent
 the step shaped.
-
-## Run the epic
-
-Follow its steps in
-[the epic run file](references/epic-run.md#run-the-epic).
-
-Next: [Check the issue](#check-the-issue), with the story the epic run
-picked; [End of the run](#end-of-the-run) when no story is left.
 
 ## Route
 
@@ -613,8 +595,7 @@ says.
      - **`committed`:** go on.
      - **`commit-failed`:** say Git's error, and stop, as
        [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-       says: the story's reason is Git's error. The maps' edits stay in
-       the epic run's checkout.
+       says: the story's reason is Git's error.
      - **`restore-failed`:** say Git's error, and that the story's
        branch holds the maps' edits, so the copies left in the epic
        run's checkout can be discarded. Then stop, as
@@ -627,7 +608,8 @@ says.
      `not built, taken by <login>`, naming each assignee the result
      carries, as
      [Settle a story](references/epic-run.md#settle-a-story) says.
-     Count no lost claim, and go back to [Run the epic](#run-the-epic),
+     Count no lost claim, and go back to
+     [Run the epic](references/epic-run.md#run-the-epic),
      which picks again. Otherwise, when the user named `<i>` or
      confirmed it, say who has it, and stop. Otherwise `next` picked it:
      count the lost claim. After the third lost claim in this run,
@@ -656,10 +638,9 @@ says.
      Ask the user to inspect the issue. With a claim comment, they can
      run `lets backlog release <i> --claim <claim>`. Do not release it
      yourself. Stop, and run no step.
-   - **`branch-failed`:** [Claim](#claim) attempted release. Show
-     the branch's error it carries. When it carries a release error
-     too, show it, and say the issue may still hold your assignment or
-     its In Progress Status. Then stop.
+   - **`branch-failed`:** show the branch's error it carries. When it
+     carries a release error too, show it, and say the issue may still
+     hold your assignment or its In Progress Status. Then stop.
 3. When you ran
    [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint),
    act on its result:
@@ -694,6 +675,7 @@ says.
    - the archived change's
      `openspec/changes/archive/<YYYY-MM-DD>-<name>/.openspec.yaml`, in
      the folder whose whole name is `<YYYY-MM-DD>-<name>`.
+     `<YYYY-MM-DD>` is the date in the archive folder's name.
 
    When neither exists, it is the schema [Route](#route) picked. Archive
    keeps the file, so an archived change keeps the schema it was built
@@ -702,7 +684,8 @@ says.
 
 Next: [Set the question mode](#set-the-question-mode);
 [Read the request](#read-the-request) after a lost claim; in an epic
-run, [Run the epic](#run-the-epic) after a lost claim.
+run, [Run the epic](references/epic-run.md#run-the-epic) after a lost
+claim.
 
 ### The story's worktree
 
@@ -798,8 +781,9 @@ Set `<mode>`, the question mode. Take the first of these that is set:
 
 Never ask the user which question mode to use. The question mode holds
 for this run only. Do not run `lets go questions` again. Print the line
-for the source you used. The last line is for the third source, before
-a shape step:
+for the source you used. `<Kind>` is the issue's Kind on the Project,
+which [Confirm the packet](#confirm-the-packet) carries. The last line
+is for the third source, before a shape step:
 
 ```text
 Questions: <mode>, because you asked for it.
@@ -823,100 +807,63 @@ In an epic run, each stop in this part ends only its story's run, as
 says.
 
 After [Set the question mode](#set-the-question-mode), on the branch
-`<name>`, read three records first, in this order:
+`<name>`, run this once from the repo root, before the first row:
 
-1. **The tree.** Run `git status --porcelain`. A line for a path outside
-   `.workspace/` means the records disagree.
-2. **The pull request.** Run:
+```bash
+lets go records <name>
+```
 
-   ```bash
-   gh pr view <name> --json number,url,state,isDraft,body
-   ```
+It reads the tree, the pull request, the archive folder, the change
+state and the schema, and prints one JSON object. Each step's record is
+under the step's key, as [The step table](#the-step-table) says. `done`
+maps each step's key to `true` or `false`. `disagreements` lists the
+records that disagree, and `pull-request` holds the pull request's
+state. The command's `--help` says how it decides each one.
 
-   When it finds none, note that the branch has no pull request, and go
-   on. A new branch has none yet. When its `state` is `MERGED`, say that
-   the change is merged and the run is finished, and stop. When it is
-   `CLOSED`, say that the change was rejected and there is nothing to
-   resume, and stop. These two stops run only when the branch still
-   exists and the run finds its issue. That happens for a stacked pull
-   request merged into the branch below it, for a pull request closed
-   without merging, and for a closed issue the user names on the default
+Act on the output in this order. These are the walk's three stops:
+
+1. **The command exits non-zero.** Show the user its stderr, and stop.
+   Run no step. A change state that the walk does not know stops here
+   too: stderr names it and holds the CLI's instruction.
+2. **`pull-request` is `MERGED` or `CLOSED`.** For `MERGED`, say that
+   the change is merged and the run is finished. For `CLOSED`, say that
+   the change was rejected and there is nothing to resume. Stop, and
+   run no step. These stops run only when the branch still exists and
+   the run finds its issue. That happens for a stacked pull request
+   merged into the branch below it, for a pull request closed without
+   merging, and for a closed issue the user names on the default
    branch. In the first two cases the issue stays open.
-3. **The archive folder.** Look in `openspec/changes/archive/` for a
-   folder whose whole name is `<YYYY-MM-DD>-<name>`. A folder whose name
-   only ends in `-<name>` belongs to another change. When the folder
-   exists, every step is done, and the records disagree if any of these
-   is true:
-   - `openspec/changes/<name>/` exists too;
-   - the pull request is missing or is a draft;
-   - the flow's schema, the `schema:` line of `openspec/config.yaml`, is
-     `lets-standard`, and the pull request's `body` has no
-     **Code review** section.
+3. **`disagreements` is not empty.** The
+   [records disagree](references/records.md#records-that-disagree).
+   Stop as that section says.
 
 Then walk [The step table](#the-step-table) from the top row.
 [Check the issue](#check-the-issue) has printed shape's line already. At
-each row, find out whether the step is done: the first of these that
-matches decides. The state is the `state` that
-`openspec instructions apply --change <name> --json` prints.
-
-- **Plan.**
-  1. When the archive folder exists, plan is done.
-  2. When `openspec/changes/<name>/` does not exist, plan is not done.
-  3. Otherwise run `openspec instructions apply --change <name> --json`,
-     and read its `state`. When the `state` is `ready` or `all_done`,
-     plan is done. When the `state` is `blocked`, plan is not done. For
-     any other `state`, show the user the CLI's `instruction`, and stop.
-
-  When `openspec/changes/<name>/brainstorm.md` exists and the branch has
-  no pull request, the records disagree. The tree is clean, so the file
-  is committed.
-- **Review plan.**
-  1. On `lets-minimal`, review plan is done.
-  2. When the archive folder exists, review plan is done. But the
-     records disagree if the pull request's `body` has no
-     **Plan review** section with a `Reviewed:` line and a
-     `- **Verdict:**` line. No step can write the section once the
-     change is archived.
-  3. Otherwise read the pull request's body again, because a step in
-     this run can have opened or changed it:
-
-     ```bash
-     gh pr view <name> --json number,body
-     ```
-
-     Review plan is done when the **Plan review** section covers the
-     plan. Follow *Check an earlier review* in the `lets-review-plan`
-     skill. Its four rules say when a new round is needed. It then says
-     when the review is finished, with the fix commits under
-     `APPROVE_WITH_CHANGES`. When no rule calls for a new round and the
-     review is finished, review plan is done. Its reads change nothing:
-     `git merge-base --is-ancestor`, `git log` and `git show`. When
-     review plan is not done, run it, whatever the state.
-- **Build.**
-  1. When the archive folder exists, build is done.
-  2. Otherwise run `openspec instructions apply --change <name> --json`
-     again, even when the plan row has run it, because a review plan
-     round can add a task to a built change. When the `state` is
-     `all_done`, build is done. When it is `blocked` or `ready`, build
-     is not done. Any other `state` stops the run, as for plan.
-- **Review build.**
-  1. When the archive folder exists, review build is done.
-  2. Otherwise review build is not done.
-
-Read a row's record when you reach the row, not before. A step that runs
-in this walk changes the records the next row reads.
+each row, read the row's answer from `done`, in the latest output of
+`lets go records <name>`: the one from before the walk, or the one from
+after the last `done` report. Run no other read to decide it. For review
+plan, the command applies *Check an earlier review* in the
+`lets-review-plan` skill, so do not apply that rule here.
 
 Then settle the row:
 
-- **Done:** print its Skip line from the table, filled from
-  [Read the records](references/records.md#read-the-records). Go on to
-  the next row.
-- **Not done:** run the step, as [Run a step](#run-a-step) says. Then
-  [read its report](#read-the-report). It checks a `done` report against
-  the records, and says what to print and whether the walk goes on.
+- **Done (`true`):** the step was done before this run. Print its Skip
+  line from the table, and run nothing. Review plan on `lets-minimal`
+  has a fixed line: print it, and fill nothing. For any other row, fill
+  the line from the record under the row's *Step* key, in the same
+  output: `<date>` from its `date`, `<sha>` from its `commit`, `<pr>`
+  from its `pr` and `<verdict>` from its `verdict`. Do not run
+  `git log`, or cut a section out of the pull request's body, to fill
+  the line. Then go on to the next row.
+- **Not done (`false`):** run the step, as [Run a step](#run-a-step)
+  says. Then [read its report](#read-the-report). After a `done` report,
+  it runs `lets go records <name>` again, checks the report, and says
+  what to print and whether the walk goes on. The rows after it read
+  that newer output, because the step changed the records.
 
 Next: [End of the run](#end-of-the-run), when no row is left; in an
-epic run, [Run the epic](#run-the-epic) instead, which settles the
+epic run, [Run the epic](references/epic-run.md#run-the-epic) instead,
+which settles the
 story and picks the next one; in a story run's child,
 [End the story run](references/story-run.md#end-the-story-run), also
 when the walk stops.
@@ -940,7 +887,8 @@ gh pr view <name> --json url --jq .url
 
 In an epic run, print every line of
 `.workspace/lets-go/epic-<parent>-lines.txt`, in order, instead of a
-pull request's URL: [Run the epic](#run-the-epic) has settled every
+pull request's URL:
+[Run the epic](references/epic-run.md#run-the-epic) has settled every
 story, and each built story's line holds its pull request's URL.
 
 `lets-go` keeps no state of its own. Its files in `.workspace/lets-go/`
@@ -993,8 +941,8 @@ Take the first case that applies:
    lets backlog find 'fix user'\''s $HOME display'
    ```
 
-   The result is `matches`, with the issues in its `issues` field, or
-   `no-match` when it found none.
+   The result is `matches` when it found issues, or `no-match` when it
+   found none.
 3. **Otherwise, take `next`.** List the ready issues, best first:
 
    ```bash
@@ -1008,7 +956,8 @@ Take the first case that applies:
    the candidates, ranked Must, then Should, then Could, then the oldest
    issue first. An epic run narrows the candidates to the current
    wave with `--only`, as *Pick the next story* in
-   [Run the epic](#run-the-epic) says. After a lost claim outside an
+   [Run the epic](references/epic-run.md#run-the-epic) says. After a
+   lost claim outside an
    epic run, leave out every issue lost in this run: each one for which
    [Claim](#claim) returned `taken`. Pass their keys with `--exclude`,
    such as `lets backlog ready --exclude 149`.
@@ -1030,10 +979,9 @@ It returns one of these results:
   carries `<i>`.
 - `unresolved`:
   [Check the prerequisite](references/glossary-handoff.md#check-the-prerequisite)
-  returned `unresolved` for the run's issue. It carries the unresolved
-  owner or checkpoint.
+  returned it for the run's issue, as its list says.
 - `matches`: the search for described work found issues. It carries
-  each one's key, label and title.
+  each one's key, label and title, from the search's `issues` field.
 - `no-match`: the search found no issue.
 - `picked`: `next` took a candidate. It carries the candidate's key,
   label and title.
@@ -1056,9 +1004,7 @@ lets backlog item <i>
 
 - If its `kind` field is `null`, the issue is not on the Project, or has no
   Kind: it is not shaped. The result is `needs-shape`: return it now.
-- If its `kind` field is `Epic`, the result is `epic`: return it now,
-  with the open sub-issues in its `subIssues` field and the closed ones
-  in its `closedSubIssues` field.
+- If its `kind` field is `Epic`, the result is `epic`: return it now.
 
 Read the whole body. Check that every required line for its Kind is
 there and filled in. These are the lines of the `lets-shape` skill's
@@ -1071,8 +1017,8 @@ issue templates:
 | Story, and any Kind this table does not name | the one-line outcome, **Persona served**, **Journey segment**, **MoSCoW**, **Why this story / why now**, **Depends on**, **Scope**, **Relevant code** |
 
 If a line is missing, or still holds a placeholder in angle brackets,
-the result is `needs-shape`: return it now, naming the line. Never
-write or fix the packet yourself.
+the result is `needs-shape`: return it now. Never write or fix the
+packet yourself.
 
 Then read the issue's thread as
 [Issue comments](../lets-shape/references/issue-comments.md) says. A
@@ -1087,11 +1033,7 @@ the newest read marker: after the watermark. An unread comment makes the
 result `needs-shape`, whoever wrote it. A read marker or a valid claim
 comment never does. Recognize claim comments as
 [Claim comments](../lets-shape/references/issue-comments.md#claim-comments)
-says; they never advance the watermark. The result then carries how
-many comments shaping has not read, each one's author as the reference
-shows it, and the date that put it past the
-watermark: its edit date, else its creation date. It carries nothing of
-what a comment says.
+says; they never advance the watermark.
 
 For a Story with a parent, read the **Shared decisions** section of the
 `body` in its `parent` field, when it has one. Run no other command for it.
@@ -1104,9 +1046,14 @@ It returns one of these results:
   carries the Kind, the Size, and the parent's **Shared decisions**.
 - `needs-shape`: the issue is not on the Project or has no Kind, a line
   is missing or holds a placeholder, or comments are unread. It carries
-  which, with each unread comment's author and date.
-- `epic`: the Kind is Epic. It carries the open and the closed
-  sub-issues.
+  which. For a line, it carries the line. For unread comments, it
+  carries how many there are, each one's author as
+  [Issue comments](../lets-shape/references/issue-comments.md) shows
+  it, and the date that put it past the watermark: its edit date, else
+  its creation date. It carries nothing of what a comment says.
+- `epic`: the Kind is Epic. It carries the open sub-issues in the
+  item's `subIssues` field and the closed ones in its
+  `closedSubIssues` field.
 
 When [Find the source of demand](#find-the-source-of-demand) ran it, for
 a candidate of `next`, return to
@@ -1125,8 +1072,8 @@ return to the part that ran it, with the result.
    against the proposed base, the branch the change's branch is
    created from below: the default branch. For a stacked story, the
    proposed base is `origin/<blocker-branch>`. When it returns
-   `unresolved` or `checkpoint-failed`, return that result now, with
-   what it carries, before you assign the issue.
+   `unresolved` or `checkpoint-failed`, return that result now, before
+   you assign the issue.
 3. Claim the issue. On an error, act as
    [Backlog errors](#backlog-errors) says.
 
@@ -1144,11 +1091,10 @@ return to the part that ran it, with the result.
    - **`result: claimed`:** keep its `claim` field as `<claim>` for
      release, then go on, below.
    - **`result: taken`:** another session has the issue. The result is
-     `taken`, with the names in its `assignees` field. Return it now.
+     `taken`. Return it now.
    - **`result: failed`:** a write failed. The result is
-     `claim-failed`, with its `write` field, which names the write that
-     failed, its `message` field and, when present, its `claim` field.
-     Return it now, before you create a branch, and undo nothing.
+     `claim-failed`. Return it now, before you create a branch, and
+     undo nothing.
 4. Create a branch with the change's name off the default branch. In
    an epic run, create the branch and the story's worktree together,
    so that the epic run's own checkout stays on `<default>`. The
@@ -1179,11 +1125,7 @@ return to the part that ran it, with the result.
    ```
 
    On `result: not-found`, ask the user to inspect the issue before retrying.
-   The result is then `branch-failed`, with the branch's error. When the
-   release prints `result: failed`, `branch-failed` also carries the
-   release's `write` field and `message` field. When it prints an
-   `error` field instead, nothing was released: `branch-failed` also
-   carries that error's `message` field.
+   The result is then `branch-failed`.
 
 It returns one of these results:
 
@@ -1191,18 +1133,20 @@ It returns one of these results:
   claim token and what
   [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
   returned: `no-owned-edits`, or `verified` with the checkpoint commits.
-- `taken`: another session has the issue. It carries who has it.
+- `taken`: another session has the issue. It carries who has it: the
+  names in the claim's `assignees` field.
 - `claim-failed`: a write of `lets backlog claim` failed, and no branch
-  exists. It carries the failed write's `write` field and `message`
-  field, plus the claim token when available for recovery.
-- `unresolved`:
-  [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
-  returned `unresolved`. It carries what is unresolved.
-- `checkpoint-failed`:
-  [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
-  returned it. It carries what the check found.
+  exists. It carries the claim's `write` field, which names the write
+  that failed, its `message` field and, when present, its `claim`
+  field: the claim token, for recovery.
+- `unresolved` and `checkpoint-failed`:
+  [Glossary preflight](references/glossary-handoff.md#what-the-preflight-returns)
+  returned it, as its list says.
 - `branch-failed`: creating the branch failed. It carries the branch's
-  error and any release failure.
+  error. When the release prints `result: failed`, it also carries the
+  release's `write` field and `message` field. When the release prints
+  an `error` field instead, nothing was released, and it also carries
+  that error's `message` field.
 
 Return to the part that ran it, with the result.
 
@@ -1224,8 +1168,9 @@ plan never runs.
 
 Each row says which skill the step runs, which record shows the step
 was done, and the line to print when it was done before this run.
-[Walk the step table](#walk-the-step-table) says when each step is
-done.
+`lets go records <name>` prints each record under the row's *Step* key,
+and says whether each step is done.
+[Walk the step table](#walk-the-step-table) says how to fill the line.
 
 | Step | Skill | Record | Skip line |
 |---|---|---|---|
@@ -1254,9 +1199,11 @@ Done review build: <date>. <evidence>
 ```
 
 A `Skipped` line is the Skip line in the step's row of
-[The step table](#the-step-table), with `<date>` and `<sha>` from
-[Read the records](references/records.md#read-the-records). Shape has no
-row. Its line is:
+[The step table](#the-step-table), filled from the row's record that
+`lets go records <name>` prints, as
+[Walk the step table](#walk-the-step-table) says. `<date>` is the
+commit's author date, as `YYYY-MM-DD`, so a rebase keeps it. Shape has
+no row. Its line is:
 
 ```text
 Skipped shape: #<i>'s packet is complete, last edited <date>.
@@ -1284,7 +1231,8 @@ Failed shape: <reason>
 Shape's line prints at most once for an issue. Print `Done shape` after
 a shape step reported `done`, once per run, when this run has not
 printed it yet: [Check the issue](#check-the-issue) prints it, for
-one issue, or before [Run the epic](#run-the-epic) for the epic it
+one issue, or before
+[Run the epic](references/epic-run.md#run-the-epic) for the epic it
 shaped, or [Run the shape step](#run-the-shape-step) when it stops on
 the discovery maps' edits. Print `Skipped shape` once for each issue
 whose packet [Check the issue](#check-the-issue) finds complete, and
@@ -1406,29 +1354,17 @@ and stop the run.
 - **`done`**: after shape, go on as
   [Run the shape step](#run-the-shape-step) says. After any other step,
   check the report against the records first. The step may have changed
-  any of them, so a read from before the step cannot answer. Read the
-  three records again, as the [walk](#walk-the-step-table) does before
-  its first row: the tree, the pull request and the archive folder.
-
-  ```bash
-  git status --porcelain
-  gh pr view <name> --json number,url,state,isDraft,body
-  ```
-
-  Apply their rules for records that disagree, then run the row's done
-  test from the walk:
-  - **Done:** print the step's `Done` line, as
+  any of them, so the output from before the step cannot answer. Run
+  `lets go records <name>` again, and act on it as the
+  [walk](#walk-the-step-table) does before its first row: its three
+  stops come first. Then read the row's answer from `done` in this
+  output:
+  - **`true`:** print the step's `Done` line, as
     [The step lines](#the-step-lines) says, and go on to the next row of
     the walk.
-  - **The records disagree:** stop, as
-    [Records that disagree](references/records.md#records-that-disagree)
-    says.
-  - **Not done:** the step failed. Its reason starts
-    `the step reported done, but`, then names the record and what it
-    holds, such as
-    `the step reported done, but the change state is blocked` or
-    `the step reported done, but the branch has no pull request`. Go on
-    as for `failed`, below.
+  - **`false`:** the step failed. Its reason is
+    `the step reported done, but lets go records <name> says it is not done`.
+    Go on as for `failed`, below.
 - **`needs-input`**: [relay its questions](#relay-the-questions). In a
   story run's child,
   [pass them up](references/story-run.md#pass-the-questions-up)

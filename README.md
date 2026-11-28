@@ -291,10 +291,11 @@ Given an epic's number, `lets-go` builds each ready story of the epic to
 a pull request ready for review, from the default branch. An epic run
 first sorts its stories into waves and prints them, with why each story
 waits. A wave holds stories that no chain of blocked-by links joins and
-whose packets name no overlapping path under **Relevant code**. The
-epic run then builds the stories of one wave at the same time, each in
-a git worktree of its own, and starts the next wave once every story of
-this one is settled. It claims each story and creates its worktree under
+whose packets name no overlapping path that both stories may change: a
+path under **Changed paths**, or under **Relevant code** for a packet
+that has no **Changed paths** line. The epic run then builds the
+stories of one wave at the same time, each in a git worktree of its
+own, and starts the next wave once every story of this one is settled. It claims each story and creates its worktree under
 `.workspace/lets-go/worktrees/`, while its own checkout stays on the
 default branch. Then each story runs in a child `lets-go` session, in
 the background, which walks its steps, so the epic run's own context
@@ -306,7 +307,14 @@ removed; a story that stops or fails keeps its worktree, and its line
 says where. A story blocked by
 another story of the epic stacks on that story's branch, and its pull
 request targets that branch, once the blocker's pull request is ready
-for review. Merge the blocker's pull request first. The run ends with
+for review. Merge the blocker's pull request first. A story that
+waits over a shared path, with no blocked-by link, only waits so that
+the two stories do not change the same files at the same time. Such a
+story is not stacked: its branch starts from the default branch,
+without the earlier story's changes, and its pull request targets the
+default branch. Only a blocked-by link stacks a story. The two pull
+requests can conflict: either one can merge first, and the one merged
+second may need its conflicts resolved. The run ends with
 one line per story: the pull request's URL for each story it built, or
 why it did not build one, such as `not built, blocked by #279`. A
 story whose step fails stops only that story, and the stories that
@@ -725,7 +733,7 @@ you Node 26, pnpm and the OpenSpec CLI. Then run
 | `skills/` | The authored skills, one `lets-*` folder each: the entry points, and the flow skills the schemas call |
 | `schemas/` | The OpenSpec schemas, each with its templates |
 | `overlays/` | The rules fragment and the files `lets sync` creates in a project. Each flow has its own `openspec/config.yaml`, in `openspec/config.d/<schema>.yaml` |
-| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `handoff run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
+| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `handoff run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
 | `.github/workflows/` | `ci.yml` runs `nix flake check`, `mise run check` and a mise smoke test; `release.yml` publishes a release when a `v*` tag is pushed |
 
 ### Releases

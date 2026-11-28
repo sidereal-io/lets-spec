@@ -18,6 +18,7 @@ import { run as step, STEP_TIMEOUT_MINUTES, STORY_TIMEOUT_MINUTES } from './dele
 import type { StepOptions } from './delegate/step.ts';
 import { STRATEGIES } from './delegate/strategies.ts';
 import { run as questions } from './go/questions.ts';
+import { run as records } from './go/records.ts';
 import { run as shapeName } from './go/shape-name.ts';
 import type { ShapeNameOptions } from './go/shape-name.ts';
 import type { Intent, Strategy } from './delegate/strategies.ts';
@@ -277,6 +278,77 @@ Exit codes:
   2  the config is not valid, go is not a mapping, or go.questions is not
      ask or auto. stderr names the file and the key.`;
 
+const GO_RECORDS_HELP = `
+Reads where the change <name> stands, for lets-go's walk: the record each
+step left in the current branch's history and in the branch's pull
+request, whether each step is done, and which records disagree. It reads
+with git, gh pr view and openspec instructions apply, and writes nothing.
+
+stdout: one JSON line, an object with seven keys, in this order.
+
+The first four hold each step's record, or null when the step left none:
+
+  plan          the last commit that added openspec/changes/<name>/tasks.md
+  review-plan   the commit named by the Reviewed: line of the pull
+                request's Plan review section, with its - **Verdict:**
+                line. Only that section is read. null when there is no
+                pull request, no such section or line, or the value is
+                not a hash git can find
+  build         the last commit that modified openspec/changes/<name>/tasks.md
+  review-build  the last commit that added tasks.md in the one folder
+                openspec/changes/archive/<YYYY-MM-DD>-<name>/. null when
+                there is no such folder, or more than one
+
+Each record holds commit, the short hash (for review-plan, the hash as the
+section writes it), and date, the commit's author date as YYYY-MM-DD.
+review-plan adds pr, the pull request's number, and verdict. review-build
+adds pr, which is null when the branch has no pull request.
+
+  done           maps plan, review-plan, build and review-build to true or
+                 false. Every step is done once an archive folder exists.
+                 With no openspec/changes/<name>/, none is. Otherwise the
+                 change state says: plan is done when it is ready or
+                 all_done, build when it is all_done. Review plan is done
+                 on a lets-minimal change; otherwise its answer applies
+                 Check an earlier review in the lets-review-plan skill,
+                 mechanically, without reading a fix's diff
+  disagreements  a list of {"row":<row>,"found":<what was found>}, one for
+                 each row that matches, in this order, or []:
+                   dirty-tree        git status lists a path outside .workspace/
+                   change-and-archive
+                                     the change folder and an archive folder
+                                     both exist
+                   archive-not-ready an archive folder exists, and the pull
+                                     request is missing, a draft, or, on a
+                                     lets-standard flow, has no Code review
+                                     section
+                   brainstorm-without-pull-request
+                                     HEAD holds the change's brainstorm.md,
+                                     and the branch has no pull request
+                   archive-without-plan-review
+                                     an archived change, not on lets-minimal,
+                                     has no Plan review section
+                   null-record       a step is done and its record is null
+  pull-request   the pull request's state, such as OPEN, MERGED or CLOSED,
+                 or null when the branch has none
+
+  {"plan":{"commit":"2bbc7d0","date":"2026-11-03"},
+   "review-plan":{"commit":"7d16565","date":"2026-11-04","pr":167,"verdict":"APPROVE"},
+   "build":{"commit":"3222c70","date":"2026-11-05"},
+   "review-build":null,
+   "done":{"plan":true,"review-plan":true,"build":true,"review-build":false},
+   "disagreements":[],"pull-request":"OPEN"}
+
+Exit codes:
+  0  ok
+  2  the name is missing, or is not lower-case kebab-case
+  4  a read failed: not in a Git repository; git, gh or openspec cannot
+     start; gh fails for a reason other than finding no pull request;
+     openspec instructions apply fails, or prints a change state other
+     than blocked, ready or all_done; or openspec/config.yaml or a
+     .openspec.yaml cannot be read. stderr names the command and its
+     error, or the state and openspec's instruction.`;
+
 const GO_SHAPE_NAME_HELP = `
 Names lets-go's shape step for one input, so the skill builds no name of
 its own. Give exactly one of --issue and --idea.
@@ -473,8 +545,8 @@ stepCommand
 
 const go = program
   .command('go')
-  .summary('helpers for the lets-go skill')
-  .description('Read the settings the lets-go skill uses, and name its steps.');
+  .summary('settings, records and names for the lets-go skill')
+  .description('Read the settings and records the lets-go skill uses. Name its steps.');
 
 go
   .command('questions')
@@ -483,6 +555,16 @@ go
   .addHelpText('after', GO_QUESTIONS_HELP)
   .action(async () => {
     process.exitCode = await questions(realDeps());
+  });
+
+go
+  .command('records')
+  .argument('<name>', 'the change\'s name, which is also its branch')
+  .summary('print each step\'s record, whether it is done, and what disagrees')
+  .description('Print the record each step of a change left in Git and in its pull request, whether each step is done, and which records disagree, as one JSON line.')
+  .addHelpText('after', GO_RECORDS_HELP)
+  .action(async (name: string) => {
+    process.exitCode = await records(name, realDeps());
   });
 
 go
