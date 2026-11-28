@@ -102,7 +102,16 @@ as for any picked issue.
 
    Last, sort the stories not settled yet into waves: sets of stories
    that no chain of blocked-by links joins, and whose packets name no
-   overlapping path under **Relevant code**. When every story is
+   overlapping path that both stories may change: a path under
+   **Changed paths**, or under **Relevant code** for a packet that has no
+   **Changed paths** line. A story that waits over a shared path, with
+   no blocked-by link, only waits so that the two stories do not change
+   the same files at the same time. It is not stacked: its branch starts
+   from the default branch, without the earlier story's changes, and its
+   pull request targets the default branch. The two pull requests can
+   conflict: either one can merge first, and the one merged second may
+   need its conflicts resolved. Only a blocked-by link stacks a story, as
+   [Stack the story](#stack-the-story) says. When every story is
    settled here, run no `waves` command and print no waves: go to
    [End of the run](../SKILL.md#end-of-the-run), once you have
    [reported the maps' edits](#report-the-maps-edits). Otherwise,
@@ -344,6 +353,10 @@ as for any picked issue.
      give no `not built` line to a story that the children file lists.
      Then go to [Wait for the wave](#wait-for-the-wave).
 
+Next: [Check the issue](../SKILL.md#check-the-issue), with the story the
+epic run picked; [End of the run](../SKILL.md#end-of-the-run) when no
+story is left.
+
 ### Settle a story
 
 A story is settled once the epic run has given it its line. To settle a
@@ -536,47 +549,36 @@ works only in `<path>`, so the children of a wave never write in the
 same checkout. The epic run's own files for the story, its prompt,
 answers, report and meta files, stay in this checkout.
 
-1. **Write the story prompt.** Copy the frame below to
-   `.workspace/lets-go/<name>-story-prompt.md` in this checkout, and
-   fill in each `<...>`. `<schema>`, `<route line>` and `<mode>` are
-   the ones [Enter the branch](../SKILL.md#enter-the-branch),
+1. **Write the story prompt.** From the repo root, run
+   `lets go step-prompt --for story` with the story's values, and send
+   its stdout to `.workspace/lets-go/<name>-story-prompt.md` in this
+   checkout, through a new file that moves into place only when the
+   command exits 0, as [Run a step](../SKILL.md#run-a-step) does. Quote each value for the shell, as
+   [Run a step](../SKILL.md#run-a-step) says. `<schema>`,
+   `<route line>` and `<mode>` are the ones
+   [Enter the branch](../SKILL.md#enter-the-branch),
    [Route](../SKILL.md#route) and
    [Set the question mode](../SKILL.md#set-the-question-mode) set for
-   the story. For a stacked story only, put the `## Stack` section of
-   [Write the prompt](step-prompt.md#write-the-prompt) between
-   `## What to run` and `## Questions`, filled with the same
-   `<blocker>`, `<blocker-branch>` and `<blocker-pr>` as the story's
-   step prompts. The prompt of a story that is not stacked holds no
-   `## Stack` section.
+   the story.
 
-   ```text
-   You run a story run of a lets-go epic run: #<i>, for the change <name>, under #<parent>.
-   Issue: #<i>, <issue-url>. Branch: <name>. Schema: <schema>. <route line>
-
-   ## What to run
-
-   Invoke the `lets-go` skill for this story run, and stop where it
-   stops. The epic run has already claimed #<i>, routed it and checked
-   the branch `<name>` out in the worktree `<path>`, which is your
-   checkout and repository root. Claim nothing, route nothing, stay on
-   `<name>`, and work only in `<path>`. Walk the step table, and run
-   each step that is not done.
-
-   ## Questions
-
-   The question mode is <mode>. The epic run applies it, so answer no
-   step's question yourself, at either mode. Pass each question up in
-   your report, with the step's recommendation. Never ask the user in
-   this session: nobody here can answer.
-
-   ## The report
-
-   End your final message with one step report: a fenced block tagged
-   step-report, holding one YAML mapping, as lets-go says for a story
-   run's child. Its outcome is done, with the pull request as its first
-   evidence line; needs-input, with the step's questions; or failed,
-   with the reason.
+   ```bash
+   lets go step-prompt --for story --name '<name>' --issue '<i>' \
+     --issue-url '<issue-url>' --parent '<parent>' --checkout '<path>' \
+     --schema '<schema>' --route '<route line>' --questions <mode> \
+     > .workspace/lets-go/<name>-story-prompt.md.new &&
+     mv .workspace/lets-go/<name>-story-prompt.md.new .workspace/lets-go/<name>-story-prompt.md
    ```
+
+   For a stacked story only, add
+   `--blocker '<blocker>' --blocker-branch '<blocker-branch>' --blocker-pr '<blocker-pr>'`,
+   with the same values as the story's step prompts, so that the story
+   prompt holds the same `## Stack` section. For a story that is not
+   stacked, pass none of the three, and the story prompt holds no
+   `## Stack` section. If the command exits non-zero, remove
+   `.workspace/lets-go/<name>-story-prompt.md.new`, show the user the
+   command's stderr, and stop, as
+   [A stop in an epic run](#a-stop-in-an-epic-run) says: the story's
+   reason is its stderr.
 
 2. **Clear the story's answers and rounds,** so that the story run
    starts with no answers and no counted rounds. The answers file is in
@@ -847,11 +849,11 @@ It returns one of these results:
   `## Stack` section, and its line ends `, stacked on #<blocker>`.
 - `not-stacked`: the story is not stacked. When its pull request's base
   was a merged blocker's branch, the base is now `<default>`.
-- `settled`: [Stack the story](#stack-the-story) settled the story.
-- `fetch-failed`: [Stack the story](#stack-the-story) could not fetch a
-  blocker's branch. It carries `<blocker-branch>` and Git's error.
-- `edit-failed`: the pull request's base could not be moved. It carries
-  gh's error.
+- `settled` and `fetch-failed`: [Stack the story](#stack-the-story)
+  returned it, as that section's list says.
+- `edit-failed`:
+  [Read a pull request's base](#read-a-pull-requests-base) returned it,
+  as that section's list says.
 - `read-failed`: the story's pull request could not be read. It carries
   gh's error.
 
@@ -908,8 +910,9 @@ for the story. The open blockers are the entries of the story's
 5. When no open blocker's branch contains all the others, settle the
    story with
    `not built, blocked by #<a> and #<b>, on different branches`, naming
-   every open blocker. Name three or more as `#<a>, #<b> and #<c>`.
-   Return `settled`.
+   every open blocker. Name three or more as `#<a>, #<b> and #<c>`:
+   `<c>` is the third such open blocker, as its key, as `<a>` and `<b>`
+   are the first and second. Return `settled`.
 6. With a base, `<blocker>` is the base, `<blocker-branch>` its branch
    and `<blocker-pr>` the number of its pull request. Print:
 
