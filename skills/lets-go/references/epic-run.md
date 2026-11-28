@@ -104,7 +104,14 @@ as for any picked issue.
    that no chain of blocked-by links joins, and whose packets name no
    overlapping path that both stories may change: a path under
    **Changed paths**, or under **Relevant code** for a packet that has no
-   **Changed paths** line. When every story is
+   **Changed paths** line. A story that waits over a shared path, with
+   no blocked-by link, only waits so that the two stories do not change
+   the same files at the same time. It is not stacked: its branch starts
+   from the default branch, without the earlier story's changes, and its
+   pull request targets the default branch. The two pull requests can
+   conflict: either one can merge first, and the one merged second may
+   need its conflicts resolved. Only a blocked-by link stacks a story, as
+   [Stack the story](#stack-the-story) says. When every story is
    settled here, run no `waves` command and print no waves: go to
    [End of the run](../SKILL.md#end-of-the-run), once you have
    [reported the maps' edits](#report-the-maps-edits). Otherwise,
