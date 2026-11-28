@@ -160,6 +160,7 @@ describe('how the step asks and reports', () => {
     const repo = promptRepo(t);
     const questions = section(printed(await repo.run(walk('plan'))), '## Questions');
     assert.ok(questions.includes('Give none for a question that asks\nthe user to confirm something, such as a brainstorm ledger, an issue\npacket or a discovery phase.'), questions);
+    assert.ok(questions.includes("Give none either for a question that the\nstory's packet leaves to the user."), questions);
   });
 
   test('## The report shows the three outcomes and the evidence and quoting rules', async (t) => {
