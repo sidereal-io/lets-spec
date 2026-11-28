@@ -16,7 +16,7 @@ Tests go in `tests/delegate/step.test.ts`, which runs `lets delegate step run` w
 
 ## 3. Checks [depends-on: 2]
 
-- [ ] 3.1 [easy] Every project check passes: the Node tests and type check, the flake checks and OpenSpec validation (verify: pnpm test && nix flake check && mise run check)
+- [x] 3.1 [easy] Every project check passes: the Node tests and type check, the flake checks and OpenSpec validation (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test && nix flake check && mise run check passed)
 
 ## Deviations Ledger
 
