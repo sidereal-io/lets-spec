@@ -125,7 +125,7 @@ which can be the idea or the issue that the epic's `Input:` line names:
   `lets go shape-name` printed for that idea in
   [Find the input's discovery](#find-the-inputs-discovery). The idea
   also sets the idea form of the prompt in
-  [Write the prompt](step-prompt.md#write-the-prompt).
+  [Run a step](../SKILL.md#run-a-step).
 - **Another issue:** run the step as for an issue, with that issue in
   place of `#<i>`: its `<shape-name>` is the `name` that
   `lets go shape-name` printed for that issue's number in
