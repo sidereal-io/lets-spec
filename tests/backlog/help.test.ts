@@ -51,6 +51,11 @@ test('lets backlog --help lists waves and its result', async (t) => {
   assert.match(stdout, /^ {2}waves --only <keys>\n +\{ waves: \[\{ stories: \[\{ key, label, waitsFor, reason \}\] \}\] \}$/m);
 });
 
+test('lets backlog --help says waves reads Changed paths before Relevant code', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  assert.match(stdout.replace(/\s+/g, ' '), /an item whose Changed paths, or else Relevant code, names an overlapping path\./);
+});
+
 test('lets backlog --help names the repository\'s lets config when it sets the backlog provider', async (t) => {
   const { stdout, b } = await help(t, ['--help'], { repoConfig: 'version: 3\nbacklog:\n  provider: github\n' });
   assert.ok(stdout.includes(`The backlog provider is github, set in ${b.repoConfigFile}`), stdout);

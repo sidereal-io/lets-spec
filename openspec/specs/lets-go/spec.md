@@ -14,9 +14,10 @@ Says what the `lets-go` skill does for a shaped Chore, Bug or Story, or for an i
 - the blocker read above;
 - `gh issue view <i> --json createdAt`, run only when the issue's `lastEditedAt` is null;
 - the issue search of *lets-go takes one issue number or an idea*;
+- `lets go shape-name`, run for each input whose shape step's name the run needs, as *The shape step shapes an idea or an unshaped issue* and *A stopped discovery resumes from its parent issue* say;
 - `git branch --list <name>` and `git ls-remote --heads origin refs/heads/<name>`, to find the change's branch, and the fetch, switch and fast-forward above;
-- the Git and GitHub reads of *lets-go walks the step table*, *A skipped step's line carries its evidence and date* and *Review plan runs as a step, or is not in the route*. These include the reads of `lets-review-plan`'s *Check an earlier review*, which tell whether review plan is done;
-- the parent query of *A stopped discovery resumes from its parent issue*, and its read of the answers and prompt files, run for an idea; for an issue `#<i>` when the discovery maps have uncommitted edits before the shape step, as *lets-go commits the discovery map on the story's branch* says; for an epic with open sub-issues, as *An epic run finishes a stopped discovery before it builds* says; and for a `complete` issue whose `Input:` line names the issue itself, as *An epic run shapes an empty epic first* says;
+- `lets go records <name>`, run before the walk and after each `done` report, as *lets-go walks the step table* says. It makes the walk's reads of Git, GitHub and the change state, the reads of `lets-review-plan`'s *Check an earlier review* among them;
+- the parent query of *A stopped discovery resumes from its parent issue*, and its read of the answers files, run for an idea; for an issue `#<i>` when the discovery maps have uncommitted edits before the shape step, as *lets-go commits the discovery map on the story's branch* says; for an epic with open sub-issues, as *An epic run finishes a stopped discovery before it builds* says; and for a `complete` issue whose `Input:` line names the issue itself, as *An epic run shapes an empty epic first* says;
 - in an epic run only, the reads of *An epic run picks each story as next picks it*, the worktree commands and `lets sync` of *An epic run gives each story run a worktree of its own* and *An epic run reuses a story's clean worktree*, and the fetches and ancestry checks of *An epic run stacks a story on its met blocker*;
 - the `git status --porcelain -uall -- openspec/discovery.md openspec/discovery` before the shape step and after *Claim*, and the commit of the discovery maps it lists, that *lets-go commits the discovery map on the story's branch* says. In an epic run, these include the copy into the story's worktree and the restore of the epic run's checkout that *An epic run commits the discovery map on the first story it claims* says.
 
@@ -106,7 +107,7 @@ When *Confirm the packet* returns `complete`, and no shape step ran in this run,
 - **THEN** `lets-go` prints no second `Done shape:` line, and no `Skipped shape:` line for #192
 
 ### Requirement: Review plan runs as a step, or is not in the route
-When the schema is `lets-minimal`, review plan never runs. `lets-go` SHALL print `Skipped review plan: not in the lets-minimal route.` after the plan step is done, and before the build step. That line SHALL carry no date. When the schema is not `lets-minimal`, review plan SHALL be a step of its own. It SHALL run as *Each step runs through lets delegate step* says, with `--for review-plan` and `--name <name>-review-plan`. Its prompt SHALL say to invoke the `lets-review-plan` skill for the change, as *lets go step-prompt prints a walk step's prompt* in the `go-step-prompt` capability says. That skill reviews the plan, or lets its *Check an earlier review* decide, runs its own rounds, and records the review in the pull request description under **Plan review**. When the walk reaches review plan, the first of these that matches SHALL decide whether it is done. First, on `lets-minimal`, review plan is done. Second, when the archive folder exists, review plan is done, and the records disagree when the pull request's body has no **Plan review** section with a `Reviewed:` line and a `- **Verdict:**` line. Third, otherwise, review plan SHALL count as done when that section covers the plan: `lets-review-plan`'s *Check an earlier review* finds no reason to run the skill again, and says the review is finished. When the walk reaches review plan and no section covers the plan, review plan SHALL run, whatever the change's `state`. So a `ready` change with no covering review goes to review plan, not build. `lets-go` SHALL read the pull request's body when it reaches the row, with `gh pr view <name> --json number,body`, because a step in this run can have opened or changed it. When review plan was done before this run, `lets-go` SHALL print `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.` `<pr>` SHALL be the pull request's number. `<sha>` and `<verdict>` SHALL come from the **Plan review** section of the pull request's body. `lets-go` SHALL find the `## Plan review` heading first, and read the section up to the next `## ` heading or the end of the body. Inside it, `<sha>` SHALL come from the line that starts `Reviewed: `, and `<verdict>` from the line that starts `- **Verdict:** `. `<date>` SHALL be `<sha>`'s author date, as `YYYY-MM-DD`, from `git log -1 --format=%as <sha>`. When the review plan step reports `done` in this run, `lets-go` SHALL print `Done review plan: <date>. <evidence>`, with the report's `date` and its `evidence` joined with `; `, as for any other step. The schema SHALL be the `schema:` line of the first of these files that exists: the change's `openspec/changes/<name>/.openspec.yaml`, then the archived change's `openspec/changes/archive/<YYYY-MM-DD>-<name>/.openspec.yaml`. When neither exists, it SHALL be the route's schema. So an archived change keeps the schema it was built with, even when the route would now pick another.
+When the schema is `lets-minimal`, review plan never runs. `lets-go` SHALL print `Skipped review plan: not in the lets-minimal route.` after the plan step is done, and before the build step. That line SHALL carry no date. When the schema is not `lets-minimal`, review plan SHALL be a step of its own. It SHALL run as *Each step runs through lets delegate step* says, with `--for review-plan` and `--name <name>-review-plan`. Its prompt SHALL say to invoke the `lets-review-plan` skill for the change, as *lets go step-prompt prints a walk step's prompt* in the `go-step-prompt` capability says. That skill reviews the plan, or lets its *Check an earlier review* decide, runs its own rounds, and records the review in the pull request description under **Plan review**. When the walk reaches review plan, `lets-go` SHALL take whether it is done from the `review-plan` key of the `done` key that `lets go records <name>` prints. The command applies *Check an earlier review*, as *go-records* says, and `lets-go` SHALL not apply its rules itself. When the answer is `false`, review plan SHALL run, whatever the change's `state`. So a `ready` change with no covering review goes to review plan, not build. The answer SHALL come from the command's latest output, so a pull request that a step in this run opened or changed is read after that step. When review plan was done before this run, `lets-go` SHALL print `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, filled from the `review-plan` record, as *A skipped step's line carries its evidence and date* says. `lets-go` SHALL not cut the **Plan review** section out of the body to fill the line, and SHALL not run `git log` for its date. When the review plan step reports `done` in this run, `lets-go` SHALL print `Done review plan: <date>. <evidence>`, with the report's `date` and its `evidence` joined with `; `, as for any other step. The schema that picks the line SHALL be the `schema:` line of the first of these files that exists: the change's `openspec/changes/<name>/.openspec.yaml`, then the archived change's `openspec/changes/archive/<YYYY-MM-DD>-<name>/.openspec.yaml`. When neither exists, it SHALL be the route's schema. So an archived change keeps the schema it was built with, even when the route would now pick another.
 
 #### Scenario: A chore's route
 - **WHEN** the schema is `lets-minimal` and the plan step reports `done`
@@ -117,24 +118,24 @@ When the schema is `lets-minimal`, review plan never runs. `lets-go` SHALL print
 - **THEN** `lets-go` prints `Done review plan: 2026-11-05T10:00:00Z. Plan review: APPROVE for 7d16565; pull request #167` before it runs build
 
 #### Scenario: A schema with a review
-- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, pull request #167's **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** APPROVE` and covers the plan, and `git log -1 --format=%as 7d16565` prints `2026-11-03`
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `lets go records lets-go-chore` maps `review-plan` to `true` under `done` and prints the `review-plan` record `{"commit":"7d16565","date":"2026-11-03","pr":167,"verdict":"APPROVE"}`
 - **THEN** `lets-go` prints `Skipped review plan: the Plan review in pull request #167 says APPROVE for 7d16565, committed 2026-11-03.` and runs no review plan step
 
 #### Scenario: A ready change with no review
-- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the state is `ready`, and the pull request's body has no **Plan review** section
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `lets go records lets-go-chore` maps `plan` to `true` and `review-plan` to `false` under `done`
 - **THEN** the next step to run is review plan, with `--for review-plan`, and build runs only after it reports `done`
 
 #### Scenario: A stale review
-- **WHEN** the **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** APPROVE`, and a later commit changed `design.md` that no rebuttal names
+- **WHEN** the **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** APPROVE`, a later commit changed `design.md` that no rebuttal names, and so `lets go records lets-go-chore` maps `review-plan` to `false`
 - **THEN** `lets-go` runs the review plan step, whose `lets-review-plan` runs a new round
 
 #### Scenario: The body is read when the row is reached
 - **WHEN** the plan step reported `done` in this run, and its brainstorm opened the pull request
-- **THEN** `lets-go` reads the body with `gh pr view <name> --json number,body` when it reaches review plan, not from the read before the plan step
+- **THEN** `lets-go` takes review plan's answer from the output of `lets go records <name>` that it ran after the plan step's `done` report, not from the output before the walk
 
 #### Scenario: An archived change on lets-minimal
 - **WHEN** `openspec/changes/archive/2026-11-04-lets-go-chore/.openspec.yaml` says `schema: lets-minimal`, the issue's Size has since changed to M so that the route would pick `lets-standard`, and pull request #167's body has no **Plan review** section
-- **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.`, and prints no `Records disagree:` line for the missing section
+- **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.`, and prints no `Records disagree:` line, because `lets go records lets-go-chore` reports no disagreement
 
 ### Requirement: lets-go picks the question mode and says why
 In *Read the settings*, before it asks GitHub for anything, `lets-go` SHALL run `lets go questions` from the repo root, once per run. When the command exits non-zero, `lets-go` SHALL show the user its stderr and stop. It SHALL then claim nothing and run no step. Otherwise it SHALL keep the `questions` value the command printed for the whole run. Each time it picks the question mode, it SHALL take the first of these that is set. First, the question mode the user named in the request. Then the kept `questions` value, when it is not `null`. Then the Kind's default: `auto` for a Chore or a Bug, and `ask` for a Story or any other Kind, because *Confirm the packet* reads any other Kind as a Story. It SHALL print the line for the source it used. For the request's question mode: `Questions: <mode>, because you asked for it.` For the config's: `Questions: <mode>, because your lets config sets go.questions.` For the Kind's: `Questions: <mode>, because #<i> is a <Kind>.` Before a shape step, the Kind is not settled. The question mode for the shape step SHALL be the request's, when named; else the config's, when set; else `ask`. In that last case the line SHALL read `Questions: ask, because shape has not run yet.` After the shape step, `lets-go` SHALL pick the question mode again, in the same order, and print its line. *Set the question mode* SHALL hold this rule, and *Run the shape step* SHALL link to it, not write it again. `lets-go` SHALL never ask the user which question mode to use. The question mode SHALL hold for the whole run and SHALL not be kept for a later run. It SHALL put the question mode, and what it means for the step, into every step prompt.
@@ -200,7 +201,7 @@ In *Read the settings*, before it asks GitHub for anything, `lets-go` SHALL run 
 - **THEN** the reader finds a link to `#set-the-question-mode`, and not the line `Questions: <mode>, because your lets config sets go.questions.`
 
 ### Requirement: Each step runs through lets delegate step
-`lets-go` SHALL run shape, when it is needed, then plan, review plan, build and review build, in that order. It SHALL run shape when *Check the issue* or *Start from an idea* sends the run to *Run the shape step*, before the walk. It SHALL run each other step when the walk of *lets-go walks the step table* reaches its row and finds it not done. For each step it SHALL write the prompt to `.workspace/lets-go/<session>-prompt.md`. `<step>` is `shape`, `plan`, `review-plan`, `build` or `review-build`. `<session>` is the step's session label: `<name>-<step>`, where `<name>` is the change's name, for every step but shape. For the shape step, it is `<shape-name>-shape`, where `<shape-name>` is `issue-<i>` or `idea-<slug>`, as *The shape step shapes an idea or an unshaped issue* says. It SHALL run `lets delegate step instructions --for <step>` and read `options` and `guidance`. It SHALL rank the options by the guidance first, then the order the options came in. It SHALL leave out a model the guidance rules out. The guidance SHALL only rank and filter the listed models. When `options` is empty, it SHALL pass its own family as the one model. It SHALL then run `lets delegate step run --for <step> --name <session> --prompt-file <that file> --effort high`, with one `--model` per ranked option, best first. `.workspace/lets-go/<session>-answers.yaml` can exist before the step's first round. When it holds at least one pair, that round SHALL add `--answers-file` with that file, as a resumed round does. An empty or unreadable answers file SHALL count as absent. Stdout SHALL go to `.workspace/lets-go/<session>-report.json` and stderr to `.workspace/lets-go/<session>-meta.txt`. When `step instructions` exits non-zero, or `step run` exits non-zero other than 3, it SHALL show the user the command's stderr and stop.
+`lets-go` SHALL run shape, when it is needed, then plan, review plan, build and review build, in that order. It SHALL run shape when *Check the issue* or *Start from an idea* sends the run to *Run the shape step*, before the walk. It SHALL run each other step when the walk of *lets-go walks the step table* reaches its row and finds it not done. For each step it SHALL write the prompt to `.workspace/lets-go/<session>-prompt.md`. `<step>` is `shape`, `plan`, `review-plan`, `build` or `review-build`. `<session>` is the step's session label: `<name>-<step>`, where `<name>` is the change's name, for every step but shape. For the shape step, it is `<shape-name>-shape`, where `<shape-name>` is the name `lets go shape-name` prints for the step's input, as *The shape step shapes an idea or an unshaped issue* says. It SHALL run `lets delegate step instructions --for <step>` and read `options` and `guidance`. It SHALL rank the options by the guidance first, then the order the options came in. It SHALL leave out a model the guidance rules out. The guidance SHALL only rank and filter the listed models. When `options` is empty, it SHALL pass its own family as the one model. It SHALL then run `lets delegate step run --for <step> --name <session> --prompt-file <that file> --effort high`, with one `--model` per ranked option, best first. `.workspace/lets-go/<session>-answers.yaml` can exist before the step's first round. When it holds at least one pair, that round SHALL add `--answers-file` with that file, as a resumed round does. An empty or unreadable answers file SHALL count as absent. Stdout SHALL go to `.workspace/lets-go/<session>-report.json` and stderr to `.workspace/lets-go/<session>-meta.txt`. When `step instructions` exits non-zero, or `step run` exits non-zero other than 3, it SHALL show the user the command's stderr and stop.
 
 #### Scenario: The skill names both commands
 - **WHEN** a reader reads `skills/lets-go/SKILL.md`
@@ -227,7 +228,7 @@ In *Read the settings*, before it asks GitHub for anything, `lets-go` SHALL run 
 - **THEN** `lets-go` shows the user the meta file, names the step, and stops without running the step again
 
 #### Scenario: The shape step's answers file
-- **WHEN** the user runs `lets-go add a --quiet flag to lets sync` again after a run stopped, and `.workspace/lets-go/idea-add-a-quiet-flag-to-shape-answers.yaml` holds two pairs
+- **WHEN** the user runs `lets-go add a --quiet flag to lets sync` again after a run stopped, and `.workspace/lets-go/idea-add-a-quiet-flag-to-f1ade72f-shape-answers.yaml` holds two pairs
 - **THEN** the shape step's first round carries `--answers-file` with that file
 
 #### Scenario: The review plan step's name
@@ -348,14 +349,11 @@ The review build step SHALL run the `lets-review-build` skill. On `lets-standard
 - `docs: the discovery map from #<parent>`
 - `Discovery status: in-progress`
 - `gh issue list --state open --limit 500 --search '"Input:" in:body' --json number,title,body`
-- `issue-<i>`
-- `idea-<slug>`
+- `lets go shape-name --issue <i>`
+- `lets go shape-name --idea`
 - `--for review-plan`
-- `openspec instructions apply --change <name> --json`
-- `git log -1 --diff-filter=A --format='%h %as' -- openspec/changes/<name>/tasks.md`
-- `git log -1 --diff-filter=M --format='%h %as' -- openspec/changes/<name>/tasks.md`
-- `git log -1 --format=%as <sha>`
-- `gh pr view <name> --json number,body`
+- `lets go records <name>`
+- `the step reported done, but lets go records <name> says it is not done`
 - `git status --porcelain`
 - `git fetch origin <name>`
 - `git merge --ff-only origin/<name>`
@@ -371,7 +369,7 @@ The review build step SHALL run the `lets-review-build` skill. On `lets-standard
 - `<shape-name>`
 - `<session>`
 
-Below, the skill means `SKILL.md` together with its reference files. The skill SHALL not hold `review.md`, `VERDICT:`, `#152 adds`, `#153 adds` or `#154 adds`. The skill SHALL not say that `lets-go` takes chores only, or that `lets-go` needs an issue number on the default branch. The skill SHALL not say that review plan runs inside plan or inside build, or that `lets-go` reuses the `lets-build` skill. The skill SHALL not hold `Done review plan: the Plan review` or `with a Code review section`. The skill SHALL not hold the in-progress-only discovery query `gh issue list --state open --search '"Discovery status: in-progress" in:body' --json number,title,body`, which matches no parent during Finalize. The skill SHALL not say that a too-large idea ends the shape step with a `failed` report. The skill SHALL not hold `the first ready story under`, and SHALL have no heading *Pick the first ready story*. The README's `lets-go` section SHALL not say that an idea too large for one issue stops the run, or that review plan runs inside build.
+Below, the skill means `SKILL.md` together with its reference files. The skill SHALL not hold `review.md`, `VERDICT:`, `#152 adds`, `#153 adds` or `#154 adds`. The skill SHALL not say that `lets-go` takes chores only, or that `lets-go` needs an issue number on the default branch. The skill SHALL not say that review plan runs inside plan or inside build, or that `lets-go` reuses the `lets-build` skill. The skill SHALL not hold `Done review plan: the Plan review` or `with a Code review section`. The skill SHALL not hold the in-progress-only discovery query `gh issue list --state open --search '"Discovery status: in-progress" in:body' --json number,title,body`, which matches no parent during Finalize. The skill SHALL not say that a too-large idea ends the shape step with a `failed` report. The skill SHALL not hold `the first ready story under`, and SHALL have no heading *Pick the first ready story*. The skill SHALL not hold `--diff-filter` or `--format=%as`, and SHALL have no heading *Read the records*: `lets go records` makes those reads. The skill SHALL not hold `openspec instructions apply`, `isDraft,body`, `git merge-base --is-ancestor <sha>` or `git show`, because `lets go records` makes the done tests' reads too. The skill SHALL not hold `idea-<slug>` or `<slug>`, and SHALL have no heading *The shape step's name*: the `go-shape-name` capability holds the naming rule. The README's `lets-go` section SHALL not say that an idea too large for one issue stops the run, or that review plan runs inside build.
 
 #### Scenario: The fixed lines
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
@@ -389,9 +387,21 @@ Below, the skill means `SKILL.md` together with its reference files. The skill S
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
 - **THEN** the reader finds `gh issue list --state open --limit 500 --search '"Input:" in:body' --json number,title,body`, and does not find `gh issue list --state open --search '"Discovery status: in-progress" in:body' --json number,title,body`
 
+#### Scenario: The record reads are gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds `lets go records <name>`, does not find `--diff-filter` or `--format=%as`, and no heading is `Read the records`
+
+#### Scenario: The done tests' reads are gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader does not find `openspec instructions apply`, `isDraft,body`, `git merge-base --is-ancestor <sha>` or `git show`
+
 #### Scenario: The step table header changes
 - **WHEN** an edit changes the step table's header from `| Step | Skill | Done when | Record | Skip line |`
 - **THEN** the edit breaks no part of this requirement, because the header is not one of the fixed lines
+
+#### Scenario: The slug rule is gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds `lets go shape-name --issue <i>` and `lets go shape-name --idea`, does not find `idea-<slug>`, `<slug>` or `Join the first five words`, and no heading is `The shape step's name`
 
 ### Requirement: lets-go ships in both flows as an entry point
 Both flows in `flows.json` SHALL ship `lets-go` and `lets-plan`. The routing table in `overlays/AGENTS.md` SHALL hold a row whose request is `Take a shaped story, bug or chore, or an idea in words, to a ready pull request in one run`, and a row whose request is `Start the next story, or move the current branch's change on`. Each row's answer SHALL be `The \`lets-go\` skill`, in that table's form. The README's usage table SHALL hold a row with the first request, and a row whose request is `Start the next story, or carry on the change on your current branch`, each with the answer `\`lets-go\``, in that table's form. Neither table SHALL keep a row whose request is `Take a shaped story, bug or chore to a ready pull request in one run`, and neither SHALL point a row at `lets-build`. The `lets-shape` rows SHALL stay: shaping alone is still a request. The Node skills check, `tests/contracts/skills.test.ts`, SHALL count `lets-go` as an entry point, which no schema, config or skill needs to name. The same check SHALL fail when a flow does not ship a skill that the routing table in `overlays/AGENTS.md` or a file of `lets-go` names, and SHALL name `flows.json` and the skill. Every flow SHALL ship each skill the routing table names, with no exemption, because every flow's agent gets the same routing table. A skill that only a file of `lets-go` names is exempt when a schema names it and the flow ships none of the schemas that name it: `minimal` ships only `lets-minimal`, so it may leave out `lets-review-plan`, which only `lets-standard` names. The check SHALL read the skills from those texts, not from a list typed into the test.
@@ -417,141 +427,174 @@ Both flows in `flows.json` SHALL ship `lets-go` and `lets-plan`. The routing tab
 - **THEN** each holds a row whose request is `Take a shaped story, bug or chore, or an idea in words, to a ready pull request in one run` and whose answer names `lets-go`. Each holds its next-story row with the answer `lets-go`. Neither holds the row without the idea, or a row that names `lets-build`
 
 ### Requirement: lets-go walks the step table
-After *Set the question mode*, on the change's branch, `lets-go` SHALL read the records Git and GitHub keep, in this order. First, `git status --porcelain`: a line for a path outside `.workspace/` is a disagreement. Second, the pull request for the branch, with `gh pr view <name> --json number,url,state,isDraft,body`. A missing pull request is noted, not a stop. Third, the archive folder, whose whole name is `<YYYY-MM-DD>-<name>` in `openspec/changes/archive/`. When it exists, every step is done. Then `lets-go` SHALL walk the step table from the top: plan, review plan, build, review build. The step table SHALL have no row for shape: shape runs before the walk, in *Run the shape step*, and *Check the issue* prints its `Skipped shape` or `Done shape` line. When the walk reaches a row, it SHALL read whether that step is done. Each row's done test SHALL be written once, in the walk, as an ordered list: the first item that matches decides. The step table SHALL not restate it. The plan row and the build row each read the change state when the walk reaches them: `openspec instructions apply --change <name> --json`, run when `openspec/changes/<name>/` exists and there is no archive folder. Plan is done when the `state` is `ready` or `all_done`, or the archive folder exists. Build is done when the `state` is `all_done`, or the archive folder exists. The build row SHALL read the state again, even when the plan row read it, because a review plan round can add a task. Any `state` other than `blocked`, `ready` or `all_done` SHALL show the CLI's `instruction` and stop. Review plan is done as *Review plan runs as a step, or is not in the route* says. Review build is done when the archive folder exists. A done step SHALL print its line, as *A skipped step's line carries its evidence and date* says. An unfinished step SHALL run, as *Each step runs through lets delegate step* says. Its report SHALL be read as *A run ends on done, failed, or a repeated question* says. After a `done` report, the walk SHALL check it as *A done report is checked against its record* says, and go on to the next row only when the check passes. `lets-go` SHALL read a row's record when it reaches the row, not before, because a step run in this round changes the records the next row reads.
+After *Set the question mode*, on the change's branch, `lets-go` SHALL run `lets go records <name>` from the repo root, once, before the walk. It SHALL act on what the command prints, in this order:
+
+1. When the command exits non-zero, `lets-go` SHALL show the user its stderr, stop, and run no step.
+2. When the `pull-request` key is `MERGED` or `CLOSED`, `lets-go` SHALL stop as *A closed pull request ends the run* says.
+3. When the `disagreements` key is not empty, `lets-go` SHALL stop as *Records that disagree stop the run* says.
+
+Then `lets-go` SHALL walk the step table from the top: plan, review plan, build, review build. The step table SHALL have no row for shape: shape runs before the walk, in *Run the shape step*, and *Check the issue* prints its `Skipped shape` or `Done shape` line. At each row, the row's step SHALL be done when the `done` key of the command's latest output maps the row's *Step* key to `true`, and not done when it maps it to `false`. `lets-go` SHALL not run `git status`, `gh pr view` or `openspec instructions apply` to decide whether a step is done, and SHALL not restate a done test: *go-records* says each one. The step table SHALL not restate one either. A done step SHALL print its line, as *A skipped step's line carries its evidence and date* says, and run no command. An unfinished step SHALL run, as *Each step runs through lets delegate step* says. Its report SHALL be read as *A run ends on done, failed, or a repeated question* says. After a `done` report, the walk SHALL run `lets go records <name>` again and check the report, as *A done report is checked against its record* says, and go on to the next row only when the check passes. The rows after it SHALL use that newer output, because the step changed the records they read. A row that is done reads the latest output and runs the command no more: no step has run since that output.
 
 #### Scenario: A branch with no change
-- **WHEN** the branch `lets-go-chore` has no `openspec/changes/lets-go-chore/` folder and no archive folder
+- **WHEN** `lets go records lets-go-chore` exits 0 with `"disagreements":[]`, `"pull-request":null` and `done` mapping every step to `false`
 - **THEN** the first step the walk runs is plan, and `lets-go` prints only the shape skip line before it
 
 #### Scenario: A plan in progress
-- **WHEN** `openspec instructions apply --change lets-go-chore --json` says `blocked`
+- **WHEN** the change state is `blocked`, so `lets go records lets-go-chore` maps `plan` to `false`
 - **THEN** the first step the walk runs is plan
 
+#### Scenario: A name that ends another change's name
+- **WHEN** the change is `go-chore`, the archive holds `2026-11-04-lets-go-chore` and no folder `<YYYY-MM-DD>-go-chore`, and `lets go records go-chore` maps `plan` to `false`
+- **THEN** the first step the walk runs for `go-chore` is plan
+
 #### Scenario: A ready plan
-- **WHEN** the state is `ready`, the change's `.openspec.yaml` says `schema: lets-standard`, and the pull request's body has no **Plan review** section
-- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, and runs build after review plan reports `done`
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `done` maps `plan` to `true` and the other steps to `false`
+- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, runs `lets go records lets-go-chore` again after review plan reports `done`, and runs build when that output maps `build` to `false`
 
 #### Scenario: Every task ticked
-- **WHEN** the state is `all_done`, and the pull request's **Plan review** section covers the plan
+- **WHEN** `done` maps `plan`, `review-plan` and `build` to `true`, and `review-build` to `false`
 - **THEN** `lets-go` prints four skip lines, then runs review build
 
 #### Scenario: An archived change
-- **WHEN** `openspec/changes/archive/2026-11-04-lets-go-chore` exists, and no `openspec/changes/lets-go-chore/` folder does
-- **THEN** every step is done, and `lets-go` runs none
-
-#### Scenario: A name that ends another change's name
-- **WHEN** the change is `go-chore`, and the archive holds `2026-11-04-lets-go-chore` and no folder `<YYYY-MM-DD>-go-chore`
-- **THEN** `lets-go` finds no archive folder for `go-chore`
+- **WHEN** `done` maps every step to `true`, and `disagreements` is `[]`
+- **THEN** `lets-go` prints a skip line for each of the four rows, and runs no step
 
 #### Scenario: A built change whose review is missing
-- **WHEN** the state is `all_done`, the change's `.openspec.yaml` says `schema: lets-standard`, and the pull request's body has no **Plan review** section
-- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, prints `Skipped build: every task is ticked, last task commit <date> (<sha>).` with the last task commit, and runs review build
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `done` maps `plan` and `build` to `true`, and `review-plan` and `review-build` to `false`
+- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, prints `Skipped build: every task is ticked, last task commit <date> (<sha>).` with the `build` record of the output after review plan's `done` report, and runs review build
 
 #### Scenario: A review round adds a task
-- **WHEN** the plan row read `all_done`, the review plan step ran in this run, and its `REVISE` round added an unticked task to `tasks.md` before its `APPROVE`
-- **THEN** the build row reads the state again, finds `ready`, and runs build instead of printing `Skipped build:`
+- **WHEN** the output before the walk mapped `build` to `true`, the review plan step ran in this run, and its `REVISE` round added an unticked task to `tasks.md` before its `APPROVE`, so the output after its `done` report maps `build` to `false`
+- **THEN** `lets-go` runs build instead of printing `Skipped build:`
+
+#### Scenario: An unknown change state
+- **WHEN** `lets go records lets-go-chore` exits 4, and its stderr names the state `no_tasks` and holds the CLI's `instruction`
+- **THEN** `lets-go` shows that stderr, stops, and runs no step
+
+#### Scenario: The walk runs no done test itself
+- **WHEN** a reader reads *Walk the step table*
+- **THEN** the reader finds `lets go records <name>`, and does not find `gh pr view <name> --json number,url,state,isDraft,body` or `openspec instructions apply`
 
 #### Scenario: The step table has no done column
 - **WHEN** a reader reads the step table of `lets-go`
 - **THEN** its header has no *Done when* column
 
 ### Requirement: A skipped step's line carries its evidence and date
-Each done step SHALL print one line when the walk reaches its row, in step order. `<date>` SHALL be the author date of the commit named, as `YYYY-MM-DD`, from `git log`'s `%as`. `<sha>` SHALL be its short hash, from `%h`. The step table names each step's record. The lines and their reads are:
+Each done step SHALL print one line when the walk reaches its row, in step order. When the walk settles a row as done before this run, `lets-go` SHALL fill the row's Skip line from the record under the row's *Step* key, in the latest output of `lets go records <name>`: `<date>` from the record's `date`, `<sha>` from its `commit`, `<pr>` from its `pr` and `<verdict>` from its `verdict`. The latest output is the one from before the walk, or from after the last `done` report, so it holds the records as they are when the walk reaches the row. It SHALL not run `git log`, or cut a section out of the pull request's body, to fill a Skip line. The step table names each step's record. The lines and their records are:
 
-- Plan: `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).`, from `git log -1 --diff-filter=A --format='%h %as' -- openspec/changes/<name>/tasks.md`.
-- Review plan: `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, from the **Plan review** section and `git log -1 --format=%as <sha>`, as *Review plan runs as a step, or is not in the route* says.
-- Build: `Skipped build: every task is ticked, last task commit <date> (<sha>).`, from `git log -1 --diff-filter=M --format='%h %as' -- openspec/changes/<name>/tasks.md`.
-- Review build: `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.` Its read is `git log -1 --diff-filter=A --format='%h %as' -- openspec/changes/archive/<date>-<name>/tasks.md`, with the pull request read earlier. The line is the same on every flow.
+- Plan: `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).`, from the `plan` record, the commit that added `openspec/changes/<name>/tasks.md`.
+- Review plan: `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, from the `review-plan` record, as *Review plan runs as a step, or is not in the route* says. On `lets-minimal` the line is `Skipped review plan: not in the lets-minimal route.`, and `lets-go` reads no record for it.
+- Build: `Skipped build: every task is ticked, last task commit <date> (<sha>).`, from the `build` record, the last commit that changed `openspec/changes/<name>/tasks.md`.
+- Review build: `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`, from the `review-build` record, the commit that added the archive folder's `tasks.md`, and the pull request. The line is the same on every flow.
 
-The same `git log` commands SHALL date plan and build after archive, because the old path's history holds the add and the ticks. The shape line is set by its own requirement.
+The record of plan and of build SHALL be the same after archive as before, as *go-records* says. A `null` record for a step that is done is a disagreement that the command reports, as *Records that disagree stop the run* says, so the walk stops before it reaches the row. The shape line is set by its own requirement.
 
 #### Scenario: A skipped propose
-- **WHEN** commit `2bbc7d0` of 2026-11-03 added `openspec/changes/lets-go-chore/tasks.md`
+- **WHEN** commit `2bbc7d0` of 2026-11-03 added `openspec/changes/lets-go-chore/tasks.md`, so `lets go records lets-go-chore` prints the `plan` record `{"commit":"2bbc7d0","date":"2026-11-03"}`
 - **THEN** `lets-go` prints `Skipped plan: the plan is ready, tasks.md committed 2026-11-03 (2bbc7d0).`
 
 #### Scenario: A skipped apply
-- **WHEN** the last commit that modified `openspec/changes/lets-go-chore/tasks.md` is `3222c70` of 2026-11-03
+- **WHEN** the last commit that modified `openspec/changes/lets-go-chore/tasks.md` is `3222c70` of 2026-11-03, so the `build` record is `{"commit":"3222c70","date":"2026-11-03"}`
 - **THEN** `lets-go` prints `Skipped build: every task is ticked, last task commit 2026-11-03 (3222c70).`
 
 #### Scenario: A skipped apply review
-- **WHEN** commit `1d253bd` of 2026-11-04 added `openspec/changes/archive/2026-11-04-lets-go-chore/tasks.md`, and pull request #167 is open and not a draft
+- **WHEN** commit `1d253bd` of 2026-11-04 added `openspec/changes/archive/2026-11-04-lets-go-chore/tasks.md`, pull request #167 is open and not a draft, and the `review-build` record is `{"commit":"1d253bd","date":"2026-11-04","pr":167}`
 - **THEN** `lets-go` prints `Skipped review build: archived 2026-11-04 (1d253bd); pull request #167 is ready for review.`
 
 #### Scenario: A rebased branch
 - **WHEN** the branch was rebased after the last task commit, so its committer date is today
-- **THEN** the build skip line's date is the commit's author date, not today
+- **THEN** the build skip line's date is the `build` record's `date`, the commit's author date, not today
 
 #### Scenario: A skipped review build on the minimal flow
-- **WHEN** `openspec/config.yaml` says `schema: lets-minimal`, the archive folder exists, and pull request #167 is ready for review with no `Code review` section
+- **WHEN** `openspec/config.yaml` says `schema: lets-minimal`, `lets go records lets-go-chore` maps every step to `true` with `"disagreements":[]`, and the `review-build` record is `{"commit":"1d253bd","date":"2026-11-04","pr":167}`
 - **THEN** `lets-go` prints the same `Skipped review build:` line, and no disagreement
 
+#### Scenario: Each row reads the records again
+- **WHEN** the walk settles plan as done, then runs the review plan step in this run, then settles build as done
+- **THEN** `lets-go` runs `lets go records <name>` twice, before the walk and after review plan's `done` report, fills the build line from the second output, and runs no `git log` command for either line
+
+#### Scenario: The command fails
+- **WHEN** `lets go records lets-go-chore` exits 4 before the walk, with `lets go: gh pr view: HTTP 502` on stderr
+- **THEN** `lets-go` shows that stderr, stops, and runs no step
+
 ### Requirement: Records that disagree stop the run
-When the records disagree, `lets-go` SHALL print `Records disagree:` and what it found, say what to fix by hand, and stop before any step. It SHALL repair nothing. These are disagreements:
+When the records disagree, `lets-go` SHALL print `Records disagree:` and what it found, say what to fix by hand, and stop before any step. It SHALL repair nothing. `lets-go` SHALL find a disagreement in one of two ways:
 
-- `git status --porcelain` lists a path outside `.workspace/`;
-- the local branch and `origin/<name>` have diverged;
-- a change folder and an archive folder exist for the same name;
-- an archive folder exists but the pull request is missing or is a draft, or, when the `schema:` line of `openspec/config.yaml` is `lets-standard`, has no `Code review` section;
-- an archive folder exists, the schema is not `lets-minimal`, and the pull request's body has no **Plan review** section with a `Reviewed:` line and a `- **Verdict:**` line;
-- `openspec/changes/<name>/brainstorm.md` is committed but the branch has no open pull request;
-- a `git log` read for a skipped step finds no commit.
+- the local branch and `origin/<name>` have diverged, which `lets-go` finds when `git merge --ff-only origin/<name>` cannot fast-forward;
+- `lets go records <name>` prints an entry under its `disagreements` key, for one of the rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`, as *go-records* says.
 
-A built change that is not archived, and whose pull request has no **Plan review** section, is not a disagreement: the walk reaches review plan before build, and runs it. Once the change is archived, no step can write the section.
+For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand that `references/records.md` gives for the entry's `row`. `references/records.md` SHALL give one fix for each of the six rows, under the row's name, and one for the diverged branch. `lets-go` SHALL not restate when a row matches.
 
 #### Scenario: A dirty tree
-- **WHEN** `git status --porcelain` lists `skills/lets-go/SKILL.md`
-- **THEN** `lets-go` prints `Records disagree:`, names the path, says to commit or discard it, and runs no step
+- **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"dirty-tree","found":"skills/lets-go/SKILL.md"}`
+- **THEN** `lets-go` prints `Records disagree:`, names `skills/lets-go/SKILL.md`, says to commit or discard it, and runs no step
 
 #### Scenario: A diverged branch
 - **WHEN** the local branch `lets-go-chore` and `origin/lets-go-chore` each have a commit the other lacks
 - **THEN** `lets-go` prints `Records disagree:`, says the branch and `origin` have diverged, and runs no step
 
 #### Scenario: Archived, but the pull request is a draft
-- **WHEN** the archive folder exists and `gh pr view` says `isDraft` is `true`
-- **THEN** `lets-go` prints `Records disagree:`, says the change is archived but the pull request is a draft, and runs no step
+- **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"archive-not-ready","found":"isDraft: true"}`
+- **THEN** `lets-go` prints `Records disagree:`, names `isDraft: true`, says to mark the pull request ready as `lets-review-build` does or revert the archive commit, and runs no step
 
 #### Scenario: A committed brainstorm with no pull request
-- **WHEN** `openspec/changes/lets-go-chore/brainstorm.md` is committed, the state is `blocked`, and `gh pr view lets-go-chore` finds no pull request
-- **THEN** `lets-go` prints `Records disagree:`, says the brainstorm is committed but the branch has no pull request, and runs no step
+- **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"brainstorm-without-pull-request","found":"openspec/changes/lets-go-chore/brainstorm.md"}`
+- **THEN** `lets-go` prints `Records disagree:`, names the path, says to push the branch and open the draft pull request, and runs no step
 
 #### Scenario: A read that finds no commit
-- **WHEN** the state is `ready`, the tree is clean, and `git log -1 --diff-filter=A --format='%h %as' -- openspec/changes/<name>/tasks.md` prints nothing
-- **THEN** `lets-go` prints `Records disagree:`, names that command, and runs no step
+- **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"null-record","found":"plan"}`
+- **THEN** `lets-go` prints `Records disagree:`, names the `plan` record of `lets go records lets-go-chore`, and runs no step
+
+#### Scenario: Two disagreements
+- **WHEN** `lets go records lets-go-chore` prints a `dirty-tree` entry and a `change-and-archive` entry
+- **THEN** `lets-go` prints `Records disagree:`, names what each entry found with its fix, and runs no step
+
+#### Scenario: No review plan record on the minimal flow
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-minimal`, and `lets go records lets-go-chore` prints `"review-plan":null`, maps `review-plan` to `true` under `done`, and prints `"disagreements":[]`
+- **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.`, and no `Records disagree:` line
 
 #### Scenario: A new branch with no pull request
-- **WHEN** the branch has no change folder and no pull request
+- **WHEN** `lets go records lets-go-chore` prints `"disagreements":[]` and `"pull-request":null`, and maps every step to `false`
 - **THEN** `lets-go` prints no disagreement, and the first step the walk runs is plan
 
 #### Scenario: A built change with no plan review
-- **WHEN** the state is `all_done`, the change's `.openspec.yaml` says `schema: lets-standard`, and the pull request's body has no **Plan review** section
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `lets go records lets-go-chore` prints `"disagreements":[]` and maps `plan` and `build` to `true` and `review-plan` to `false`
 - **THEN** `lets-go` prints no `Records disagree:` line, and runs review plan as *lets-go walks the step table* says
 
 #### Scenario: An archived change on the minimal flow
-- **WHEN** `openspec/config.yaml` says `schema: lets-minimal`, the archive folder exists, and the pull request is ready for review with no `Code review` section
+- **WHEN** `openspec/config.yaml` says `schema: lets-minimal`, the archive folder exists, the pull request is ready for review with no `Code review` section, and `lets go records lets-go-chore` prints `"disagreements":[]`
 - **THEN** `lets-go` prints no disagreement, and runs no step
 
 #### Scenario: An archived change with no plan review
-- **WHEN** the change's schema is `lets-standard`, the archive folder exists, and pull request #167 is ready for review with a **Code review** section and no **Plan review** section
+- **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"archive-without-plan-review","found":"no Plan review section"}`
 - **THEN** `lets-go` prints `Records disagree:`, says the pull request has no Plan review section, and runs no step
 
 #### Scenario: An archived change on the standard flow with no code review
-- **WHEN** `openspec/config.yaml` says `schema: lets-standard`, the archive folder exists, and the pull request is ready for review with no `Code review` section
+- **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"archive-not-ready","found":"no Code review section"}`
 - **THEN** `lets-go` prints `Records disagree:`, says the pull request has no Code review section, and runs no step
 
+#### Scenario: Each row has a fix
+- **WHEN** a reader reads `references/records.md`
+- **THEN** the reader finds `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`, each with what to fix by hand, and a fix for a diverged branch
+
 ### Requirement: A closed pull request ends the run
-When the pull request's `state` is `MERGED`, `lets-go` SHALL say the change is merged and the run is finished, and stop. When its `state` is `CLOSED`, `lets-go` SHALL say the change was rejected and there is nothing to resume, and stop. Neither SHALL count as a disagreement, and neither SHALL run a step. The skill SHALL say when these stops run. They run only when the change's branch still exists and the run can find its issue. That happens in three cases: a stacked pull request merged into the branch below it; a pull request closed without merging; or a closed issue the user names on the default branch, whose branch is still there. In the first two cases the issue stays open.
+When the `pull-request` key of `lets go records <name>` is `MERGED`, `lets-go` SHALL say the change is merged and the run is finished, and stop. When it is `CLOSED`, `lets-go` SHALL say the change was rejected and there is nothing to resume, and stop. Neither SHALL count as a disagreement, and neither SHALL run a step. `lets-go` SHALL check the `pull-request` key before the `disagreements` key, so a merged or closed change that also has a disagreement ends with this stop. The skill SHALL say when these stops run. They run only when the change's branch still exists and the run can find its issue. That happens in three cases: a stacked pull request merged into the branch below it; a pull request closed without merging; or a closed issue the user names on the default branch, whose branch is still there. In the first two cases the issue stays open.
 
 #### Scenario: A merged pull request
-- **WHEN** `gh pr view lets-go-chore` says `state` is `MERGED`
+- **WHEN** `lets go records lets-go-chore` prints `"pull-request":"MERGED"`
 - **THEN** `lets-go` says the change is merged, and runs no step
 
 #### Scenario: A rejected pull request
-- **WHEN** `gh pr view lets-go-chore` says `state` is `CLOSED`
+- **WHEN** `lets go records lets-go-chore` prints `"pull-request":"CLOSED"`
 - **THEN** `lets-go` says the change was rejected, and runs no step
+
+#### Scenario: A merged pull request with a dirty tree
+- **WHEN** `lets go records lets-go-chore` prints `"pull-request":"MERGED"` and a `dirty-tree` entry
+- **THEN** `lets-go` says the change is merged, prints no `Records disagree:` line, and runs no step
 
 #### Scenario: A stacked pull request merged into its base
 - **WHEN** pull request #214 for `lets-go-one-rule-once` merged into `lets-go-procedures-return`, its issue #202 is still open, and the user runs `lets-go` on the branch `lets-go-one-rule-once`
-- **THEN** `lets-go` finds #202 by the branch name, reads `MERGED`, says the change is merged, and runs no step
+- **THEN** `lets-go` finds #202 by the branch name, reads `"pull-request":"MERGED"` from `lets go records lets-go-one-rule-once`, says the change is merged, and runs no step
 
 ### Requirement: lets-go runs for a Chore, a Bug or a Story
 `lets-go` SHALL run on the repository's default branch, or on a change's branch. A change's branch is a branch named after the change, whose issue `lets-go` finds as *lets-go takes one issue number or an idea* says. On any other branch it SHALL say that `lets-go` runs on the default branch or on a change's branch, and stop. It SHALL run for an issue whose Kind is Chore, Bug or Story. It SHALL run for an issue of any other Kind but Epic as for a Story. It SHALL also run for an idea or an unshaped issue, which the shape step turns into one. It SHALL add no Kind check of its own: an Epic starts an epic run where *Confirm the packet* returns `epic`, as *An epic run starts on an epic with open stories* says. For a Story with a parent, it SHALL read the parent's **Shared decisions** as *Confirm the packet* says, because *Route* needs them. When a procedure returns a result that ends the run, such as `unresolved` for a glossary prerequisite, `lets-go` SHALL stop as the part that ran it says.
@@ -600,7 +643,7 @@ In `ask` mode, when a report's outcome is `needs-input`, `lets-go` SHALL ask the
 - **THEN** `lets-go` asks the user that question alone, as it does at `auto`
 
 ### Requirement: lets-go takes one issue number or an idea
-`lets-go` SHALL take one issue number, or an idea in words, or nothing. An issue number here is any item key of the backlog provider. A request names an issue when, after a question mode word is taken off, it is one word and `lets backlog key -- '<word>'` returns a `key`, with each `'` in the word written as `'\''`. That key SHALL be `<i>`. When `key` is `null`, the request SHALL be words. When the command returns an `error`, `lets-go` SHALL stop as *A backlog error stops the run* says. With the GitHub backlog provider, `#149` and `149` name the issue whose key is `149`. A leading or trailing `ask` or `auto` SHALL name the question mode when the rest of the request is a number or nothing. When the rest is words on the default branch, `lets-go` SHALL ask the user whether that word names the question mode or is part of the idea, and show both readings. It SHALL ask in either mode, before *Start from an idea* runs. Only when the user says the word names the question mode SHALL `lets-go` take it off, as the question mode. Otherwise the word SHALL stay in the idea, and *Set the question mode* SHALL take the question mode from its next source. On the default branch, every other request with words SHALL be the idea, kept word for word. When the idea holds no letter or digit, in any script, `lets-go` SHALL say that an idea needs at least one letter or digit, and stop. It SHALL stop before the discovery query and the title search, claiming nothing and running no step. On the default branch, when the request holds neither a number nor words, `lets-go` SHALL take `next`: the third case of *Find the source of demand*, over the whole backlog. That case keeps its rank, and its *Check the prerequisite* and *Confirm the packet* on each candidate, as *Only an idea or a named issue goes to the shape step* says. `lets-go` SHALL print `Picked #<i>: <title>, the next ready issue.` and go on from the blocker read with that issue as `<i>`. When the case returns `nothing-ready`, `lets-go` SHALL say the backlog has nothing ready, suggest the `lets-shape` skill, and stop, claiming nothing. On a change's branch, when it is given no number, it SHALL find the issue by the branch name. It SHALL run `lets backlog find <branch>` and keep the issues whose title starts with `<branch> — `. Exactly one match SHALL be the issue. Otherwise it SHALL say that it needs the issue number, and stop. When it is given a number on a change's branch, that issue's title SHALL start with `<branch> — `. If it does not, `lets-go` SHALL say the issue and the branch do not match, and stop. When it is given words on a change's branch, it SHALL say that an idea needs the default branch, and stop. It SHALL take an issue number as *Find the source of demand* takes a named issue. It SHALL take an idea as that section takes described work.
+`lets-go` SHALL take one issue number, or an idea in words, or nothing. An issue number here is any item key of the backlog provider. A request names an issue when, after a question mode word is taken off, it is one word and `lets backlog key -- '<word>'` returns a `key`, with each `'` in the word written as `'\''`. That key SHALL be `<i>`. When `key` is `null`, the request SHALL be words. When the command returns an `error`, `lets-go` SHALL stop as *A backlog error stops the run* says. With the GitHub backlog provider, `#149` and `149` name the issue whose key is `149`. A leading or trailing `ask` or `auto` SHALL name the question mode when the rest of the request is a number or nothing. When the rest is words on the default branch, `lets-go` SHALL ask the user whether that word names the question mode or is part of the idea, and show both readings. It SHALL ask in either mode, before *Start from an idea* runs. Only when the user says the word names the question mode SHALL `lets-go` take it off, as the question mode. Otherwise the word SHALL stay in the idea, and *Set the question mode* SHALL take the question mode from its next source. On the default branch, every other request with words SHALL be the idea, kept word for word. For an idea on the default branch, `lets-go` SHALL first run `lets go shape-name --idea` with the idea as one argument in single quotes, with each `'` in it written as `'\''`. When the command exits non-zero, `lets-go` SHALL show the user its stderr, which for an idea with no letter or digit in any script says that an idea needs at least one letter or digit, and stop. It SHALL stop before the discovery query and the title search, claiming nothing and running no step. Otherwise the `name` it prints SHALL be the idea's `<shape-name>`, and its `answers` the idea's answers file. On the default branch, when the request holds neither a number nor words, `lets-go` SHALL take `next`: the third case of *Find the source of demand*, over the whole backlog. That case keeps its rank, and its *Check the prerequisite* and *Confirm the packet* on each candidate, as *Only an idea or a named issue goes to the shape step* says. `lets-go` SHALL print `Picked #<i>: <title>, the next ready issue.` and go on from the blocker read with that issue as `<i>`. When the case returns `nothing-ready`, `lets-go` SHALL say the backlog has nothing ready, suggest the `lets-shape` skill, and stop, claiming nothing. On a change's branch, when it is given no number, it SHALL find the issue by the branch name. It SHALL run `lets backlog find <branch>` and keep the issues whose title starts with `<branch> — `. Exactly one match SHALL be the issue. Otherwise it SHALL say that it needs the issue number, and stop. When it is given a number on a change's branch, that issue's title SHALL start with `<branch> — `. If it does not, `lets-go` SHALL say the issue and the branch do not match, and stop. When it is given words on a change's branch, it SHALL say that an idea needs the default branch, and stop. It SHALL take an issue number as *Find the source of demand* takes a named issue. It SHALL take an idea as that section takes described work.
 
 #### Scenario: Neither a number nor words
 - **WHEN** the user runs `lets-go` alone on the default branch, and `next` finds `#149 lets-go-chore — ...` as the first ready issue
@@ -632,11 +675,11 @@ In `ask` mode, when a report's outcome is `needs-input`, `lets-go` SHALL ask the
 
 #### Scenario: An idea with no letters or digits
 - **WHEN** the user runs `lets-go ???` on the default branch
-- **THEN** `lets-go` says that an idea needs at least one letter or digit, and stops, claiming nothing, before the discovery query and the title search
+- **THEN** `lets go shape-name --idea '???'` exits 2, and `lets-go` shows `lets go: an idea needs at least one letter or digit`, and stops, claiming nothing, before the discovery query and the title search
 
 #### Scenario: Letters in another script
 - **WHEN** the user runs `lets-go ログを直す` on the default branch
-- **THEN** the idea is `ログを直す`, and the run goes to *Start from an idea*
+- **THEN** the idea is `ログを直す`, its `<shape-name>` is `idea-ログを直す-bffc2164`, and the run goes to *Start from an idea*
 
 #### Scenario: No issue number on a change's branch
 - **WHEN** the user runs `lets-go` with no issue number on the branch `lets-go-chore`, and one open issue's title starts with `lets-go-chore — `
@@ -671,15 +714,15 @@ In `ask` mode, when a report's outcome is `needs-input`, `lets-go` SHALL ask the
 - **THEN** `lets-go` shows the error's `message`, claims nothing and runs no step
 
 ### Requirement: The shape step shapes an idea or an unshaped issue
-`lets-go` SHALL run a step named `shape` when the request is an idea that no existing issue matches. It SHALL also run it when *Confirm the packet* returns `needs-shape` for an issue the user named, as *Only an idea or a named issue goes to the shape step* says, and for an epic the user named, as *An epic run shapes an empty epic first* and *An epic run finishes a stopped discovery before it builds* say. For an epic whose stopped Finalize *A stopped discovery resumes from its parent issue* found through another input's answers, the step SHALL run for that input, under that input's `<shape-name>`. It SHALL run that step as *Each step runs through lets delegate step* says, with `--for shape`, on the default branch, before any branch or change exists. The shape step SHALL run at most once per run. After it, a `needs-shape` result SHALL make `lets-go` say to run `lets-shape` on `#<i>`, and stop. `<shape-name>` SHALL be `issue-<i>` for an existing issue, and `idea-<slug>` for an idea. `<slug>` SHALL be built this way: split the idea on white space; lower-case each word; keep only its letters and digits; drop a word left empty; join the first five words with hyphens, or all of them when there are fewer. Once the shape step reports `done` or `failed`, `lets-go` SHALL remove `.workspace/lets-go/<shape-name>-shape-answers.yaml`. When the step ran for an epic `#<i>` whose `Input:` line names another input, `lets-go` SHALL also remove that input's answers file, under its own `<shape-name>`, and, for an idea, only when that input's prompt file holds that idea: otherwise a stopped round of that input leaves answers that *A stopped discovery resumes from its parent issue* finds when the run goes back to *Check the issue*. When the step reports `done` with an `epic #<parent>` line, `lets-go` SHALL also remove `.workspace/lets-go/issue-<parent>-shape-answers.yaml`, whatever input the step ran for: a stopped round of `lets-go #<parent>` may have left answers there. Before it writes the shape prompt for an idea, when `.workspace/lets-go/<shape-name>-shape-prompt.md` exists and holds another idea, `lets-go` SHALL remove that answers file too. The step SHALL run `lets-shape` on the idea or on `#<i>`, with the prompt that *lets go step-prompt prints the shape prompt for an issue or an idea* in the `go-step-prompt` capability describes. `lets-shape` SHALL pick its path as the `discovery-checkpoints` capability says: it shapes the work as one issue, to the end of its comment reads, its reply and its glossary handoff, or runs discovery when the work is too large, as *The shape step runs discovery only after a yes* says. For an idea that the title search already checked, the step SHALL run no second title search. The step SHALL create no change and no change branch, and SHALL end on the default branch with a clean tree, except the discovery maps, `openspec/discovery.md` and the files under `openspec/discovery/`, when discovery ran; a glossary holding branch that `lets-shape` makes is allowed. The packet confirmation, the question about which product an idea belongs to, and the question that moves the map for a second product SHALL reach `lets-go` with no recommendation, so `lets-go` asks the user in either mode. The first evidence line of a `done` report SHALL be `issue #<i>: <title>` for one issue. When discovery filed stories, it SHALL be `epic #<parent>: <title>`, followed by `story #<story>: <title>` lines. When the step reports `done` for one issue, `lets-go` SHALL read `<i>` from that first evidence line. When it reports `done` for a parent and stories, `lets-go` SHALL take the parent as `<i>`, and go on as *A shape step that files a parent goes on as an epic run* says. A `done` report whose first evidence line is in neither form SHALL count as `failed`, with a reason that says the shape step named no issue. After a `done` report, Start SHALL go on from its blocker read with `<i>`, as for an issue number or an epic's number, and the shape line SHALL be `Done shape: <date>. <evidence>`. When the step reports `failed`, `lets-go` SHALL print `Failed shape: <reason>`, say to run `lets-shape` on the idea or the issue, name no branch, and stop. When exit 3 sends the step to a subagent, the subagent SHALL work on the default branch.
+`lets-go` SHALL run a step named `shape` when the request is an idea that no existing issue matches. It SHALL also run it when *Confirm the packet* returns `needs-shape` for an issue the user named, as *Only an idea or a named issue goes to the shape step* says, and for an epic the user named, as *An epic run shapes an empty epic first* and *An epic run finishes a stopped discovery before it builds* say. For an epic whose stopped Finalize *A stopped discovery resumes from its parent issue* found through another input's answers, the step SHALL run for that input, under that input's `<shape-name>`. It SHALL run that step as *Each step runs through lets delegate step* says, with `--for shape`, on the default branch, before any branch or change exists. The shape step SHALL run at most once per run. After it, a `needs-shape` result SHALL make `lets-go` say to run `lets-shape` on `#<i>`, and stop. `lets-go` SHALL take an input's `<shape-name>` and answers file from `lets go shape-name`: the `name` and `answers` it prints for `--issue <i>` for an issue, or for `--idea` with the idea. It SHALL build no shape name itself. Once the shape step reports `done` or `failed`, `lets-go` SHALL remove `.workspace/lets-go/<shape-name>-shape-answers.yaml`. When the step ran for an epic `#<i>` whose `Input:` line names another input, `lets-go` SHALL also remove that input's answers file, the `answers` that `lets go shape-name` prints for that input: otherwise a stopped round of that input leaves answers that *A stopped discovery resumes from its parent issue* finds when the run goes back to *Check the issue*. When the step reports `done` with an `epic #<parent>` line, `lets-go` SHALL also remove the answers file of `#<parent>`, the `answers` that `lets go shape-name --issue <parent>` prints, whatever input the step ran for: a stopped round of `lets-go #<parent>` may have left answers there. The step SHALL run `lets-shape` on the idea or on `#<i>`, with the prompt that *lets go step-prompt prints the shape prompt for an issue or an idea* in the `go-step-prompt` capability describes. `lets-shape` SHALL pick its path as the `discovery-checkpoints` capability says: it shapes the work as one issue, to the end of its comment reads, its reply and its glossary handoff, or runs discovery when the work is too large, as *The shape step runs discovery only after a yes* says. For an idea that the title search already checked, the step SHALL run no second title search. The step SHALL create no change and no change branch, and SHALL end on the default branch with a clean tree, except the discovery maps, `openspec/discovery.md` and the files under `openspec/discovery/`, when discovery ran; a glossary holding branch that `lets-shape` makes is allowed. The packet confirmation, the question about which product an idea belongs to, and the question that moves the map for a second product SHALL reach `lets-go` with no recommendation, so `lets-go` asks the user in either mode. The first evidence line of a `done` report SHALL be `issue #<i>: <title>` for one issue. When discovery filed stories, it SHALL be `epic #<parent>: <title>`, followed by `story #<story>: <title>` lines. When the step reports `done` for one issue, `lets-go` SHALL read `<i>` from that first evidence line. When it reports `done` for a parent and stories, `lets-go` SHALL take the parent as `<i>`, and go on as *A shape step that files a parent goes on as an epic run* says. A `done` report whose first evidence line is in neither form SHALL count as `failed`, with a reason that says the shape step named no issue. After a `done` report, Start SHALL go on from its blocker read with `<i>`, as for an issue number or an epic's number, and the shape line SHALL be `Done shape: <date>. <evidence>`. When the step reports `failed`, `lets-go` SHALL print `Failed shape: <reason>`, say to run `lets-shape` on the idea or the issue, name no branch, and stop. When exit 3 sends the step to a subagent, the subagent SHALL work on the default branch.
 
 #### Scenario: An idea no issue matches
 - **WHEN** the user runs `lets-go add a --quiet flag to lets sync`, and the search finds no open issue
-- **THEN** `lets-go` writes `.workspace/lets-go/idea-add-a-quiet-flag-to-shape-prompt.md`, and runs `lets delegate step run --for shape --name idea-add-a-quiet-flag-to-shape`
+- **THEN** `lets-go` writes `.workspace/lets-go/idea-add-a-quiet-flag-to-f1ade72f-shape-prompt.md`, and runs `lets delegate step run --for shape --name idea-add-a-quiet-flag-to-f1ade72f-shape`
 
 #### Scenario: A short idea with punctuation
 - **WHEN** the idea is `fix lets-sync — quiet output`
-- **THEN** `<shape-name>` is `idea-fix-letssync-quiet-output`: the dash alone is dropped, and four words are all there are
+- **THEN** `lets-go` runs `lets go shape-name --idea 'fix lets-sync — quiet output'`, and takes the `name` it prints, `idea-fix-letssync-quiet-output-ef93442d`, as `<shape-name>`
 
 #### Scenario: The shape prompt for an idea
 - **WHEN** `lets-go` writes the shape prompt for the idea `add a --quiet flag to lets sync`, after the title search found no match
@@ -698,20 +741,20 @@ In `ask` mode, when a report's outcome is `needs-input`, `lets-go` SHALL ask the
 - **THEN** the question carries no `recommendation`, and `lets-go` asks the user it
 
 #### Scenario: The answers file after shape
-- **WHEN** the shape step for `idea-add-a-quiet-flag-to` reports `done`, and `.workspace/lets-go/idea-add-a-quiet-flag-to-shape-answers.yaml` holds three pairs
-- **THEN** `lets-go` removes that file before it goes on, so a later idea with the same first five words starts with no answers
+- **WHEN** the shape step for `idea-add-a-quiet-flag-to-f1ade72f` reports `done`, and `.workspace/lets-go/idea-add-a-quiet-flag-to-f1ade72f-shape-answers.yaml` holds three pairs
+- **THEN** `lets-go` removes that file before it goes on, so the same idea typed again starts with no answers
 
 #### Scenario: An epic's round removes its named input's answers
-- **WHEN** a run for the idea `rewrite the backlog around a plugin model` stopped with #190 at `Discovery status: in-progress`, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` holds one pair and its prompt file holds that idea, and the user runs `lets-go #190`, whose shape step for #190 reports `done` for `epic #190`
-- **THEN** `lets-go` removes `.workspace/lets-go/issue-190-shape-answers.yaml` and `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml`, so the lookup back in *Check the issue* finds no discovery, and the epic run starts
+- **WHEN** a run for the idea `rewrite the backlog around a plugin model` stopped with #190 at `Discovery status: in-progress`, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` holds one pair, and the user runs `lets-go #190`, whose shape step for #190 reports `done` for `epic #190`
+- **THEN** `lets-go` removes `.workspace/lets-go/issue-190-shape-answers.yaml` and `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml`, so the lookup back in *Check the issue* finds no discovery, and the epic run starts
 
 #### Scenario: An idea's round removes the epic's own answers
 - **WHEN** a run for `lets-go #190` resumed #190 at `Discovery status: in-progress`, left `.workspace/lets-go/issue-190-shape-answers.yaml` holding one pair, and stopped, and the user then runs `lets-go rewrite the backlog around a plugin model`, the idea #190's `Input:` line names, whose shape step reports `done` for `epic #190`
-- **THEN** `lets-go` removes `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` and `.workspace/lets-go/issue-190-shape-answers.yaml`, so the lookup back in *Check the issue* finds no discovery, and the epic run starts
+- **THEN** `lets-go` removes `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` and `.workspace/lets-go/issue-190-shape-answers.yaml`, so the lookup back in *Check the issue* finds no discovery, and the epic run starts
 
 #### Scenario: Another idea with the same first five words
 - **WHEN** a run for `add a --quiet flag to lets sync` stopped at `needs-input`, and the user now runs `lets-go add a --quiet flag to lets status`
-- **THEN** `lets-go` removes `.workspace/lets-go/idea-add-a-quiet-flag-to-shape-answers.yaml` before it writes the prompt, and the first round carries no `--answers-file`
+- **THEN** the shape step runs under `idea-add-a-quiet-flag-to-cb62daa9-shape`, its first round carries no `--answers-file`, and `.workspace/lets-go/idea-add-a-quiet-flag-to-f1ade72f-shape-answers.yaml` stays as it was
 
 #### Scenario: Confirm the packet stops after shape
 - **WHEN** the shape step reported `done` for #181 in this run, and *Confirm the packet* then returns `needs-shape` because #181 has no Kind
@@ -738,7 +781,7 @@ In `ask` mode, when a report's outcome is `needs-input`, `lets-go` SHALL ask the
 - **THEN** the step's report is `needs-input` with the discovery question, and on `yes` discovery runs with #180 as its input, which stays open as `lets-shape` leaves it
 
 #### Scenario: The shape step in a subagent
-- **WHEN** `step run --for shape` exits 3 and its stderr names `.workspace/lets-delegate/idea-add-a-quiet-flag-to-shape.prompt.md`
+- **WHEN** `step run --for shape` exits 3 and its stderr names `.workspace/lets-delegate/idea-add-a-quiet-flag-to-f1ade72f-shape.prompt.md`
 - **THEN** `lets-go` runs a subagent with that prompt file on the default branch, and reads its `step-report` block
 
 ### Requirement: The shape report names the parent and the stories
@@ -757,9 +800,9 @@ When discovery filed stories, the shape step's `done` report SHALL hold, as its 
 - **THEN** `lets-go` treats the step as `failed`, with a reason that says the shape step named no story, and stops
 
 ### Requirement: A stopped discovery resumes from its parent issue
-A discovery can stop between rounds, or during Finalize. Finalize removes the parent's status line before it asks its own questions, so a stop during Finalize leaves a parent with no status line. To find an input's discovery, `lets-go` SHALL list the open parent issues with `lets-shape`'s query, `gh issue list --state open --limit 500 --search '"Input:" in:body' --json number,title,body`, and keep each whose `Input:` line names this input: the idea word for word for an idea, and `#<i>` or the issue's URL for an issue. When the input is an issue `#<i>` that is itself in that list, `lets-go` SHALL keep it too, whatever its `Input:` line names, as `lets-shape` does. A kept parent SHALL be this input's discovery when it says `Discovery status: in-progress`. It SHALL also be this input's discovery when it has no status line and an earlier shape round of this input left answers: `.workspace/lets-go/<shape-name>-shape-answers.yaml` holds at least one pair, and, for an idea, `.workspace/lets-go/<shape-name>-shape-prompt.md` holds this idea. A parent in neither state, such as an open epic whose discovery finished, SHALL NOT be this input's discovery.
+A discovery can stop between rounds, or during Finalize. Finalize removes the parent's status line before it asks its own questions, so a stop during Finalize leaves a parent with no status line. To find an input's discovery, `lets-go` SHALL list the open parent issues with `lets-shape`'s query, `gh issue list --state open --limit 500 --search '"Input:" in:body' --json number,title,body`, and keep each whose `Input:` line names this input: the idea word for word for an idea, and `#<i>` or the issue's URL for an issue. When the input is an issue `#<i>` that is itself in that list, `lets-go` SHALL keep it too, whatever its `Input:` line names, as `lets-shape` does. A kept parent SHALL be this input's discovery when it says `Discovery status: in-progress`. It SHALL also be this input's discovery when it has no status line and an earlier shape round of this input left answers: `.workspace/lets-go/<shape-name>-shape-answers.yaml` holds at least one pair. A parent in neither state, such as an open epic whose discovery finished, SHALL NOT be this input's discovery.
 
-An epic that discovery filed from another input names that input in its `Input:` line: an idea, or an issue `#<n>` that discovery split. A stop during Finalize leaves that input's answers, not the epic's. So when the input is an issue `#<i>` kept because it is itself in the list, its `Input:` line names another input, and it has no status line, `lets-go` SHALL also look for the answers of that named input: `.workspace/lets-go/<shape-name>-shape-answers.yaml` holds at least one pair, where `<shape-name>` is `idea-<slug>` for the idea, or `issue-<n>` for `#<n>`, and, for an idea, `.workspace/lets-go/<shape-name>-shape-prompt.md` holds that idea. When it finds them, the epic SHALL be this input's discovery, and the lookup SHALL return with it the named input, whose shape round the shape step resumes. When the epic's own answers, `.workspace/lets-go/issue-<i>-shape-answers.yaml`, also make it this input's discovery, `lets-go` SHALL take the answers file that changed last, and return the input whose answers they are: the round that stopped last is the one to resume. Otherwise the lookup SHALL return each discovery with this input. `lets-go` SHALL read no other file and run no other query for this. The answers file exists only on the machine where that round ran: on another machine, the lookup SHALL find no discovery for that epic.
+An epic that discovery filed from another input names that input in its `Input:` line: an idea, or an issue `#<n>` that discovery split. A stop during Finalize leaves that input's answers, not the epic's. So when the input is an issue `#<i>` kept because it is itself in the list, its `Input:` line names another input, and it has no status line, `lets-go` SHALL also look for the answers of that named input: `.workspace/lets-go/<shape-name>-shape-answers.yaml` holds at least one pair, where `<shape-name>` is the `name` that `lets go shape-name` prints for that input: with `--idea` and the idea, or with `--issue <n>` for `#<n>` and for an issue's URL that ends in `/issues/<n>`: `lets-go` SHALL pass the number, never the URL. When it finds them, the epic SHALL be this input's discovery, and the lookup SHALL return with it the named input, whose shape round the shape step resumes. When the epic's own answers, `.workspace/lets-go/issue-<i>-shape-answers.yaml`, also make it this input's discovery, `lets-go` SHALL take the answers file that changed last, and return the input whose answers they are: the round that stopped last is the one to resume. Otherwise the lookup SHALL return each discovery with this input. `lets-go` SHALL read no other file and run no other query for this. The answers file exists only on the machine where that round ran: on another machine, the lookup SHALL find no discovery for that epic.
 
 For an idea, `lets-go` SHALL run this lookup before the title search of *Start from an idea*. When it finds a discovery, `lets-go` SHALL say that a discovery of this idea is in progress at `#<parent>`, naming each parent it found, skip the title search, and run the shape step for the idea. The step resumes the discovery, or finishes its Finalize, because `lets-shape` matches the parent's `Input:` line to the idea, as the `discovery-checkpoints` capability says. When it finds none, `lets-go` SHALL run the title search. For an issue, *Start from an idea* does not run: when *Confirm the packet* returns `needs-shape` for `#<i>`, the shape step runs, and finds the parent whose `Input:` is `#<i>`. For an epic with open sub-issues, `lets-go` SHALL run this lookup for `#<epic>` before the epic run starts, as *An epic run finishes a stopped discovery before it builds* says. For a `complete` issue whose `Input:` line names the issue itself, the one story an empty epic became, `lets-go` SHALL run this lookup for it before it claims the issue, as *An epic run shapes an empty epic first* says. The answers file rules of *The shape step shapes an idea or an unshaped issue* SHALL hold: an idea retyped word for word keeps its answers, and a reworded idea starts with none and is a new input. The phases the parent already recorded are not lost either way.
 
@@ -768,15 +811,15 @@ For an idea, `lets-go` SHALL run this lookup before the title search of *Start f
 - **THEN** `lets-go` says a discovery of this idea is in progress at that parent, runs no title search, and runs the shape step, whose round resumes the parent at MoSCoW
 
 #### Scenario: An epic with answers under two inputs
-- **WHEN** a run for `rewrite the backlog around a plugin model` stopped with #190 at `Discovery status: in-progress` and left `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` holding one pair, a later run for `lets-go #190` stopped during Finalize and left `.workspace/lets-go/issue-190-shape-answers.yaml` holding the Phase 5 story table confirmed, and the user runs `lets-go #190`
+- **WHEN** a run for `rewrite the backlog around a plugin model` stopped with #190 at `Discovery status: in-progress` and left `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` holding one pair, a later run for `lets-go #190` stopped during Finalize and left `.workspace/lets-go/issue-190-shape-answers.yaml` holding the Phase 5 story table confirmed, and the user runs `lets-go #190`
 - **THEN** the lookup returns #190 with #190 as its shape input, because the epic's own answers file changed last, and the shape step runs under `issue-190-shape`
 
 #### Scenario: The same idea after a stop during Finalize
-- **WHEN** a run for `rewrite the backlog around a plugin model` stopped during Finalize, the open parent `Epic: plugin backlog` has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` holds the Phase 5 story table confirmed, and the user runs `lets-go rewrite the backlog around a plugin model` again
+- **WHEN** a run for `rewrite the backlog around a plugin model` stopped during Finalize, the open parent `Epic: plugin backlog` has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` holds the Phase 5 story table confirmed, and the user runs `lets-go rewrite the backlog around a plugin model` again
 - **THEN** `lets-go` says a discovery of this idea is in progress at that parent, runs no title search, asks no question, and runs the shape step, whose round finishes Finalize on that parent
 
 #### Scenario: A finished discovery of the same idea
-- **WHEN** the open epic `Epic: plugin backlog` has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` does not exist, and the user runs `lets-go rewrite the backlog around a plugin model`
+- **WHEN** the open epic `Epic: plugin backlog` has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` does not exist, and the user runs `lets-go rewrite the backlog around a plugin model`
 - **THEN** `lets-go` does not say a discovery is in progress, and runs the title search as usual
 
 #### Scenario: A reworded idea
@@ -788,20 +831,24 @@ For an idea, `lets-go` SHALL run this lookup before the title search of *Start f
 - **THEN** *Confirm the packet* returns `needs-shape` for #180, and the shape step's round resumes that parent
 
 #### Scenario: An idea's epic after a stop during Finalize
-- **WHEN** the lookup runs for `#190`, the open parent #190 has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/issue-190-shape-answers.yaml` does not exist, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` holds the Phase 5 story table confirmed, and `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-prompt.md` holds that idea
+- **WHEN** the lookup runs for `#190`, the open parent #190 has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/issue-190-shape-answers.yaml` does not exist, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` holds the Phase 5 story table confirmed
 - **THEN** the lookup returns #190, with the idea `rewrite the backlog around a plugin model` as the input whose round resumes
 
 #### Scenario: A split issue's epic after a stop during Finalize
 - **WHEN** the lookup runs for `#300`, the open parent #300 has `Input: #180` and no status line, and `.workspace/lets-go/issue-180-shape-answers.yaml` holds the Phase 5 story table confirmed
 - **THEN** the lookup returns #300, with `#180` as the input whose round resumes
 
+#### Scenario: A split issue's epic named by URL
+- **WHEN** the lookup runs for `#300`, the open parent #300 has `Input: https://github.com/sidereal-io/lets-spec/issues/180` and no status line, and `.workspace/lets-go/issue-180-shape-answers.yaml` holds the Phase 5 story table confirmed
+- **THEN** `lets-go` runs `lets go shape-name --issue 180`, and the lookup returns #300, with `#180` as the input whose round resumes
+
 #### Scenario: The answers are on another machine
-- **WHEN** the lookup runs for `#190`, the open parent #190 has `Input: rewrite the backlog around a plugin model` and no status line, and neither `.workspace/lets-go/issue-190-shape-answers.yaml` nor `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` exists
+- **WHEN** the lookup runs for `#190`, the open parent #190 has `Input: rewrite the backlog around a plugin model` and no status line, and neither `.workspace/lets-go/issue-190-shape-answers.yaml` nor `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` exists
 - **THEN** the lookup finds no discovery
 
 #### Scenario: Another idea's answers under the same name
-- **WHEN** the lookup runs for `#190`, the open parent #190 has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` holds one pair, and `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-prompt.md` holds `rewrite the backlog around a plugin store`
-- **THEN** the lookup finds no discovery
+- **WHEN** the lookup runs for `#190`, the open parent #190 has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-8839bea8-shape-answers.yaml`, the answers of `rewrite the backlog around a plugin store`, holds one pair, and neither `.workspace/lets-go/issue-190-shape-answers.yaml` nor `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` exists
+- **THEN** the lookup finds no discovery, and reads no prompt file
 
 #### Scenario: The input is itself the parent
 - **WHEN** the lookup runs for `#200`, and the open parent #200 says `Discovery status: in-progress — next phase: stories` with `Input: rewrite the backlog around a plugin model`
@@ -882,14 +929,14 @@ Every placeholder in `skills/lets-go/SKILL.md` and in each file in `skills/lets-
 - **THEN** the edit breaks this requirement, because Markdown would hide `<pr>`
 
 ### Requirement: Each placeholder in lets-go names one thing
-`skills/lets-go/SKILL.md` SHALL hold a `## Placeholders` section after the overview of its parts and before the first part. It SHALL hold a table with one row for each placeholder the skill uses, in `SKILL.md` or in a file in `skills/lets-go/references/`: the placeholder, the one thing it stands for, and where the run sets it. Each placeholder SHALL have one row, and SHALL name one thing everywhere in the skill. One thing SHALL have one placeholder. The names SHALL be these:
+`skills/lets-go/SKILL.md` SHALL hold a `## Placeholders` section after the overview of its parts and before the first part. It SHALL hold a table with one row for each placeholder that more than one section of the skill uses, in `SKILL.md` or in a file in `skills/lets-go/references/`: the placeholder, the one thing it stands for, and where the run sets it. A section is the text under one heading of any level, up to the next heading, and a line inside a code fence is never a heading; the `## Placeholders` section itself does not count as a use. A placeholder that only one section uses SHALL have no row. That section SHALL say what the placeholder stands for, at or before its first use there. Six placeholders that one section uses SHALL keep their rows: `<word>`, `<kebab-name>`, `<one-line outcome>`, `<skill>`, `<plain-language-path>` and `<the sentence above>`. Each placeholder SHALL have at most one row, and SHALL name one thing everywhere in the skill. One thing SHALL have one placeholder. The names SHALL be these:
 
 - `<i>` is the run's issue, as its key: the key the user named, the issue `next` or *Run the epic* picked, or the issue or parent a shape step shaped. `<issue-url>` is its URL.
 - `<parent>` is a parent issue: an epic that discovery filed, or a discovery in progress.
 - `<story>` is one story that a shape step's report names.
 - `<pr>` is the change's pull request.
 - `<name>` is the change's name, the part of `<i>`'s title before ` — `. On a change's branch it is `<branch>`. *Check the issue* sets it from the blocker read's title, so after a shape step it is set again from the shaped issue's title.
-- `<shape-name>` is the shape step's name: `issue-<i>` or `idea-<slug>`.
+- `<shape-name>` is the shape step's name: the `name` that `lets go shape-name` prints for the step's input.
 - `<session>` is a step's session label: `<name>-<step>` for plan, review plan, build and review build, and `<shape-name>-shape` for shape.
 - `<claim>` is the unique session token returned by `lets backlog claim <i>`, kept by *Claim* for release.
 - `<idea>` is the idea in the user's words.
@@ -897,16 +944,28 @@ Every placeholder in `skills/lets-go/SKILL.md` and in each file in `skills/lets-
 Neither `SKILL.md` nor any reference file SHALL hold `<n>`, `<p>`, `<url>`, `<issue URL>`, `<words>`, `<project>`, `<owner>` or `<repo>`. The table's *Where the run sets it* column SHALL name the part or section that sets each placeholder, never a step number.
 
 #### Scenario: Every placeholder has a row
-- **WHEN** a reader lists each distinct text in angle brackets that starts with a letter in `skills/lets-go/SKILL.md` and in each file in `skills/lets-go/references/`
+- **WHEN** a reader lists each distinct text in angle brackets that starts with a letter, outside `## Placeholders`, in `skills/lets-go/SKILL.md` and in each file in `skills/lets-go/references/`, and keeps those that two or more sections use
 - **THEN** each one is the first cell of exactly one row of the table under `## Placeholders` in `SKILL.md`
 
+#### Scenario: A placeholder one section uses
+- **WHEN** a reader looks for `<wave>`, which only *Run the epic* in `skills/lets-go/references/epic-run.md` uses
+- **THEN** the table under `## Placeholders` has no row for it, and *Run the epic* says that `<wave>` is a wave's number, counted from 1, before the line that holds it
+
+#### Scenario: The rows that one section's placeholders keep
+- **WHEN** a reader lists the rows of the table under `## Placeholders` whose placeholder only one section uses
+- **THEN** the rows are those of `<word>`, `<kebab-name>`, `<one-line outcome>`, `<skill>`, `<plain-language-path>` and `<the sentence above>`, and no other
+
 #### Scenario: A placeholder with no row
-- **WHEN** an edit adds `<base>` to the skill and adds no row for it
-- **THEN** the edit breaks this requirement, because `<base>` has no row under `## Placeholders`
+- **WHEN** an edit adds `<base>` to *Claim* in `SKILL.md` and to *Stack the story* in `skills/lets-go/references/epic-run.md`, and adds no row for it
+- **THEN** the edit breaks this requirement, because two sections use `<base>` and it has no row under `## Placeholders`
 
 #### Scenario: A placeholder with no row, in a reference file
-- **WHEN** an edit adds `<base>` to `skills/lets-go/references/glossary-preflight.md` and adds no row for it
-- **THEN** the edit breaks this requirement, because the table in `SKILL.md` covers the reference files too
+- **WHEN** an edit adds `<base>` to *Stack the story* in `skills/lets-go/references/epic-run.md` only, adds no row for it, and does not say there what it stands for
+- **THEN** the edit breaks this requirement, because the one section that uses `<base>` does not explain it
+
+#### Scenario: A one-section placeholder with a row
+- **WHEN** an edit adds a row for `<keys>`, which only *Run the epic* uses
+- **THEN** the edit breaks this requirement, because `<keys>` is not one of the six that keep their rows
 
 #### Scenario: The old names are gone
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and each file in `skills/lets-go/references/`
@@ -988,7 +1047,7 @@ An edit that the rehearsal finds already present on the base SHALL not be a fail
 10. *Walk the step table*
 11. *End of the run*
 
- *Start from an idea*, *Run the shape step* and *Run the epic* run only when the request or the packet needs them. *Run the epic* runs only in an epic run. Each part SHALL be a `##` heading of `SKILL.md`, in that order. `SKILL.md` SHALL hold an overview table right after its opening paragraphs, and before `## Placeholders`. The table SHALL have one row per part, in the same order. Each row SHALL name the part and link to its heading. It SHALL say what the part does, and whether it runs in the `lets-go` session or a fresh one. It SHALL say what comes next, and when the part stops. The skill SHALL hold no `## Start` heading, and SHALL not name *Start* anywhere. Another requirement of this spec may still say *Start*. There it means the parts from *Read the settings* to *Set the question mode*, which run before the walk. *Start*'s blocker read is the blocker read in *Check the issue*.
+ *Start from an idea*, *Run the shape step* and *Run the epic* run only when the request or the packet needs them. *Run the epic* runs only in an epic run. Each part but *Run the epic* SHALL be a `##` heading of `SKILL.md`, in that order. *Run the epic* SHALL be the `## Run the epic` heading of `references/epic-run.md`, and `SKILL.md` SHALL hold no `## Run the epic` heading. `SKILL.md` SHALL hold an overview table right after its opening paragraphs, and before `## Placeholders`. The table SHALL have one row per part, in the same order. Each row SHALL name the part and link to its heading, in whichever file holds it. It SHALL say what the part does, and whether it runs in the `lets-go` session or a fresh one. It SHALL say what comes next, and when the part stops. The skill SHALL hold no `## Start` heading, and SHALL not name *Start* anywhere. Another requirement of this spec may still say *Start*. There it means the parts from *Read the settings* to *Set the question mode*, which run before the walk. *Start*'s blocker read is the blocker read in *Check the issue*.
 
 #### Scenario: The overview lists every part
 - **WHEN** a reader reads `skills/lets-go/SKILL.md`
@@ -996,7 +1055,15 @@ An edit that the rehearsal finds already present on the base SHALL not be a fail
 
 #### Scenario: The parts are headings in run order
 - **WHEN** a reader lists the `##` headings of `skills/lets-go/SKILL.md`
-- **THEN** each of the eleven parts is one of them, in the order the overview lists them, none is `## Start`, and no file of `lets-go` says `*Start*`
+- **THEN** each of the eleven parts but *Run the epic* is one of them, in the order the overview lists them, none is `## Start` or `## Run the epic`, and no file of `lets-go` says `*Start*`
+
+#### Scenario: The epic part's row links its reference file
+- **WHEN** a reader reads the *Run the epic* row of the overview table
+- **THEN** its link is `references/epic-run.md#run-the-epic`, and `references/epic-run.md` has the heading `## Run the epic`
+
+#### Scenario: The epic part's stub comes back
+- **WHEN** an edit makes `skills/lets-go/SKILL.md` hold a `## Run the epic` section that only links `references/epic-run.md#run-the-epic`
+- **THEN** the edit breaks this requirement, because the part's heading belongs in `references/epic-run.md` only
 
 #### Scenario: A part missing from the overview
 - **WHEN** an edit makes `skills/lets-go/SKILL.md` hold a `## Route` heading and an overview table with no row for *Route*
@@ -1027,15 +1094,15 @@ The table SHALL replace the bullets *Start* step 2 held, with the same results. 
 - **THEN** the reader finds a table with a row for the default branch and a row for another branch, and a column each for a number, an idea and nothing
 
 ### Requirement: Each part ends by saying what comes next
-Every part but *End of the run* SHALL end its own text with a line that starts `Next:`. A part's own text runs from its heading to the next heading of any level, so the line comes before any subsection of the part. The line SHALL link the part or parts that can follow, and give the condition for each when there is more than one. A procedure that a part runs, such as *Find the source of demand*, *Confirm the packet* or *Claim*, SHALL say that it returns to the part that ran it, and SHALL have no `Next:` line. *End of the run* SHALL say that the run is over.
+Every part but *End of the run* SHALL end its own text with a line that starts `Next:`, in the file that holds the part's heading. A part's own text runs from its heading to the next heading of any level, so the line comes before any subsection of the part. The line SHALL link the part or parts that can follow, and give the condition for each when there is more than one. A procedure that a part runs, such as *Find the source of demand*, *Confirm the packet* or *Claim*, SHALL say that it returns to the part that ran it, and SHALL have no `Next:` line. *End of the run* SHALL say that the run is over.
 
 #### Scenario: Route says what comes next
 - **WHEN** a reader reads the *Route* section of `skills/lets-go/SKILL.md`
 - **THEN** its last non-empty line starts `Next:` and links `#enter-the-branch`
 
 #### Scenario: A part with a subsection
-- **WHEN** a reader reads *Walk the step table*, which has the subsection *Records that disagree*
-- **THEN** the last non-empty line before `### Records that disagree` starts `Next:` and links `#end-of-the-run`
+- **WHEN** a reader reads *Run the epic* in `skills/lets-go/references/epic-run.md`, which has the subsection *Settle a story*
+- **THEN** the last non-empty line before `### Settle a story` starts `Next:`, links `../SKILL.md#check-the-issue` with the story the epic run picked, and links `../SKILL.md#end-of-the-run` for when no story is left
 
 #### Scenario: A part without a Next line
 - **WHEN** an edit makes the *Set the question mode* section of `skills/lets-go/SKILL.md` end with no `Next:` line
@@ -1077,7 +1144,7 @@ This holds for `skills/lets-go/SKILL.md` and for each file in `skills/lets-go/re
 - **THEN** every link in each installed file of `lets-go` resolves to a file and a heading inside the installed skills
 
 ### Requirement: Each lets-go procedure returns a result
-Each procedure of `lets-go` SHALL end by returning to the part that ran it, with a result. A procedure is a section under `## Procedures` in `SKILL.md`, or one of *Glossary preflight*, *Import the glossary checkpoint*, *Commit the discovery map* and *Find the input's discovery* in a reference file. *Glossary preflight*, which only *Claim* runs, SHALL return to *Claim*. A procedure SHALL not tell the agent to stop, and SHALL not name the part that runs next: the part that ran it decides. Outside code, a procedure's text, its subsections included, SHALL not hold the word `stop` or `stops`, in any case. A procedure that can end more than one way SHALL list its results. Each result is a name in backticks, with when it is returned and what it carries, such as the issue, who has it, or what to tell the user. The results SHALL be these:
+Each procedure of `lets-go` SHALL end by returning to the part that ran it, with a result. A procedure is a section under `## Procedures` in `SKILL.md`, or one of *Glossary preflight*, *Import the glossary checkpoint*, *Commit the discovery map*, *Find the input's discovery*, *Read a pull request's base*, *Take up a started story* and *Stack the story* in a reference file. *Glossary preflight*, which only *Claim* runs, SHALL return to *Claim*. A procedure SHALL not tell the agent to stop, and SHALL not name the part that runs next: the part that ran it decides. Outside code, a procedure's text, its subsections included, SHALL not hold the word `stop` or `stops`, in any case. A procedure that can end more than one way SHALL list its results in one closing list, after its steps. Each result in the list is a name in backticks, with when it is returned and what it carries, such as the issue, who has it, or what to tell the user. Within the procedure, the closing list SHALL be the only place that says what a result carries. A step of the procedure that returns a result SHALL name the result and the condition that selects it, and SHALL not say what it carries. A procedure that passes on a result of another procedure SHALL name it in its own list and link the list of the procedure that returns it, and SHALL not describe it again. The results SHALL be these:
 
 | Procedure | Results |
 |---|---|
@@ -1089,6 +1156,9 @@ Each procedure of `lets-go` SHALL end by returning to the part that ran it, with
 | *Claim* | `claimed`, `taken`, `claim-failed`, `unresolved`, `checkpoint-failed`, `branch-failed` |
 | *Import the glossary checkpoint* | `imported`, `import-failed` |
 | *Commit the map in an epic run* | `committed`, `commit-failed`, `restore-failed` |
+| *Read a pull request's base* | `on-story`, `not-stacked`, `edit-failed` |
+| *Take up a started story* | `stacked`, `not-stacked`, `settled`, `fetch-failed`, `edit-failed`, `read-failed` |
+| *Stack the story* | `stacked`, `settled`, `fetch-failed` |
 
 *Glossary preflight* returns `no-owned-edits` when the story owns no glossary edits, and otherwise passes on what *Check the checkpoint* returns. `verified` carries the checkpoint commits to import. *Claim*'s `claimed` carries what *Glossary preflight* returned, so *Enter the branch* runs *Import the glossary checkpoint* only after `verified`. *Commit the discovery map* ends one way only, so it names no result. Its epic-run form, *Commit the map in an epic run*, can fail after its commit, so it names its results: `committed` when the story's branch holds the maps' edits or no map changed, `commit-failed` with Git's error when the edits are still only in the epic run's checkout, and `restore-failed` with Git's error when the story's commit holds the edits but the checkout could not be restored. *Find the input's discovery* ends one way too: it returns each discovery it found, or none, and names no result.
 
@@ -1112,8 +1182,24 @@ Each procedure of `lets-go` SHALL end by returning to the part that ran it, with
 - **WHEN** a reader reads *Commit the map in an epic run* and *Enter the branch*
 - **THEN** the reader finds `committed`, `commit-failed` and `restore-failed` in each, with an action for each one in *Enter the branch*
 
+#### Scenario: The import lists its results
+- **WHEN** a reader reads *Import the glossary checkpoint* in `skills/lets-go/references/glossary-handoff.md`
+- **THEN** the reader finds one closing list that holds `imported` and `import-failed`, each with when it is returned and what it carries
+
+#### Scenario: A step names the result it returns
+- **WHEN** a reader reads step 3 of *Claim*, where `lets backlog claim` prints `result: taken`
+- **THEN** the step says that the result is `taken` and to return it now, and only *Claim*'s closing list says that `taken` carries the names in the `assignees` field
+
+#### Scenario: A step says again what a result carries
+- **WHEN** an edit makes step 3 of *Claim* say ``The result is `taken`, with the names in its `assignees` field.``
+- **THEN** the edit breaks this requirement, because the closing list already says what `taken` carries
+
+#### Scenario: A passed-on result links its list
+- **WHEN** a reader reads the results of *Glossary preflight*, and of *Claim*
+- **THEN** *Glossary preflight* describes `no-owned-edits`, and for `verified`, `checkpoint-failed` and `unresolved` links the list of *Check the checkpoint*; *Claim*'s list, for `unresolved` and `checkpoint-failed`, links the list of *Glossary preflight*; neither says again what those results carry
+
 ### Requirement: Each part names the action for each result
-A part that runs a procedure SHALL name each result the procedure can return there. For each one, it SHALL say what to do: go on, run another part, or tell the user what the result carries and stop. A part SHALL not hold a catch-all such as `any other stop stands`. The overview's *Stops when* column SHALL name the results a part stops on.
+A part that runs a procedure SHALL name each result the procedure can return there. For each one, it SHALL say what to do: go on, run another part, or tell the user what the result carries and stop. The part SHALL give the action only. It SHALL not say again when the procedure returns the result, or what the result means, since the procedure's closing list says that. Where the action uses something the result carries, the part SHALL name that thing, such as `show the branch's error it carries`. A part SHALL not hold a catch-all such as `any other stop stands`. The overview's *Stops when* column SHALL name the results a part stops on.
 
 #### Scenario: Check the issue acts on the packet's results
 - **WHEN** a reader reads *Check the issue*
@@ -1122,6 +1208,14 @@ A part that runs a procedure SHALL name each result the procedure can return the
 #### Scenario: Enter the branch acts on the claim's results
 - **WHEN** a reader reads *Enter the branch*
 - **THEN** the reader finds `claimed`, `taken`, `unresolved`, `checkpoint-failed` and `branch-failed`, each with its action, and no `branch-exists`
+
+#### Scenario: A part gives the action only
+- **WHEN** a reader reads the `branch-failed` action in *Enter the branch*
+- **THEN** it says to show the branch's error and any release error that the result carries, and to stop, and it does not say again that *Claim* tried to release the claim
+
+#### Scenario: A part restates a result
+- **WHEN** an edit makes the `complete` action in *Check the issue* say that, for a Story with a parent, the result carries the parent's **Shared decisions**
+- **THEN** the edit breaks this requirement, because *Confirm the packet*'s closing list already says what `complete` carries
 
 #### Scenario: A claim with owned glossary edits
 - **WHEN** *Glossary preflight* returns `verified` with two checkpoint commits, and *Claim* then returns `claimed`
@@ -1214,26 +1308,26 @@ When *Claim* returns `taken` for an issue the user named or confirmed as the sam
 - **THEN** `lets-go` does not say that other sessions keep taking the picked issues, and goes on to pick from the two stories left
 
 ### Requirement: A done report is checked against its record
-After a `done` report from plan, review plan, build or review build, the walk SHALL check the report before it prints the step's line. It SHALL read the three records again, as at the start of the walk: `git status --porcelain`, `gh pr view <name> --json number,url,state,isDraft,body`, and the archive folder. It SHALL apply their disagreement rules, then run the row's done test. When the records disagree, `lets-go` SHALL stop as *Records that disagree stop the run* says. When the test says the step is done, the walk SHALL print the step's `Done` line and go on. When the test says the step is not done, the step has failed. `lets-go` SHALL print its `Failed` line, whose reason starts `the step reported done, but` and names the record and what it holds. It SHALL end the walk as for a `failed` report, and SHALL not run the step again. A shape step's `done` report SHALL need no check of its own: *Check the issue* runs *Confirm the packet* after it, and a second `needs-shape` stops the run.
+After a `done` report from plan, review plan, build or review build, the walk SHALL check the report before it prints the step's line. It SHALL run `lets go records <name>` again, because the step may have changed any record, and act on its output as before the walk: a non-zero exit, a merged or closed pull request, or a disagreement stops the run. When the records disagree, `lets-go` SHALL stop as *Records that disagree stop the run* says. Otherwise, when the `done` key maps the row's step to `true`, the walk SHALL print the step's `Done` line and go on. When it maps the step to `false`, the step has failed. `lets-go` SHALL print its `Failed` line, whose reason is `the step reported done, but lets go records <name> says it is not done`. It SHALL end the walk as for a `failed` report, and SHALL not run the step again. A shape step's `done` report SHALL need no check of its own: *Check the issue* runs *Confirm the packet* after it, and a second `needs-shape` stops the run.
 
 #### Scenario: Plan reports done on a blocked change
-- **WHEN** the plan step reports `done`, and `openspec instructions apply --change lets-go-chore --json` then says `blocked`
-- **THEN** `lets-go` prints a line that starts `Failed plan: the step reported done, but` and names the state `blocked`, prints no `Done plan:` line, and runs no review plan
+- **WHEN** the plan step reports `done`, and `lets go records lets-go-chore` then maps `plan` to `false`
+- **THEN** `lets-go` prints `Failed plan: the step reported done, but lets go records lets-go-chore says it is not done`, prints no `Done plan:` line, and runs no review plan
 
 #### Scenario: Review plan reports done with no section
-- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the review plan step reports `done`, and pull request #167's body still has no **Plan review** section
-- **THEN** `lets-go` prints a line that starts `Failed review plan: the step reported done, but` and names the missing **Plan review** section, and runs no build
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the review plan step reports `done`, and `lets go records lets-go-chore` then maps `review-plan` to `false`
+- **THEN** `lets-go` prints a line that starts `Failed review plan: the step reported done, but`, and runs no build
 
 #### Scenario: Review build reports done on a draft
-- **WHEN** the review build step reports `done`, the archive folder exists, and pull request #167 is still a draft
-- **THEN** `lets-go` prints `Records disagree:`, names the draft, and prints no `Done review build:` line
+- **WHEN** the review build step reports `done`, and `lets go records lets-go-chore` then prints the entry `{"row":"archive-not-ready","found":"isDraft: true"}`
+- **THEN** `lets-go` prints `Records disagree:`, names `isDraft: true`, and prints no `Done review build:` line
 
 #### Scenario: Plan leaves a file uncommitted
-- **WHEN** the plan step reports `done`, and `git status --porcelain` then lists `openspec/changes/lets-go-chore/tasks.md`
+- **WHEN** the plan step reports `done`, and `lets go records lets-go-chore` then prints the entry `{"row":"dirty-tree","found":"openspec/changes/lets-go-chore/tasks.md"}`
 - **THEN** `lets-go` prints `Records disagree:`, names the path, prints no `Done plan:` line, and runs no review plan
 
 #### Scenario: A report the records agree with
-- **WHEN** the build step reports `done`, and the state is then `all_done`
+- **WHEN** the build step reports `done`, and `lets go records lets-go-chore` then maps `build` to `true`
 - **THEN** `lets-go` prints `Done build:` with the report's date and evidence, and goes on to review build
 
 ### Requirement: Each lets-go rule is written once
@@ -1245,13 +1339,23 @@ After a `done` report from plan, review plan, build or review build, the walk SH
 - What a `lets backlog` error does, in *Backlog errors*.
 - The prerequisite check, in *Check the prerequisite*.
 - The packet check, in *Confirm the packet*.
-- Each step's done test, in the walk.
+- When each procedure result is returned and what it carries, in the procedure's closing list, as *Each lets-go procedure returns a result* says.
+- What a placeholder that one section uses stands for, in that section, as *Each placeholder in lets-go names one thing* says.
+- Each step's done test, and each disagreement but the diverged branch: in none of `lets-go`'s files. `lets go records <name>` applies them, as *go-records* says, and the walk acts on what it prints.
 
 A rule written once MAY run more than once. `next` runs *Check the prerequisite* and *Confirm the packet* on each candidate, and *Check the issue* runs both again for the picked issue. *Claim*'s *Glossary preflight* SHALL run only *Check the checkpoint*, which runs *Check the prerequisite* again only when the owner of the glossary definitions or the proposed base has changed. *Find the source of demand* SHALL not say that it returns to *Claim*, because *Claim* never runs it.
 
 #### Scenario: Each line form is written once
 - **WHEN** a reader reads `lets-go`
 - **THEN** the reader finds `Done shape: <date>. <evidence>` and `Skipped shape: #<i>'s packet is complete, last edited <date>.` once each
+
+#### Scenario: Each preflight result is described once
+- **WHEN** a reader reads `skills/lets-go/references/glossary-handoff.md` and *Claim*
+- **THEN** the reader finds what `verified` and `checkpoint-failed` carry once, in the closing list of *Check the checkpoint*, and what `unresolved` carries once, in the closing list of *Check the prerequisite*
+
+#### Scenario: No done test is restated
+- **WHEN** a reader reads *Walk the step table* and *Read the report*
+- **THEN** the reader finds `lets go records <name>` and no ordered list of the tests that say when plan, review plan, build or review build is done
 
 #### Scenario: Claim looks for no branch
 - **WHEN** a reader reads *Claim* in `lets-go`
@@ -1270,27 +1374,27 @@ A rule written once MAY run more than once. `next` runs *Check the prerequisite*
 
 | File | What it holds |
 |---|---|
-| `epic-run.md` | The steps of *Run the epic*: how an epic run starts, picks each story, records each story's line and ends |
-| `glossary-handoff.md` | *Glossary preflight*, with *Check the prerequisite*, *Check the checkpoint* and *What the preflight returns*, and *Import the glossary checkpoint*, with *Import the commits* and *Recover from a failed import* |
-| `shape.md` | The steps of *Start from an idea* and *Run the shape step*, *Find the input's discovery*, *Commit the discovery map*, and the `<shape-name>` and `<slug>` rules of *The change's name* |
+| `epic-run.md` | The part *Run the epic*: how an epic run starts, picks each story, records each story's line and ends |
+| `glossary-handoff.md` | *Glossary preflight*, with *Check the prerequisite*, *Check the checkpoint* and *What the preflight returns*, and *Import the glossary checkpoint*, with *Import the commits*, *Recover from a failed import* and *What the import returns* |
+| `shape.md` | The steps of *Start from an idea* and *Run the shape step*, *Find the input's discovery* and *Commit the discovery map* |
 | `story-run.md` | A story run's child session: how the child takes what the story prompt gives, walks the step table, passes its steps' questions up, and ends with one step report |
-| `records.md` | *Read the records* and *Records that disagree* |
+| `records.md` | *Records that disagree* |
 | `subagent.md` | *Run a step in a subagent* |
 | `terms.md` | The glossary's entries for the terms `lets-go` uses, as *lets-go carries the glossary's entries for its own terms* says |
 
-`SKILL.md` SHALL hold no heading of a section in this table, except the three parts. *Start from an idea*, *Run the shape step* and *Run the epic* SHALL each keep, in `SKILL.md`, its `##` heading, its row in the overview, a sentence that links its steps in its reference file, and its `Next:` line. `shape.md` SHALL hold the steps of the two shape parts, and `epic-run.md` the steps of *Run the epic*, each under a heading with the part's name. Every link to a moved section SHALL name the file that holds it. The moved text SHALL keep its words, except for heading levels, links that now cross files, and what *lets-go reads the glossary file only for a story with a glossary handoff* and *Exit 3 runs the step in a subagent* change.
+`SKILL.md` SHALL hold no heading of a section in this table, except the two shape parts. *Start from an idea* and *Run the shape step* SHALL each keep, in `SKILL.md`, its `##` heading, its row in the overview, a sentence that links its steps in its reference file, and its `Next:` line. `shape.md` SHALL hold the steps of the two shape parts, each under a heading with the part's name. *Run the epic* SHALL have no section in `SKILL.md`: `epic-run.md` SHALL hold the whole part under its `## Run the epic` heading, with its `Next:` line, and every link to the part SHALL name `epic-run.md`. Every link to a moved section SHALL name the file that holds it. The moved text SHALL keep its words, except for heading levels, links that now cross files, and what *lets-go reads the glossary file only for a story with a glossary handoff* and *Exit 3 runs the step in a subagent* change.
 
 #### Scenario: The moved sections are in their files
 - **WHEN** a reader lists the headings of each file of `lets-go`
-- **THEN** the reader finds *Records that disagree* and *Read the records* in `references/records.md`, *Run a step in a subagent* in `references/subagent.md`, *Commit the discovery map* in `references/shape.md`, and *Glossary preflight* and *Import the glossary checkpoint* in `references/glossary-handoff.md`, and none of them in `SKILL.md`; no file of `lets-go` has a heading *What shape runs*
+- **THEN** the reader finds *Records that disagree* in `references/records.md`, *Run a step in a subagent* in `references/subagent.md`, *Commit the discovery map* in `references/shape.md`, and *Glossary preflight* and *Import the glossary checkpoint* in `references/glossary-handoff.md`, and none of them in `SKILL.md`; no file of `lets-go` has a heading *What shape runs* or *Read the records*
 
 #### Scenario: A part whose steps moved
 - **WHEN** a reader reads the *Run the shape step* section of `SKILL.md`
 - **THEN** it links `references/shape.md#run-the-shape-step`, its last paragraph starts `Next:`, and `references/shape.md` has a heading `Run the shape step`
 
 #### Scenario: The epic run's steps are in their file
-- **WHEN** a reader reads the *Run the epic* section of `SKILL.md`
-- **THEN** it links `references/epic-run.md#run-the-epic`, its last paragraph starts `Next:`, `references/epic-run.md` has a heading `Run the epic`, and `references/epic-run.md` opens with a `#` title and a line that says a run reads it only in an epic run
+- **WHEN** a reader reads `SKILL.md` and `references/epic-run.md`
+- **THEN** `SKILL.md` has no heading `Run the epic`, each of its links to the part is `references/epic-run.md#run-the-epic`, and `references/epic-run.md` opens with a `#` title and a line that says a run reads it only in an epic run, then holds the heading `## Run the epic`
 
 #### Scenario: The prompt frame is one block to copy
 - **WHEN** a reader looks for a step's prompt frame in `lets-go`
@@ -1606,7 +1710,7 @@ Each story run SHALL run in a child `lets-go` session, as *An epic run runs each
 
 #### Scenario: The checks on the epic come before the epic run
 - **WHEN** a reader reads *Check the issue* in `skills/lets-go/SKILL.md`
-- **THEN** it says that an epic has no change's branch to look for, and that *Find the source of demand* does not run for an epic, and its `epic` case links `#run-the-epic`
+- **THEN** it says that an epic has no change's branch to look for, and that *Find the source of demand* does not run for an epic, and its `epic` case links `references/epic-run.md#run-the-epic`
 
 ### Requirement: An epic run picks each story as next picks it
 An epic run SHALL pick its stories one at a time with the `next` case of *Find the source of demand*, and SHALL start each picked story's run before it picks again, so the stories of one wave run at the same time. The current wave SHALL be the earliest wave, as *An epic run prints its waves before the first pick* found them, that holds a story not settled yet. The candidates SHALL be the current wave's stories that are not settled yet and whose run has not started in this epic run, and no other issue. `lets-go` SHALL pass the current wave's stories to `lets backlog ready` as `--only`, every story already settled or started in this epic run as `--exclude`, every met story as `--met-blockers`, as *An epic run counts a blocker as met when its story's pull request is ready* says, and every story not settled yet that has its change's branch as `--started`, as *An epic run resumes the stories this user started* says, such as `lets backlog ready --only 280,281 --exclude 279 --met-blockers 279 --started 281`. With no story settled or started it SHALL pass no `--exclude`, with no met story no `--met-blockers`, and with no such branch no `--started`. A story is settled once the epic run has given it its line. The rank, *Check the prerequisite* and *Confirm the packet* on each candidate SHALL be those of `next`, so a story of a later wave SHALL not be picked while the current wave has a story not settled, whatever its Priority. Every story of the current wave that is ready and passes those checks SHALL start, with no limit on how many run at once. A sub-issue in another repository SHALL not be passed in `--only`: its number can name an issue of this repository.
@@ -2342,8 +2446,8 @@ When *Confirm the packet* returns `epic` for an epic with open sub-issues, on th
 - **THEN** `lets-go` runs the shape step for #300, whose round finishes Finalize, and after its `done` report starts the epic run on #301 to #303
 
 #### Scenario: An idea's epic stopped during Finalize
-- **WHEN** an earlier run for the idea `rewrite the backlog around a plugin model` filed #190 with the open sub-issues #191 to #193 and stopped during Finalize, #190 has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-shape-answers.yaml` holds the Phase 5 story table confirmed, its prompt file holds that idea, and the user runs `lets-go #190`
-- **THEN** `lets-go` says a discovery of #190 is in progress at #190, runs `lets delegate step run --for shape --name idea-rewrite-the-backlog-around-a-shape` with the answers file, and its prompt names the idea, not #190. After the step's `done` report for `epic #190`, `lets-go` starts the epic run on #191 to #193
+- **WHEN** an earlier run for the idea `rewrite the backlog around a plugin model` filed #190 with the open sub-issues #191 to #193 and stopped during Finalize, #190 has `Input: rewrite the backlog around a plugin model` and no status line, `.workspace/lets-go/idea-rewrite-the-backlog-around-a-9f0acd9e-shape-answers.yaml` holds the Phase 5 story table confirmed, and the user runs `lets-go #190`
+- **THEN** `lets-go` says a discovery of #190 is in progress at #190, runs `lets delegate step run --for shape --name idea-rewrite-the-backlog-around-a-9f0acd9e-shape` with the answers file, and its prompt names the idea, not #190. After the step's `done` report for `epic #190`, `lets-go` starts the epic run on #191 to #193
 
 #### Scenario: A split issue's epic stopped during Finalize
 - **WHEN** an earlier run for #180 filed #300 with `Input: #180` and the open sub-issues #301 and #302, and stopped during Finalize, #300 has no status line, `.workspace/lets-go/issue-180-shape-answers.yaml` holds the Phase 5 story table confirmed, and the user runs `lets-go #300`
