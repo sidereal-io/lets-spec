@@ -34,7 +34,8 @@ stdout: one JSON object and a newline.
                      { waves: [{ stories: [{ key, label, waitsFor, reason }] }] }
                      sorts the items named, such as 283,285, into waves: an
                      item waits for each of its open blockers named, and for
-                     an item whose Relevant code names an overlapping path.
+                     an item whose Changed paths, or else Relevant code,
+                     names an overlapping path.
                      waitsFor is { key, label }; it and reason are null in
                      the first wave.
   key <text>         { key, label } when the text is one of the backlog
