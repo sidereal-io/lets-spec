@@ -45,9 +45,10 @@ into the same wave as before.
 ### Modified Capabilities
 
 - `lets-backlog`: *waves reads an item's paths from its packet's
-  Relevant code* changes to read **Changed paths** first, and fall back
-  to **Relevant code**. *waves places each item in the earliest wave it
-  fits* keeps its reasons, but says which paths "names" refers to.
+  Relevant code* is renamed, and changes to read **Changed paths**
+  first, and fall back to **Relevant code**. *waves places each item in
+  the earliest wave it fits* does not change: its reasons already speak
+  of the paths an item has.
 
 ## Impact
 
