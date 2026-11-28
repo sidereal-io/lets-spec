@@ -99,14 +99,18 @@ Story template, after **Relevant code**:
 
 ```markdown
 - **Relevant code**: <paths / modules found during exploration, including files the story only reads, or "new">
-- **Changed paths**: <`path`, `path` — the paths the story creates, edits or deletes; leave the line out when you cannot name them>
+- **Changed paths**: <`path`, `path` — the paths the story creates, edits or deletes; leave the line out when you cannot name them> (optional)
 ```
+
+The **Changed paths** line of each template ends in `(optional)`, as
+the template's other optional lines do. Without the mark, the
+template's first rule makes the line required, against D2.
 
 Bug template, after **Relevant code** and before **Scope**:
 
 ```markdown
 - **Relevant code**: <paths / modules, including files the fix only reads, or "unknown">
-- **Changed paths**: <`path`, `path` — the paths the fix creates, edits or deletes; leave the line out when you cannot name them>
+- **Changed paths**: <`path`, `path` — the paths the fix creates, edits or deletes; leave the line out when you cannot name them> (optional)
 ```
 
 Step 3 of *Shape one issue* in `skills/lets-shape/SKILL.md` gains one

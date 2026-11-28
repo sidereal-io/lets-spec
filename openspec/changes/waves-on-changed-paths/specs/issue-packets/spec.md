@@ -35,4 +35,4 @@ When `lets-shape` writes a new story or bug packet, and it can name a path the s
 
 #### Scenario: A packet filed before this change
 - **WHEN** `lets-go` runs *Confirm the packet* on a bug packet that holds its one-line outcome, **Expected**, **Actual**, **How to reproduce**, **Relevant code** and **Scope**, and no **Changed paths**
-- **THEN** *Confirm the packet* returns `complete`, and no shape step runs for the bug
+- **THEN** no row of the required-lines table in *Confirm the packet*, in `skills/lets-go/SKILL.md`, names **Changed paths**, so *Confirm the packet* returns `complete` and no shape step runs for the bug
