@@ -107,7 +107,8 @@
    points at the section, because the plan skill owns its rules
    (ADR-029).
 5. **Only `--for plan` gets the section.** `step.ts` already has the
-   step as `for`. A story step runs a child `lets-go` session that calls
+   intent as `for`. A story run (`--for story`) is not a step: it runs
+   a child `lets-go` session that calls
    `lets delegate step run --for plan` itself, so its plan commits get
    the section from that inner call.
 6. **Review plan reads both kinds of trailer.** Its *Find the author*
