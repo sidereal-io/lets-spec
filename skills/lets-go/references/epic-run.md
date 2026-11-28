@@ -102,7 +102,9 @@ as for any picked issue.
 
    Last, sort the stories not settled yet into waves: sets of stories
    that no chain of blocked-by links joins, and whose packets name no
-   overlapping path under **Relevant code**. When every story is
+   overlapping path that both stories may change: a path under
+   **Changed paths**, or under **Relevant code** for a packet that has no
+   **Changed paths** line. When every story is
    settled here, run no `waves` command and print no waves: go to
    [End of the run](../SKILL.md#end-of-the-run), once you have
    [reported the maps' edits](#report-the-maps-edits). Otherwise,

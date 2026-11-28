@@ -291,10 +291,11 @@ Given an epic's number, `lets-go` builds each ready story of the epic to
 a pull request ready for review, from the default branch. An epic run
 first sorts its stories into waves and prints them, with why each story
 waits. A wave holds stories that no chain of blocked-by links joins and
-whose packets name no overlapping path under **Relevant code**. The
-epic run then builds the stories of one wave at the same time, each in
-a git worktree of its own, and starts the next wave once every story of
-this one is settled. It claims each story and creates its worktree under
+whose packets name no overlapping path that both stories may change: a
+path under **Changed paths**, or under **Relevant code** for a packet
+that has no **Changed paths** line. The epic run then builds the
+stories of one wave at the same time, each in a git worktree of its
+own, and starts the next wave once every story of this one is settled. It claims each story and creates its worktree under
 `.workspace/lets-go/worktrees/`, while its own checkout stays on the
 default branch. Then each story runs in a child `lets-go` session, in
 the background, which walks its steps, so the epic run's own context

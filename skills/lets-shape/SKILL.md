@@ -589,7 +589,11 @@ Cut the Must (then Should) work into stories:
 Each story gets a **story packet**: the story template in
 [templates/issue-template.md](templates/issue-template.md). Every field is
 required, because the `lets-go` run that plans the story starts with none of
-this conversation.
+this conversation. **Changed paths** is the one exception: write it whenever
+you can name the paths the story creates, edits or deletes, and leave it out
+otherwise. Give each path a code span of its own, and never name a path the
+story only reads: `lets backlog waves` compares these paths to decide which
+stories of the epic run at the same time.
 
 **Size check-out:** after drafting the stories, review each against the
 ~200-word proposal budget. List every story that looks too large, each with
@@ -676,7 +680,11 @@ issue's parent and what blocks it.
    ancestor and affected-scope vocabulary and develop candidate meanings
    as above. Keep them tentative until step 6.
    **Relevant code** lists what you find, or `new` when the story builds on
-   nothing that exists.
+   nothing that exists. **Changed paths** names, each in its own code span,
+   the paths the story creates, edits or deletes, never a path it only
+   reads; `lets backlog waves` compares these to decide which stories of an
+   epic run at the same time. Leave it out when you cannot name them, such
+   as for a bug whose **Relevant code** is `unknown`.
 4. **Ask about each comment not labelled `read`**, in list order, one at a
    time, for every Kind. Recommend fold or dismiss, with the reason. When
    the packet already holds what a comment says, recommend dismiss, and say
