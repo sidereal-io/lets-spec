@@ -4,7 +4,7 @@
 
 Tests go in `tests/delegate/step.test.ts`, which runs `lets delegate step run` with stand-in CLIs; `inputs()` returns the prompt each stand-in received. The code is `lets/src/delegate/step.ts`, with a `withAuthor` helper beside `withAnswers` in `lets/src/delegate/report.ts`. The section's text is in design.md, Decision 4.
 
-- [ ] 1.1 [medium] `lets delegate step run --for plan --model claude/claude-opus-5-5` sends the prompt file's text, then a `## Author` section that holds the line `Co-Authored-By: claude/claude-opus-5-5`; with `--model claude` the line is `Co-Authored-By: claude`; `--for build` still sends the prompt file's text unchanged (verify: node --test --test-name-pattern="author" tests/delegate/step.test.ts)
+- [x] 1.1 [medium] `lets delegate step run --for plan --model claude/claude-opus-5-5` sends the prompt file's text, then a `## Author` section that holds the line `Co-Authored-By: claude/claude-opus-5-5`; with `--model claude` the line is `Co-Authored-By: claude`; `--for build` still sends the prompt file's text unchanged (verify: node --test --test-name-pattern="author" tests/delegate/step.test.ts) (✓ node --test --test-name-pattern="author" tests/delegate/step.test.ts passed)
 - [ ] 1.2 [medium] When the resolver refuses the first `--model` of a plan step, the prompt sent for the next model names only the next model in its `Co-Authored-By` line: build the section inside the `withModels` callback (verify: node --test --test-name-pattern="author" tests/delegate/step.test.ts)
 - [ ] 1.3 [easy] A plan step resumed with `--answers-file` sends the prompt file's text, then the `## Author` section, then the `## Answers` section, in that order (verify: node --test --test-name-pattern="author" tests/delegate/step.test.ts)
 - [ ] 1.4 [easy] With no lets config, a plan step with `--model claude` exits 3, and the prompt subagent saves in `.workspace/lets-delegate/<name>.prompt.md` holds `Co-Authored-By: claude` (verify: node --test --test-name-pattern="author" tests/delegate/step.test.ts)
@@ -21,3 +21,5 @@ Tests go in `tests/delegate/step.test.ts`, which runs `lets delegate step run` w
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
+
+- 2026-11-28, task 1.1: the section is built for each model inside the `withModels` callback from the start, which task 1.2 asked for. Building it once, with the first model, failed the existing background test that resumes a plan step after a refused model. Task 1.2 adds its own test for the refusal.

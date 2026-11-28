@@ -10,13 +10,16 @@ import { join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { claude, codex, agy, git, type LetsResult } from '../support/lets.ts';
 import { type DelegateRepo, delegateRepo, PROMPT } from './repo.ts';
-import { agyWrite, assertClockMs, claudeWrite, cleanUpStep, codexWrite, ending, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
+import { agyWrite, assertClockMs, authorSection, claudeWrite, cleanUpStep, codexWrite, ending, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
 
 const CLI = 'version: 3\ndelegate: { resolvers: [cli] }\n';
 const DONE = ending('outcome: done\nevidence:\n  - "commit 3f2a1c0"\n');
 const ANSWERS = '- question: Which schema?\n  answer: lets-minimal\n';
 // The prompt lets composes from PROMPT and ANSWERS.
-const ANSWERED = `${PROMPT}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n- Q: Which schema?\n  A: lets-minimal\n`;
+const ANSWERS_SECTION = '## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n- Q: Which schema?\n  A: lets-minimal\n';
+const ANSWERED = `${PROMPT}\n${ANSWERS_SECTION}`;
+// The same, for a plan step on gemini, which holds the author section too.
+const PLAN_ANSWERED = `${PROMPT}\n${authorSection('gemini')}\n${ANSWERS_SECTION}`;
 const KILLED = 'lets delegate: the background step ended without an exit code\n';
 // A claude whose step on the bare family answers done, and whose step on
 // claude/claude-slow hangs.
@@ -84,12 +87,12 @@ describe('step start', () => {
     const clis = {
       // codex refuses the first model, so agy runs the second.
       codex: codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-astra', effort: 'low' }), stderr: 'model not available\n', code: 1 }] }),
-      agy: agy(repo.standIns, [], { rows: [{ args: agyWrite('low', '900m', ANSWERED), stdout: DONE }] }),
+      agy: agy(repo.standIns, [], { rows: [{ args: agyWrite('low', '900m', PLAN_ANSWERED), stdout: DONE }] }),
     };
     await started(t, repo, { for: 'plan', effort: 'low', promptFile: '../p.md', models: ['gpt/gpt-6-astra', 'gemini'], timeoutMinutes: 900, answersFile: 'a.yaml' }, docs);
     assert.deepEqual(ended(await waitFor(repo, ['build-x'], { cwd: docs })), { name: 'build-x', exit: 0 });
     assert.equal(clis.codex.calls().length, 1);
-    assert.deepEqual(clis.agy.calls(), [agyWrite('low', '900m', ANSWERED)]);
+    assert.deepEqual(clis.agy.calls(), [agyWrite('low', '900m', PLAN_ANSWERED)]);
     assert.deepEqual(clis.agy.cwds(), [repo.cwd]);
     // The report and meta files are where the working directory says; the
     // run is kept under the root.

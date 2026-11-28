@@ -101,6 +101,17 @@ export function readAnswers(text: string, path: string): Answer[] {
   });
 }
 
+// prompt, then a section that asks the session to name model in the
+// trailer block of each commit it makes. Git reads trailers only from a
+// message's last paragraph, so the section says where the line goes.
+export function withAuthor(prompt: string, model: string): string {
+  const head = prompt.endsWith('\n') ? prompt : `${prompt}\n`;
+  return `${head}\n## Author\n\nlets asked for this session on ${model}. Put this line in the\n`
+    + 'trailer block of every commit you make in this step: the last\n'
+    + 'paragraph of the message, after a blank line, together with any\n'
+    + `other trailer you or your harness add.\n\nCo-Authored-By: ${model}\n`;
+}
+
 // prompt, then a section that settles each question with its answer. Each
 // further line of a question or answer is indented, so it stays inside its
 // item, and a line such as "- Q:" in an answer cannot pass as a new pair.

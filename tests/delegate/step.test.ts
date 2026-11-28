@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { agy, claude, codex, git, type LetsResult, unstartable } from '../support/lets.ts';
 import { delegateRepo, PROMPT } from './repo.ts';
-import { agyWrite, assertClockDate, assertClockMs, claudeWrite, codexWrite, ending, stepRun, type StepArgs } from './steps.ts';
+import { agyWrite, assertClockDate, assertClockMs, authorSection, claudeWrite, codexWrite, ending, stepRun, type StepArgs } from './steps.ts';
 
 // text, matched as itself in a RegExp, so a temporary path holds no pattern.
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -328,6 +328,27 @@ describe('step run', () => {
       `${PROMPT}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n- Q: Which schema?\n  A: lets-minimal\n`,
       PROMPT,
     ]);
+  });
+
+  test('a plan step sends the prompt, then an author section naming the --model value', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['claude/claude-opus-5-5'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('claude/claude-opus-5-5')}`]);
+  });
+
+  test('a plan step on a bare family names the family in its author line', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['claude'] }))).outcome, 'done');
+    assert.match(stand.inputs()[0], /^Co-Authored-By: claude$/m);
+  });
+
+  test('a build step sends no author section', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ models: ['claude/claude-opus-5-5'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [PROMPT]);
   });
 
   test('an answers file that is missing, a mapping, empty or blank is exit 2, naming --answers-file, and no CLI runs', async (t) => {
