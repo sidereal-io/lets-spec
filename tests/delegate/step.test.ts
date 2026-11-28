@@ -344,6 +344,14 @@ describe('step run', () => {
     assert.match(stand.inputs()[0], /^Co-Authored-By: claude$/m);
   });
 
+  test('after a refused model, a plan step\'s author section names only the next model', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-luna' }), stderr: 'model not available\n', code: 1 }] });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['gpt/gpt-6-luna', 'claude/claude-opus-5-5'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('claude/claude-opus-5-5')}`]);
+  });
+
   test('a build step sends no author section', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
     const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
