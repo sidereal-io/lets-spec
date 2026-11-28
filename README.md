@@ -312,7 +312,9 @@ waits over a shared path, with no blocked-by link, only waits so that
 the two stories do not change the same files at the same time. Such a
 story is not stacked: its branch starts from the default branch,
 without the earlier story's changes, and its pull request targets the
-default branch. Only a blocked-by link stacks a story. The run ends with
+default branch. Only a blocked-by link stacks a story. The two pull
+requests can conflict: either one can merge first, and the one merged
+second may need its conflicts resolved. The run ends with
 one line per story: the pull request's URL for each story it built, or
 why it did not build one, such as `not built, blocked by #279`. A
 story whose step fails stops only that story, and the stories that
