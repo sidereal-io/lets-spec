@@ -591,7 +591,9 @@ Each story gets a **story packet**: the story template in
 required, because the `lets-go` run that plans the story starts with none of
 this conversation. **Changed paths** is the one exception: write it whenever
 you can name the paths the story creates, edits or deletes, and leave it out
-otherwise.
+otherwise. Give each path a code span of its own, and never name a path the
+story only reads: `lets backlog waves` compares these paths to decide which
+stories of the epic run at the same time.
 
 **Size check-out:** after drafting the stories, review each against the
 ~200-word proposal budget. List every story that looks too large, each with
