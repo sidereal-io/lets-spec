@@ -589,7 +589,9 @@ Cut the Must (then Should) work into stories:
 Each story gets a **story packet**: the story template in
 [templates/issue-template.md](templates/issue-template.md). Every field is
 required, because the `lets-go` run that plans the story starts with none of
-this conversation.
+this conversation. **Changed paths** is the one exception: write it whenever
+you can name the paths the story creates, edits or deletes, and leave it out
+otherwise.
 
 **Size check-out:** after drafting the stories, review each against the
 ~200-word proposal budget. List every story that looks too large, each with
