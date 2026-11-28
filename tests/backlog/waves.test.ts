@@ -112,6 +112,6 @@ test('waves puts two items that only read the same file in one wave', async (t) 
 });
 
 test('waves compares an item\'s Changed paths with another item\'s Relevant code', async (t) => {
-  const { out } = await waves(t, [view(5, ['lets/src/main.ts'], [], ['lets/src/main.ts']), view(6, ['lets/src/main.ts'])], '--only', '5,6');
+  const { out } = await waves(t, [view(5, ['lets/src/other.ts'], [], ['lets/src/main.ts']), view(6, ['lets/src/main.ts'])], '--only', '5,6');
   assert.deepEqual(out().waves[1].stories[0].reason, 'both name lets/src/main.ts');
 });
