@@ -619,7 +619,7 @@ go
   .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build, review-build, story)')
   .option('--issue <i>', 'the issue\'s key, as lets backlog prints it (every step and story; for shape, this or --idea)')
   .option('--issue-url <issue-url>', 'the issue\'s URL (every step, and story, that takes --issue)')
-  .option('--branch <default>', 'the default branch (shape)')
+  .option('--branch <start-branch>', 'the branch the run started on (shape)')
   .option('--idea <idea>', 'the idea, word for word, when there is no issue yet (shape)')
   .option('--searched', 'the open issues were searched for the idea, and none is the same work (shape, with --idea)')
   .option('--parent <parent>', 'the epic\'s key (story)')
