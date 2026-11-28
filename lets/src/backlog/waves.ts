@@ -36,9 +36,6 @@ function listItemPaths(body: string, name: string): string[] {
     .map((span) => span.replace(/^\.\/(?=.)/, ''));
 }
 
-// Kept until commands.ts and the tests read paths with wavePaths.
-export const relevantPaths = (body: string) => listItemPaths(body, 'Relevant code');
-
 // How path a relates to path b: the same path, a folder that holds the
 // other, or null. A trailing / does not count, and case does, as in Git.
 // The repository's root, ./ or /, holds every path.

@@ -3,66 +3,71 @@
 // command. tests/backlog/waves.test.ts runs the command itself.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { overlap, placeWaves, relevantPaths, wavePaths } from '../../../lets/src/backlog/waves.ts';
+import { overlap, placeWaves, wavePaths } from '../../../lets/src/backlog/waves.ts';
 
 // A packet body whose Relevant code list item is line.
 const packet = (line: string) => `## Context\n\n- **Outcome**: something\n${line}\n- **Not in scope**: \`other/file.ts\`\n`;
 
-test('relevantPaths keeps only the paths among Relevant code\'s code spans', () => {
+test('wavePaths keeps only the paths among Relevant code\'s code spans', () => {
   const body = packet('- **Relevant code**: `skills/lets-go/SKILL.md` (*Check the issue*), `lets/src/backlog/commands.ts` (`ready --only`, `subIssues`)');
-  assert.deepEqual(relevantPaths(body), ['skills/lets-go/SKILL.md', 'lets/src/backlog/commands.ts']);
+  assert.deepEqual(wavePaths(body), ['skills/lets-go/SKILL.md', 'lets/src/backlog/commands.ts']);
 });
 
-test('relevantPaths finds no path in a Relevant code of new', () => {
-  assert.deepEqual(relevantPaths(packet('- **Relevant code**: new')), []);
+test('wavePaths finds no path in a Relevant code of new', () => {
+  assert.deepEqual(wavePaths(packet('- **Relevant code**: new')), []);
 });
 
-test('relevantPaths finds no path in a body with no Relevant code list item', () => {
-  assert.deepEqual(relevantPaths('## Context\n\nSee `lets/src/main.ts`.\n'), []);
+test('wavePaths finds no path in a body with no Relevant code list item', () => {
+  assert.deepEqual(wavePaths('## Context\n\nSee `lets/src/main.ts`.\n'), []);
 });
 
-test('relevantPaths keeps a file name with an extension and no folder', () => {
-  assert.deepEqual(relevantPaths(packet('- **Relevant code**: `README.md`, `v2`')), ['README.md']);
+test('wavePaths keeps a file name with an extension and no folder', () => {
+  assert.deepEqual(wavePaths(packet('- **Relevant code**: `README.md`, `v2`')), ['README.md']);
 });
 
-test('relevantPaths drops a leading ./ from a path', () => {
-  assert.deepEqual(relevantPaths(packet('- **Relevant code**: `./README.md`')), ['README.md']);
+test('wavePaths drops a leading ./ from a path', () => {
+  assert.deepEqual(wavePaths(packet('- **Relevant code**: `./README.md`')), ['README.md']);
 });
 
-test('relevantPaths keeps the repository\'s root', () => {
-  assert.deepEqual(relevantPaths(packet('- **Relevant code**: `./`, `/`')), ['./', '/']);
+test('wavePaths keeps the repository\'s root', () => {
+  assert.deepEqual(wavePaths(packet('- **Relevant code**: `./`, `/`')), ['./', '/']);
 });
 
-test('relevantPaths ignores a code span that holds whitespace', () => {
-  assert.deepEqual(relevantPaths(packet('- **Relevant code**: `lets backlog/ready`, `a.ts`')), ['a.ts']);
+test('wavePaths ignores a code span that holds whitespace', () => {
+  assert.deepEqual(wavePaths(packet('- **Relevant code**: `lets backlog/ready`, `a.ts`')), ['a.ts']);
 });
 
-test('relevantPaths reads a star list item', () => {
-  assert.deepEqual(relevantPaths('* **Relevant code**: `lets/src/main.ts`\n'), ['lets/src/main.ts']);
+test('wavePaths reads a star list item', () => {
+  assert.deepEqual(wavePaths('* **Relevant code**: `lets/src/main.ts`\n'), ['lets/src/main.ts']);
 });
 
-test('relevantPaths reads the indented lines that continue the list item', () => {
+test('wavePaths reads the indented lines that continue the list item', () => {
   const body = '  - **Relevant code**: `lets/src/main.ts`,\n    `lets/src/io.ts`\n    and `README.md`\n  - **Not in scope**: `other.ts`\n';
-  assert.deepEqual(relevantPaths(body), ['lets/src/main.ts', 'lets/src/io.ts', 'README.md']);
+  assert.deepEqual(wavePaths(body), ['lets/src/main.ts', 'lets/src/io.ts', 'README.md']);
 });
 
-test('relevantPaths stops at a line that is not indented more than the list item', () => {
+test('wavePaths stops at a line that is not indented more than the list item', () => {
   const body = '- **Relevant code**: `lets/src/main.ts`\n`lets/src/io.ts`\n';
-  assert.deepEqual(relevantPaths(body), ['lets/src/main.ts']);
+  assert.deepEqual(wavePaths(body), ['lets/src/main.ts']);
 });
 
-test('relevantPaths reads only the first Relevant code list item', () => {
+test('wavePaths reads only the first Relevant code list item', () => {
   const body = '- **Relevant code**: `a/one.ts`\n- **Relevant code**: `b/two.ts`\n';
-  assert.deepEqual(relevantPaths(body), ['a/one.ts']);
+  assert.deepEqual(wavePaths(body), ['a/one.ts']);
 });
 
-test('relevantPaths reads a body with CRLF line ends', () => {
-  assert.deepEqual(relevantPaths('- **Relevant code**: `a/one.ts`,\r\n  `b/two.ts`\r\n'), ['a/one.ts', 'b/two.ts']);
+test('wavePaths reads a body with CRLF line ends', () => {
+  assert.deepEqual(wavePaths('- **Relevant code**: `a/one.ts`,\r\n  `b/two.ts`\r\n'), ['a/one.ts', 'b/two.ts']);
 });
 
 test('wavePaths reads Changed paths in place of Relevant code', () => {
   const body = packet('- **Relevant code**: `lets/src/main.ts`, `lets/src/delegate/step.ts`\n- **Changed paths**: `lets/src/delegate/step.ts`');
   assert.deepEqual(wavePaths(body), ['lets/src/delegate/step.ts']);
+});
+
+test('wavePaths reads Relevant code when Changed paths names no path', () => {
+  const body = packet('- **Relevant code**: `README.md`\n- **Changed paths**: none');
+  assert.deepEqual(wavePaths(body), ['README.md']);
 });
 
 test('wavePaths reads a new folder under Changed paths when Relevant code is new', () => {
