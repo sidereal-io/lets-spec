@@ -307,7 +307,9 @@ removed; a story that stops or fails keeps its worktree, and its line
 says where. A story blocked by
 another story of the epic stacks on that story's branch, and its pull
 request targets that branch, once the blocker's pull request is ready
-for review. Merge the blocker's pull request first. The run ends with
+for review. Merge the blocker's pull request first. A story that
+waits over a shared path, with no blocked-by link, only waits so that
+the two stories do not change the same files at the same time. The run ends with
 one line per story: the pull request's URL for each story it built, or
 why it did not build one, such as `not built, blocked by #279`. A
 story whose step fails stops only that story, and the stories that
