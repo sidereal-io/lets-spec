@@ -676,7 +676,11 @@ issue's parent and what blocks it.
    ancestor and affected-scope vocabulary and develop candidate meanings
    as above. Keep them tentative until step 6.
    **Relevant code** lists what you find, or `new` when the story builds on
-   nothing that exists.
+   nothing that exists. **Changed paths** names, each in its own code span,
+   the paths the story creates, edits or deletes, never a path it only
+   reads; `lets backlog waves` compares these to decide which stories of an
+   epic run at the same time. Leave it out when you cannot name them, such
+   as for a bug whose **Relevant code** is `unknown`.
 4. **Ask about each comment not labelled `read`**, in list order, one at a
    time, for every Kind. Recommend fold or dismiss, with the reason. When
    the packet already holds what a comment says, recommend dismiss, and say
