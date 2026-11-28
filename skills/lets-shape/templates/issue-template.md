@@ -71,7 +71,8 @@ Title: `<kebab-story-name> — <one-line outcome>`
 - **Why this story / why now**: <rationale; the first story is the walking skeleton>
 - **Depends on**: <#N, #N — or "nothing">
 - **Scope**: in: <2-5 items> / out: <1-2 items>
-- **Relevant code**: <paths / modules found during exploration, or "new">
+- **Relevant code**: <paths / modules found during exploration, including files the story only reads, or "new">
+- **Changed paths**: <`path`, `path` — the paths the story creates, edits or deletes; leave the line out when you cannot name them> (optional)
 ```
 
 When the run fits one story, the parent issue takes this shape instead, keeping the
@@ -89,7 +90,8 @@ Title: `<kebab-bug-name> — <one-line outcome>`
 - **Expected**: <what should happen>
 - **Actual**: <what happens, with the error text if there is one>
 - **How to reproduce**: <steps, or the command>
-- **Relevant code**: <paths / modules, or "unknown">
+- **Relevant code**: <paths / modules, including files the fix only reads, or "unknown">
+- **Changed paths**: <`path`, `path` — the paths the fix creates, edits or deletes; leave the line out when you cannot name them> (optional)
 - **Scope**: in: <1-3 items> / out: <1-2 items>
 ```
 
