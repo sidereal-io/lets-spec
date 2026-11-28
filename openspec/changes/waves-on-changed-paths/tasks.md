@@ -15,7 +15,7 @@
 
 ## 3. Checks [depends-on: 1, 2]
 
-- [ ] 3.1 [easy] All three project checks pass on the branch: the Node tests and type check, the flake build of every flow and the release folder, and OpenSpec validation with warnings failing (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 3.1 [easy] All three project checks pass on the branch: the Node tests and type check, the flake build of every flow and the release folder, and OpenSpec validation with warnings failing (verify: `pnpm test && nix flake check && mise run check`) (✓ `pnpm test` passed, 862 tests and the type check; `nix flake check` passed; `mise run check` passed, 19 items)
 
 ## Deviations Ledger
 
