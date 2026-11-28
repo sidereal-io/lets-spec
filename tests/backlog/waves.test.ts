@@ -7,11 +7,14 @@ import { backlog, fail, itemList, json, LOOKUP_ONE, REPO } from './github.ts';
 const url = (n: number, repo = REPO) => `https://github.com/${repo}/issues/${n}`;
 // A blocker as gh issue view prints it, open unless said otherwise.
 const blocker = (n: number, { state = 'OPEN', repo = REPO } = {}) => ({ number: n, title: `story-${n}`, state, url: url(n, repo), repository: { nameWithOwner: repo } });
-// gh's answer to issue view <n>, for an issue whose Relevant code names paths.
-const view = (n: number, paths: string[], blockedBy: unknown[] = []): StandInRow => ({
+const spans = (paths: string[]) => paths.map((path) => `\`${path}\``).join(', ');
+// gh's answer to issue view <n>, for an issue whose Relevant code names paths,
+// and whose Changed paths, when given, names changed.
+const view = (n: number, paths: string[], blockedBy: unknown[] = [], changed?: string[]): StandInRow => ({
   args: ['issue', 'view', String(n)], prefix: true, ...json({
     number: n, title: `story-${n} — outcome`, url: url(n), state: 'OPEN', assignees: [], parent: null, subIssues: [], blockedBy,
-    body: `## Context\n\n- **Relevant code**: ${paths.length === 0 ? 'new' : paths.map((path) => `\`${path}\``).join(', ')} (*a section*)\n`,
+    body: `## Context\n\n- **Relevant code**: ${paths.length === 0 ? 'new' : spans(paths)} (*a section*)\n`
+      + (changed === undefined ? '' : `- **Changed paths**: ${spans(changed)}\n`),
   }),
 });
 const keysOf = (out: { waves: { stories: { key: string }[] }[] }) => out.waves.map(({ stories }) => stories.map(({ key }) => key));
@@ -98,4 +101,17 @@ test('waves does not count a blocker in another repository with the same number'
 test('waves reads the paths from each item\'s Relevant code', async (t) => {
   const { out } = await waves(t, [view(283, ['skills/lets-go/references/shape.md']), view(287, ['skills/lets-go/references/shape.md'])], '--only', '283,287');
   assert.deepEqual(out().waves[1].stories[0].reason, 'both name skills/lets-go/references/shape.md');
+});
+
+test('waves puts two items that only read the same file in one wave', async (t) => {
+  const { out } = await waves(t, [
+    view(321, ['lets/src/main.ts', 'lets/src/backlog/waves.ts'], [], ['lets/src/backlog/waves.ts']),
+    view(328, ['lets/src/main.ts', 'lets/src/delegate/step.ts'], [], ['lets/src/delegate/step.ts']),
+  ], '--only', '321,328');
+  assert.deepEqual(keysOf(out()), [['321', '328']]);
+});
+
+test('waves compares an item\'s Changed paths with another item\'s Relevant code', async (t) => {
+  const { out } = await waves(t, [view(5, ['lets/src/main.ts'], [], ['lets/src/main.ts']), view(6, ['lets/src/main.ts'])], '--only', '5,6');
+  assert.deepEqual(out().waves[1].stories[0].reason, 'both name lets/src/main.ts');
 });

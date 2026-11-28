@@ -12,7 +12,7 @@ import { selectProvider } from './config.ts';
 import { claim, complete, itemView, ready, release } from './policy.ts';
 import type { Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
-import { placeWaves, relevantPaths } from './waves.ts';
+import { placeWaves, wavePaths } from './waves.ts';
 
 // The help text, after a first paragraph that says which backlog provider
 // is in use.
@@ -166,7 +166,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
         const isNamed = ({ key, label }: { key: string; label: string }) => items.some((item) => item.key === key && item.label === label);
         return {
           waves: placeWaves(items.map(({ key, label, body, blockedBy }) => ({
-            key, label, paths: relevantPaths(body),
+            key, label, paths: wavePaths(body),
             blockers: blockedBy.filter((b) => b.state === 'OPEN' && isNamed(b)).map((b) => b.key),
           }))).map((stories) => ({ stories })),
         };
