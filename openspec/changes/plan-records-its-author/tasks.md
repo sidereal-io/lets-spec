@@ -11,8 +11,8 @@ Tests go in `tests/delegate/step.test.ts`, which runs `lets delegate step run` w
 
 ## 2. The skills write and read the trailer [depends-on: 1]
 
-- [ ] 2.1 [parallel] [easy] `skills/lets-plan/SKILL.md` *Rules* says: when the prompt has an `## Author` section, end the message of every commit the step makes with its `Co-Authored-By` line (verify: grep -n "## Author" skills/lets-plan/SKILL.md)
-- [ ] 2.2 [parallel] [medium] `skills/lets-review-plan/SKILL.md` *Find the author* says a `Co-Authored-By` value of `<family>` or `<family>/<model>` names the family before the first `/`; every family named by a trailer is an author; the fallback that takes the session's own family, and its "author was not recorded" line in the report, applies only when no plan commit carries a trailer (verify: grep -n "<family>/<model>" skills/lets-review-plan/SKILL.md)
+- [ ] 2.1 [parallel] [easy] `skills/lets-plan/SKILL.md` *Rules* says: when the prompt has an `## Author` section, put its `Co-Authored-By` line in the trailer block of every commit the step makes: the message's last paragraph, after a blank line, with any other trailers (verify: grep -n "## Author" skills/lets-plan/SKILL.md)
+- [ ] 2.2 [parallel] [medium] `skills/lets-review-plan/SKILL.md` *Find the author* says a `Co-Authored-By` value of `<family>` or `<family>/<model>` names the family before the first `/`; every family named by a trailer is an author; the fallback that takes the session's own family, and its "author was not recorded" line in the report, applies only when no plan commit carries a trailer that names a family; with more than one author family, *Run the review* ranks families outside every author family next after the guidance and passes one author family as `--source-family`, and *Report* says `independent: yes` only for a reviewer outside every author family (verify: grep -n "<family>/<model>" skills/lets-review-plan/SKILL.md)
 
 ## 3. Checks [depends-on: 2]
 

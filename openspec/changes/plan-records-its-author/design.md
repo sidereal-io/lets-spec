@@ -90,11 +90,17 @@
    ```text
    ## Author
 
-   lets asked for this session on <model>. End the message of every
-   commit you make in this step with this line:
+   lets asked for this session on <model>. Put this line in the
+   trailer block of every commit you make in this step: the last
+   paragraph of the message, after a blank line, together with any
+   other trailer you or your harness add.
 
    Co-Authored-By: <model>
    ```
+
+   Git reads trailers only from the message's last paragraph. A line
+   joined to the body text, or followed by a blank line and another
+   trailer, is not read, and review plan would not see it.
 
    The section says what to do, so a session that does not run
    `lets-plan` still follows it. `lets-plan` also gets a rule that
@@ -108,7 +114,12 @@
    keeps the `git log` command, and says that a value of `<family>` or
    `<family>/<model>` names the family before the `/`. Other trailers,
    such as a harness's own, still count as now. Its fallback stays for
-   when no plan commit carries a trailer (D5).
+   when no plan commit carries a trailer that names a family (D5).
+   When the trailers name more than one family, its *Run the review*
+   ranks families outside every author family above the rest, passes
+   one author family as `--source-family`, and its *Report* says
+   `independent: yes` only for a reviewer outside every author family,
+   as build review already does.
 
 ## Risks / Trade-offs
 
