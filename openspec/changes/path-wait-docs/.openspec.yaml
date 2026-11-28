@@ -1,2 +1,3 @@
 schema: lets-minimal
 created: 2026-11-28
+skip_specs: true
