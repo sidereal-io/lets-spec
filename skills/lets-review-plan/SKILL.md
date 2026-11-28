@@ -66,6 +66,11 @@ Find who wrote the plan. First answer wins:
   in another form that names a family, such as a harness's
   `Claude Opus 5.5 <noreply@anthropic.com>`, names that family too.
 
+  For a plan commit with no such line, the author is you if you wrote it
+  in this session, such as a revision after a REVISE verdict. Your family
+  is then an author family too, along with every family the trailers
+  name.
+
 - **This session** — you wrote or shaped the plan here.
 - **Ask the author.** Do not guess. A wrong answer turns the review into a
   rubber stamp.
@@ -76,7 +81,8 @@ OpenSpec change only when no plan commit carries a `Co-Authored-By`
 trailer that names a family. It usually runs in the same harness as the
 plan step, so its own family is its best estimate. The report then says
 that the plan's author was not recorded. When a trailer names a family,
-do not take your own family, and do not say the author was not recorded.
+do not take your own family as this fallback, and do not say the author
+was not recorded.
 
 Then [run the review](#run-the-review).
 
