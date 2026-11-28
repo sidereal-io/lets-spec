@@ -3,7 +3,7 @@
 // command. tests/backlog/waves.test.ts runs the command itself.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { overlap, placeWaves, relevantPaths } from '../../../lets/src/backlog/waves.ts';
+import { overlap, placeWaves, relevantPaths, wavePaths } from '../../../lets/src/backlog/waves.ts';
 
 // A packet body whose Relevant code list item is line.
 const packet = (line: string) => `## Context\n\n- **Outcome**: something\n${line}\n- **Not in scope**: \`other/file.ts\`\n`;
@@ -58,6 +58,21 @@ test('relevantPaths reads only the first Relevant code list item', () => {
 
 test('relevantPaths reads a body with CRLF line ends', () => {
   assert.deepEqual(relevantPaths('- **Relevant code**: `a/one.ts`,\r\n  `b/two.ts`\r\n'), ['a/one.ts', 'b/two.ts']);
+});
+
+test('wavePaths reads Changed paths in place of Relevant code', () => {
+  const body = packet('- **Relevant code**: `lets/src/main.ts`, `lets/src/delegate/step.ts`\n- **Changed paths**: `lets/src/delegate/step.ts`');
+  assert.deepEqual(wavePaths(body), ['lets/src/delegate/step.ts']);
+});
+
+test('wavePaths reads a new folder under Changed paths when Relevant code is new', () => {
+  const body = packet('- **Relevant code**: new\n- **Changed paths**: `lets/src/report/`');
+  assert.deepEqual(wavePaths(body), ['lets/src/report/']);
+});
+
+test('wavePaths reads the indented lines that continue Changed paths', () => {
+  const body = '- **Relevant code**: `lets/src/main.ts`\n- **Changed paths**: `lets/src/io.ts`,\n  `README.md`\n- **Scope**: small\n';
+  assert.deepEqual(wavePaths(body), ['lets/src/io.ts', 'README.md']);
 });
 
 // An item with this label that names these paths.
