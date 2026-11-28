@@ -24,3 +24,4 @@ Tests go in `tests/delegate/step.test.ts`, which runs `lets delegate step run` w
 
 - 2026-11-28, task 1.1: the section is built for each model inside the `withModels` callback from the start, which task 1.2 asked for. Building it once, with the first model, failed the existing background test that resumes a plan step after a refused model. Task 1.2 adds its own test for the refusal.
 - 2026-11-28, task 2.2: the **Plan review** section gains an `- **Authors:** ` line, so the pull request report names every author family, as the delegate-review spec requires. The `Reviewed: ` and `- **Verdict:** ` lines that later checks read are unchanged.
+- 2026-11-28, task 3.1: three tests outside `tests/delegate/` (`tests/journey/journeys.test.ts` and two in `tests/lets/delegate/cli.test.ts`) expected a plan step's prompt without the author section. Their expectations now hold it. Task 1.1 should have caught them; the full suite did.

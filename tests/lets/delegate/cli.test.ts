@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { authorSection } from '../../delegate/steps.ts';
 
 const ENTRY = fileURLToPath(new URL('../../../lets/bin/lets', import.meta.url));
 
@@ -360,7 +361,7 @@ test('with no config, step run saves the prompt and is exit 3', async () => {
   assert.equal(code, 3);
   assert.equal(stdout, '');
   assert.match(stderr, /\.workspace\/lets-delegate\/plan-x\.prompt\.md/);
-  assert.equal(readFileSync(join(r.cwd, '.workspace/lets-delegate/plan-x.prompt.md'), 'utf8'), 'PROMPT');
+  assert.equal(readFileSync(join(r.cwd, '.workspace/lets-delegate/plan-x.prompt.md'), 'utf8'), `PROMPT\n\n${authorSection('claude')}`);
 });
 
 test('with no config, step instructions prints one JSON line from subagent', async () => {
@@ -472,5 +473,5 @@ test('with only subagent, step start returns at once, and step wait names the st
   assert.equal(waited.stdout, '{"name":"plan-x","exit":3}\n');
   assert.equal(readFileSync(join(r.cwd, 'out/r.json'), 'utf8'), '');
   assert.match(readFileSync(join(r.cwd, 'out/m.txt'), 'utf8'), /\.workspace\/lets-delegate\/plan-x\.prompt\.md/);
-  assert.equal(readFileSync(join(r.cwd, '.workspace/lets-delegate/plan-x.prompt.md'), 'utf8'), 'PROMPT');
+  assert.equal(readFileSync(join(r.cwd, '.workspace/lets-delegate/plan-x.prompt.md'), 'utf8'), `PROMPT\n\n${authorSection('claude')}`);
 });

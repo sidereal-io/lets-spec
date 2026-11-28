@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { itemList, issue, issueState, json, LOOKUP_ONE, REPO } from '../backlog/github.ts';
 import { type DelegateRepo, delegateRepo, PROMPT } from '../delegate/repo.ts';
-import { agyWrite, claudeWrite, cleanUpStep, codexWrite, ending, stepRun, stepStart, untilGone } from '../delegate/steps.ts';
+import { agyWrite, authorSection, claudeWrite, cleanUpStep, codexWrite, ending, stepRun, stepStart, untilGone } from '../delegate/steps.ts';
 import { agy, claude, codex, type LetsResult, sharedState, type StandInReply, type StandInRow, standIn, tempDir } from '../support/lets.ts';
 import { useRelease } from '../sync/project.ts';
 
@@ -167,7 +167,7 @@ test('the story journey: sync, then ready, item and claim, then a plan step on t
   const writes = {
     codex: codexWrite(repo.cwd, { model: 'gpt-6-luna', name: session }),
     claude: claudeWrite(),
-    agy: agyWrite('high', '120m', PROMPT, 'gemini-3.8-flash-high'),
+    agy: agyWrite('high', '120m', `${PROMPT}\n${authorSection('gemini/gemini-3.8-flash')}`, 'gemini-3.8-flash-high'),
   };
   const order = sharedState(join(tempDir(t), 'cli-state'));
   const noting = (args: string[], family: string, reply: StandInReply): StandInRow => ({
