@@ -352,6 +352,16 @@ describe('step run', () => {
     assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('claude/claude-opus-5-5')}`]);
   });
 
+  test('a resumed plan step sends the prompt, then the author section, then the answers', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    writeFileSync(join(repo.cwd, 'a.yaml'), ANSWERS);
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['claude/claude-opus-5-5'], answersFile: 'a.yaml' }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [
+      `${PROMPT}\n${authorSection('claude/claude-opus-5-5')}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n- Q: Which schema?\n  A: lets-minimal\n`,
+    ]);
+  });
+
   test('a build step sends no author section', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
     const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
