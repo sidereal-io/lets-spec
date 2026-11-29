@@ -7,7 +7,7 @@
 import { join } from 'node:path';
 import { findRepoRoot } from '../delegate/git.ts';
 import { guarded } from '../delegate/guarded.ts';
-import { STEP_STRATEGY_INTENTS, type StepStrategyIntent } from '../delegate/strategies.ts';
+import { INTENTS, type Intent } from '../delegate/intents.ts';
 import type { Deps } from '../io.ts';
 import { EXIT, UsageError } from '../resolvers/kit/errors.ts';
 import { SKILLS_DST } from '../sync/release.ts';
@@ -27,7 +27,7 @@ const WALK: StepPromptFlag[] = ['name', 'issue', 'issue-url', 'schema', 'route',
 
 // For each step, the flags it must have and the flags it may have. Shape's
 // issue or idea is checked on its own, since it needs exactly one of them.
-export const STEP_FLAGS: Record<StepStrategyIntent, { required: StepPromptFlag[]; allowed: StepPromptFlag[] }> = {
+export const STEP_FLAGS: Record<Intent, { required: StepPromptFlag[]; allowed: StepPromptFlag[] }> = {
   shape: { required: ['branch', 'questions'], allowed: ['branch', 'questions', 'issue', 'issue-url', 'idea', 'searched'] },
   plan: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-plan': { required: WALK, allowed: [...WALK, ...STACK] },
@@ -36,7 +36,7 @@ export const STEP_FLAGS: Record<StepStrategyIntent, { required: StepPromptFlag[]
   story: { required: [...WALK, 'parent', 'checkout'], allowed: [...WALK, 'parent', 'checkout', ...STACK] },
 };
 
-const SKILL: Record<Exclude<StepStrategyIntent, 'shape' | 'story'>, string> = {
+const SKILL: Record<Exclude<Intent, 'shape' | 'story'>, string> = {
   plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', 'review-build': 'lets-review-build',
 };
 
@@ -59,10 +59,10 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
 }
 
 // The step, once the flags fit it. Throws a UsageError that names the flag.
-function checkedStep(options: StepPromptOptions): StepStrategyIntent {
-  const steps = `give one of ${list(STEP_STRATEGY_INTENTS, 'or')}`;
+function checkedStep(options: StepPromptOptions): Intent {
+  const steps = `give one of ${list(INTENTS, 'or')}`;
   if (options.for === undefined) throw new UsageError(`--for is missing: ${steps}.`);
-  const step = STEP_STRATEGY_INTENTS.find((name) => name === options.for);
+  const step = INTENTS.find((name) => name === options.for);
   if (step === undefined) throw new UsageError(`--for ${options.for} is not a step or story: ${steps}.`);
   const given = STEP_PROMPT_FLAGS.filter((flag) => options[flag] !== undefined);
   const { required, allowed } = STEP_FLAGS[step];
@@ -103,7 +103,7 @@ async function plainLanguagePath(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string
   return path;
 }
 
-function stepPrompt(step: Exclude<StepStrategyIntent, 'story'>, value: (flag: StepPromptFlag) => string, stack: string | null, plainLanguage: string): string {
+function stepPrompt(step: Exclude<Intent, 'story'>, value: (flag: StepPromptFlag) => string, stack: string | null, plainLanguage: string): string {
   const parts = step === 'shape' ? shapeHead(value) : walkHead(step, value);
   if (stack !== null) parts.push(stack);
   parts.push(writing(plainLanguage), questions(value('questions')), REPORT);
