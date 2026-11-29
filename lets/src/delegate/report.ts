@@ -28,6 +28,19 @@ export function readReport(text: string): Report {
   }
 }
 
+// The line lets prints for report at now: one JSON line, with outcome
+// first. A done report also carries date, the time it was printed, so the
+// caller knows when the step finished.
+export function printedReport(report: Report, now: number): string {
+  const printed = report.outcome === 'done' ? { ...report, date: isoSeconds(now) } : report;
+  return `${JSON.stringify(printed)}\n`;
+}
+
+// ms as ISO 8601 UTC, to the second, such as 2026-11-04T09:30:00Z.
+function isoSeconds(ms: number): string {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
 class Unreadable extends Error {}
 
 function checked(block: string | null): Report {
@@ -99,6 +112,17 @@ export function readAnswers(text: string, path: string): Answer[] {
     const { question, answer } = entry as Answer;
     return { question, answer };
   });
+}
+
+// prompt, then a section that asks the session to name model in the
+// trailer block of each commit it makes. Git reads trailers only from a
+// message's last paragraph, so the section says where the line goes.
+export function withAuthor(prompt: string, model: string): string {
+  const head = prompt.endsWith('\n') ? prompt : `${prompt}\n`;
+  return `${head}\n## Author\n\nlets asked for this session on ${model}. Put this line in the\n`
+    + 'trailer block of every commit you make in this step: the last\n'
+    + 'paragraph of the message, after a blank line, together with any\n'
+    + `other trailer you or your harness add.\n\nCo-Authored-By: ${model}\n`;
 }
 
 // prompt, then a section that settles each question with its answer. Each

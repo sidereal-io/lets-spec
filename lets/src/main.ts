@@ -12,10 +12,17 @@ import { run as review } from './delegate/review.ts';
 import type { ReviewOptions } from './delegate/review.ts';
 import { start as stepStart, wait as stepWait } from './delegate/background.ts';
 import type { StartOptions } from './delegate/background.ts';
+import { read as stepRead } from './delegate/read.ts';
+import type { ReadOptions } from './delegate/read.ts';
 import { run as step, STEP_TIMEOUT_MINUTES, STORY_TIMEOUT_MINUTES } from './delegate/step.ts';
 import type { StepOptions } from './delegate/step.ts';
 import { STRATEGIES } from './delegate/strategies.ts';
 import { run as questions } from './go/questions.ts';
+import { run as records } from './go/records.ts';
+import { run as shapeName } from './go/shape-name.ts';
+import type { ShapeNameOptions } from './go/shape-name.ts';
+import { PLAIN_LANGUAGE, run as stepPrompt, STEP_PROMPT_FLAGS } from './go/step-prompt.ts';
+import type { StepPromptOptions } from './go/step-prompt.ts';
 import type { Intent, Strategy } from './delegate/strategies.ts';
 import { realIo } from './io.ts';
 import type { Deps } from './io.ts';
@@ -173,10 +180,29 @@ Exit codes:
   2  usage error, or every resolver in the config declined
   3  no fresh session can run here on any model given: the harness or the
      account said no before the model gave any output, or no resolver
-     started a session. stderr names each model and why.
+     started a session. stderr names each model and why. When no resolver
+     started a session, the step can run in a subagent with the prompt
+     lets saved, and lets delegate step read reads its step report.
   4  the outcome is unknown, such as no reply from the harness, or the
      resolver failed in a way it could not report
   6  the session did not finish in time`;
+
+const STEP_READ_HELP = `
+Reads a session's final message from --message-file, such as the final
+message of a subagent that ran a step after lets delegate step run exited
+3. A relative path is read from the working directory.
+
+stdout: the step report the message ends with, as one JSON line, by the
+rules lets delegate step run uses: lets adds date to a done report, and a
+message with no valid report is a failed report whose reason says what is
+wrong, and whose message holds the final message.
+
+It starts no session, asks no resolver and reads no lets config.
+
+Exit codes:
+  0  a step report is on stdout, whatever its outcome
+  2  usage error, such as no --message-file, or a file that cannot be
+     read. stderr names it.`;
 
 const STEP_START_HELP = `
 Starts lets delegate step run with the same options in the background, and
@@ -254,6 +280,138 @@ Exit codes:
   2  the config is not valid, go is not a mapping, or go.questions is not
      ask or auto. stderr names the file and the key.`;
 
+const GO_RECORDS_HELP = `
+Reads where the change <name> stands, for lets-go's walk: the record each
+step left in the current branch's history and in the branch's pull
+request, whether each step is done, and which records disagree. It reads
+with git, gh pr view and openspec instructions apply, and writes nothing.
+
+stdout: one JSON line, an object with seven keys, in this order.
+
+The first four hold each step's record, or null when the step left none:
+
+  plan          the last commit that added openspec/changes/<name>/tasks.md
+  review-plan   the commit named by the Reviewed: line of the pull
+                request's Plan review section, with its - **Verdict:**
+                line. Only that section is read. null when there is no
+                pull request, no such section or line, or the value is
+                not a hash git can find
+  build         the last commit that modified openspec/changes/<name>/tasks.md
+  review-build  the last commit that added tasks.md in the one folder
+                openspec/changes/archive/<YYYY-MM-DD>-<name>/. null when
+                there is no such folder, or more than one
+
+Each record holds commit, the short hash (for review-plan, the hash as the
+section writes it), and date, the commit's author date as YYYY-MM-DD.
+review-plan adds pr, the pull request's number, and verdict. review-build
+adds pr, which is null when the branch has no pull request.
+
+  done           maps plan, review-plan, build and review-build to true or
+                 false. Every step is done once an archive folder exists.
+                 With no openspec/changes/<name>/, none is. Otherwise the
+                 change state says: plan is done when it is ready or
+                 all_done, build when it is all_done. Review plan is done
+                 on a lets-minimal change; otherwise its answer applies
+                 Check an earlier review in the lets-review-plan skill,
+                 mechanically, without reading a fix's diff
+  disagreements  a list of {"row":<row>,"found":<what was found>}, one for
+                 each row that matches, in this order, or []:
+                   dirty-tree        git status lists a path outside .workspace/
+                   change-and-archive
+                                     the change folder and an archive folder
+                                     both exist
+                   archive-not-ready an archive folder exists, and the pull
+                                     request is missing, a draft, or, on a
+                                     lets-standard flow, has no Code review
+                                     section
+                   brainstorm-without-pull-request
+                                     HEAD holds the change's brainstorm.md,
+                                     and the branch has no pull request
+                   archive-without-plan-review
+                                     an archived change, not on lets-minimal,
+                                     has no Plan review section
+                   null-record       a step is done and its record is null
+  pull-request   the pull request's state, such as OPEN, MERGED or CLOSED,
+                 or null when the branch has none
+
+  {"plan":{"commit":"2bbc7d0","date":"2026-11-03"},
+   "review-plan":{"commit":"7d16565","date":"2026-11-04","pr":167,"verdict":"APPROVE"},
+   "build":{"commit":"3222c70","date":"2026-11-05"},
+   "review-build":null,
+   "done":{"plan":true,"review-plan":true,"build":true,"review-build":false},
+   "disagreements":[],"pull-request":"OPEN"}
+
+Exit codes:
+  0  ok
+  2  the name is missing, or is not lower-case kebab-case
+  4  a read failed: not in a Git repository; git, gh or openspec cannot
+     start; gh fails for a reason other than finding no pull request;
+     openspec instructions apply fails, or prints a change state other
+     than blocked, ready or all_done; or openspec/config.yaml or a
+     .openspec.yaml cannot be read. stderr names the command and its
+     error, or the state and openspec's instruction.`;
+
+const GO_SHAPE_NAME_HELP = `
+Names lets-go's shape step for one input, so the skill builds no name of
+its own. Give exactly one of --issue and --idea.
+
+For --issue <i>, the name is issue-<i>, with the key unchanged: only the
+backlog provider reads a key.
+
+For --idea <text>, the name is idea-<slug>-<hash>. The idea is cleaned
+into words: split on white space, lower-cased, only letters and digits in
+any script kept, and empty words dropped. <slug> is the first five words
+joined with hyphens, cut to 50 code points. <hash> is the first 8
+hexadecimal digits of the SHA-256 of all the words joined with spaces. An
+idea retyped in another case or with other punctuation gets the same name.
+
+It reads no file, starts no session and asks no resolver, so the same
+input always gives the same line, in any folder.
+
+stdout: one JSON line, { name, answers }. name is the shape step's name.
+answers is .workspace/lets-go/<name>-shape-answers.yaml, the step's
+answers file, relative to the repository root.
+
+Exit codes:
+  0  ok
+  2  not exactly one of --issue and --idea, an option given twice, or an
+     idea with no letter or digit in any script`;
+
+// An option that takes one value, so a second use is a usage error rather
+// than a silent override.
+const once = (flag: string) => (value: string, previous: string | undefined) => {
+  if (previous !== undefined) throw new InvalidArgumentError(`Give ${flag} only once.`);
+  return value;
+};
+
+const GO_STEP_PROMPT_HELP = `
+Prints the prompt for one step on stdout, ending in one newline. It
+writes no file: lets-go sends stdout to the prompt file it gives lets
+delegate step run. It reads neither the backlog nor the lets config, and
+runs no command but git rev-parse --show-toplevel.
+
+The steps, the story run, and what each one takes:
+  shape                  --branch, --questions, and --issue with --issue-url,
+                         or --idea, with --searched when the search ran
+  plan, review-plan,     --name, --issue, --issue-url, --schema, --route,
+  build, review-build    --questions
+  story                  the same, with --parent and --checkout
+
+Every step but shape, and story, takes --blocker, --blocker-branch and
+--blocker-pr, all three or none. With them, the prompt holds a ## Stack
+section.
+
+Every prompt but story's names the installed plain-language reference,
+which is this file under the repository root:
+  ${PLAIN_LANGUAGE}
+
+Exit codes:
+  0  the prompt is on stdout
+  2  usage error: a missing or unknown step, a flag the step needs or does
+     not take, a line break in any value but --idea, or the folder is not
+     in a git repository or has no plain-language reference. stderr names
+     the flag, the value or the path, and stdout is empty.`;
+
 // --timeout-minutes: a whole number of minutes.
 function wholeMinutes(value: string): number {
   if (!/^[1-9][0-9]*$/.test(value)) throw new InvalidArgumentError('Give a whole number of minutes.');
@@ -301,6 +459,9 @@ const program = new Command()
   .name('lets')
   .description('The lets-spec command.')
   .version(version())
+  // Without this, the root parser reads --version or -V anywhere in argv,
+  // even as the value of a subcommand's option, such as --idea '--version'.
+  .enablePositionalOptions()
   .exitOverride();
 
 program
@@ -388,6 +549,16 @@ stepRunOptions(stepCommand
   });
 
 stepCommand
+  .command('read')
+  .summary('print the step report a final message ends with')
+  .description('Read a session\'s final message from a file, and print its step report as lets delegate step run does. Starts no session.')
+  .requiredOption('--message-file <path>', 'the file that holds the final message')
+  .addHelpText('after', STEP_READ_HELP)
+  .action(async (options: ReadOptions) => {
+    process.exitCode = await stepRead(options, realDeps());
+  });
+
+stepCommand
   .command('wait')
   .summary('wait for the next background step to end')
   .description('Wait until the next of the background steps --name names ends, and say which one it was.')
@@ -399,16 +570,68 @@ stepCommand
     process.exitCode = await stepWait({ names: name, timeoutMinutes }, realDeps());
   });
 
-program
+const go = program
   .command('go')
-  .summary('settings for the lets-go skill')
-  .description('Read the settings the lets-go skill uses.')
+  .summary('settings, records, names and prompts for the lets-go skill')
+  .description('Read the settings and records the lets-go skill uses. Name its steps, and print the prompts it gives them.');
+
+go
   .command('questions')
   .summary('print the default question mode')
   .description('Print the default question mode, from go.questions in the lets config.')
   .addHelpText('after', GO_QUESTIONS_HELP)
   .action(async () => {
     process.exitCode = await questions(realDeps());
+  });
+
+go
+  .command('records')
+  .argument('<name>', 'the change\'s name, which is also its branch')
+  .summary('print each step\'s record, whether it is done, and what disagrees')
+  .description('Print the record each step of a change left in Git and in its pull request, whether each step is done, and which records disagree, as one JSON line.')
+  .addHelpText('after', GO_RECORDS_HELP)
+  .action(async (name: string) => {
+    process.exitCode = await records(name, realDeps());
+  });
+
+go
+  .command('shape-name')
+  .usage('--issue <i> | --idea <text>')
+  .summary('print the shape step\'s name and answers file')
+  .description('Print the name of lets-go\'s shape step for an issue or an idea, and the path of its answers file.')
+  .option('--issue <i>', 'the issue\'s key, as lets backlog prints it', once('--issue'))
+  .option('--idea <text>', 'the idea in the user\'s words', once('--idea'))
+  .addHelpText('after', GO_SHAPE_NAME_HELP)
+  .action(async (options: ShapeNameOptions) => {
+    process.exitCode = await shapeName(options, realDeps());
+  });
+
+// Every flag is optional to commander: lets go step-prompt checks them
+// against the step, so each usage error names the flag after lets go:.
+go
+  .command('step-prompt')
+  .summary('print the prompt for a lets-go step')
+  .description('Print the prompt for one step of a lets-go run, or for an epic run\'s story run, from the values given as flags.')
+  .option('--for <step>', 'the step, or story for a story run: shape, plan, review-plan, build, review-build or story')
+  .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build, review-build, story)')
+  .option('--issue <i>', 'the issue\'s key, as lets backlog prints it (every step and story; for shape, this or --idea)')
+  .option('--issue-url <issue-url>', 'the issue\'s URL (every step, and story, that takes --issue)')
+  .option('--branch <start-branch>', 'the branch the run started on (shape)')
+  .option('--idea <idea>', 'the idea, word for word, when there is no issue yet (shape)')
+  .option('--searched', 'the open issues were searched for the idea, and none is the same work (shape, with --idea)')
+  .option('--parent <parent>', 'the epic\'s key (story)')
+  .option('--checkout <path>', 'the story\'s worktree (story)')
+  .option('--schema <schema>', 'the change\'s schema (plan, review-plan, build, review-build, story)')
+  .option('--route <route line>', 'the route line, word for word (plan, review-plan, build, review-build, story)')
+  .option('--questions <mode>', 'the question mode, ask or auto (every step and story)')
+  .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
+  .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')
+  .option('--blocker-pr <blocker-pr>', 'for a stacked story, the blocker\'s pull request number (every step but shape, and story)')
+  .addHelpText('after', GO_STEP_PROMPT_HELP)
+  .action(async (options: Record<string, string | boolean | undefined>) => {
+    const flags: StepPromptOptions = { for: options.for as string | undefined };
+    for (const flag of STEP_PROMPT_FLAGS) flags[flag] = options[flag.replace(/-(.)/g, (_, letter: string) => letter.toUpperCase())];
+    process.exitCode = await stepPrompt(flags, realDeps());
   });
 
 // lets backlog parses its own arguments, so its help and usage errors come

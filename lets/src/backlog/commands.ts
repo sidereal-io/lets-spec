@@ -12,7 +12,7 @@ import { selectProvider } from './config.ts';
 import { claim, complete, itemView, ready, release } from './policy.ts';
 import type { Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
-import { placeWaves, relevantPaths } from './waves.ts';
+import { placeWaves, wavePaths } from './waves.ts';
 
 // The help text, after a first paragraph that says which backlog provider
 // is in use.
@@ -34,7 +34,8 @@ stdout: one JSON object and a newline.
                      { waves: [{ stories: [{ key, label, waitsFor, reason }] }] }
                      sorts the items named, such as 283,285, into waves: an
                      item waits for each of its open blockers named, and for
-                     an item whose Relevant code names an overlapping path.
+                     an item whose Changed paths, or else Relevant code,
+                     names an overlapping path.
                      waitsFor is { key, label }; it and reason are null in
                      the first wave.
   key <text>         { key, label } when the text is one of the backlog
@@ -166,7 +167,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
         const isNamed = ({ key, label }: { key: string; label: string }) => items.some((item) => item.key === key && item.label === label);
         return {
           waves: placeWaves(items.map(({ key, label, body, blockedBy }) => ({
-            key, label, paths: relevantPaths(body),
+            key, label, paths: wavePaths(body),
             blockers: blockedBy.filter((b) => b.state === 'OPEN' && isNamed(b)).map((b) => b.key),
           }))).map((stories) => ({ stories })),
         };

@@ -90,7 +90,7 @@ A final message can hold no `step-report` block, a block that is not YAML, an `o
 - **THEN** the command exits 0, stdout is one JSON line with `"outcome":"failed"` and a `reason` that says the session stopped to ask, no resolver is asked to finish a session, and the record on stderr has `"handle":null`
 
 ### Requirement: The step's exit codes
-`lets delegate step run` SHALL exit 0 when a report is on stdout. It SHALL exit 2 on a usage error, a bad config, or when every resolver declines. It SHALL exit 3 when every `--model` is refused, with one line per model on stderr. It SHALL exit 4 when the outcome is unknown, and 6 when the session does not finish in time. On every code but 0, stdout SHALL be empty. The help text of `lets delegate step run` SHALL list these codes and say that exit 0 carries a report whatever its outcome.
+`lets delegate step run` SHALL exit 0 when a report is on stdout. It SHALL exit 2 on a usage error, a bad config, or when every resolver declines. It SHALL exit 3 when every `--model` is refused, with one line per model on stderr. It SHALL exit 4 when the outcome is unknown, and 6 when the session does not finish in time. On every code but 0, stdout SHALL be empty. The help text of `lets delegate step run` SHALL list these codes and say that exit 0 carries a report whatever its outcome. Its entry for exit 3 SHALL say that, when no resolver started a session, the step can run in a subagent with the saved prompt, and that `lets delegate step read` reads the subagent's step report.
 
 #### Scenario: Every model refused
 - **WHEN** the resolver refuses `gpt/gpt-6-astra` and `gemini`
@@ -107,6 +107,10 @@ A final message can hold no `step-report` block, a block that is not YAML, an `o
 #### Scenario: The help text
 - **WHEN** the user runs `lets delegate step run --help`
 - **THEN** the output lists exit codes 0, 2, 3, 4 and 6, and says exit 0 carries a report whatever its outcome
+
+#### Scenario: The help text names step read at exit 3
+- **WHEN** the user runs `lets delegate step run --help`
+- **THEN** the entry for exit 3 says `subagent` and names `lets delegate step read`
 
 ### Requirement: The step's time limit
 `lets delegate step run` SHALL give the session 120 minutes at every effort for each of the five steps, and 600 minutes for `--for story`, unless `--timeout-minutes` gives another whole number of minutes.
@@ -154,11 +158,15 @@ When `lets delegate step run` exits 0, it SHALL print one JSON line on stderr th
 - **THEN** stderr ends with one JSON line that starts `{"for":"plan",` and holds `"resolver":"t3"`, `"family":"claude"`, `"model":"claude-opus-5-5"`, the handle and `durationSeconds`
 
 ### Requirement: Answers resume a step
-`lets delegate step run` MAY take `--answers-file <path>`. The file SHALL be a YAML list of mappings, each with a string `question` and a string `answer`, and SHALL hold at least one. Each `question` and `answer` SHALL hold text other than white space. `lets` SHALL send the resolver the prompt file's text followed by one section that names each question and its answer, in order, and says those questions are settled and must not be asked again. A question or answer of several lines SHALL stay inside its own entry of that section. The caller SHALL be able to give the same `--prompt-file` as the run that reported `needs-input`. When the file cannot be read, is not such a list, is empty, or holds a blank question or answer, the command SHALL exit 2, name `--answers-file` on stderr, and ask no resolver.
+`lets delegate step run` MAY take `--answers-file <path>`. The file SHALL be a YAML list of mappings, each with a string `question` and a string `answer`, and SHALL hold at least one. Each `question` and `answer` SHALL hold text other than white space. `lets` SHALL send the resolver the prompt file's text, then the author section when the step is `plan`, then one section that names each question and its answer, in order, and says those questions are settled and must not be asked again. A question or answer of several lines SHALL stay inside its own entry of that section. The caller SHALL be able to give the same `--prompt-file` as the run that reported `needs-input`. When the file cannot be read, is not such a list, is empty, or holds a blank question or answer, the command SHALL exit 2, name `--answers-file` on stderr, and ask no resolver.
 
 #### Scenario: A resumed step
 - **WHEN** `p.md` holds `PROMPT TEXT`, `a.yaml` holds one pair, question `Which schema?` and answer `lets-minimal`, and the user runs `lets delegate step run --for plan --prompt-file p.md --answers-file a.yaml` with the other required options
 - **THEN** the prompt sent to the resolver starts with `PROMPT TEXT` and ends with a section that holds `Which schema?`, `lets-minimal`, and says the questions are settled
+
+#### Scenario: A resumed plan step keeps the author section before the answers
+- **WHEN** `a.yaml` holds one pair, and the user runs `lets delegate step run --for plan --prompt-file p.md --answers-file a.yaml --model claude/claude-opus-5-5` with the other required options
+- **THEN** the `## Author` section comes after the prompt file's text and before the answers section
 
 #### Scenario: The answers are in order
 - **WHEN** `a.yaml` holds two pairs
@@ -181,7 +189,7 @@ When `lets delegate step run` exits 0, it SHALL print one JSON line on stderr th
 - **THEN** the command exits 2, stderr names `--answers-file`, and no resolver is asked
 
 #### Scenario: No answers file
-- **WHEN** the user runs `lets delegate step run` without `--answers-file`
+- **WHEN** the user runs `lets delegate step run --for build` without `--answers-file`
 - **THEN** the prompt sent to the resolver is the prompt file's text, unchanged
 
 ### Requirement: The step takes no source family
@@ -192,11 +200,19 @@ When `lets delegate step run` exits 0, it SHALL print one JSON line on stderr th
 - **THEN** the command exits 2 and names `--source-family` as unknown
 
 ### Requirement: step start runs a step in the background
-`lets delegate step start` SHALL take every option of `lets delegate step run`, plus `--report-file <path>` and `--meta-file <path>`, which are required, and `--checkout <path>`, which is optional. It SHALL start, in the background, the session that `lets delegate step run` would run with the same options, and return at once. The session SHALL run with the repository root of `--checkout` as its working directory, or the repository root of the working directory when `--checkout` is not given. Every relative path SHALL be read from the working directory `step start` ran in. When the background step ends, the report file SHALL hold what `lets delegate step run` would have printed on stdout, and the meta file what it would have printed on stderr. Once the step has started, `step start` SHALL print one JSON line, `{"name":"<name>","pid":<pid>}`, with the normalized `--name` and the background process's id, and exit 0. The name SHALL be normalized as a session's name is, but SHALL NOT be cut to that name's 32 characters. It SHALL keep what it needs to know about the run under `.workspace/` in the repository root where it ran.
+`lets delegate step start` SHALL take every option of `lets delegate step run`, plus `--report-file <path>` and `--meta-file <path>`, which are required, and `--checkout <path>`, which is optional. It SHALL start, in the background, the session that `lets delegate step run` would run with the same options, and return at once. The background step SHALL pick its resolver as `lets delegate step run` would in the process where `step start` ran: the first resolver in `delegate.resolvers` that answers. A resolver that would answer `step run` there, `t3` included, SHALL answer the background step too, except that `t3` declines once the T3 server that was an ancestor of `step start` has stopped. The session SHALL run with the repository root of `--checkout` as its working directory, or the repository root of the working directory when `--checkout` is not given. Every relative path SHALL be read from the working directory `step start` ran in. When the background step ends, the report file SHALL hold what `lets delegate step run` would have printed on stdout, and the meta file what it would have printed on stderr. Once the step has started, `step start` SHALL print one JSON line, `{"name":"<name>","pid":<pid>}`, with the normalized `--name` and the background process's id, and exit 0. The name SHALL be normalized as a session's name is, but SHALL NOT be cut to that name's 32 characters. It SHALL keep what it needs to know about the run under `.workspace/` in the repository root where it ran.
 
 #### Scenario: A story run in a worktree
 - **WHEN** the user runs `lets delegate step start --for story --name Fix X --checkout .workspace/lets-go/worktrees/fix-x --prompt-file p.md --report-file r.json --meta-file m.txt --effort high --model gpt/gpt-6-luna`
 - **THEN** the command exits 0 at once, prints one JSON line starting `{"name":"fix-x","pid":`, and the resolver is asked for a `step` session named `fix-x` whose working directory is the root of `.workspace/lets-go/worktrees/fix-x`
+
+#### Scenario: A story run started inside T3 Code
+- **WHEN** the config's `delegate.resolvers` is `[t3, subagent]`, the running T3 server is an ancestor of the process, and the user runs `lets delegate step start --for story --name fix-x --prompt-file p.md --report-file r.json --meta-file m.txt --effort high --model claude/claude-opus-5-5`, then exits that process before the background step picks its resolver
+- **THEN** `t3` is asked for the `step` session, and `subagent` is not asked
+
+#### Scenario: A resolver listed before t3 inside T3 Code
+- **WHEN** the config's `delegate.resolvers` is `[cli, t3]`, `claude` is on `PATH`, the running T3 server is an ancestor of the process, and the user runs `lets delegate step start --for build` with every required option and `--model claude`
+- **THEN** `cli` is asked for the `step` session, as `lets delegate step run` with the same options would ask it, and no T3 thread is created
 
 #### Scenario: A name longer than 32 characters
 - **WHEN** the user runs `lets delegate step start --name openspec-cli-is-the-projects-own-story` with the other options
@@ -269,3 +285,72 @@ When the process of a named background step has ended without recording an exit 
 #### Scenario: The help text
 - **WHEN** the user runs `lets delegate step wait --help`
 - **THEN** the output lists exit codes 0, 2 and 6, and says that the step's report is in the report file `lets delegate step start` was given
+
+### Requirement: step read prints the step report from a final message
+`lets delegate step read --message-file <path>` SHALL read the file at `<path>` as a session's final message, such as the final message of a subagent that ran a step. It SHALL print the report that `lets delegate step run` would print for a session that ended with that final message, by the rules of *The step's session ends its final message with a step report*, *The command prints the report as one JSON line* and *A session that gives no valid report is a failed report*. So a `done` report SHALL carry `date`, the time `lets` printed it, and a final message with no valid report SHALL be a `failed` report whose `reason` says what is wrong and whose `message` holds the final message. A relative `<path>` SHALL be read from the working directory. `step read` SHALL start no session, ask no resolver and read no lets config, so it runs wherever `step run` exited 3. At exit 0, it SHALL print nothing on stderr.
+
+#### Scenario: A done report with its date
+- **WHEN** `m.md` holds two paragraphs of prose, then a `step-report` block with `outcome: done` and `evidence` listing `commit 3f2a1c0`, the clock reads `2026-11-04T09:30:00Z`, and the user runs `lets delegate step read --message-file m.md`
+- **THEN** the command exits 0, stdout is one JSON line starting `{"outcome":"done",` that holds `"evidence":["commit 3f2a1c0"]` and `"date":"2026-11-04T09:30:00Z"`, and stderr is empty
+
+#### Scenario: A needs-input report with marked questions
+- **WHEN** `m.md` ends with a `needs-input` report holding two questions, the first with `ask: true` and the recommendation `lets-minimal`, the second with `ask: false`
+- **THEN** the command exits 0, and stdout is one JSON line starting `{"outcome":"needs-input",` whose first question holds `"recommendation":"lets-minimal"` and `"ask":true`, and whose second question holds no `ask`
+
+#### Scenario: A failed report from the subagent
+- **WHEN** `m.md` ends with a `failed` report whose reason is `tests fail on main`
+- **THEN** the command exits 0, and stdout is `{"outcome":"failed","reason":"tests fail on main"}`
+
+#### Scenario: No block
+- **WHEN** `m.md` holds prose and no `step-report` block
+- **THEN** the command exits 0, and stdout is one JSON line with `"outcome":"failed"`, a `reason` that names `step-report`, and a `message` holding the text of `m.md`
+
+#### Scenario: A done report with no evidence
+- **WHEN** `m.md` ends with a `step-report` block holding `outcome: done` and no `evidence`
+- **THEN** the command exits 0, and stdout is one JSON line with `"outcome":"failed"` and a `reason` that names `evidence`
+
+#### Scenario: The same report as step run
+- **WHEN** a resolver's step session ends with the final message that `m.md` holds, and the clock reads the same time for both commands
+- **THEN** `lets delegate step read --message-file m.md` prints the same line on stdout as `lets delegate step run` does for that session
+
+#### Scenario: A config that is not valid
+- **WHEN** the repository's `.lets/config.yaml` is not valid YAML, and `m.md` ends with a valid `done` report
+- **THEN** `lets delegate step read --message-file m.md` exits 0 and prints the report
+
+### Requirement: step read's exit codes
+`lets delegate step read` SHALL exit 0 when a report is on stdout, whatever its outcome. It SHALL exit 2 on a usage error: no `--message-file`, or a file it cannot read. At exit 2, stdout SHALL be empty, and stderr SHALL name `--message-file`. The help text of `lets delegate step read` SHALL list these codes, say that exit 0 carries a report whatever its outcome, and say that it reads the report by the rules `lets delegate step run` uses.
+
+#### Scenario: No message file
+- **WHEN** the user runs `lets delegate step read` with no `--message-file`
+- **THEN** the command exits 2, stdout is empty, and stderr names `--message-file`
+
+#### Scenario: A file that cannot be read
+- **WHEN** the user runs `lets delegate step read --message-file missing.md`, and `missing.md` does not exist
+- **THEN** the command exits 2, stdout is empty, and stderr names `--message-file` and `missing.md`
+
+#### Scenario: The help text
+- **WHEN** the user runs `lets delegate step read --help`
+- **THEN** the output names `--message-file`, lists exit codes 0 and 2, says exit 0 carries a report whatever its outcome, and names `lets delegate step run`
+
+### Requirement: A plan step's prompt names the model lets asks for
+When `--for` is `plan`, `lets delegate step run` SHALL add an author section to the prompt it sends for each `--model` it asks a resolver for. The section SHALL start with the heading `## Author`. It SHALL name that `--model` value, exactly as given, such as `claude/claude-opus-5-5` or `gemini`. It SHALL hold one line, `Co-Authored-By: <model>`, with that `--model` value as `<model>`. It SHALL tell the session to put that line in the trailer block of every commit it makes in this step: the message's last paragraph, after a blank line, together with any other trailer the session or its harness adds. When a resolver refuses a model and `lets` asks for the next one, the prompt sent for the next model SHALL name the next model, not the refused one. For every other `--for` value, the other four steps and `story`, the prompt SHALL hold no author section.
+
+#### Scenario: A plan step on a named model
+- **WHEN** `p.md` holds `PROMPT TEXT`, and the user runs `lets delegate step run --for plan --prompt-file p.md --model claude/claude-opus-5-5` with the other required options
+- **THEN** the prompt sent to the resolver starts with `PROMPT TEXT`, holds a `## Author` section after it, and holds the line `Co-Authored-By: claude/claude-opus-5-5`
+
+#### Scenario: A plan step on a bare family
+- **WHEN** the user runs `lets delegate step run --for plan --model gemini` with the other required options
+- **THEN** the prompt sent to the resolver holds the line `Co-Authored-By: gemini`
+
+#### Scenario: The first model is refused
+- **WHEN** the user runs `lets delegate step run --for plan --model gpt/gpt-6-luna --model claude/claude-opus-5-5`, and the resolver refuses `gpt/gpt-6-luna`
+- **THEN** the prompt sent for `claude/claude-opus-5-5` holds the line `Co-Authored-By: claude/claude-opus-5-5`, and does not name `gpt/gpt-6-luna`
+
+#### Scenario: Another step
+- **WHEN** the user runs `lets delegate step run --for build --prompt-file p.md --model claude/claude-opus-5-5` with the other required options
+- **THEN** the prompt sent to the resolver is the prompt file's text, unchanged, with no `## Author` section
+
+#### Scenario: No resolver starts a session
+- **WHEN** no resolver starts a session, so subagent saves the prompt and the command exits 3, and the user ran `lets delegate step run --for plan --model claude`
+- **THEN** the saved prompt holds the line `Co-Authored-By: claude`

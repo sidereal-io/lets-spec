@@ -69,3 +69,8 @@ openspec instructions apply --change <name> --json
 - Never plan on the default branch.
 - Never build, and offer no handoff.
 - Write no artifact yourself. The skills you invoke write them.
+- When the prompt has an `## Author` section, put its `Co-Authored-By`
+  line in the trailer block of every commit this step makes: the
+  message's last paragraph, after a blank line, with any other
+  trailers. Git reads trailers only from that paragraph, and review
+  plan reads this one to find the plan's model family.
