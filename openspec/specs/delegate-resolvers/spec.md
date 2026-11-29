@@ -74,7 +74,7 @@ When a review that `cli` answered ends with a clean tree and a final message, `c
 - **THEN** it exits 0 with a `failed` report, and `.workspace/lets-delegate/cli-resolver.last-message.md` still exists
 
 ### Requirement: T3 Code has its own resolver
-`lets` SHALL have a resolver named `t3`, which answers only for T3 Code. Inside T3 Code, it SHALL answer with `resolver` `t3` and its `options`. It SHALL find the process's parents both on a system with `/proc`, such as Linux, and on one without, such as macOS. `lets` SHALL NOT have a resolver for herdr.
+`lets` SHALL have a resolver named `t3`, which answers only for T3 Code. Inside T3 Code, it SHALL answer with `resolver` `t3` and its `options`. A process is inside T3 Code when the running T3 server is one of its ancestors. A background step that `lets delegate step start` started from inside T3 Code, and every process that step starts, is inside T3 Code too, for as long as the T3 server that was an ancestor of `step start` still runs. It SHALL find the process's parents both on a system with `/proc`, such as Linux, and on one without, such as macOS. `lets` SHALL NOT have a resolver for herdr.
 
 #### Scenario: Inside T3 Code
 - **WHEN** the config's `delegate.resolvers` is `[t3]` and the command runs in a process whose ancestor is the running T3 server
@@ -85,8 +85,12 @@ When a review that `cli` answered ends with a clean tree and a final message, `c
 - **WHEN** the same command runs on a system with no `/proc`, where `ps -o ppid= -p <pid>` shows that the running T3 server is the process's ancestor
 - **THEN** it exits 0, its JSON line has `"resolver":"t3"` and `"options":[]`, and stderr is empty
 
+#### Scenario: A background step started inside T3 Code
+- **WHEN** the config's `delegate.resolvers` is `[t3]`, the user runs `lets delegate step start --for plan` with every required option in a process whose ancestor is the running T3 server, and `step start` has exited before the background step picks its resolver
+- **THEN** `t3` answers the background step, and its meta file does not say that every resolver declined
+
 ### Requirement: The T3 resolver declines outside T3 Code
-When the process is not inside T3 Code, `t3` SHALL decline every review and step, and the instructions for each, and SHALL start no session. It SHALL NOT look for any other harness. The next resolver in the chain answers, or the command exits 2 when none is left.
+When the process is not inside T3 Code, `t3` SHALL decline every review and step, and the instructions for each, and SHALL start no session. It SHALL NOT look for any other harness. A background step that `lets delegate step start` started from inside T3 Code, and every process that step starts, is no longer inside T3 Code once the T3 server that was an ancestor of `step start` has stopped, even when another T3 server has started since. The next resolver in the chain answers, or the command exits 2 when none is left.
 
 #### Scenario: Inside herdr
 - **WHEN** the config's `delegate.resolvers` is `[t3]`, the user runs `lets delegate step run --for review-build` with every required option inside herdr, and no T3 server is its ancestor
@@ -99,6 +103,10 @@ When the process is not inside T3 Code, `t3` SHALL decline every review and step
 #### Scenario: A step outside T3 Code
 - **WHEN** the config's `delegate.resolvers` is `[t3, subagent]`, no T3 server is the process's ancestor, and the user runs `lets delegate step run --for build` with every required option
 - **THEN** no thread is created, and the default answers
+
+#### Scenario: A background step whose T3 server has stopped
+- **WHEN** the config's `delegate.resolvers` is `[t3, subagent]`, the user runs `lets delegate step start --for build` with every required option inside T3 Code, and the T3 server that was the ancestor of `step start` stops before the background step picks its resolver
+- **THEN** `t3` declines and creates no thread, and the default answers the background step, as it would answer `lets delegate step run` outside T3 Code
 
 ### Requirement: The cli resolver lists the models each CLI reports
 `cli` SHALL list its `options` family by family, in the order `gpt`, `claude`, `gemini`, for each family whose CLI is on `PATH`:
@@ -475,6 +483,47 @@ When a step or a review that `t3` answered is still running at its time limit, `
 #### Scenario: The review runs too long
 - **WHEN** `t3` answers `lets delegate step run --timeout-minutes 3` with the other required options, and the thread's run has not ended after 3 minutes
 - **THEN** T3 is asked to stop that thread, the thread is not archived, the command exits 6, and stdout is empty
+
+### Requirement: A T3 session waits for its awaited background work
+When `t3` answers `lets delegate step run`, for a step or for a reviewer, it SHALL treat the session as still running while T3 shows the thread with a pending background task that the session marked as awaited. Awaited work is a background task that T3 records with `awaited: true`, as it does when the session calls `t3_background_wait`. A completed run SHALL end the session only when the thread has no awaited background task left. `t3` SHALL then read the final message of the thread's newest run, and SHALL NOT read the final message of an earlier run.
+
+When the awaited work has cleared and the newest run is still the one that completed while it was pending, `t3` SHALL keep waiting up to 30 seconds for a later run, because T3 may drop a finished task a moment before it records the run the task wakes. After 30 seconds with no later run, it SHALL read that run's final message. A session that never had awaited work SHALL end as soon as its run completes.
+
+A pending background task that is not awaited SHALL NOT keep the session open. The wait SHALL count against the step's or the review's time limit, as described in "A timed-out T3 session is stopped". A pending request SHALL still end the session as stopped to ask while it waits, as for any run.
+
+#### Scenario: A step's session ends a turn to wait for its review
+- **WHEN** the config's `delegate.resolvers` is `[t3]`, and the user runs `lets delegate step run --for review-plan` with the other required options inside T3 Code
+- **AND** the thread's first run completes with the final message `The review is running; waiting for it to finish.`, while T3 shows one pending background task for the thread with `awaited: true`
+- **AND** the task then ends, and the thread's second run completes with a final message that ends with a `done` step report
+- **THEN** the command exits 0, stdout is one JSON line with `"outcome":"done"` from the second run's report, and the thread is archived
+
+#### Scenario: A step whose session writes an early failed report
+- **WHEN** a step thread's first run completes with a final message that ends with a `failed` step report, while T3 shows an awaited background task for the thread
+- **AND** the thread's second run then completes with a final message that ends with a `done` step report
+- **THEN** the command exits 0 and stdout is one JSON line with `"outcome":"done"`
+
+#### Scenario: A review's session ends a turn to wait
+- **WHEN** the config's `delegate.resolvers` is `[t3]`, and the user runs `lets delegate step run --for review-build --model claude/claude-opus-5-5` with every required option inside T3 Code
+- **AND** the thread's first run completes while T3 shows an awaited background task for the thread, and a second run then completes with the final message `No findings.`
+- **THEN** the command exits 0 and prints a `done` report whose `findings` is `No findings.`
+
+#### Scenario: The awaited work ends and the session does not run again
+- **WHEN** a step thread's first run completes with a final message that ends with a `done` step report, while T3 shows an awaited background task for the thread
+- **AND** the task then ends, and T3 records no second run within 30 seconds
+- **THEN** the command exits 0 and stdout is one JSON line with `"outcome":"done"` from the first run's report
+
+#### Scenario: Background work the session did not await
+- **WHEN** a step thread's first run completes with a final message that ends with a `done` step report, while T3 shows one pending background task for the thread with `awaited: false`
+- **THEN** the command exits 0 at once, and stdout is one JSON line with `"outcome":"done"` from that run's report
+
+#### Scenario: The awaited work outlasts the time limit
+- **WHEN** `t3` answers `lets delegate step run --timeout-minutes 3` with the other required options, and the thread's first run completes while T3 shows an awaited background task for the thread
+- **AND** the task is still pending after 3 minutes
+- **THEN** T3 is asked to stop that thread, the thread is not archived, the command exits 6, stdout is empty, and stderr names the thread
+
+#### Scenario: The session asks a question while it waits
+- **WHEN** a step thread's first run completes while T3 shows an awaited background task for the thread, and T3 then holds a pending request for the thread
+- **THEN** the command exits 0, stdout is one JSON line with `"outcome":"failed"` and a `reason` that says `the session stopped to ask` and names the thread, and the thread is not archived
 
 ### Requirement: The T3 resolver lists the same models for a step as for a review
 Inside T3 Code, `lets delegate step instructions --for review-plan` and `--for review-build` SHALL answer with `resolver` `t3` and the same `options` as every other `--for` value.

@@ -39,10 +39,10 @@ The other decisions are recoverable from code or are requirements the specs own:
 - [ADR-028: Each story run of an epic run works in a git worktree of its own](../../../docs/decisions/ADR-028-each-story-run-works-in-its-own-worktree.md)
 - [ADR-029: A step skill owns its rules, and the step prompt only names it](../../../docs/decisions/ADR-029-a-step-skill-owns-its-rules.md)
 - [ADR-030: An empty epic is its own discovery parent](../../../docs/decisions/ADR-030-an-empty-epic-is-its-own-discovery-parent.md)
-- [ADR-031: Each guidance key names the step it steers](../../../docs/decisions/ADR-031-each-guidance-key-names-the-step-it-steers.md)
+- [ADR-033: Each guidance key names the step it steers](../../../docs/decisions/ADR-033-each-guidance-key-names-the-step-it-steers.md)
 
 ADR-016 was in force when this review began; this change supersedes it.
 
 ## New Durable ADRs Created
 
-- [ADR-032: One delegate command starts every session, and its --for value decides the kind](../../../docs/decisions/ADR-032-one-delegate-command-starts-every-session.md)
+- [ADR-034: One delegate command starts every session, and its --for value decides the kind](../../../docs/decisions/ADR-034-one-delegate-command-starts-every-session.md)

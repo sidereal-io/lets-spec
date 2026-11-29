@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { agy, claude, codex, git, type LetsResult, snapshot, unstartable } from '../support/lets.ts';
 import { delegateRepo, PROMPT } from './repo.ts';
-import { stepRun } from './steps.ts';
+import { authorSection, stepRun } from './steps.ts';
 
 const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
 const CLI_THEN_SUBAGENT = 'version: 4\ndelegate: { resolvers: [cli, subagent] }\n';
@@ -463,7 +463,9 @@ describe('the default', () => {
     for (const intent of ['shape', 'plan', 'build', 'story']) {
       const repo = delegateRepo(t);
       failed(await repo.run(stepRun({ for: intent })), 3);
-      assert.equal(readFileSync(savedPrompt(repo.cwd), 'utf8'), PROMPT, intent);
+      // A plan step's prompt also names the model lets asked for.
+      const expected = intent === 'plan' ? `${PROMPT}\n${authorSection('claude')}` : PROMPT;
+      assert.equal(readFileSync(savedPrompt(repo.cwd), 'utf8'), expected, intent);
     }
   });
 

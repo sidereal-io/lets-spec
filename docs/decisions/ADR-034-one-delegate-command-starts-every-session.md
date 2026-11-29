@@ -1,12 +1,12 @@
 ---
-id: adr-032
+id: adr-034
 date: 2026-11-26
 status: accepted
-title: 'ADR-032: One delegate command starts every session, and its --for value decides the kind'
+title: 'ADR-034: One delegate command starts every session, and its --for value decides the kind'
 description: Architecture decision record (ADR) for folding lets delegate review into lets delegate step, so that the --for value alone decides whether a session is a read-only reviewer or one that may write
 ---
 
-# ADR-032: One delegate command starts every session, and its --for value decides the kind
+# ADR-034: One delegate command starts every session, and its --for value decides the kind
 
 > Supersedes [ADR-016](ADR-016-review-and-handoff-stay-apart-from-step.md): `review` no longer stays a strategy of its own. ADR-016's adapter contract, one method per kind of session, still holds.
 

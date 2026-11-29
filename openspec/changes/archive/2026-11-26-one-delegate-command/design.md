@@ -37,7 +37,7 @@ Constraints:
   `lets` command that `lets --help` does not list. Removing `review`
   therefore fails every skill and document that still names it, which is
   the check this change relies on.
-- An ADR-031 plan review found that deriving old guidance keys from the
+- An ADR-033 plan review found that deriving old guidance keys from the
   live table goes wrong once the table changes. The same trap applies
   here.
 
@@ -99,7 +99,7 @@ Constraints:
 
 ### The `--for` value is the only switch
 
-[ADR-032](../../../docs/decisions/ADR-032-one-delegate-command-starts-every-session.md) records this decision and the alternatives to it.
+[ADR-034](../../../docs/decisions/ADR-034-one-delegate-command-starts-every-session.md) records this decision and the alternatives to it.
 
 Replace `STRATEGIES` with one list of intents and one function that says
 what each needs:

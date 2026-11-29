@@ -10,7 +10,7 @@ description: Architecture decision record (ADR) for keeping every lets setting i
 
 > Builds on [ADR-002](ADR-002-lets-owns-the-delegate-config.md): only `lets` reads the config. This record says where the file lives and how it is laid out.
 
-> Partly superseded by [ADR-031](ADR-031-each-guidance-key-names-the-step-it-steers.md): guidance no longer sits at the path of the command that reads it. Each guidance key names the step it steers, such as `delegate.plan.guidance` and `delegate.review-plan.guidance`. The one file, its `version` and its one section per command group still hold.
+> Partly superseded by [ADR-033](ADR-033-each-guidance-key-names-the-step-it-steers.md): guidance no longer sits at the path of the command that reads it. Each guidance key names the step it steers, such as `delegate.plan.guidance` and `delegate.review-plan.guidance`. The one file, its `version` and its one section per command group still hold.
 
 ## Context
 

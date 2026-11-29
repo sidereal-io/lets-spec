@@ -57,6 +57,17 @@ export interface CodexWriteArgs {
 }
 
 /**
+ * The section lets adds to a plan step's prompt for `model`, as design.md's
+ * Decision 4 fixes it, ending in its `Co-Authored-By` line. Never fails.
+ */
+export function authorSection(model: string): string {
+  return `## Author\n\nlets asked for this session on ${model}. Put this line in the\n`
+    + 'trailer block of every commit you make in this step: the last\n'
+    + 'paragraph of the message, after a blank line, together with any\n'
+    + `other trailer you or your harness add.\n\nCo-Authored-By: ${model}\n`;
+}
+
+/**
  * The arguments of `lets delegate step run`: a build step named Build X,
  * on p.md, at high effort, on claude, unless `over` says otherwise. Never
  * fails.

@@ -10,7 +10,7 @@ description: Architecture decision record (ADR) for letting a resolver run a rev
 
 > Builds on [ADR-016](ADR-016-review-and-handoff-stay-apart-from-step.md): a review keeps its guarantees, and `lets` prints a review only after it checks that the session changed no file.
 
-> Amended by [ADR-032](ADR-032-one-delegate-command-starts-every-session.md): the reviewer runs through `lets delegate step run --for review-plan` or `--for review-build`, and a tree it changed is a `failed` report at exit 0, not exit 7. The tree check itself still holds.
+> Amended by [ADR-034](ADR-034-one-delegate-command-starts-every-session.md): the reviewer runs through `lets delegate step run --for review-plan` or `--for review-build`, and a tree it changed is a `failed` report at exit 0, not exit 7. The tree check itself still holds.
 
 ## Context
 

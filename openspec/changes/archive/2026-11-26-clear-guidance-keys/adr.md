@@ -21,7 +21,7 @@ The new record supersedes part of ADR-011. ADR-011 and ADR-007 each got
 a note that points to it; ADR-007's note also says that `review`'s
 intents are now `review-plan` and `review-build`.
 
-ADR-031 says that a review step's own session takes the plan or build
+ADR-033 says that a review step's own session takes the plan or build
 key only until epic #352's stories #354 and #355 remove that session.
 
 ## In-Force ADRs Reviewed
@@ -30,10 +30,10 @@ key only until epic #352's stories #354 and #355 remove that session.
 - [ADR-002](../../../docs/decisions/ADR-002-lets-owns-the-delegate-config.md): only `lets` reads the delegate config
 - [ADR-005](../../../docs/decisions/ADR-005-the-config-lists-the-chain.md): the config lists the resolvers to ask, in order
 - [ADR-006](../../../docs/decisions/ADR-006-the-caller-chooses-the-model.md): the caller chooses the model
-- [ADR-007](../../../docs/decisions/ADR-007-delegations-by-strategy-and-intent.md): delegations by strategy and intent; amended again by ADR-031, which renames `review`'s intents
+- [ADR-007](../../../docs/decisions/ADR-007-delegations-by-strategy-and-intent.md): delegations by strategy and intent; amended again by ADR-033, which renames `review`'s intents
 - [ADR-008](../../../docs/decisions/ADR-008-lets-tries-the-ranked-models.md): the skill ranks the models, and `lets` tries them in order
 - [ADR-010](../../../docs/decisions/ADR-010-the-resolvers-are-built-into-lets.md): the resolvers are built into `lets`
-- [ADR-011](../../../docs/decisions/ADR-011-one-config-file-shaped-like-the-commands.md): one config file, shaped like the commands; partly superseded by ADR-031
+- [ADR-011](../../../docs/decisions/ADR-011-one-config-file-shaped-like-the-commands.md): one config file, shaped like the commands; partly superseded by ADR-033
 - [ADR-012](../../../docs/decisions/ADR-012-issue-comments-are-evidence.md) and [ADR-013](../../../docs/decisions/ADR-013-the-reply-is-the-read-marker.md): issue comments
 - [ADR-016](../../../docs/decisions/ADR-016-review-and-handoff-stay-apart-from-step.md): review stays its own strategy, apart from step; unchanged, since the commands stay and only `review`'s `--for` values change
 - [ADR-017](../../../docs/decisions/ADR-017-lets-go-reads-where-a-run-stands-from-git-and-github.md), [ADR-019](../../../docs/decisions/ADR-019-reviews-record-in-the-pull-request.md) and [ADR-020](../../../docs/decisions/ADR-020-lets-go-is-the-only-runner.md): how `lets-go` runs and records steps
@@ -46,4 +46,4 @@ key only until epic #352's stories #354 and #355 remove that session.
 
 ## New Durable ADRs Created
 
-- [ADR-031: Each guidance key names the step it steers](../../../docs/decisions/ADR-031-each-guidance-key-names-the-step-it-steers.md)
+- [ADR-033: Each guidance key names the step it steers](../../../docs/decisions/ADR-033-each-guidance-key-names-the-step-it-steers.md)

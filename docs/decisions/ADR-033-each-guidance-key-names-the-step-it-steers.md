@@ -1,12 +1,12 @@
 ---
-id: adr-031
+id: adr-033
 date: 2026-11-26
 status: accepted
-title: 'ADR-031: Each guidance key names the step it steers'
+title: 'ADR-033: Each guidance key names the step it steers'
 description: Architecture decision record (ADR) for naming each guidance key in the lets config, and each lets delegate review --for value, after the workflow step it steers, not after the lets delegate command that reads it
 ---
 
-# ADR-031: Each guidance key names the step it steers
+# ADR-033: Each guidance key names the step it steers
 
 > Supersedes part of [ADR-011](ADR-011-one-config-file-shaped-like-the-commands.md): its rule that each setting sits at the path of the command that reads it no longer holds for guidance. Its one file, its `version` and its one section per command group still hold.
 
