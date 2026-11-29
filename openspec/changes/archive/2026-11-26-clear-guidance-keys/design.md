@@ -232,7 +232,7 @@ missing section or table is a finding too.
 
 ### A new decision record replaces ADR-011's key rule
 
-ADR-031, *Each guidance key names the step it steers*, records that
+ADR-033, *Each guidance key names the step it steers*, records that
 guidance sits at `delegate.<step>.guidance` for the five steps and
 `delegate.story`, with the reviewers at `delegate.review-plan` and
 `delegate.review-build`, that `review`'s `--for` values name the same
@@ -240,7 +240,7 @@ steps, and that a review step's own session shares the plan or build
 key until #354 and #355 remove that session. ADR-011's one-file layout and command-group
 sections stand; its rule that each setting sits at the path of the
 command that reads it is superseded for guidance. ADR-011 and ADR-007
-each get a note pointing to ADR-031. The ADR step writes it.
+each get a note pointing to ADR-033. The ADR step writes it.
 
 ### Fixtures move to version 4 in bulk
 

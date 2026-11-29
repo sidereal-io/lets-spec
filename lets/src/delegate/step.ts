@@ -10,7 +10,7 @@ import { repoRoot } from './git.ts';
 import { guarded } from './guarded.ts';
 import { checkModels, finishSession, pick, withModels } from './lookup.ts';
 import { readPromptFile } from './prompt-file.ts';
-import { readAnswers, readReport, withAnswers } from './report.ts';
+import { printedReport, readAnswers, readReport, withAnswers, withAuthor } from './report.ts';
 import type { Report } from './report.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
@@ -50,7 +50,13 @@ async function step({ for: intent, name, promptFile, effort, models, timeoutMinu
   checkModels(models);
   const { config, fileOf } = await readConfig(deps);
   const written = readPromptFile(promptFile, deps);
-  const prompt = answersFile === undefined ? written : withAnswers(written, readAnswersFile(answersFile, deps));
+  const answers = answersFile === undefined ? undefined : readAnswersFile(answersFile, deps);
+  // Built for each model, so a prompt sent after a refusal never names the
+  // refused one.
+  const promptFor = (model: string) => {
+    const authored = intent === 'plan' ? withAuthor(written, model) : written;
+    return answers === undefined ? authored : withAnswers(authored, answers);
+  };
   const cwd = await repoRoot(deps.cwd, io);
 
   const adapter = await pick('step', { ...deps, config, fileOf });
@@ -60,7 +66,7 @@ async function step({ for: intent, name, promptFile, effort, models, timeoutMinu
   // no handle for it, and keeps the session itself.
   const { value: { handle, report }, model: sent } = await withModels(models, async (model): Promise<{ handle: Handle | null; report: Report }> => {
     try {
-      const { handle, text } = await adapter.step!({ name: normalizeName(name), prompt, cwd, ...parseModel(model)!, effort }, { timeoutMs });
+      const { handle, text } = await adapter.step!({ name: normalizeName(name), prompt: promptFor(model), cwd, ...parseModel(model)!, effort }, { timeoutMs });
       return { handle, report: readReport(text) };
     } catch (error) {
       if (!(error instanceof SessionFailed)) throw error;
@@ -71,8 +77,7 @@ async function step({ for: intent, name, promptFile, effort, models, timeoutMinu
   // Only a done step is cleaned up. Any other is kept for a person to read.
   if (handle !== null) await finishSession(adapter, handle, { cwd, ok: report.outcome === 'done', deps });
 
-  const printed = report.outcome === 'done' ? { ...report, date: isoSeconds(io.now()) } : report;
-  deps.stdout(`${JSON.stringify(printed)}\n`);
+  deps.stdout(printedReport(report, io.now()));
   const durationSeconds = Math.round((io.now() - started) / 1000);
   // The model that ran, else the --model value, when it names only a family.
   deps.stderr(`${JSON.stringify({ for: intent, resolver: adapter.name, family, model: model ?? sent, handle, durationSeconds })}\n`);
@@ -84,9 +89,4 @@ export function readAnswersFile(answersFile: string, { cwd, io }: Pick<Deps, 'cw
   const text = io.readFile(resolve(cwd, answersFile));
   if (text === null) throw new UsageError(`cannot read --answers-file ${answersFile}`);
   return readAnswers(text, answersFile);
-}
-
-// ms as ISO 8601 UTC, to the second, such as 2026-11-04T09:30:00Z.
-function isoSeconds(ms: number): string {
-  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }

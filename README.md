@@ -258,8 +258,22 @@ Kind's question mode, and a mode you name still wins. A `go.questions`
 other than `ask` or `auto` stops the run before it claims anything. The run ends when
 the pull request is ready for review, with one line per step.
 
-If a run stops, run `lets-go` again, on the default branch or on the
-change's branch. It reads from Git and GitHub which steps are done, and
+`lets-go` runs from a checkout at the default branch: a checkout on
+the default branch itself, or a checkout on a branch of its own, such
+as a T3 Code worktree on `t3/d0dcada9`, that holds the default branch's
+latest commit. It acts in both as on the default branch. A checkout on
+a branch of its own counts when it has no changes outside
+`.workspace/`, its HEAD is the commit of `origin/<default>` after a
+`git fetch`, and no open issue's title starts with its branch's name
+and ` — `.
+A new branch starts from the default branch, as always, and the branch
+you started on stays where it was. One case needs the default branch
+itself: a stopped discovery whose map edits are uncommitted resumes
+only from a checkout on the default branch. From any other checkout,
+the edits count as changes, and the run stops.
+
+If a run stops, run `lets-go` again, in a checkout at the default
+branch or on the change's branch. It reads from Git and GitHub which steps are done, and
 skips them. Each skip prints one line with its evidence and date, such
 as `Skipped build: every task is ticked, last task commit 2026-11-03
 (3222c70).` It then goes on from the first unfinished step. When the
@@ -288,15 +302,17 @@ have stacked the branch by hand, `lets-go` names the open blockers and
 goes on.
 
 Given an epic's number, `lets-go` builds each ready story of the epic to
-a pull request ready for review, from the default branch. An epic run
+a pull request ready for review, from a checkout at the default
+branch. An epic run
 first sorts its stories into waves and prints them, with why each story
 waits. A wave holds stories that no chain of blocked-by links joins and
-whose packets name no overlapping path under **Relevant code**. The
-epic run then builds the stories of one wave at the same time, each in
-a git worktree of its own, and starts the next wave once every story of
-this one is settled. It claims each story and creates its worktree under
-`.workspace/lets-go/worktrees/`, while its own checkout stays on the
-default branch. Then each story runs in a child `lets-go` session, in
+whose packets name no overlapping path that both stories may change: a
+path under **Changed paths**, or under **Relevant code** for a packet
+that has no **Changed paths** line. The epic run then builds the
+stories of one wave at the same time, each in a git worktree of its
+own, and starts the next wave once every story of this one is settled. It claims each story and creates its worktree under
+`.workspace/lets-go/worktrees/`, while its own checkout stays where it
+is. Then each story runs in a child `lets-go` session, in
 the background, which walks its steps, so the epic run's own context
 stays small. The epic run puts the children's questions to you one
 report at a time, each marked with its story, such as `#286:`. A story
@@ -306,7 +322,14 @@ removed; a story that stops or fails keeps its worktree, and its line
 says where. A story blocked by
 another story of the epic stacks on that story's branch, and its pull
 request targets that branch, once the blocker's pull request is ready
-for review. Merge the blocker's pull request first. The run ends with
+for review. Merge the blocker's pull request first. A story that
+waits over a shared path, with no blocked-by link, only waits so that
+the two stories do not change the same files at the same time. Such a
+story is not stacked: its branch starts from the default branch,
+without the earlier story's changes, and its pull request targets the
+default branch. Only a blocked-by link stacks a story. The two pull
+requests can conflict: either one can merge first, and the one merged
+second may need its conflicts resolved. The run ends with
 one line per story: the pull request's URL for each story it built, or
 why it did not build one, such as `not built, blocked by #279`. A
 story whose step fails stops only that story, and the stories that
@@ -735,7 +758,7 @@ you Node 26, pnpm and the OpenSpec CLI. Then run
 | `skills/` | The authored skills, one `lets-*` folder each: the entry points, and the flow skills the schemas call |
 | `schemas/` | The OpenSpec schemas, each with its templates |
 | `overlays/` | The rules fragment and the files `lets sync` creates in a project. Each flow has its own `openspec/config.yaml`, in `openspec/config.d/<schema>.yaml` |
-| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
+| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
 | `.github/workflows/` | `ci.yml` runs `nix flake check`, `mise run check` and a mise smoke test; `release.yml` publishes a release when a `v*` tag is pushed |
 
 ### Releases
