@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { agy, claude, codex, git, type LetsResult, unstartable } from '../support/lets.ts';
 import { delegateRepo, PROMPT } from './repo.ts';
-import { agyWrite, assertClockDate, assertClockMs, claudeWrite, codexWrite, ending, stepRun, type StepArgs } from './steps.ts';
+import { agyWrite, assertClockDate, assertClockMs, authorSection, claudeWrite, codexWrite, ending, stepRun, type StepArgs } from './steps.ts';
 
 // text, matched as itself in a RegExp, so a temporary path holds no pattern.
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -330,6 +330,45 @@ describe('step run', () => {
     ]);
   });
 
+  test('a plan step sends the prompt, then an author section naming the --model value', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['claude/claude-opus-5-5'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('claude/claude-opus-5-5')}`]);
+  });
+
+  test('a plan step on a bare family names the family in its author line', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['claude'] }))).outcome, 'done');
+    assert.match(stand.inputs()[0], /^Co-Authored-By: claude$/m);
+  });
+
+  test('after a refused model, a plan step\'s author section names only the next model', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-luna' }), stderr: 'model not available\n', code: 1 }] });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['gpt/gpt-6-luna', 'claude/claude-opus-5-5'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('claude/claude-opus-5-5')}`]);
+  });
+
+  test('a resumed plan step sends the prompt, then the author section, then the answers', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    writeFileSync(join(repo.cwd, 'a.yaml'), ANSWERS);
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'plan', models: ['claude/claude-opus-5-5'], answersFile: 'a.yaml' }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [
+      `${PROMPT}\n${authorSection('claude/claude-opus-5-5')}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n- Q: Which schema?\n  A: lets-minimal\n`,
+    ]);
+  });
+
+  test('a build step sends no author section', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ models: ['claude/claude-opus-5-5'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [PROMPT]);
+  });
+
   test('an answers file that is missing, a mapping, empty or blank is exit 2, naming --answers-file, and no CLI runs', async (t) => {
     for (const [name, answers] of [['missing', undefined], ['a mapping', 'question: Which?\nanswer: x\n'], ['empty', '[]\n'], ['blank', '- question: Which?\n  answer: "  "\n']] as const) {
       const repo = delegateRepo(t, { user: CLI });
@@ -352,6 +391,16 @@ describe('step run', () => {
     assert.ok(saved.startsWith(PROMPT) && saved.includes('Which schema?') && saved.includes('lets-minimal'), saved);
     assert.match(result.stderr, /no resolver.*subagent.*\.workspace\/lets-delegate\/plan-x\.prompt\.md.*lets delegate step read/);
     assert.doesNotMatch(result.stderr, /installed/);
+    noCalls(clis);
+  });
+
+  test('with no lets config, the prompt subagent saves for a plan step holds the author line', async (t) => {
+    const repo = delegateRepo(t);
+    const clis = everyCli(repo.standIns);
+    const result = await repo.run(stepRun({ for: 'plan', name: 'plan-x', models: ['claude'] }));
+    failed(result, 3);
+    const saved = readFileSync(join(repo.cwd, '.workspace', 'lets-delegate', 'plan-x.prompt.md'), 'utf8');
+    assert.match(saved, /^Co-Authored-By: claude$/m);
     noCalls(clis);
   });
 
