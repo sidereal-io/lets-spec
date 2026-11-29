@@ -1,14 +1,14 @@
 ---
-id: adr-031
+id: adr-032
 date: 2026-11-28
 status: accepted
-title: "ADR-031: lets names a plan step's model, and the plan's commits carry it as a trailer"
+title: "ADR-032: lets names a plan step's model, and the plan's commits carry it as a trailer"
 description: Architecture decision record (ADR) for taking a plan's author from the model lets asked for, recorded in a Co-Authored-By trailer on each plan commit
 ---
 
 <!-- Plain language: Help a future maintainer find the decision, understand its constraints and apply its consequences. Explain necessary technical terms. Keep the required fields and headings. -->
 
-# ADR-031: lets names a plan step's model, and the plan's commits carry it as a trailer
+# ADR-032: lets names a plan step's model, and the plan's commits carry it as a trailer
 
 > Builds on [ADR-008](ADR-008-lets-tries-the-ranked-models.md): the skill ranks the models, and `lets` tries them in order, so `lets` knows which model it asked for.
 

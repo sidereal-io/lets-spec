@@ -46,4 +46,4 @@ gets it) can be read from the code and are cheap to change.
 
 ## New Durable ADRs Created
 
-- [ADR-031](../../../docs/decisions/ADR-031-lets-names-the-plan-steps-author.md): lets names a plan step's model, and the plan's commits carry it as a trailer
+- [ADR-032](../../../docs/decisions/ADR-032-lets-names-the-plan-steps-author.md): lets names a plan step's model, and the plan's commits carry it as a trailer
