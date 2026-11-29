@@ -12,7 +12,7 @@ const NOW = Date.UTC(2026, 10, 4, 9, 30, 0);
 // What step run prints for a t3 session that ends with message, and what
 // step read prints for a file that holds it.
 async function bothLines(message: string) {
-  const ran = commandDeps({ config: 'version: 3\ndelegate: { resolvers: [t3] }\n', adapters: { t3: { step: { text: message } } } });
+  const ran = commandDeps({ config: 'version: 4\ndelegate: { resolvers: [t3] }\n', adapters: { t3: { step: { text: message } } } });
   ran.io.now = () => NOW;
   assert.equal(await run({ for: 'build', name: 'Build X', promptFile: 'p.md', effort: 'high', models: ['gpt'] }, ran.deps), 0, ran.stderr());
   const readBack = commandDeps({ files: { '/repo/m.md': message } });

@@ -13,7 +13,7 @@ import { claude, codex, agy, git, type LetsResult, pathWith, tempDir } from '../
 import { type DelegateRepo, delegateRepo, PROMPT } from './repo.ts';
 import { agyWrite, assertClockMs, authorSection, claudeWrite, cleanUpStep, codexWrite, ending, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
 
-const CLI = 'version: 3\ndelegate: { resolvers: [cli] }\n';
+const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
 const DONE = ending('outcome: done\nevidence:\n  - "commit 3f2a1c0"\n');
 const ANSWERS = '- question: Which schema?\n  answer: lets-minimal\n';
 // The prompt lets composes from PROMPT and ANSWERS.
@@ -229,7 +229,7 @@ describe('step start inside T3 Code', () => {
   // waits for it to end. The record lines of its meta file, and the meta
   // file's text.
   async function startedWith(t: TestContext, resolvers: string, t3Home: string) {
-    const repo = delegateRepo(t, { user: `version: 3\ndelegate: { resolvers: ${resolvers} }\n` });
+    const repo = delegateRepo(t, { user: `version: 4\ndelegate: { resolvers: ${resolvers} }\n` });
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
     // Without /proc, as on macOS, lets finds a parent process with ps, which
     // the stand-ins-and-git PATH leaves out. macOS keeps ps in /bin.
