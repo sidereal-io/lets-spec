@@ -15,7 +15,8 @@ import { parse } from 'yaml';
 import type { Io } from '../io.ts';
 import type { Adapter, Claim } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
-import type { Mapping, OutputPrimitive, ResultTypes } from './output-paths.ts';
+import { TIMED_OUT_WRITE } from './github.ts';
+import type { CompleteOutcome, Mapping, OutputPrimitive, ResultTypes } from './output-paths.ts';
 import { checkMapping, isPath, MappingFault, OutputFault, readOutput, readPath, RESULT_SHAPES } from './output-paths.ts';
 import type { Provider } from './providers.ts';
 
@@ -312,8 +313,11 @@ export function createFileAdapter(file: ProviderFile, io: Pick<Io, 'execFile'>, 
     }
   };
 
-  const notBuilt = async () => {
-    throw new WriteFailed(`${file.path}: the writes of a backlog provider file are not built yet`);
+  // A write: nothing, or WriteFailed. Exit 0 succeeds, whatever it printed.
+  const write = async (name: PrimitiveName, values: Values): Promise<unknown> => {
+    const ran = await runCommand(file, name, values, io, cwd);
+    if (!ran.ok) throw new WriteFailed(ran.timedOut ? TIMED_OUT_WRITE : ran.message);
+    return ran.stdout;
   };
 
   return {
@@ -344,11 +348,28 @@ export function createFileAdapter(file: ProviderFile, io: Pick<Io, 'execFile'>, 
       }
       return claims.sort((a, b) => a.id - b.id);
     },
-    postClaim: notBuilt,
-    deleteClaim: notBuilt,
-    assignSelf: notBuilt,
-    unassignSelf: notBuilt,
-    setStatus: notBuilt,
-    complete: notBuilt,
+    postClaim: async (key, token) => void await write('post-claim', { key, token }),
+    deleteClaim: async (key, id) => void await write('delete-claim', { key, id: String(id) }),
+    assignSelf: async (key) => void await write('assign-self', { key }),
+    unassignSelf: async (key) => void await write('unassign-self', { key }),
+    setStatus: async (key, status) => void await write('set-status', { key, status }),
+
+    // complete checks itself whether the item is done, and reports its
+    // outcome in its output. Output lets cannot read is a failed write: the
+    // command may have written.
+    async complete(key) {
+      const stdout = await write('complete', { key }) as string;
+      let outcome: CompleteOutcome;
+      try {
+        outcome = readOutput('complete', file.primitives.complete.output!, JSON.parse(stdout));
+      } catch (error) {
+        if (error instanceof OutputFault) throw new WriteFailed(`${file.path}: complete: ${error.message}`);
+        if (error instanceof SyntaxError) throw new WriteFailed(`${file.path}: complete: the command printed something other than JSON: ${JSON.stringify(stdout.slice(0, 200))}`);
+        throw error;
+      }
+      const { result, message } = outcome;
+      if (result === 'not-found') throw new BacklogError('not-found', message ?? `${file.path}: complete: no item has the key ${key}.`);
+      if (result === 'backend-failed') throw new BacklogError('backend-failed', message ?? `${file.path}: complete could not read whether ${key} is done, and wrote nothing.`);
+    },
   };
 }
