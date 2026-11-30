@@ -91,10 +91,14 @@ const find = (backlog: Backlog, key: string) => backlog.items.find((entry) => en
 const related = (entry: Entry) => ({ key: entry.key, label: label(entry.key), title: entry.title, url: url(entry.key) });
 
 // The keys of the open items that block entry. A blocker that is not in
-// the backlog counts as open: it can never be met.
+// the backlog counts as open, and it can never be met.
 function openBlockers(backlog: Backlog, entry: Entry): string[] {
   return entry.blockedBy.filter((key) => find(backlog, key)?.state !== 'CLOSED');
 }
+
+// Whether a blocker of entry is not in the backlog. Then entry's blockers
+// are null, so that no --met-blockers can meet that one.
+const blockerMissing = (backlog: Backlog, entry: Entry) => entry.blockedBy.some((key) => find(backlog, key) === undefined);
 
 // A synchronous sleep, so waiting for the lock needs no timers.
 function sleep(ms: number): void {
@@ -161,8 +165,8 @@ function main(): void {
           mine,
           // The open blockers of an unassigned item that open items block,
           // when asked for the blocked items, and of each item that is mine;
-          // null for every other item.
-          blockers: (blocked && open && unassigned && blockers.length > 0) || mine ? blockers : null,
+          // null when a blocker is missing, and for every other item.
+          blockers: ((blocked && open && unassigned && blockers.length > 0) || mine) && !blockerMissing(backlog, entry) ? blockers : null,
           created: entry.created,
         };
       });

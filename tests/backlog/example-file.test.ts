@@ -70,6 +70,13 @@ test('ready ranks a file\'s items, and leaves out an item someone else has', asy
   assert.deepEqual(b.calls(), []);
 });
 
+test('an item whose blocker is missing from the backlog is never ready, whatever blockers are met', async (t) => {
+  const { b } = example(t, [entry('7', { blockedBy: ['99'] }), entry('8', { blockedBy: ['99'], assignees: ['ana'], status: 'In Progress' })]);
+  assert.deepEqual((await lets(b, 0, 'ready', '--met-blockers', '99')).issues, []);
+  assert.deepEqual((await lets(b, 0, 'ready', '--met-blockers', '99', '--started', '8')).issues, []);
+  assert.deepEqual(b.calls(), []);
+});
+
 test('item reads an item with its blockers, parent and sub-items, and a missing one is not-found', async (t) => {
   const { b } = example(t);
   const three = await lets(b, 0, 'item', '#3');
