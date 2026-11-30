@@ -167,7 +167,15 @@ function execInGroup(
       clearTimeout(timer);
       resolve(result);
     };
-    const child = spawn(cmd, args, { cwd, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    // spawn throws, rather than emits error, for a program or argument it
+    // refuses, such as an empty program or a NUL byte: code is null too.
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(cmd, args, { cwd, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    } catch (error) {
+      finish({ stdout: '', stderr: (error as Error).message, code: null });
+      return;
+    }
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     const sizes = { out: 0, err: 0 };

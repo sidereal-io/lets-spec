@@ -49,6 +49,14 @@ test('search words stay one argument, and no shell runs', async (t) => {
   assert.ok(existsSync(join(b.repo, 'keep')));
 });
 
+test('a program that Node refuses to start is backend-failed', async (t) => {
+  const text = fileText((file) => { file.primitives['read-item'].command = ['', '{key}']; });
+  const b = backlog(t, [], { repoConfig: selectFile('providers/jira.yaml'), repoFiles: { 'providers/jira.yaml': text } });
+  const out = error(b, await b.lets('item', 'PROJ-12'));
+  assert.equal(out.error, 'backend-failed');
+  assert.match(out.message, /read-item: {2}could not start/);
+});
+
 test('{dir} is the folder that holds the backlog provider file', async (t) => {
   const text = fileText((file) => { file.primitives['read-item'].command = ['{dir}/jira.sh', '{key}']; });
   const b = backlog(t, [], { repoConfig: selectFile('providers/jira.yaml'), repoFiles: { 'providers/jira.yaml': text } });

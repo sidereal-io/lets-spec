@@ -168,3 +168,11 @@ test('with group, the real execFile runs a command as without it', async () => {
   assert.equal(missing.code, null);
   assert.match(missing.stderr, /no-such-program-for-lets/);
 });
+
+test('with group, the real execFile reports a program or argument that Node refuses as one that cannot start', async () => {
+  for (const [cmd, args] of [['', []], ['echo', ['a\0b']]] as [string, string[]][]) {
+    const refused = await realIo().execFile(cmd, args, { group: true });
+    assert.equal(refused.code, null);
+    assert.notEqual(refused.stderr, '');
+  }
+});
