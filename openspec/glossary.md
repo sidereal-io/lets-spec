@@ -29,6 +29,14 @@ GitHub when neither sets it. A backlog provider is a backend; not every
 backend is a backlog provider. Delegation backends, such as a harness,
 are not.
 
+## Backlog provider file
+
+A YAML file that defines a backlog provider by the commands lets runs
+for each adapter primitive and how lets reads their output. The lets
+config selects it, with `backlog.provider: config` and `backlog.file`,
+and lets runs it with no agent in between. It is not the "provider
+definition" of ADR-015, which an agent would run.
+
 ## User's lets config
 
 The file of lets settings each person writes by hand on each machine:
