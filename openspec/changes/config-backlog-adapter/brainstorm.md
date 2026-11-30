@@ -7,7 +7,7 @@ https://github.com/sidereal-io/lets-spec/issues/236
 
 ## Decisions
 
-<!-- D1–D5 come from code and documents. D6–D13 are the user's answers. -->
+<!-- D1–D5 come from code and documents. D6–D13 are the user's answers. D14, D16, D17 and D18 are the user's answers to the first plan review; D15 follows from D14 and D10. -->
 
 | # | Question | Answer | Source |
 |---|---|---|---|
@@ -24,6 +24,11 @@ https://github.com/sidereal-io/lets-spec/issues/236
 | D11 | Which term names the idea, and with what scope? | "Backlog provider file", shared scope, defined in `openspec/glossary.md`. Not "provider definition", which ADR-015 used for documents an agent would run. | User |
 | D12 | Does the later Jira example become a new issue now? | No. It stays a note under *Changes from the story*, with no issue yet. | User |
 | D13 | How do the tests check the GitHub example, given CI cannot reach GitHub? | They load it, then run it against a fake `gh` on PATH that prints recorded output, so its commands and mappings cannot break without a failing test. | User |
+| D14 | How does a command report a missing item, and how does `complete` report a failed read of whether the item is done, which the main spec requires to be not-found and backend-failed with nothing written? | Not by exit codes. A command reports its outcome as JSON on standard output, which lets reads through the output mapping. `complete` prints a mapped result: completed, already-done, not-found, or backend-failed with nothing written. A read reports a missing item in its output too, not by exit 3. Any non-zero exit always means the command failed. Special exit codes collide with the codes wrapped tools use (curl exits 3 on a malformed URL, gh exits 4 when it needs a login), and JSON describes itself and matches the reads. No primitive is added. | User |
+| D15 | The five writes other than `complete` have one outcome besides failure. Do they print JSON too? | No. For `post-claim`, `delete-claim`, `assign-self`, `unassign-self` and `set-status`, exit 0 is success and lets ignores standard output, so a file can name a backend's own command, such as `gh issue edit`, which prints no JSON. A non-zero exit is a failed write, as D14 says. | Evidence: D14 (non-zero always means failed); D10 (the GitHub example names `gh` directly for these writes) |
+| D16 | When a read's output maps a list to a path where nothing is, does lets read an empty list? | No. A list with nothing at its path is backend-failed, with no opt-in to read it as empty; a command prints `[]` for an empty list. A field that may be null still reads null. An empty list read by mistake would let a claim assign an item someone holds, or a release unassign while another session still holds a claim. | User |
+| D17 | What must a key that a read prints satisfy, so it can be passed back to `item`, `claim`, `release`, `complete` and `waves --only`? | It must match `key.pattern`, parse to itself, and hold no comma. Otherwise the result is backend-failed, naming the file, the primitive and the key. The spec and the format page state the rule. | User |
+| D18 | When a command passes its 60-second limit, what does lets stop? | The program and every process it started. lets starts each command in its own process group and stops the group on timeout; on Windows, it stops the process tree. Provider files usually wrap scripts that start curl or gh, and a child left running could land a write after lets reported the command failed, racing a release or a retry. | User |
 
 ## Changes from the story
 

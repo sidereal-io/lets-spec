@@ -22,6 +22,16 @@ backlog provider, so the extension point can now be small.
   its exit code and output into the adapter's result (D2). The shared
   rules for ready, rank, claim, release and complete do not change
   (D3).
+- A command reports any outcome other than success or failure as JSON
+  on standard output, never by an exit code: a read says whether the
+  item exists, and `complete` says whether it completed the item, found
+  it done already, found no such item, or could not read it and wrote
+  nothing. Any non-zero exit means the command failed (D14, D15).
+- A list with nothing at its path is an error, never an empty list
+  (D16). Each key a read prints must parse to itself and hold no comma,
+  so it can be passed back to `lets backlog` (D17).
+- Each command has 60 seconds. At the limit, lets stops the command and
+  every process it started (D18).
 - The file must define all 12 adapter primitives and the backlog
   provider's key form. lets checks the whole file when it loads it. An
   incomplete or invalid file stops every `lets backlog` command with an
@@ -61,12 +71,15 @@ or sets `github`, works as before.
   `lets/src/backlog/providers.ts` and `commands.ts` (selecting the new
   provider, the help text), and a new runner in `lets/src/backlog/`
   that loads a backlog provider file and builds an adapter from it.
-  `adapter.ts` and `policy.ts` do not change.
+  `lets/src/io.ts` gains an option that runs a command in a process
+  group of its own and stops the group at the timeout. `adapter.ts` and
+  `policy.ts` do not change.
 - Examples: two new example folders, each with a backlog provider file
   and a script, and a JSON backlog for the file-based one.
 - Tests: new black-box tests of `lets backlog` with a backlog provider
   file, under `tests/backlog/`, that run the file-based example as it
-  is and the GitHub example against a stand-in `gh`.
+  is and the GitHub example against a stand-in `gh`. The time limit is
+  tested in process, under `tests/lets/`, as the `gh` limit already is.
 - Docs: the README's backlog and lets config sections, its *Layout*
   table, and a new decision record on loading a backlog provider from
   outside lets.
