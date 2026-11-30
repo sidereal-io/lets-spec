@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { git, type LetsResult, runLets, sharedState, type StandIn, type StandInOptions, type StandInRow, standIn, tempDir } from '../support/lets.ts';
+import { type EnvChanges, git, type LetsResult, runLets, sharedState, type StandIn, type StandInOptions, type StandInRow, standIn, tempDir } from '../support/lets.ts';
 import type { Comment, IssueData, IssueState } from './issue.ts';
 
 /** The repository the stand-in `gh` says lets runs in. */
@@ -96,6 +96,8 @@ export interface BacklogFiles {
   repoFiles?: Record<string, string>;
   /** The state the stand-in `gh` starts with, such as an `issueState`. `{}` when absent. */
   state?: unknown;
+  /** Variables to add to the environment of the first session's `lets`. */
+  env?: EnvChanges;
 }
 
 /** One session of lets backlog in a test's repository, with a stand-in `gh` of its own. */
@@ -142,9 +144,9 @@ export interface Backlog extends Session {
   /**
    * Another session in the same repository, with the same lets config and
    * the same state, and a stand-in `gh` of its own, which answers from
-   * `rows` and logs its own calls.
+   * `rows` and logs its own calls. `env` adds to the environment of its `lets`.
    */
-  session(rows: StandInRow[]): Session;
+  session(rows: StandInRow[], env?: EnvChanges): Session;
 }
 
 /**
@@ -155,7 +157,7 @@ export interface Backlog extends Session {
  * when `repoConfig` is, and each of `files`. A `gh` call no row answers
  * exits 127. Throws when git cannot make the repository.
  */
-export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig, files = {}, userFiles = {}, repoFiles = {}, state = {} }: BacklogFiles = {}): Backlog {
+export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig, files = {}, userFiles = {}, repoFiles = {}, state = {}, env = {} }: BacklogFiles = {}): Backlog {
   const tmp = tempDir(t);
   const repo = join(tmp, 'repo');
   const xdg = join(tmp, 'xdg');
@@ -163,16 +165,16 @@ export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig
   const init = git(repo, 'init', '--quiet');
   if (init.code !== 0) throw new Error(`git init failed in ${repo}: ${init.stderr}`);
   const shared = sharedState(join(tmp, 'shared'), state);
-  const session = (table: StandInRow[]): Session & { bin: string } => {
+  const session = (table: StandInRow[], extra: EnvChanges = {}): Session & { bin: string } => {
     const bin = mkdtempSync(join(tmp, 'bin-'));
     const gh = standIn(bin, 'gh', table, { shared });
     return {
-      lets: (...args) => runLets(['backlog', ...args], { cwd: repo, standIns: bin, env: { XDG_CONFIG_HOME: xdg } }),
+      lets: (...args) => runLets(['backlog', ...args], { cwd: repo, standIns: bin, env: { ...extra, XDG_CONFIG_HOME: xdg } }),
       calls: gh.calls,
       bin,
     };
   };
-  const { bin, ...first } = session(rows);
+  const { bin, ...first } = session(rows, env);
   const configFile = join(xdg, 'lets', 'config.yaml');
   const repoConfigFile = join(repo, '.lets', 'config.yaml');
   const write = (path: string, text: string) => {
@@ -197,8 +199,8 @@ export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig
     state: shared.read,
     waiting: shared.waiting,
     open: shared.open,
-    session: (table) => {
-      const { bin: _, ...made } = session(table);
+    session: (table, extra) => {
+      const { bin: _, ...made } = session(table, extra);
       return made;
     },
   };

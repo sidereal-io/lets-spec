@@ -1,0 +1,48 @@
+{
+  "nextClaimId": 1,
+  "items": [
+    {
+      "key": "1",
+      "title": "Let a team keep its backlog in a file",
+      "body": "An epic: a small team tracks its work in backlog.json.",
+      "state": "OPEN",
+      "kind": "Epic",
+      "priority": "Must",
+      "size": null,
+      "status": "Todo",
+      "assignees": [],
+      "blockedBy": [],
+      "parent": null,
+      "created": "2026-11-01T09:00:00Z"
+    },
+    {
+      "key": "2",
+      "title": "Read the backlog file",
+      "body": "## Changed paths\n\n- `backlog.ts`\n",
+      "state": "OPEN",
+      "kind": "Story",
+      "priority": "Must",
+      "size": "S",
+      "status": "Todo",
+      "assignees": [],
+      "blockedBy": [],
+      "parent": "1",
+      "created": "2026-11-02T09:00:00Z"
+    },
+    {
+      "key": "3",
+      "title": "Write the backlog file under a lock",
+      "body": "## Changed paths\n\n- `backlog.ts`\n",
+      "state": "OPEN",
+      "kind": "Story",
+      "priority": "Should",
+      "size": "M",
+      "status": "Todo",
+      "assignees": [],
+      "blockedBy": ["2"],
+      "parent": "1",
+      "created": "2026-11-03T09:00:00Z"
+    }
+  ],
+  "claims": []
+}

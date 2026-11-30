@@ -1,0 +1,66 @@
+# A backlog provider file for a backlog kept in backlog.json, beside it.
+# backlog.ts reads and writes it. The signed-in user is $BACKLOG_USER.
+# Select it from a lets config:
+#
+#   backlog:
+#     provider: config
+#     file: backlog.yaml
+#
+# docs/backlog-provider-file.md in lets-spec describes the format.
+version: 1
+description: a file-based backlog in backlog.json
+key:
+  pattern: '#?([1-9][0-9]*)'
+  label: '#{key}'
+primitives:
+  list-candidates:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', list, '{blocked}', '{started}']
+    output:
+      list: items
+      each: { key: key, label: label, title: title, url: url, kind: kind, priority: priority, size: size,
+              status: status, free: free, mine: mine, blockers: blockers, created: created }
+  read-item:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', item, '{key}']
+    found: found
+    output:
+      key: item.key
+      label: item.label
+      title: item.title
+      body: item.body
+      url: item.url
+      state: item.state
+      kind: item.kind
+      priority: item.priority
+      size: item.size
+      status: item.status
+      assignees: item.assignees
+      blockedBy: { list: item.blockedBy, each: { key: key, label: label, title: title, url: url, state: state } }
+      parent: { at: item.parent, as: { key: key, label: label, title: title, url: url, body: body } }
+      subIssues: { list: item.subIssues, each: { key: key, label: label, title: title, url: url, state: state } }
+  search-titles:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', find, '{words}']
+    output: { list: issues, each: { key: key, label: label, title: title } }
+  assignees:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', assignees, '{key}']
+    found: found
+    output: assignees
+  signed-in-login:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', login]
+    output: login
+  claims:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', claims, '{key}']
+    found: found
+    output: { list: claims, each: { id: id, login: login, token: token } }
+  post-claim:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', post-claim, '{key}', '{token}']
+  delete-claim:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', delete-claim, '{key}', '{id}']
+  assign-self:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', assign, '{key}']
+  unassign-self:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', unassign, '{key}']
+  set-status:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', status, '{key}', '{status}']
+  complete:
+    command: [node, '{dir}/backlog.ts', '{dir}/backlog.json', complete, '{key}']
+    output: { result: result, message: message }
