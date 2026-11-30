@@ -58,7 +58,10 @@ Exit codes:
   2  usage error`;
 
 const SETTING = `backlog.provider chooses the backlog provider; it is github when unset.
-Two files may set it: the user's lets config, $XDG_CONFIG_HOME/lets/config.yaml
+With backlog.provider set to config, backlog.file names a backlog provider
+file, a path from the folder of the lets config that sets it, and lets runs
+the commands that file names.
+Two files may set them: the user's lets config, $XDG_CONFIG_HOME/lets/config.yaml
 or ~/.config/lets/config.yaml, and the repository's lets config,
 .lets/config.yaml at the repository root. The repository's value wins.`;
 

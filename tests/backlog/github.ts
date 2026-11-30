@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { git, type LetsResult, runLets, sharedState, type StandInRow, standIn, tempDir } from '../support/lets.ts';
+import { git, type LetsResult, runLets, sharedState, type StandIn, type StandInOptions, type StandInRow, standIn, tempDir } from '../support/lets.ts';
 import type { Comment, IssueData, IssueState } from './issue.ts';
 
 /** The repository the stand-in `gh` says lets runs in. */
@@ -90,6 +90,10 @@ export interface BacklogFiles {
   repoConfig?: string;
   /** Other files, by their path from the repository's root. */
   files?: Record<string, string>;
+  /** Files beside the user's lets config, by their path from its folder, `<XDG_CONFIG_HOME>/lets`. */
+  userFiles?: Record<string, string>;
+  /** Files beside the repository's lets config, by their path from its folder, `<repo>/.lets`. */
+  repoFiles?: Record<string, string>;
   /** The state the stand-in `gh` starts with, such as an `issueState`. `{}` when absent. */
   state?: unknown;
 }
@@ -123,6 +127,12 @@ export interface Backlog extends Session {
   configFile: string;
   /** The repository's lets config, `<repo>/.lets/config.yaml`, written or not. */
   repoConfigFile: string;
+  /**
+   * Writes a stand-in program called `name`, as `standIn` does, into the
+   * folder of the first session's `gh`, so `lets` finds it on `PATH`. It
+   * shares the stand-ins' state unless `options.shared` says otherwise.
+   */
+  standIn(name: string, rows: StandInRow[], options?: StandInOptions): StandIn;
   /** The state the stand-ins left, which every session shares. */
   state(): any;
   /** Resolves once `count` calls came to `gate`, in any session. Rejects as `SharedState.waiting` does. */
@@ -145,7 +155,7 @@ export interface Backlog extends Session {
  * when `repoConfig` is, and each of `files`. A `gh` call no row answers
  * exits 127. Throws when git cannot make the repository.
  */
-export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig, files = {}, state = {} }: BacklogFiles = {}): Backlog {
+export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig, files = {}, userFiles = {}, repoFiles = {}, state = {} }: BacklogFiles = {}): Backlog {
   const tmp = tempDir(t);
   const repo = join(tmp, 'repo');
   const xdg = join(tmp, 'xdg');
@@ -153,15 +163,16 @@ export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig
   const init = git(repo, 'init', '--quiet');
   if (init.code !== 0) throw new Error(`git init failed in ${repo}: ${init.stderr}`);
   const shared = sharedState(join(tmp, 'shared'), state);
-  const session = (table: StandInRow[]): Session => {
+  const session = (table: StandInRow[]): Session & { bin: string } => {
     const bin = mkdtempSync(join(tmp, 'bin-'));
     const gh = standIn(bin, 'gh', table, { shared });
     return {
       lets: (...args) => runLets(['backlog', ...args], { cwd: repo, standIns: bin, env: { XDG_CONFIG_HOME: xdg } }),
       calls: gh.calls,
+      bin,
     };
   };
-  const first = session(rows);
+  const { bin, ...first } = session(rows);
   const configFile = join(xdg, 'lets', 'config.yaml');
   const repoConfigFile = join(repo, '.lets', 'config.yaml');
   const write = (path: string, text: string) => {
@@ -171,8 +182,11 @@ export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig
   if (config !== undefined) write(configFile, config);
   if (repoConfig !== undefined) write(repoConfigFile, repoConfig);
   for (const [path, text] of Object.entries(files)) write(join(repo, path), text);
+  for (const [path, text] of Object.entries(userFiles)) write(join(dirname(configFile), path), text);
+  for (const [path, text] of Object.entries(repoFiles)) write(join(dirname(repoConfigFile), path), text);
   return {
     ...first,
+    standIn: (name, table, options = {}) => standIn(bin, name, table, { shared, ...options }),
     json: (result) => {
       if (!/^[^\n]+\n$/.test(result.stdout)) throw new Error(`expected one line of JSON on stdout, got:\n${result.output}`);
       return JSON.parse(result.stdout);
@@ -183,6 +197,9 @@ export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig
     state: shared.read,
     waiting: shared.waiting,
     open: shared.open,
-    session,
+    session: (table) => {
+      const { bin: _, ...made } = session(table);
+      return made;
+    },
   };
 }

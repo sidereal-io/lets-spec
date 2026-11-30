@@ -112,3 +112,74 @@ export type OutputPrimitive = keyof typeof RESULT_SHAPES;
 // An output mapping as the file holds it, checked against its shape:
 // a path, a mapping of field names, { list, each } or { at, as }.
 export type Mapping = string | { [field: string]: Mapping };
+
+// A fault in an output mapping: the dotted key at fault, under the key the
+// check began at, and what is wrong.
+export class MappingFault extends Error {
+  readonly key: string;
+  constructor(key: string, message: string) {
+    super(message);
+    this.key = key;
+  }
+}
+
+// Whether text is a path: '.', or names joined by single dots.
+export function isPath(text: unknown): text is string {
+  return typeof text === 'string' && (text === '.' || (text !== '' && text.split('.').every((segment) => segment !== '')));
+}
+
+const PATH_RULE = "a path, such as fields.priority.name, or '.' for the value itself";
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function show(value: unknown): string {
+  return JSON.stringify(value) ?? String(value);
+}
+
+// The keys a mapping must hold, and no other, each checked by its own rule.
+function exactly(value: Record<string, unknown>, key: string, rules: Record<string, (held: unknown, at: string) => void>, form: string) {
+  for (const name of Object.keys(value)) {
+    if (!Object.hasOwn(rules, name)) throw new MappingFault(`${key}.${name}`, `is not part of ${form}`);
+  }
+  for (const [name, rule] of Object.entries(rules)) {
+    if (!Object.hasOwn(value, name) || value[name] === null) throw new MappingFault(`${key}.${name}`, `is missing: ${form} holds ${Object.keys(rules).join(', ')}`);
+    rule(value[name], `${key}.${name}`);
+  }
+}
+
+function checkPath(value: unknown, key: string) {
+  if (!isPath(value)) throw new MappingFault(key, `must be ${PATH_RULE}, got ${show(value)}`);
+}
+
+function checkFields(fields: ObjectShape, value: unknown, key: string) {
+  if (!isMapping(value)) throw new MappingFault(key, `must be a mapping of the fields ${Object.keys(fields).join(', ')}, got ${show(value)}`);
+  const rules = Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, (held: unknown, at: string) => checkMapping(field, held, at)]));
+  exactly(value, key, rules, 'this mapping');
+}
+
+// Checks that mapping gives field in the form its shape needs. Throws
+// MappingFault naming the dotted key at fault, under key: a field missing,
+// a field that is not in the shape, a form the shape does not take, or a
+// path that is not one.
+export function checkMapping(field: Field, mapping: unknown, key: string): void {
+  switch (field.type) {
+    case 'string':
+    case 'boolean':
+    case 'integer':
+    case 'one-of':
+      return checkPath(mapping, key);
+    case 'strings':
+      if (typeof mapping === 'string') return checkPath(mapping, key);
+      if (!isMapping(mapping)) throw new MappingFault(key, `must be a path to a list of strings, or { list, each } with each a path, got ${show(mapping)}`);
+      return exactly(mapping, key, { list: checkPath, each: checkPath }, 'a list of strings');
+    case 'list':
+      if (!isMapping(mapping)) throw new MappingFault(key, `must be { list, each }, with list a path and each a mapping of the fields ${Object.keys(field.each).join(', ')}, got ${show(mapping)}`);
+      return exactly(mapping, key, { list: checkPath, each: (held, at) => checkFields(field.each, held, at) }, 'a list of objects');
+    case 'object':
+      if (!field.nullable) return checkFields(field.fields, mapping, key);
+      if (!isMapping(mapping)) throw new MappingFault(key, `must be { at, as }, with at a path and as a mapping of the fields ${Object.keys(field.fields).join(', ')}, got ${show(mapping)}`);
+      return exactly(mapping, key, { at: checkPath, as: (held, at) => checkFields(field.fields, held, at) }, 'an object that may be null');
+  }
+}

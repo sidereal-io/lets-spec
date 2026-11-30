@@ -17,6 +17,10 @@ export type Provider = {
 
 export type Providers = Record<string, Provider>;
 
+// The backlog.provider value that selects a backlog provider file, named
+// by backlog.file. It is never a key of PROVIDERS.
+export const CONFIG_PROVIDER = 'config';
+
 export const PROVIDERS: Providers = {
   github: {
     description: 'the backlog is the one open GitHub Project linked to this repository, and lets calls gh',
