@@ -28,6 +28,13 @@ test('with a capture group, group 1 is the key, and the label holds it', async (
   assert.deepEqual(tracker.calls(), []);
 });
 
+test('the label holds the key as it is, even a key with a $', async (t) => {
+  const { b } = fileBacklog(t, [], { text: withKey('COST-.+', 'Ticket {key}') });
+  const result = await b.lets('key', 'COST-$&');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(b.json(result), { key: 'COST-$&', label: 'Ticket COST-$&' });
+});
+
 test('the pattern matches only the whole text', async (t) => {
   const { b } = fileBacklog(t, [], { text: withKey('[A-Z]+-[1-9][0-9]*', '{key}') });
   for (const text of ['xPROJ-12', 'PROJ-12x', 'PROJ-0']) {

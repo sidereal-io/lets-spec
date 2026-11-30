@@ -231,7 +231,8 @@ export function fileKeyParser(file: Pick<ProviderFile, 'key'>): Provider['parseK
     if (match === null) return null;
     const key = groups > 0 ? match[1] : match[0];
     if (key === undefined) return null;
-    return { key, label: file.key.label.replaceAll('{key}', key) };
+    // A function, so a $ in the key is never read as a replacement pattern.
+    return { key, label: file.key.label.replaceAll('{key}', () => key) };
   };
 }
 
