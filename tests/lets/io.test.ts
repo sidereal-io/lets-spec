@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { realIo } from '../../lets/src/io.ts';
+import { tempDir } from '../support/lets.ts';
 
 test('the real execFile survives a command that exits without reading its input', async () => {
   const io = realIo();
@@ -119,4 +122,49 @@ test('the real execFile reports output decoding failures without escaping its ca
   ], { maxBytes: 1024, timeoutMs: 5000 });
   assert.equal(result.outputLimitExceeded, true);
   assert.notEqual(result.code, null);
+});
+
+// A shell command that starts a child, which writes file 2 seconds later,
+// then does rest.
+const childWrites = (file: string, rest: string) => `(sleep 2; echo late > '${file}') & ${rest}`;
+
+// Resolves after the child would have written its file.
+const pastTheChild = () => new Promise((done) => setTimeout(done, 2500));
+
+test('with group, the real execFile stops a child of the command at its deadline', { skip: process.platform === 'win32' }, async (t) => {
+  const file = join(tempDir(t), 'late');
+  const result = await realIo().execFile('sh', ['-c', childWrites(file, 'sleep 30')], { timeoutMs: 300, group: true });
+  assert.equal(result.timedOut, true);
+  await pastTheChild();
+  assert.equal(existsSync(file), false);
+});
+
+test('with group, the real execFile stops a child that keeps the output open after the program has exited', { skip: process.platform === 'win32' }, async (t) => {
+  const file = join(tempDir(t), 'late');
+  const began = Date.now();
+  const result = await realIo().execFile('sh', ['-c', childWrites(file, 'exit 0')], { timeoutMs: 500, group: true });
+  assert.equal(result.timedOut, true);
+  assert.ok(Date.now() - began < 2000);
+  await pastTheChild();
+  assert.equal(existsSync(file), false);
+});
+
+test('with group, the real execFile stops a child of the command at its output limit, before it returns', { skip: process.platform === 'win32' }, async (t) => {
+  const file = join(tempDir(t), 'late');
+  const result = await realIo().execFile('sh', ['-c', childWrites(file, 'head -c 1000 /dev/zero; sleep 30')], { timeoutMs: 10_000, maxBytes: 100, group: true });
+  assert.equal(result.outputLimitExceeded, true);
+  await pastTheChild();
+  assert.equal(existsSync(file), false);
+});
+
+test('with group, the real execFile runs a command as without it', async () => {
+  assert.deepEqual(await realIo().execFile('sh', ['-c', 'echo out; echo err >&2; exit 3'], { timeoutMs: 10_000, group: true }), {
+    stdout: 'out\n',
+    stderr: 'err\n',
+    code: 3,
+  });
+  assert.equal((await realIo().execFile('cat', [], { input: 'in\n', group: true })).stdout, 'in\n');
+  const missing = await realIo().execFile('no-such-program-for-lets', [], { group: true });
+  assert.equal(missing.code, null);
+  assert.match(missing.stderr, /no-such-program-for-lets/);
 });

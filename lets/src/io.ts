@@ -124,6 +124,101 @@ function walk(dir: string, prefix = ''): string[] {
   return found;
 }
 
+// The output limit of each stream when no maxBytes is given, as Node's
+// maxBuffer is in execFile.
+const STREAM_LIMIT = 64 * 1024 * 1024;
+
+// Stops the process group, or on Windows the process tree, that pid leads.
+// Resolves once the signal is sent, or taskkill has finished. Never throws:
+// a group that has already gone needs no stop.
+function stopGroup(pid: number): Promise<void> {
+  if (process.platform === 'win32') {
+    return new Promise((done) => {
+      const taskkill = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      taskkill.on('error', () => done());
+      taskkill.on('close', () => done());
+    });
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // ESRCH: every process of the group has exited.
+  }
+  return Promise.resolve();
+}
+
+// execFile with group: the command starts in a process group of its own
+// (on Windows, as usual), and whenever lets stops it, at the timeout or an
+// output limit, the whole group or tree is stopped before this resolves.
+// Node's execFile does not pass detached on to spawn, so this spawns
+// itself. Results match execFile's.
+function execInGroup(
+  cmd: string,
+  args: string[],
+  { cwd, env, input, timeoutMs, maxBytes }: Pick<ExecOptions, 'cwd' | 'env' | 'input' | 'timeoutMs' | 'maxBytes'>,
+): Promise<ExecResult> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: ExecResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const child = spawn(cmd, args, { cwd, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    const sizes = { out: 0, err: 0 };
+    const stop = async (reason: 'timeout' | 'output') => {
+      if (settled || stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      if (child.pid !== undefined) await stopGroup(child.pid);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      finish({
+        stdout: '',
+        stderr: '',
+        code: 1,
+        ...(reason === 'timeout' ? { timedOut: true } : { outputLimitExceeded: true }),
+        signal: 'SIGKILL',
+      });
+    };
+    const collect = (into: Buffer[], stream: 'out' | 'err') => (chunk: Buffer) => {
+      if (stopped) return;
+      into.push(chunk);
+      sizes[stream] += chunk.length;
+      const over = maxBytes === undefined ? sizes[stream] > STREAM_LIMIT : sizes.out + sizes.err > maxBytes;
+      if (over) void stop('output');
+    };
+    child.stdout!.on('data', collect(out, 'out'));
+    child.stderr!.on('data', collect(err, 'err'));
+    // The command cannot start: code is null, as in execFile.
+    child.on('error', (error) => {
+      if (stopped) return;
+      finish({ stdout: '', stderr: error.message, code: null });
+    });
+    child.on('close', (code, signal) => {
+      if (stopped) return;
+      try {
+        finish({
+          stdout: Buffer.concat(out).toString('utf8'),
+          stderr: Buffer.concat(err).toString('utf8'),
+          code: code ?? 1,
+          ...(signal ? { signal } : {}),
+        });
+      } catch {
+        finish({ stdout: '', stderr: 'output decoding failed', code: 1, outputLimitExceeded: true, ...(signal ? { signal } : {}) });
+      }
+    });
+    if (timeoutMs !== undefined) timer = setTimeout(() => void stop('timeout'), timeoutMs);
+    child.stdin!.on('error', () => {});
+    child.stdin!.end(input);
+  });
+}
+
 export function realIo(): Io {
   return {
     readFile: (path) => orNull(() => readFileSync(path, 'utf8')),
@@ -158,8 +253,9 @@ export function realIo(): Io {
     execFile(
       cmd,
       args,
-      { cwd, env, input, timeoutMs, maxBytes, killSignal = 'SIGTERM' } = {},
+      { cwd, env, input, timeoutMs, maxBytes, killSignal = 'SIGTERM', group = false } = {},
     ) {
+      if (group) return execInGroup(cmd, args, { cwd, env, input, timeoutMs, maxBytes });
       return new Promise((resolve) => {
         let settled = false;
         let timer: ReturnType<typeof setTimeout> | undefined;

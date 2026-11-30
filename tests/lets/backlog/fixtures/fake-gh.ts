@@ -4,8 +4,10 @@
 // is recorded, so a test can assert the writes that were not made.
 // The user's lets config, CONFIG_FILE, holds config, and the repository's
 // lets config, REPO_CONFIG_FILE, holds repoConfig, when given. git answers
-// only `git rev-parse --show-toplevel`, with /repo, and is not recorded. No
-// other program runs: a test that reaches one fails.
+// only `git rev-parse --show-toplevel`, with /repo, and is not recorded.
+// programs answers other programs, such as the ones a backlog provider file
+// names, by name; each of their calls is recorded too, in runs(). No other
+// program runs: a test that reaches one fails.
 //
 //   const t = backlogDeps([...LOOKUP_ONE, ['issue view 7', json({...})]]);
 //   await run(['item', '7'], t.deps);
@@ -33,15 +35,24 @@ export const CONFIG_FILE = '/home/u/.config/lets/config.yaml';
 // Where the repository's lets config is, under commandDeps' repository root.
 export const REPO_CONFIG_FILE = '/repo/.lets/config.yaml';
 
-export function backlogDeps(rows: Row[], { config, repoConfig, files = {} }: { config?: string; repoConfig?: string; files?: Record<string, string> } = {}) {
+// One call of a program: its name, arguments and options.
+export type Run = { cmd: string; args: string[]; opts: ExecOptions };
+
+export function backlogDeps(rows: Row[], { config, repoConfig, files = {}, programs = {} }: { config?: string; repoConfig?: string; files?: Record<string, string>; programs?: Record<string, Answer> } = {}) {
   const t = commandDeps();
   if (config !== undefined) t.io.files.set(CONFIG_FILE, config);
   if (repoConfig !== undefined) t.io.files.set(REPO_CONFIG_FILE, repoConfig);
   for (const [path, text] of Object.entries(files)) t.io.files.set(path, text);
   const calls: [string[], ExecOptions][] = [];
+  const runs: Run[] = [];
   t.io.execFile = async (cmd, args, opts = {}) => {
     if (cmd === 'git' && args.join(' ') === 'rev-parse --show-toplevel') return ok('/repo\n');
-    if (cmd !== 'gh') throw new Error(`no program but gh runs here: ${cmd} ${args.join(' ')}`);
+    if (Object.hasOwn(programs, cmd)) {
+      runs.push({ cmd, args, opts });
+      const answer = programs[cmd];
+      return typeof answer === 'function' ? answer(args) : answer;
+    }
+    if (cmd !== 'gh') throw new Error(`no program but gh and ${Object.keys(programs).join(', ') || 'none other'} runs here: ${cmd} ${args.join(' ')}`);
     calls.push([args, opts]);
     const joined = args.join(' ');
     const row = rows.find(([key]) => joined.startsWith(key));
@@ -58,6 +69,8 @@ export function backlogDeps(rows: Row[], { config, repoConfig, files = {} }: { c
     // The arguments of each gh call, in order; with options when asked.
     calls: () => calls.map(([args]) => args),
     options: () => calls.map(([, opts]) => opts),
+    // Each call of a program in programs, in order.
+    runs: () => runs,
     // Whether any call's arguments start with key.
     ran: (key: string) => calls.some(([args]) => args.join(' ').startsWith(key)),
   };
