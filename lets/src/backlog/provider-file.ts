@@ -298,14 +298,40 @@ export function createFileAdapter(file: ProviderFile, io: Pick<Io, 'execFile'>, 
     }
   };
 
+  // Each key a read prints must be one a user can pass back to item,
+  // claim, release, complete and waves --only unchanged. The check is of
+  // form only.
+  const parseKey = fileKeyParser(file);
+  const checkKeys = (name: PrimitiveName, keys: string[]) => {
+    for (const key of keys) {
+      const problem = key === '' ? 'is empty'
+        : /^\s|\s$/u.test(key) ? 'starts or ends with white space'
+          : key.includes(',') ? 'holds a comma'
+            : parseKey(key)?.key !== key ? 'does not parse to itself by key.pattern' : null;
+      if (problem !== null) throw failed(name, `the key ${JSON.stringify(key)} ${problem}; each key a read prints must be one a user can pass back`);
+    }
+  };
+
   const notBuilt = async () => {
     throw new WriteFailed(`${file.path}: the writes of a backlog provider file are not built yet`);
   };
 
   return {
-    listCandidates: ({ blocked = false, started = false } = {}) => read('list-candidates', { blocked: String(blocked), started: String(started) }),
-    readItem: (key) => read('read-item', { key }),
-    searchTitles: (words) => read('search-titles', { words }),
+    async listCandidates({ blocked = false, started = false } = {}) {
+      const candidates = await read('list-candidates', { blocked: String(blocked), started: String(started) });
+      checkKeys('list-candidates', candidates.flatMap(({ key, blockers }) => [key, ...(blockers ?? [])]));
+      return candidates;
+    },
+    async readItem(key) {
+      const item = await read('read-item', { key });
+      checkKeys('read-item', [item.key, ...[...item.blockedBy, ...(item.parent === null ? [] : [item.parent]), ...item.subIssues].map((related) => related.key)]);
+      return item;
+    },
+    async searchTitles(words) {
+      const found = await read('search-titles', { words });
+      checkKeys('search-titles', found.map(({ key }) => key));
+      return found;
+    },
     assignees: (key) => read('assignees', { key }),
     signedInLogin: () => read('signed-in-login', {}),
     async claims(key) {
