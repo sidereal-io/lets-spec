@@ -82,11 +82,15 @@ The file's `key.pattern` SHALL be a regular expression that a text matches only 
 - **THEN** stdout holds `"error": "not-found"`, no command the file names runs, and the exit code is 1
 
 ### Requirement: Each key a read prints can be passed back
-Each key a read prints SHALL be one a user can pass back to `lets backlog item`, `claim`, `release`, `complete` and `waves --only`. That covers the `key` of each candidate, item and search result, each entry of a candidate's `blockers`, and the `key` of each entry of an item's `blockedBy`, `parent` and `subIssues`. Each such key SHALL match `key.pattern` as a whole, SHALL parse to itself, and SHALL hold no comma. When one does not, the `lets backlog` command SHALL return `backend-failed`, with a `message` that names the file, the primitive and the key.
+Each key a read prints SHALL be in a form a user can pass back to `lets backlog item`, `claim`, `release`, `complete` and `waves --only` unchanged. That covers the `key` of each candidate, item and search result, each entry of a candidate's `blockers`, and the `key` of each entry of an item's `blockedBy`, `parent` and `subIssues`. Each such key SHALL match `key.pattern` as a whole, SHALL parse to itself, SHALL hold no comma, SHALL not be empty, and SHALL not start or end with white space. When one does not, the `lets backlog` command SHALL return `backend-failed`, with a `message` that names the file, the primitive and the key. The check is of form only. A related item in another repository or project can have a key in this form that names a different item of this backlog; its `url` names it, as the `lets-backlog` requirement *item reads one issue with its Project fields* says.
 
 #### Scenario: A key that does not parse to itself
 - **WHEN** the file holds `key.pattern: 'PROJ-([0-9]+)'`, and the `list-candidates` command prints an entry whose key is `PROJ-12`
 - **THEN** `lets backlog ready` prints `"error": "backend-failed"` with a `message` that names the file, `list-candidates` and `PROJ-12`, and the exit code is 1
+
+#### Scenario: A key with white space at its start
+- **WHEN** the file holds `key.pattern: ' ?PROJ-[0-9]+'`, and the `list-candidates` command prints an entry whose key is ` PROJ-12`
+- **THEN** `lets backlog ready` prints `"error": "backend-failed"` with a `message` that names the file, `list-candidates` and the key, and the exit code is 1
 
 #### Scenario: A key that holds a comma
 - **WHEN** the file holds `key.pattern: '.+'`, and the `read-item` command prints an item whose `blockedBy` holds an entry with the key `A,B`
@@ -101,7 +105,7 @@ Each read, and `complete`, SHALL print one JSON value on stdout. A path SHALL be
 - an object: a mapping that gives each field in its own form;
 - an object that may be null, such as an item's `parent`: `at: <path>` with `as:` its mapping, read from the value at the path. It is null when the value at the path is null or nothing is there.
 
-The result of `list-candidates`, `search-titles` and `claims` SHALL be a list of objects; of `read-item` and `complete`, an object; of `assignees`, a list of strings; and of `signed-in-login`, a string. A path with nothing at it SHALL give null for a field that may be null, such as an item's `size` or `parent`. For any other field, a list included, it SHALL return `backend-failed`: a command SHALL print `[]` for an empty list. lets SHALL check each value against what the adapter needs, such as a string for `title`, a boolean for `free`, and a list of strings or null for `blockers`. When stdout is not JSON, or a field is missing or has the wrong type, the read SHALL return `backend-failed`, with a `message` that names the file, the primitive and the field.
+The result of `list-candidates`, `search-titles` and `claims` SHALL be a list of objects; of `read-item` and `complete`, an object; of `assignees`, a list of strings; and of `signed-in-login`, a string. Each claim's `id` SHALL be a safe integer, one that JSON carries exactly, and no two claims in one `claims` result SHALL share an `id`. A path with nothing at it SHALL give null for a field that may be null, such as an item's `size` or `parent`. For any other field, a list included, it SHALL return `backend-failed`: a command SHALL print `[]` for an empty list. lets SHALL check each value against what the adapter needs, such as a string for `title`, a boolean for `free`, and a list of strings or null for `blockers`. When stdout is not JSON, or a field is missing or has the wrong type, the read SHALL return `backend-failed`, with a `message` that names the file, the primitive and the field.
 
 #### Scenario: A nested path
 - **WHEN** the file's `read-item` output maps `priority` to `fields.priority.name`, and the command prints an item whose `fields.priority.name` is `Must`
@@ -130,6 +134,10 @@ The result of `list-candidates`, `search-titles` and `claims` SHALL be a list of
 #### Scenario: The wrong type
 - **WHEN** the file's `list-candidates` output maps `free` to `free`, and the command prints `"free": "yes"` for an entry
 - **THEN** `lets backlog ready` prints `"error": "backend-failed"` with a `message` that names `free`, and the exit code is 1
+
+#### Scenario: Two claims with one ID
+- **WHEN** the `claims` command prints two claims whose `id` values are `9007199254740992` and `9007199254740993`, which JSON reads as one number, and a user runs `lets backlog claim 7`
+- **THEN** stdout holds `"error": "backend-failed"` with a `message` that names the file, `claims` and `id`, and it does not hold `"result": "claimed"`
 
 #### Scenario: Output that is not JSON
 - **WHEN** the `search-titles` command prints `no results`
@@ -218,11 +226,19 @@ A `complete` command that exits non-zero, cannot start, or passes the time limit
 - **THEN** `lets backlog complete 7` prints `"result": "failed"` with the `message` `timed out; the write may have happened`, and the exit code is 0
 
 ### Requirement: lets stops a command and every process it started at the time limit
-lets SHALL give each command the file names 60 seconds. When a command passes that limit, lets SHALL stop the program and every process it started that has not left the program's process group. On Linux and macOS, lets SHALL start each command in a process group of its own and stop the whole group. On Windows, it SHALL stop the process tree.
+lets SHALL give each command the file names 60 seconds. When a command passes that limit, or lets stops it for any other reason, such as too much output, lets SHALL stop the program and every process it started before it reports the result. On Linux and macOS, lets SHALL start each command in a process group of its own and stop the whole group, which reaches a child even after the program has exited; a process that leaves the group is not reached. On Windows, it SHALL stop the program's process tree as far as `taskkill /T` reaches it: a child whose parent has already exited is not reached.
 
 #### Scenario: A child of the command is stopped too
 - **WHEN** a command starts a child process that would write a file 2 seconds later, and the command passes its time limit before then
 - **THEN** lets stops the child too, and the file is never written
+
+#### Scenario: The program has exited, and its child has not
+- **WHEN** a command starts a child that keeps the command's standard output open and would write a file 2 seconds later, and the command itself exits at once, and the time limit passes before the 2 seconds
+- **THEN** lets stops the child too, and the file is never written
+
+#### Scenario: A command with too much output
+- **WHEN** a command starts a child that would write a file 2 seconds later, and then prints more output than lets accepts
+- **THEN** lets stops the child too before it reports the result, and the file is never written
 
 #### Scenario: Every command has the limit
 - **WHEN** a user runs any `lets backlog` command against a backlog provider file

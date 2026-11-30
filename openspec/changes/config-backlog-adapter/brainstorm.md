@@ -7,7 +7,7 @@ https://github.com/sidereal-io/lets-spec/issues/236
 
 ## Decisions
 
-<!-- D1–D5 come from code and documents. D6–D13 are the user's answers. D14, D16, D17 and D18 are the user's answers to the first plan review; D15 follows from D14 and D10. -->
+<!-- D1–D5 come from code and documents. D6–D13 are the user's answers. D14, D16, D17 and D18 are the user's answers to the first plan review; D15 follows from D14 and D10. D19 comes from the second plan review. -->
 
 | # | Question | Answer | Source |
 |---|---|---|---|
@@ -29,6 +29,7 @@ https://github.com/sidereal-io/lets-spec/issues/236
 | D16 | When a read's output maps a list to a path where nothing is, does lets read an empty list? | No. A list with nothing at its path is backend-failed, with no opt-in to read it as empty; a command prints `[]` for an empty list. A field that may be null still reads null. An empty list read by mistake would let a claim assign an item someone holds, or a release unassign while another session still holds a claim. | User |
 | D17 | What must a key that a read prints satisfy, so it can be passed back to `item`, `claim`, `release`, `complete` and `waves --only`? | It must match `key.pattern`, parse to itself, and hold no comma. Otherwise the result is backend-failed, naming the file, the primitive and the key. The spec and the format page state the rule. | User |
 | D18 | When a command passes its 60-second limit, what does lets stop? | The program and every process it started. lets starts each command in its own process group and stops the group on timeout; on Windows, it stops the process tree. Provider files usually wrap scripts that start curl or gh, and a child left running could land a write after lets reported the command failed, racing a release or a retry. | User |
+| D19 | Besides D17's three rules, what must a printed key satisfy to reach `waves --only` and the key arguments unchanged? | It must not be empty, and must not start or end with white space: `keyList` trims each part of `--only`, and `itemKey` rejects the empty string. The check is of form only; a related item in another repository can hold a key that names another item here, and its `url` names it, as the main `lets-backlog` spec already says. | Evidence: `lets/src/backlog/commands.ts` (`itemKey`, `keyList`); `openspec/specs/lets-backlog/spec.md` (*item reads one issue with its Project fields*) |
 
 ## Changes from the story
 

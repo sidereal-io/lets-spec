@@ -208,7 +208,13 @@ can name the form a field needs:
 
 So `signed-in-login` and `assignees` take a path, `complete` takes a
 mapping, and `list-candidates`, `search-titles` and `claims` take
-`{list, each}`. `found` is a path, read from the same JSON as `output`,
+`{list, each}`. Each claim's `id` must be a safe integer, and the IDs in
+one `claims` result must differ: the election in `policy.ts` compares
+them, and two IDs that JSON reads as one number would let two sessions
+win, so lets treats either fault as `backend-failed`, as `github.ts`
+already checks `Number.isSafeInteger`. That IDs grow in the order the
+claims were posted is the command's promise, which the format page
+states. `found` is a path, read from the same JSON as `output`,
 but it sits beside `output` because it is not a field of the result: for
 `assignees`, the result is a bare list, which has no room for it.
 
@@ -253,12 +259,20 @@ lets resolving relative program paths.
 
 `group: true` is a new `ExecOptions` field in `lets/src/io.ts` (D18).
 On Linux and macOS, `realIo().execFile` then starts the program with
-`detached: true`, which gives it a process group of its own, and at the
-timeout sends `SIGKILL` to the whole group with `process.kill(-pid)`.
+`detached: true`, which gives it a process group of its own. Whenever
+lets stops the command itself, it sends `SIGKILL` to the whole group
+with `process.kill(-pid)` before it returns: at the timeout, at its own
+output limit, and when Node's `maxBuffer` limit ends the run, where
+Node signals only the program. The group outlives its first process,
+so this reaches a child that still holds the output open after the
+program has exited.
 `SIGKILL` cannot be caught, so a script that traps `SIGTERM` cannot keep
 its children alive. On Windows, where `detached` opens a new console
-instead, it starts the program as usual and at the timeout runs
-`taskkill /pid <pid> /T /F`, which stops the process tree. Without
+instead, it starts the program as usual and runs
+`taskkill /pid <pid> /T /F` at the same points, which stops the
+program's process tree. `taskkill /T` finds children through their
+parent, so it cannot reach a child whose parent has already exited.
+The spec and the format page say so. Without
 `group`, `execFile` behaves as today, so the `gh` path does not change.
 
 *Alternative:* resolving a program path that starts with `./` against
@@ -291,13 +305,18 @@ load time. A pattern that does not compile fails the check, as does a
 is the key. When group 1 does not take part in the match, the text is
 not a key.
 
-The adapter checks every key a read returns before it returns it (D17):
+The adapter checks every key a read returns before it returns it (D17,
+D19):
 each candidate's `key` and `blockers` entries, the item's `key` and the
 `key` of each `blockedBy`, `parent` and `subIssues` entry, and each
 search result's `key`. A key must parse, through `fileKeyParser`, to
-itself, and must hold no comma, because `waves --only` splits its value
-on commas before any backlog provider sees it (`keyList` in
-`commands.ts`). A key that fails is `backend-failed`, naming the file,
+itself, must hold no comma, must not be empty, and must not start or
+end with white space. `waves --only` splits its value on commas and
+trims each part before any backlog provider sees it (`keyList` in
+`commands.ts`), and every key argument rejects the empty string
+(`itemKey`). The check is of form only: as for GitHub, a related item
+in another repository can have a key that names a different item here,
+and its `url` names it. A key that fails is `backend-failed`, naming the file,
 the primitive and the key. So a pattern whose capture group drops part
 of the key, such as `PROJ-([0-9]+)`, fails on the first read, not on a
 later `lets backlog item`.
@@ -374,6 +393,9 @@ write by hand, so the ADR step records it as ADR-035.
   `setsid` or as a daemon, outlives the timeout] → lets stops only the
   group or the tree. The format page says so. A script should not
   detach its children.
+- [On Windows, a child whose parent has exited outlives the limit] →
+  `taskkill /T` cannot find it. The format page says so, and tells a
+  script author on Windows to wait for its children before it exits.
 - [The Windows process-tree stop has no test in CI, which runs Linux]
   → It is a short branch beside the tested one, and the format page
   names Linux and macOS as the tested platforms.
