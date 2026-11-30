@@ -102,10 +102,11 @@ function sleep(ms: number): void {
 }
 
 // Runs change on the backlog, holding the lock from before it reads the
-// backlog until the new one is in place. The lock is a file created with
+// backlog until the new one is in place. When save says no for change's
+// result, the backlog is left as it is. The lock is a file created with
 // the wx flag, which fails when the file exists. A lock that a killed write
 // left behind cannot be told from one in use, so it is never removed here.
-function write<T>(change: (backlog: Backlog) => T): T {
+function write<T>(change: (backlog: Backlog) => T, save: (result: T) => boolean = () => true): T {
   const lock = `${file}.lock`;
   const deadline = Date.now() + LOCK_WAIT_MS;
   for (;;) {
@@ -121,6 +122,7 @@ function write<T>(change: (backlog: Backlog) => T): T {
   try {
     const backlog = readBacklog();
     const result = change(backlog);
+    if (!save(result)) return result;
     const next = `${file}.${process.pid}.tmp`;
     writeFileSync(next, `${JSON.stringify(backlog, null, 2)}\n`);
     renameSync(next, file);
@@ -278,7 +280,7 @@ function main(): void {
           entry.state = 'CLOSED';
           entry.status = 'Done';
           return 'completed';
-        });
+        }, (result) => result === 'completed');
         print({ result, message: null });
       } catch (error) {
         if (!(error instanceof Failure) || read) throw error;

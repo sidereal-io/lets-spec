@@ -4,7 +4,7 @@
 // gh command runs. The user is $BACKLOG_USER.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { repo } from '../support/lets.ts';
@@ -113,11 +113,14 @@ test('claim and release write the backlog file', async (t) => {
 });
 
 test('complete closes an item once, and a missing one is not-found', async (t) => {
-  const { b, read } = example(t);
+  const { b, file, read } = example(t);
   assert.deepEqual(await lets(b, 0, 'complete', '2'), { result: 'completed' });
   assert.equal(read().items.find((item: { key: string }) => item.key === '2').state, 'CLOSED');
+  // A done item and a missing one leave the file as it is: no write.
+  const written = statSync(file).ino;
   assert.deepEqual(await lets(b, 0, 'complete', '2'), { result: 'completed' });
   assert.equal((await lets(b, 1, 'complete', '99')).error, 'not-found');
+  assert.equal(statSync(file).ino, written);
   assert.deepEqual(b.calls(), []);
 });
 
