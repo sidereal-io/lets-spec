@@ -197,8 +197,15 @@ may rank. Each candidate holds:
 `blockedBy` and `subIssues`, each a list of related items with `key`,
 `label`, `title`, `url` and `state`; and `parent`, a related item with
 `key`, `label`, `title`, `url` and `body`, or null. A related item can sit
-in another backlog; its `url` names it. `lets backlog item` lists the
-sub-items whose `state` is `OPEN` apart from the others.
+in another backlog; its `url` names it.
+
+Each `state`, of the item and of each related item, is `OPEN` or
+`CLOSED`: whether the item is open, not its workflow `status`. Have the
+command turn the tracker's own words, such as `Open` or `Resolved`, into
+these two, since lets compares `state` with `OPEN` exactly. `waves` counts
+only a blocker whose `state` is `OPEN`, and `lets backlog item` lists the
+sub-items whose `state` is `OPEN` apart from the others. A blocker whose
+`state` is `Open` would be dropped from `waves`, with no error.
 
 ### The other results
 
