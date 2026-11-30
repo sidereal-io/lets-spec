@@ -121,6 +121,21 @@ test('complete closes an item once, and a missing one is not-found', async (t) =
   assert.deepEqual(b.calls(), []);
 });
 
+test('a write that fails gives the lock back, and complete reports a backlog it cannot read as backend-failed', async (t) => {
+  const { b, dir, file } = example(t);
+  const lock = join(dir, 'backlog.json.lock');
+  const assign = spawnSync(process.execPath, [join(dir, 'backlog.ts'), file, 'assign', '99'], { encoding: 'utf8', env: { ...process.env, BACKLOG_USER: 'ana' } });
+  assert.equal(assign.status, 1);
+  assert.match(assign.stderr, /no item has the key 99/);
+  assert.equal(existsSync(lock), false);
+  writeFileSync(file, '{ not json');
+  const out = await lets(b, 1, 'complete', '2');
+  assert.equal(out.error, 'backend-failed');
+  assert.match(out.message, /is not JSON/);
+  assert.equal(existsSync(lock), false);
+  assert.deepEqual(b.calls(), []);
+});
+
 test('waves puts an item after its open blocker', async (t) => {
   const { b } = example(t);
   const { waves } = await lets(b, 0, 'waves', '--only', '3,2');
