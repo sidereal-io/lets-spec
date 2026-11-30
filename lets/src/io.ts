@@ -42,6 +42,12 @@ export type ExecOptions = {
   timeoutMs?: number;
   maxBytes?: number;
   killSignal?: NodeJS.Signals;
+  // group: when lets stops the command, at timeoutMs, at maxBytes or at
+  // Node's own output limit, it stops every process the command started,
+  // not only the program, before execFile returns. On Linux and macOS the
+  // command runs in a process group of its own, and the whole group gets
+  // SIGKILL; on Windows, taskkill /T stops the program's process tree.
+  group?: boolean;
 };
 
 // A process that outlives lets: its stdout and stderr go to files, which
