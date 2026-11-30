@@ -57,9 +57,15 @@ const fail = (stderr: string): StandInReply => ({ stderr: `${stderr}\n`, code: 1
 /**
  * Answers one `gh` call on the issue `data.number` of `acme/app`, whose
  * backlog is Project 7 of `acme`, as `data.login`, and changes `state` as
- * GitHub would. A call it does not know exits 127, naming the call.
+ * GitHub would. In a `gh api` path, `{owner}` and `{repo}` stand for
+ * `acme` and `app`, as `gh` expands them for the current repository. A
+ * call it does not know exits 127, naming the call.
  */
-export const answerIssue: StandInAnswer = ({ args, state, data }) => {
+export const answerIssue: StandInAnswer = ({ args: given, state, data }) => {
+  const [owner, name] = REPO.split('/');
+  const args = given[0] === 'api' && given[1] !== undefined
+    ? [given[0], given[1].replaceAll('{owner}', owner).replaceAll('{repo}', name), ...given.slice(2)]
+    : given;
   const issue = state as IssueState;
   const { number, login } = data as IssueData;
   const n = String(number);

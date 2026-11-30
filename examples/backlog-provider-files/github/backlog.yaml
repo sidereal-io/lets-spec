@@ -1,0 +1,70 @@
+# A backlog provider file for the GitHub backlog: the one open GitHub
+# Project linked to the repository, through gh. It does what the github
+# backlog provider built into lets does. Where one gh command prints what
+# lets needs, the file names it directly; github.ts, beside it, does the
+# rest. gh expands {owner} and {repo} in a gh api path to the current
+# repository; {{ and }} are literal braces here. Select it from a lets
+# config:
+#
+#   backlog:
+#     provider: config
+#     file: backlog.yaml
+#
+# docs/backlog-provider-file.md in lets-spec describes the format.
+version: 1
+description: the GitHub Project linked to this repository, through gh and github.ts
+key:
+  pattern: '#?([1-9][0-9]*)'
+  label: '#{key}'
+primitives:
+  list-candidates:
+    command: [node, '{dir}/github.ts', list, '{blocked}', '{started}']
+    output:
+      list: items
+      each: { key: key, label: label, title: title, url: url, kind: kind, priority: priority, size: size,
+              status: status, free: free, mine: mine, blockers: blockers, created: created }
+  read-item:
+    command: [node, '{dir}/github.ts', item, '{key}']
+    found: found
+    output:
+      key: item.key
+      label: item.label
+      title: item.title
+      body: item.body
+      url: item.url
+      state: item.state
+      kind: item.kind
+      priority: item.priority
+      size: item.size
+      status: item.status
+      assignees: item.assignees
+      blockedBy: { list: item.blockedBy, each: { key: key, label: label, title: title, url: url, state: state } }
+      parent: { at: item.parent, as: { key: key, label: label, title: title, url: url, body: body } }
+      subIssues: { list: item.subIssues, each: { key: key, label: label, title: title, url: url, state: state } }
+  search-titles:
+    command: [node, '{dir}/github.ts', find, '{words}']
+    output: { list: issues, each: { key: key, label: label, title: title } }
+  assignees:
+    command: [node, '{dir}/github.ts', assignees, '{key}']
+    found: found
+    output: assignees
+  signed-in-login:
+    command: [gh, api, user]
+    output: login
+  claims:
+    command: [node, '{dir}/github.ts', claims, '{key}']
+    found: found
+    output: { list: claims, each: { id: id, login: login, token: token } }
+  post-claim:
+    command: [gh, api, 'repos/{{owner}}/{{repo}}/issues/{key}/comments', --method, POST, -f, "body=lets-go claimed this issue.\n\nToken: {token}"]
+  delete-claim:
+    command: [gh, api, 'repos/{{owner}}/{{repo}}/issues/comments/{id}', --method, DELETE]
+  assign-self:
+    command: [gh, issue, edit, '{key}', --add-assignee, '@me']
+  unassign-self:
+    command: [gh, issue, edit, '{key}', --remove-assignee, '@me']
+  set-status:
+    command: [node, '{dir}/github.ts', status, '{key}', '{status}']
+  complete:
+    command: [node, '{dir}/github.ts', complete, '{key}']
+    output: { result: result, message: message }
