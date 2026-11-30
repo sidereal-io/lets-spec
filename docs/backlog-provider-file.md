@@ -171,7 +171,9 @@ item's `size` or `parent`. For any other part it is `backend-failed`,
 lists included: a command prints `[]` for an empty list, never nothing.
 A part of the wrong type, such as text where lets needs `true` or
 `false`, is `backend-failed` too, and so is output that is not JSON. Each
-message names the file, the primitive and the part.
+message names the file, the primitive and the part. All of this holds for
+the reads. For `complete`, such output is a failed write instead, since
+the command may have written: see [Outcomes](#outcomes).
 
 ## What each result holds
 
