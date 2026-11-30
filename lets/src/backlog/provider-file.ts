@@ -17,7 +17,7 @@ import type { Adapter, Claim } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 import { TIMED_OUT_WRITE } from './github.ts';
 import type { CompleteOutcome, Mapping, OutputPrimitive, ResultTypes } from './output-paths.ts';
-import { checkMapping, isPath, MappingFault, OutputFault, readOutput, readPath, RESULT_SHAPES } from './output-paths.ts';
+import { checkMapping, isPath, MappingFault, OutputFault, readOutput, readPath, RESULT_SHAPES, show } from './output-paths.ts';
 import type { Provider } from './providers.ts';
 
 // The format version this lets reads.
@@ -86,10 +86,6 @@ function fault(path: string, key: string, problem: string): BacklogError {
 
 function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function show(value: unknown): string {
-  return JSON.stringify(value) ?? String(value);
 }
 
 // One argument of a command, split into text and placeholders. {{ and }}

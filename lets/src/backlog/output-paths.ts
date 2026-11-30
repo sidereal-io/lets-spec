@@ -134,8 +134,14 @@ function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function show(value: unknown): string {
-  return JSON.stringify(value) ?? String(value);
+// A value, for a message. A YAML alias can make a value hold itself, which
+// JSON cannot show.
+export function show(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return 'a value that holds itself through a YAML alias';
+  }
 }
 
 // The keys a mapping must hold, and no other, each checked by its own rule.

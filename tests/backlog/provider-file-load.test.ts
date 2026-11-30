@@ -60,6 +60,15 @@ test('a placeholder the primitive does not take names its command', async (t) =>
   await broken(t, fileText((file) => { file.primitives['signed-in-login'].command = [PROGRAM, 'login', '{key}']; }), ['ready'], ['primitives.signed-in-login.command']);
 });
 
+test('a value that holds itself through a YAML alias is a fault like any other', async (t) => {
+  const description = fileText().replace(/"description": "[^"]*"/, '"description": &a [*a]');
+  const message = await broken(t, description, ['ready'], ['description']);
+  assert.match(message, /holds itself/);
+  const output = fileText().replace(/("signed-in-login": \{[^}]*"output": )"[^"]*"/, '$1&o [*o]');
+  assert.notEqual(output, fileText());
+  assert.match(await broken(t, output, ['ready'], ['primitives.signed-in-login.output']), /holds itself/);
+});
+
 test('each other fault in the file names the key at fault', async (t) => {
   const cases: [string, (file: any) => void, string][] = [
     ['an empty command', (file) => { file.primitives['search-titles'].command = []; }, 'primitives.search-titles.command'],
