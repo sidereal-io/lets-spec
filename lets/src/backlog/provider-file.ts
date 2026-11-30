@@ -13,10 +13,10 @@
 import { dirname } from 'node:path';
 import { parse } from 'yaml';
 import type { Io } from '../io.ts';
-import type { Adapter } from './adapter.ts';
-import { BacklogError } from './adapter.ts';
-import type { Mapping } from './output-paths.ts';
-import { checkMapping, isPath, MappingFault, RESULT_SHAPES } from './output-paths.ts';
+import type { Adapter, Claim } from './adapter.ts';
+import { BacklogError, WriteFailed } from './adapter.ts';
+import type { Mapping, OutputPrimitive, ResultTypes } from './output-paths.ts';
+import { checkMapping, isPath, MappingFault, OutputFault, readOutput, readPath, RESULT_SHAPES } from './output-paths.ts';
 import type { Provider } from './providers.ts';
 
 // The format version this lets reads.
@@ -243,7 +243,86 @@ export function fileProvider(file: ProviderFile): Provider {
   };
 }
 
-// The adapter that runs the file's commands.
-export function createFileAdapter(file: ProviderFile, _io: Pick<Io, 'execFile'>, _cwd: string): Adapter {
-  throw new BacklogError('backend-failed', `${file.path}: running a backlog provider file's commands is not built yet.`);
+// Each command the file names has the 60 seconds a gh call has.
+export const COMMAND_TIMEOUT_MS = 60_000;
+
+// The value of each placeholder a command holds.
+type Values = Partial<Record<Placeholder, string>>;
+
+type Ran = { ok: true; stdout: string } | { ok: false; message: string; timedOut: boolean };
+
+// Runs the command of the primitive name, with each placeholder replaced
+// inside its one argument: no shell, lets's own environment, cwd, the time
+// limit, and its own process group. Exit 0 is ok. For any other outcome,
+// message is standard error, or else what happened to the program.
+async function runCommand(file: ProviderFile, name: PrimitiveName, values: Values, io: Pick<Io, 'execFile'>, cwd: string): Promise<Ran> {
+  const all: Values = { ...values, dir: file.dir };
+  const [program, ...args] = file.primitives[name].command.map((arg) => arg.map((part) => (typeof part === 'string' ? part : all[part.placeholder] ?? '')).join(''));
+  const result = await io.execFile(program, args, { cwd, timeoutMs: COMMAND_TIMEOUT_MS, group: true });
+  if (result.timedOut) return { ok: false, message: `${program} timed out after ${COMMAND_TIMEOUT_MS / 1000} seconds`, timedOut: true };
+  if (result.code === 0 && !result.outputLimitExceeded) return { ok: true, stdout: result.stdout };
+  const stderr = result.stderr.trim();
+  if (result.code === null) return { ok: false, message: `${program} could not start${stderr === '' ? '' : `: ${stderr}`}`, timedOut: false };
+  if (result.outputLimitExceeded) return { ok: false, message: `${program} printed more output than lets accepts`, timedOut: false };
+  return { ok: false, message: stderr || `${program} exited ${result.code}`, timedOut: false };
+}
+
+// The adapter that runs the file's commands in cwd, through io.
+export function createFileAdapter(file: ProviderFile, io: Pick<Io, 'execFile'>, cwd: string): Adapter {
+  const failed = (name: PrimitiveName, message: string) => new BacklogError('backend-failed', `${file.path}: ${name}: ${message}`);
+
+  // A read: the result its output mapping gives, or backend-failed. A
+  // found that is false is not-found, and lets reads nothing else.
+  const read = async <P extends Exclude<OutputPrimitive, 'complete'>>(name: P, values: Values): Promise<ResultTypes[P]> => {
+    const ran = await runCommand(file, name, values, io, cwd);
+    if (!ran.ok) throw failed(name, ran.message);
+    let json: unknown;
+    try {
+      json = JSON.parse(ran.stdout);
+    } catch {
+      throw failed(name, `the command printed something other than JSON: ${JSON.stringify(ran.stdout.slice(0, 200))}`);
+    }
+    const { found, output } = file.primitives[name];
+    if (found !== undefined) {
+      const at = readPath(json, found);
+      if (!at.found || typeof at.value !== 'boolean') {
+        throw failed(name, `found, at the path ${found}, must be true or false, got ${at.found ? show(at.value) : 'nothing'}`);
+      }
+      if (!at.value) throw new BacklogError('not-found', `${file.path}: ${name}: no item has the key ${values.key}.`);
+    }
+    try {
+      return readOutput(name, output!, json);
+    } catch (error) {
+      if (!(error instanceof OutputFault)) throw error;
+      throw failed(name, error.message);
+    }
+  };
+
+  const notBuilt = async () => {
+    throw new WriteFailed(`${file.path}: the writes of a backlog provider file are not built yet`);
+  };
+
+  return {
+    listCandidates: ({ blocked = false, started = false } = {}) => read('list-candidates', { blocked: String(blocked), started: String(started) }),
+    readItem: (key) => read('read-item', { key }),
+    searchTitles: (words) => read('search-titles', { words }),
+    assignees: (key) => read('assignees', { key }),
+    signedInLogin: () => read('signed-in-login', {}),
+    async claims(key) {
+      const claims: Claim[] = await read('claims', { key });
+      // The election compares IDs, so two claims with one ID could both win.
+      const ids = new Set<number>();
+      for (const { id } of claims) {
+        if (ids.has(id)) throw failed('claims', `two claims have the id ${id}; each claim's id must differ`);
+        ids.add(id);
+      }
+      return claims.sort((a, b) => a.id - b.id);
+    },
+    postClaim: notBuilt,
+    deleteClaim: notBuilt,
+    assignSelf: notBuilt,
+    unassignSelf: notBuilt,
+    setStatus: notBuilt,
+    complete: notBuilt,
+  };
 }

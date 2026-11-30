@@ -183,3 +183,113 @@ export function checkMapping(field: Field, mapping: unknown, key: string): void 
       return exactly(mapping, key, { at: checkPath, as: (held, at) => checkFields(field.fields, held, at) }, 'an object that may be null');
   }
 }
+
+// What is at a path: a value, or nothing.
+export type AtPath = { found: true; value: unknown } | { found: false };
+
+// The value at path in value. A digit segment picks a list entry; any
+// other segment, an object's key. A path that leads through a missing key,
+// a null or a value that is neither gives nothing.
+export function readPath(value: unknown, path: string): AtPath {
+  if (path === '.') return { found: true, value };
+  let node = value;
+  for (const segment of path.split('.')) {
+    if (Array.isArray(node)) {
+      if (!/^[0-9]+$/.test(segment) || Number(segment) >= node.length) return { found: false };
+      node = node[Number(segment)];
+    } else if (isMapping(node) && Object.hasOwn(node, segment)) {
+      node = node[segment];
+    } else {
+      return { found: false };
+    }
+  }
+  return node === undefined ? { found: false } : { found: true, value: node };
+}
+
+// A field lets cannot read from a command's output. field names it in the
+// result, such as title, [2].title or blockedBy[0].key, or is '' for the
+// whole result; path is where the mapping sent lets.
+export class OutputFault extends Error {
+  readonly field: string;
+  readonly path: string;
+  constructor(field: string, path: string, problem: string) {
+    super(`${field === '' ? 'the result' : `the field ${field}`}, at the path ${path}, ${problem}`);
+    this.field = field;
+    this.path = path;
+  }
+}
+
+const join = (name: string, field: string) => (name === '' ? field : `${name}.${field}`);
+
+const TYPE_RULES = {
+  string: { holds: (value: unknown) => typeof value === 'string', must: 'a string' },
+  boolean: { holds: (value: unknown) => typeof value === 'boolean', must: 'true or false' },
+  integer: { holds: (value: unknown) => Number.isSafeInteger(value), must: 'a safe integer, one that JSON carries exactly' },
+} as const;
+
+// The list at path, or null when the field may be null and nothing or null
+// is there. Throws OutputFault for anything else.
+function listAt(from: unknown, path: string, name: string, nullable: boolean): unknown[] | null {
+  const at = readPath(from, path);
+  if (!at.found || at.value === null) {
+    if (nullable) return null;
+    throw new OutputFault(name, path, at.found ? 'is null, and must be a list; print [] for an empty list' : 'is missing, and must be a list; print [] for an empty list');
+  }
+  if (!Array.isArray(at.value)) throw new OutputFault(name, path, `must be a list, got ${show(at.value)}`);
+  return at.value;
+}
+
+function readField(field: Field, mapping: Mapping, from: unknown, name: string): unknown {
+  switch (field.type) {
+    case 'string':
+    case 'boolean':
+    case 'integer':
+    case 'one-of': {
+      const path = mapping as string;
+      const at = readPath(from, path);
+      const nullable = field.type === 'string' && field.nullable === true;
+      if (!at.found) {
+        if (nullable) return null;
+        throw new OutputFault(name, path, 'is missing');
+      }
+      if (at.value === null && nullable) return null;
+      if (field.type === 'one-of') {
+        if (typeof at.value === 'string' && field.values.includes(at.value)) return at.value;
+        throw new OutputFault(name, path, `must be one of ${field.values.join(', ')}, got ${show(at.value)}`);
+      }
+      const rule = TYPE_RULES[field.type];
+      if (!rule.holds(at.value)) throw new OutputFault(name, path, `must be ${rule.must}${nullable ? ' or null' : ''}, got ${show(at.value)}`);
+      return at.value;
+    }
+    case 'strings': {
+      const { list, each } = typeof mapping === 'string' ? { list: mapping, each: '.' } : (mapping as { list: string; each: string });
+      const entries = listAt(from, list, name, field.nullable === true);
+      if (entries === null) return null;
+      return entries.map((entry, i) => readField({ type: 'string' }, each, entry, `${name}[${i}]`));
+    }
+    case 'list': {
+      const { list, each } = mapping as { list: string; each: Record<string, Mapping> };
+      return listAt(from, list, name, false)!.map((entry, i) => readFields(field.each, each, entry, `${name}[${i}]`));
+    }
+    case 'object': {
+      if (!field.nullable) return readFields(field.fields, mapping as Record<string, Mapping>, from, name);
+      const { at: path, as } = mapping as { at: string; as: Record<string, Mapping> };
+      const at = readPath(from, path);
+      if (!at.found || at.value === null) return null;
+      return readFields(field.fields, as, at.value, name);
+    }
+  }
+}
+
+function readFields(fields: ObjectShape, mapping: Record<string, Mapping>, from: unknown, name: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(fields).map(([field, shape]) => [field, readField(shape, mapping[field], from, join(name, field))]));
+}
+
+// The result a primitive's output mapping reads from json, the JSON its
+// command printed, with mapping as checkMapping passed it. A path with
+// nothing at it gives null for a field that may be null. Throws
+// OutputFault, naming the field and the path, for a field that is missing
+// or has the wrong type, a list included.
+export function readOutput<P extends OutputPrimitive>(primitive: P, mapping: Mapping, json: unknown): ResultTypes[P] {
+  return readField(RESULT_SHAPES[primitive], mapping, json, '') as ResultTypes[P];
+}

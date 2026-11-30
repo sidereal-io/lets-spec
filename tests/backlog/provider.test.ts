@@ -244,3 +244,22 @@ test('the help names config, the file that set it, the backlog provider file and
   assert.deepEqual(tracker.calls(), []);
   assert.deepEqual(b.calls(), []);
 });
+
+test('the repository\'s lets config selects a backlog provider file: ready runs its list-candidates, and no gh command', async (t) => {
+  const { b, tracker } = fileBacklog(t, [{ args: ['list'], prefix: true, ...json({ items: [] }) }]);
+  const result = await b.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(b.json(result), { issues: [] });
+  assert.deepEqual(tracker.calls(), [['list', 'false', 'false']]);
+  assert.deepEqual(b.calls(), []);
+});
+
+test('the user\'s lets config selects a backlog provider file, from its own folder', async (t) => {
+  const team = fileText((file) => { file.primitives['list-candidates'].command = [PROGRAM, 'list', '{dir}']; });
+  const b = backlog(t, [], { config: 'version: 4\nbacklog:\n  provider: config\n  file: providers/team.yaml\n', userFiles: { 'providers/team.yaml': team } });
+  const tracker = b.standIn(PROGRAM, [{ args: ['list'], prefix: true, ...json({ items: [] }) }]);
+  const result = await b.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(tracker.calls(), [['list', join(dirname(b.configFile), 'providers')]]);
+  assert.deepEqual(b.calls(), []);
+});
