@@ -143,6 +143,21 @@ review step or for `lets-review-plan`, `lets-review-build` or
 `.workspace/`. It writes no step report: its final message comes back whole
 as the `findings` of a `done` report.
 
+## Test step
+
+The step where a test writer writes the tests a change's code must pass,
+before the code exists. The tests are black-box tests at public
+boundaries, property and invariant tests, or the reproduction of a bug.
+They come from the specs and the public contracts, or from the bug
+report, never from the code. Not the project checks, and not OpenSpec's
+verify, which review build runs before it archives a change.
+
+## Test writer
+
+The session that runs the test step. Its model family differs from the
+builder's whenever one can run. It writes tests only, never the code
+they test, and the builder never edits its tests.
+
 ## Question mode
 
 How `lets-go` handles a step's questions. `ask` puts every question to
