@@ -100,6 +100,8 @@ export interface Session {
   lets(...args: string[]): Promise<LetsResult>;
   /** The argument list of each call to this session's `gh`, in order. Empty before the first. */
   calls(): string[][];
+  /** The standard input of each call to this session's `gh`, in order; empty text for a call that got none. */
+  inputs(): string[];
 }
 
 /** One test's repository, and lets backlog run in it. */
@@ -159,6 +161,7 @@ export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig
     return {
       lets: (...args) => runLets(['backlog', ...args], { cwd: repo, standIns: bin, env: { XDG_CONFIG_HOME: xdg } }),
       calls: gh.calls,
+      inputs: gh.inputs,
     };
   };
   const first = session(rows);

@@ -1,7 +1,7 @@
 // The backlog rules every backend shares: what is ready, how it ranks, and
-// the claim, release and complete sequences. Written once, here, outside the adapter.
+// the claim, release, complete and shaping sequences. Written once, here, outside the adapter.
 import { randomUUID } from 'node:crypto';
-import type { Adapter, Candidate, Item, Related } from './adapter.ts';
+import type { Adapter, Candidate, Item, Named, Related, Status } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
 // The priorities that make an issue a candidate, best first. A Wont is never
@@ -149,4 +149,49 @@ export async function complete(adapter: Adapter, key: string): Promise<CompleteR
     return { result: 'failed', message: error.message };
   }
   return { result: 'completed' };
+}
+
+// An issue an option names, as the backlog provider parsed it. A parent or
+// blocker is the same issue only when its key and its label both match.
+export type KeyLabel = { key: string; label: string };
+
+// What create and edit set besides the title and the body. Each is written
+// only when given.
+export type Shaping = {
+  kind?: string;
+  priority?: string;
+  size?: string;
+  status?: Status;
+  parent?: KeyLabel;
+  blockedBy?: KeyLabel[];
+  assignSelf?: boolean;
+};
+
+// create makes an issue with this title and body, unless exactly one issue
+// has the title already; edit changes the issue key names.
+export type ShapeRequest = Shaping & (
+  | { create: { title: string; body: string } }
+  | { edit: { key: string; title?: string; body?: string } }
+);
+
+export type ShapeWrite = 'create' | 'edit' | 'add' | 'kind' | 'priority' | 'size' | 'parent' | 'blocked-by' | 'assign' | 'status';
+
+export type ShapeResult =
+  | ({ result: 'created' | 'found' | 'edited' } & Named)
+  | { result: 'several'; issues: Related[] }
+  | ({ result: 'failed'; write: ShapeWrite; message: string } & Partial<Named>);
+
+// Make or change one issue and shape it, in the order the spec gives, with
+// Status last. Stops at the first write that fails; nothing is undone or
+// retried.
+export async function shapeIssue(_adapter: Adapter, _request: ShapeRequest): Promise<ShapeResult> {
+  throw new Error('not built yet');
+}
+
+export type AddResult = { result: 'added' } | { result: 'failed'; write: 'add'; message: string };
+
+// Put an existing issue on the backlog. A key that names no issue is
+// not-found, with nothing written.
+export async function addIssue(_adapter: Adapter, _key: string): Promise<AddResult> {
+  throw new Error('not built yet');
 }

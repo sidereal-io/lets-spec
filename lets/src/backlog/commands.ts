@@ -3,13 +3,15 @@
 // answer, it prints { error, message } and exits 1. A usage error exits 2
 // and prints nothing on stdout. No process access here; everything comes
 // through deps.
-import { Command, CommanderError, InvalidArgumentError } from 'commander';
+import { resolve } from 'node:path';
+import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import type { Deps } from '../io.ts';
 import type { Adapter, Item } from './adapter.ts';
 import { BacklogError } from './adapter.ts';
 import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
-import { claim, complete, itemView, ready, release } from './policy.ts';
+import type { KeyLabel, Shaping } from './policy.ts';
+import { addIssue, claim, complete, itemView, ready, release, shapeIssue } from './policy.ts';
 import type { Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
 import { placeWaves, wavePaths } from './waves.ts';
@@ -48,9 +50,31 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: released } | { result: not-found }
                      | { result: failed, write: delete-claim|unassign|status, message }
   complete <i>       { result: completed } | { result: failed, message }
+  create --title <title> --body-file <file> --kind <kind> [options]
+                     { result: created|found, key, label, url }
+                     | { result: several, issues: [{ key, label, title, url }] }
+                     | { result: failed, write: create|add|kind|priority|size|parent|blocked-by|assign|status,
+                         message, key?, label?, url? }
+                     makes the issue, unless exactly one issue, open or
+                     closed, has the title: then it is found, and keeps its
+                     title and body. Several with the title: nothing is written.
+  edit <i> [options] { result: edited, key, label, url }
+                     | { result: failed, write: edit|add|kind|priority|size|parent|blocked-by|assign|status,
+                         message, key, label, url }
+                     --title and --body-file change the title and the body;
+                     a field option puts the issue on the backlog first.
+  create and edit set each option given, in this order: the issue, the
+  backlog, --kind, --priority, --size, --parent, --blocked-by, --assign-self,
+  then --status last. A parent, blocker or assignee in place is not written
+  again. A retry runs the same command.
+  add <i>            { result: added } | { result: failed, write: add, message }
+  where              { title, url, issuesUrl }
+                     the backlog in use, and the page that lists the
+                     repository's issues.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found
-or unknown-backlog-provider.
+or unknown-backlog-provider. create is backend-failed, with nothing
+written, when the title lookup was incomplete.
 
 Exit codes:
   0  a result, failed included: a failed write is a result to act on
@@ -92,6 +116,25 @@ function keyList(value: string): string[] {
   return value.split(',').map((part) => itemKey(part.trim()));
 }
 
+// The values create and edit accept, as lets-setup-backlog creates them.
+const KINDS = ['Epic', 'Story', 'Bug', 'Chore'];
+const PRIORITIES = ['Must', 'Should', 'Could', 'Wont'];
+const SIZES = ['XS', 'S', 'M', 'L', 'XL'];
+const STATUSES = ['Todo', 'In Progress'];
+
+// The options create and edit parse, as commander names them.
+type ShapingOptions = {
+  title?: string;
+  bodyFile?: string;
+  kind?: string;
+  priority?: string;
+  size?: string;
+  status?: 'Todo' | 'In Progress';
+  parent?: string;
+  blockedBy?: string[];
+  assignSelf?: boolean;
+};
+
 // The exit code. argv is what follows lets backlog. providers lists the
 // backlog providers lets ships.
 export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' | 'stdout' | 'stderr'>, providers: Providers = PROVIDERS): Promise<number> {
@@ -108,14 +151,19 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
   // The command's work, once its arguments parse. Its result is printed.
   // key is the command's item, once the backlog provider has parsed it.
   // keys parses a list of typed keys, and leaves out text that is not one.
-  let work: ((adapter: Adapter, key: string, keys: (typed: string[]) => string[]) => Promise<unknown>) | undefined;
+  // ref parses one of the typed keys in refs.
+  let work: ((adapter: Adapter, key: string, keys: (typed: string[]) => string[], ref: (typed: string) => KeyLabel) => Promise<unknown>) | undefined;
   // The item a command names, as typed, when it names one.
   let typed: string | undefined;
+  // Other items the command's options name, as typed. Each must be one of
+  // the backlog provider's keys, or the command is not-found, before any
+  // backend command runs.
+  let refs: string[] = [];
   // A command that needs only the backlog provider, not its adapter.
   let answer: ((selection: Selection) => unknown) | undefined;
 
   const program = new Command('lets backlog')
-    .description('Read, claim and complete work on the repository\'s backlog. Each command prints one JSON object.')
+    .description('Read, shape, claim and complete work on the repository\'s backlog. Each command prints one JSON object.')
     .addHelpText('after', backlogHelp(selection))
     .exitOverride()
     .configureOutput({ writeOut: deps.stdout, writeErr: deps.stderr });
@@ -186,6 +234,65 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       typed = text;
       work = (adapter, key) => release(adapter, key, token);
     });
+  // A body file's text, read now, relative to the working folder, so a
+  // missing file is a usage error before any backend command.
+  const bodyFile = (path: string) => {
+    const text = deps.io.readFile(resolve(deps.cwd, path));
+    if (text === null) throw new InvalidArgumentError(`Cannot read ${path}.`);
+    return text;
+  };
+  const shapingOptions = (cmd: Command, { kindRequired }: { kindRequired: boolean }) => {
+    const kind = new Option('--kind <kind>', 'the Kind').choices(KINDS);
+    return cmd
+      .addOption(kindRequired ? kind.makeOptionMandatory() : kind)
+      .addOption(new Option('--priority <priority>', 'the Priority').choices(PRIORITIES))
+      .addOption(new Option('--size <size>', 'the Size').choices(SIZES))
+      .addOption(new Option('--status <status>', 'the Status, set last').choices(STATUSES))
+      .option('--parent <key>', 'make the issue a sub-issue of this item, such as 52', itemKey)
+      .option('--blocked-by <keys>', 'mark the issue as blocked by these items, such as 137,138', keyList)
+      .option('--assign-self', 'assign the issue to you');
+  };
+  // The Shaping the options ask for, once each typed key has parsed.
+  const shaping = (options: ShapingOptions, ref: (typed: string) => KeyLabel): Shaping => ({
+    kind: options.kind,
+    priority: options.priority,
+    size: options.size,
+    status: options.status,
+    parent: options.parent === undefined ? undefined : ref(options.parent),
+    blockedBy: options.blockedBy?.map(ref),
+    assignSelf: options.assignSelf,
+  });
+  const typedRefs = (options: ShapingOptions) => [...(options.parent === undefined ? [] : [options.parent]), ...(options.blockedBy ?? [])];
+
+  shapingOptions(command('create', 'make an issue and shape it, or find the one with its title')
+    .requiredOption('--title <title>', 'the issue\'s title')
+    .requiredOption('--body-file <file>', 'a file that holds the issue\'s body', bodyFile), { kindRequired: true })
+    .action((options: ShapingOptions & { title: string; bodyFile: string }) => {
+      refs = typedRefs(options);
+      work = (adapter, _key, _keys, ref) => shapeIssue(adapter, { ...shaping(options, ref), create: { title: options.title, body: options.bodyFile } });
+    });
+  shapingOptions(command('edit', 'change an issue and shape it')
+    .argument('<i>', 'the item\'s key, such as 136', itemKey)
+    .option('--title <title>', 'the issue\'s new title')
+    .option('--body-file <file>', 'a file that holds the issue\'s new body', bodyFile), { kindRequired: false })
+    .action(function (this: Command, text: string, options: ShapingOptions) {
+      if (Object.values(options).every((value) => value === undefined)) {
+        this.error('error: give at least one option to change', { exitCode: 2, code: 'lets.backlog.no-option' });
+      }
+      typed = text;
+      refs = typedRefs(options);
+      work = (adapter, key, _keys, ref) => shapeIssue(adapter, { ...shaping(options, ref), edit: { key, title: options.title, body: options.bodyFile } });
+    });
+  command('add', 'put an existing issue on the backlog, with no field set')
+    .argument('<i>', 'the item\'s key, such as 136', itemKey)
+    .action((text: string) => {
+      typed = text;
+      work = (adapter, key) => addIssue(adapter, key);
+    });
+  command('where', 'name the backlog in use, and the page that lists the issues')
+    .action(() => {
+      work = (adapter) => adapter.describe();
+    });
   command('complete', 'mark the item done on the backlog')
     .argument('<i>', 'the item\'s key, such as 136', itemKey)
     .action((text: string) => {
@@ -216,7 +323,13 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     const key = typed === undefined ? '' : provider.parseKey(typed)?.key;
     if (key === undefined) throw new BacklogError('not-found', `${typed} is not a key of the ${name} backlog provider, so it names no item.`);
     const keys = (texts: string[]) => texts.flatMap((text) => provider.parseKey(text)?.key ?? []);
-    print(await work!(await provider.create(deps.io, deps.cwd), key, keys));
+    const ref = (text: string) => {
+      const parsed = provider.parseKey(text);
+      if (parsed === null) throw new BacklogError('not-found', `${text} is not a key of the ${name} backlog provider, so it names no item.`);
+      return parsed;
+    };
+    for (const text of refs) ref(text);
+    print(await work!(await provider.create(deps.io, deps.cwd), key, keys, ref));
     return 0;
   } catch (error) {
     if (!(error instanceof BacklogError)) throw error;
