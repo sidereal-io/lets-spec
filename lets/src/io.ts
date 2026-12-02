@@ -160,6 +160,38 @@ function stopGroup(pid: number): Promise<void> {
   return Promise.resolve();
 }
 
+// The process groups that execInGroup has started and not yet stopped, by
+// the pid that leads each. A command in a group of its own does not get the
+// terminal's Ctrl-C, and its deadline ends with lets. So when lets is
+// stopped by a signal, it stops these groups first, then stops itself with
+// that signal, as it would with no handler.
+const runningGroups = new Set<number>();
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
+function stopRunningGroups(signal: NodeJS.Signals): void {
+  for (const pid of runningGroups) {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // ESRCH: every process of the group has exited.
+    }
+  }
+  runningGroups.clear();
+  for (const name of STOP_SIGNALS) process.removeListener(name, stopRunningGroups);
+  process.kill(process.pid, signal);
+}
+
+function trackGroup(pid: number): void {
+  if (process.platform === 'win32') return;
+  if (runningGroups.size === 0) for (const name of STOP_SIGNALS) process.on(name, stopRunningGroups);
+  runningGroups.add(pid);
+}
+
+function untrackGroup(pid: number): void {
+  if (!runningGroups.delete(pid) || runningGroups.size > 0) return;
+  for (const name of STOP_SIGNALS) process.removeListener(name, stopRunningGroups);
+}
+
 // execFile with group: the command starts in a process group of its own
 // (on Windows, as usual). Whenever lets stops it, at the timeout or an
 // output limit, the whole group or tree is stopped before this resolves.
@@ -176,10 +208,13 @@ function execInGroup(
     let settled = false;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // The pid that leads the group, once the command has started.
+    let leader: number | undefined;
     const finish = (result: ExecResult) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (leader !== undefined) untrackGroup(leader);
       resolve(result);
     };
     // spawn throws, rather than emits error, for a program or argument it
@@ -191,6 +226,8 @@ function execInGroup(
       finish({ stdout: '', stderr: (error as Error).message, code: null });
       return;
     }
+    leader = child.pid;
+    if (leader !== undefined) trackGroup(leader);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     const sizes = { out: 0, err: 0 };

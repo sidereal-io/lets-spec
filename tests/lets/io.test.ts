@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { realIo } from '../../lets/src/io.ts';
 import { tempDir } from '../support/lets.ts';
 
@@ -161,6 +163,23 @@ test('with group, the real execFile stops a worker whose output goes elsewhere o
   await pastTheChild();
   assert.equal(existsSync(file), false);
 });
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  test(`with group, a ${signal} that stops lets stops the command's group too`, { skip: process.platform === 'win32' }, async (t) => {
+    const dir = tempDir(t);
+    const [started, file] = [join(dir, 'started'), join(dir, 'late')];
+    const command = `touch '${started}'; ${childWrites(file, 'sleep 30')}`;
+    const source = `import { realIo } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, '../../lets/src/io.ts')).href)};
+await realIo().execFile('sh', ['-c', ${JSON.stringify(command)}], { timeoutMs: 60_000, group: true });`;
+    const lets = spawn(process.execPath, ['--input-type=module', '-e', source], { stdio: 'ignore' });
+    const exited = new Promise<NodeJS.Signals | null>((done) => lets.on('exit', (_code, sig) => done(sig)));
+    while (!existsSync(started)) await new Promise((done) => setTimeout(done, 20));
+    lets.kill(signal);
+    assert.equal(await exited, signal);
+    await pastTheChild();
+    assert.equal(existsSync(file), false);
+  });
+}
 
 test('with group, the real execFile stops a child of the command at its output limit, before it returns', { skip: process.platform === 'win32' }, async (t) => {
   const file = join(tempDir(t), 'late');
