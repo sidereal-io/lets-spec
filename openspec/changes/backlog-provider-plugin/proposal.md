@@ -32,28 +32,35 @@ lets checks the rest at run time (D3).
   module loads, that its default export is a valid `Provider`, and that
   lets supports its `apiVersion`, which is `1` for now. A plugin that
   fails is `error: unknown-backlog-provider`, and the message names the
-  module and the fault (D13). A usage error still exits 2, and `--help`
-  exits 0 and prints the problem (D26).
+  module and the fault (D13). A usage error still exits 2, and
+  `lets backlog --help` exits 0 and prints the problem (D26, D32).
 - Lets checks what a plugin's adapter returns before policy uses it:
   claim IDs are unique safe integers, keys are not empty, have no
-  white space at either end and hold no comma, each `state` is `OPEN`
-  or `CLOSED`, and `blockers` keeps the meaning `adapter.ts` gives it.
-  A result that fails is `error: backend-failed` (D3, D13, D18, D25). Lets keeps only the
+  white space at either end and hold no comma and no NUL character,
+  each `state` is `OPEN` or `CLOSED`, and `blockers` keeps the meaning
+  `adapter.ts` gives it. A result that fails is `error: backend-failed`
+  (D3, D13, D18, D25, D34). Lets keeps only the
   fields the declaration file gives, so a plugin's extra field never
   reaches the output (D19).
 - What a plugin throws becomes lets's own result. Every error from a
   write is a failed write, as with the GitHub adapter, except a coded
   error from `complete`, which means its read failed (D17). The
   declaration file and the README show `complete`'s two cases (D27).
+- A plugin's `several-backlogs` error carries the `projects` list that
+  `lets-shape` and `lets-go` show the user, checked as other results
+  are (D30). A plugin says in its message when a write that timed out
+  may have happened (D33).
 - The declaration file and the README state what `claims` must return,
-  which lets cannot check from one answer, so that two sessions never
-  both win a claim (D16). How `assignees` and `assignSelf` behave when
-  two sessions race is left to the plugin's author (D23, D24).
+  which lets cannot check from one answer. A plugin that keeps these
+  rules, and whose `assignees` read is current, never lets two sessions
+  both win a claim (D16, D31). How `assignees` and `assignSelf` behave
+  when two sessions race is left to the plugin's author (D23, D24).
 - On Linux and macOS, each command a plugin runs through lets runs in
   a process group of its own, with a deadline from 1 to 2147483647 ms,
   or 60 seconds. At the deadline or an output limit, lets stops the
-  whole group, not only the command. This takes the two
-  `lets/src/io.ts` fixes from #369 and their tests (D4, D21).
+  whole group, not only the command. When the command exits, lets
+  stops whatever it left running in its group (D29). This takes the
+  two `lets/src/io.ts` fixes from #369 and their tests (D4, D21).
 - The release tarball holds a TypeScript declaration file,
   `types/backlog-provider.d.ts`, for `Provider`, `Adapter` and the
   shapes they return. A fake plugin in `tests/` is written against that
@@ -66,7 +73,10 @@ lets checks the rest at run time (D3).
   script in the repository, and needs no opt-in (D6, D11).
 - An unknown name such as `jria` is now read as a package name. It
   still fails with `unknown-backlog-provider`, and the message still
-  names the value, the file and the providers lets ships.
+  names the value, the file and the providers lets ships. A value lets
+  used to reject, such as `jira`, may now load an installed package of
+  that name and run its code before lets checks what it exports. The
+  README warns of this (D36).
 
 Out of scope (D7): provider settings and their overrides (#384), the
 Jira Data Center plugin itself, and mirroring one backlog into another.

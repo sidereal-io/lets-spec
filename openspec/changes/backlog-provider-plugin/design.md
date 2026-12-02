@@ -26,7 +26,11 @@
 - `lets/src/io.ts` `execFile` stops only the program at a deadline, not
   the children it started. Branch `config-backlog-adapter` (closed PR
   #369) holds the fix: the `group` option in 1a682350 (its type only),
-  aefbf523 and 48852ebb.
+  aefbf523 and 48852ebb. That fix stops the group only at the deadline
+  or an output limit. `execInGroup` settles, and clears its timer, when
+  the direct child's `close` event fires (`48852ebb:lets/src/io.ts:211-222`).
+  A worker whose output is redirected does not hold that event back, so
+  it can outlive the command and the deadline.
 - On Node 26, `import.meta.resolve(name, parentUrl)` ignores
   `parentUrl` unless Node runs with `--experimental-import-meta-resolve`,
   and no launcher of lets passes that flag: `lets/bin/lets`, the
@@ -39,6 +43,12 @@
 - `policy.ts` and `commands.ts` compare a state with `'OPEN'`
   (`policy.ts:50`, `commands.ts:219`), and spread the adapter's objects
   into the output (`policy.ts:52`, `policy.ts:250`).
+- `BacklogError` carries extra fields that `run` prints beside `error`
+  and `message` (`adapter.ts:143-151`, `commands.ts:342`). The GitHub
+  adapter's `several-backlogs` carries `projects`, a list of
+  `{ title, url }` (`github.ts:108-110`), which the help promises
+  (`commands.ts:74-75`) and from which `lets-shape` and `lets-go` list
+  each Project for the user.
 - `policy.ts` returns `result: failed` for a write only when the write
   throws `WriteFailed`. The GitHub adapter turns every failure inside a
   write, its inner reads included, into `WriteFailed`
@@ -64,9 +74,8 @@
   lets and its own tests cover it.
 - Moving `gh` calls to the process-group `execFile`. Only a plugin's
   commands use it in this change.
-- Carrying extra error fields from a plugin, such as the `projects` of
-  `several-backlogs`. A plugin's error gives a `code` and a message
-  only.
+- Carrying any extra field of a plugin's error other than the
+  `projects` of `several-backlogs` (Decision 7).
 - Caching, sandboxing or signing a plugin (D11).
 
 ## Test Seams
@@ -84,7 +93,12 @@
   method it runs, as the `gh` stand-in does. It logs its load and each
   `parseKey` call apart from the adapter's calls, so a test can tell
   load, `parseKey` and backend work apart. Two sessions that share its
-  JSON file share its backlog, so a claim race runs through it. When
+  JSON file share its backlog, so a claim race runs through it. It saves
+  that file one write at a time, under a lock, so two sessions never
+  lose each other's writes. When its JSON asks, it holds each session
+  after its `assignees` read until a test lets it go, as the `gh`
+  stand-in's `held` and `open` do in `tests/backlog/race.test.ts:33-38`.
+  When
   its JSON asks, it adds fields the declaration file does not give,
   such as a `bigint`, which JSON alone cannot hold.
 - **The fixture runs as JavaScript.** Node refuses to strip types from
@@ -219,14 +233,16 @@ method calls the plugin's, then checks the result:
   print, or a `result` in what `createIssue` returns, never reaches
   `policy.ts` or the output.
 - **Keys:** every key is a string that is not empty, equals its own
-  `trim()` and holds no comma. This covers candidates and their
+  `trim()`, and holds no comma and no NUL character (`\0`). This covers candidates and their
   `blockers`, items, `blockedBy`, `parent`, `subIssues`, search and
   title results and a created issue (D3). `keyList` in `commands.ts`
   splits `--only` and `--blocked-by` at each comma, and assumes no
   backlog provider's key holds one (`commands.ts:113-117`). Without the
   comma check, a plugin's key `OPS,42` would work with `item` but split
   in two in `waves --only`, which breaks ADR-025's promise that a key
-  can be passed back as it came (D25).
+  can be passed back as it came (D25). A NUL character breaks the same
+  promise for any command, because a process argument cannot hold one
+  (D34).
 - **Claims:** each `id` is `Number.isSafeInteger`, no two share an
   `id` in one answer, and `login` and `token` are strings (D3).
 - **Blockers:** the rules the spec lists, checked against the
@@ -270,6 +286,24 @@ plugin throws `Object.assign(new Error(message), { code })`.
 `unknown-backlog-provider` is not one of them: it is about the config,
 not the backend.
 
+A `several-backlogs` error also carries `projects`, a list of
+`{ title: string; url: string }`, declared in the declaration file
+(D30). `translateError` checks it as `checkedAdapter` checks a result:
+an array of objects, each with a string `title` and a string `url`. It
+rebuilds each entry from those two fields and passes the list as the
+`BacklogError`'s extra, so `run` prints it as it prints GitHub's. A
+missing or bad `projects` is `backend-failed`, naming the module and
+`projects`. No other field of a plugin's error reaches the output. A
+black-box test runs `lets backlog where` and asserts the whole stdout.
+
+A write that times out may still have happened. Lets passes a
+plugin's message on as it is, so the declaration file and the README
+tell authors to say so in the message, as GitHub's
+`'timed out; the write may have happened'` does (`github.ts:15`,
+`github.ts:87-89`), and as the main spec requires for `complete`,
+`create` and `edit` (D33). A test covers a close in `complete` that
+times out.
+
 A plugin author who reads "throw errors with a `code`" and applies it
 to every failure would turn a failed close into a failed read, though
 the close may have landed. So the declaration file, in its comments on
@@ -291,6 +325,18 @@ matching `READ_TIMEOUT_MS`. Node sets a timer above 2_147_483_647 ms to
 1 ms, with only a `TimeoutOverflowWarning`, so a larger deadline would
 end a command almost as soon as it starts.
 
+When the command exits before the deadline, `execInGroup` stops every
+process still in its group, with the same `stopGroup`, before it
+settles (D29). Until then a worker the command started with its output
+redirected, which does not hold back the `close` event, could run on
+past the command and its deadline. `stopGroup` on a group with no
+process left does nothing. The result keeps the command's own exit
+code and output. A process that leaves the group, such as one that
+calls `setsid`, is outside the guarantee, and the README says so. A
+new `tests/lets/io.test.ts` case starts a helper that starts a worker
+with its output redirected and exits; the worker would write a file 2
+seconds later, and the test asserts the file is never written.
+
 The guarantee covers Linux and macOS, the platforms `flake.nix` builds
 lets for. Lets makes no promise for Windows: the Windows branch of
 `execInGroup` in aefbf523 comes along with the rest, but no test covers
@@ -300,8 +346,8 @@ use.
 
 `io.ts` takes the `group` option and `execInGroup` from 1a682350 (the
 `ExecOptions` hunk only), aefbf523 and 48852ebb, with their
-`tests/lets/io.test.ts` cases. It does not take the provider-file tests
-(D4).
+`tests/lets/io.test.ts` cases, and adds the stop on exit above. It does
+not take the provider-file tests (D4).
 
 ### 9. The declaration file is the source of the shared types
 
@@ -374,11 +420,15 @@ plugin loads it. So every `lets backlog` command loads the plugin:
 A plugin that cannot be used keeps the exit codes `run` already gives a
 selection error (D26). `run` keeps the error until a command has
 parsed (`commands.ts:140-150`). A parse error then returns 2 with
-nothing on stdout (`commands.ts:309-315`). `--help` prints the problem
-in the help, through `backlogHelp`, and exits 0 (`commands.ts:95-98`).
+nothing on stdout (`commands.ts:309-315`). `lets backlog --help` prints
+the problem in the help, through `backlogHelp`, and exits 0
+(`commands.ts:95-98`). Only the group's help carries that line
+(`commands.ts:167`), as it does today for a lets config lets cannot
+read. A subcommand's help, such as `lets backlog ready --help`, still
+exits 0, without the line (D32).
 Only a command whose arguments parse returns `unknown-backlog-provider`
-and exit 1. The spec says so, and task 2.3 tests the usage error and the
-help with a plugin that throws at load. No code in `run` changes for
+and exit 1. The spec says so, and task 2.3 tests the usage error, the
+group's help and a subcommand's help with a plugin that throws at load. No code in `run` changes for
 this.
 
 Lets cannot
@@ -409,13 +459,21 @@ README's plugin section state the `apiVersion` 1 rules:
 - A read that cannot show it saw every claim, such as a cached,
   paged or filtered read, throws an error with `code: 'backend-failed'`.
 
-A black-box test runs two sessions that claim one item at once through
-the fake plugin, sharing its state, and asserts that exactly one gets
-`result: claimed`. A second test has `claims` throw
+A black-box test runs two sessions, as two users, that claim one item
+at once through the fake plugin, sharing its state. The fake plugin
+holds both until both have read that nobody is assigned, so each goes
+on to post a claim and the election decides (D31). Without the hold,
+the second session could read the first's assignment and return
+`taken` without posting (`policy.ts:84-87`), and the test would pass
+with the election broken. The test asserts that both posted a claim,
+that exactly one gets `result: claimed`, and that the other gets
+`result: taken` naming the winner's login. A second test has `claims` throw
 `code: 'backend-failed'` and asserts the error, exit 1 and no write.
 No skill changes.
 
-The rules cover `claims` only. They say nothing of `assignees` or of
+The promise that one session wins holds when the plugin keeps these
+rules and its `assignees` read is current, the same condition the spec
+states. The rules cover `claims` only. They say nothing of `assignees` or of
 how `assignSelf` and `unassignSelf` treat other assignees, and the
 two-session test does not check who stays assigned. A plugin whose
 `assignees` read lags, or whose backend holds one assignee, such as
@@ -446,6 +504,10 @@ GitHub's `assignees` read is current, and GitHub keeps every assignee.
   one assignee, and two sessions win or the winner ends unassigned]
   → Accepted. The contract states no rule for these, and lets cannot
   see them; the plugin's author owns them (D23, D24, Decision 13).
+- [A plugin's command starts a worker that leaves the process group,
+  such as with `setsid`] → Lets cannot see it. The README says to run
+  every helper's work inside the command, and the spec limits the
+  guarantee to the group (Decision 8).
 - [A plugin logs or connects while it loads, on every command]
   → The declaration file and the README forbid it (Decision 12).
 - [`tsc` 7 refuses `export type … from '….d.ts'`] → The first task
@@ -469,7 +531,12 @@ GitHub's `assignees` read is current, and GitHub keeps every assignee.
 No data changes shape. A lets config that names `github` or nothing
 behaves as before. A config that names an unknown value still fails
 with `unknown-backlog-provider`. Lets now also looks for a package of
-that name first, so the message changes. Rollback is a revert of the
+that name first, so the message changes. A value lets used to reject,
+such as `jira`, may now load an installed package of that name and
+run its top-level code, on every `lets backlog` command, `--help`
+included, before lets checks what it exports. A repository that sets
+such a value and has such a package installed runs that package's code
+after the upgrade. The README warns of this in its upgrade note (D36). Rollback is a revert of the
 change: plugins stop loading, and a config that names one fails with
 `unknown-backlog-provider`, as it did before.
 
