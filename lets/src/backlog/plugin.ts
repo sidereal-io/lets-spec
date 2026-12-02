@@ -169,6 +169,25 @@ const refShape = { key, label: string, title: string };
 const relatedShape = { ...refShape, url: string };
 const REF = object<Ref>(refShape);
 const RELATED = object<Related>(relatedShape);
+// The candidates of one listCandidates call, each keeping the meaning the
+// declaration file gives free, mine and blockers for the options asked.
+const candidatesFor = ({ blocked = false, started = false }: { blocked?: boolean; started?: boolean } = {}): Check<Candidate[]> => (value, at) => {
+  const candidates = list(CANDIDATE)(value, at);
+  for (const c of candidates) {
+    const bad = (rule: string) => new Fault(`the candidate ${c.key} ${rule}`);
+    const given = `has blockers ${show(c.blockers)}`;
+    if (c.free && c.mine) throw bad('is both free and mine');
+    if (c.mine && !started) throw bad('is mine, but the started items were not asked for');
+    if (c.blockers !== null && !blocked && !started) throw bad(`${given}, but neither the blocked nor the started items were asked for, so its blockers must be null`);
+    if (c.blockers !== null && c.free) throw bad(`${given}, but it is free, so its blockers must be null`);
+    if (c.blockers !== null && !c.mine) {
+      if (c.blockers.length === 0) throw bad(`${given}, but it is not mine, so its blockers must name at least one blocker, or be null`);
+      if (!blocked) throw bad(`${given}, but it is not mine, and the blocked items were not asked for`);
+    }
+  }
+  return candidates;
+};
+
 const CANDIDATE = object<Candidate>({
   key, label: string, title: string, url: string,
   kind: nullable(string), priority: nullable(string), size: nullable(string), status: nullable(string),
@@ -232,7 +251,7 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     await call(method, args);
   };
   return {
-    listCandidates: (options) => read('listCandidates', [options], list(CANDIDATE)),
+    listCandidates: (options) => read('listCandidates', [options], candidatesFor(options)),
     readItem: (item) => read('readItem', [item], ITEM),
     searchTitles: (words) => read('searchTitles', [words], list(REF)),
     assignees: (item) => read('assignees', [item], list(string)),

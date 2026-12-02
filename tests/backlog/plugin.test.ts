@@ -261,3 +261,33 @@ for (const [name, claims, named] of claimCases) {
     assert.deepEqual(p.methods(), ['claims']);
   });
 }
+
+const blockerCases: [string, Record<string, unknown>, string[]][] = [
+  ['blockers on a free candidate', candidate('ACME-1', { blockers: ['ACME-3'] }), ['--met-blockers', 'ACME-3']],
+  ['blockers nobody asked for', candidate('ACME-1', { free: false, blockers: [] }), []],
+  ['a mine candidate when the started items were not asked for', candidate('ACME-1', { free: false, mine: true }), []],
+  ['a candidate both free and mine', candidate('ACME-1', { mine: true }), ['--started', 'ACME-1']],
+  ['an empty blockers on a candidate that is not mine', candidate('ACME-1', { free: false, blockers: [] }), ['--met-blockers', 'ACME-3']],
+  ['blockers on a candidate that is not mine, when only the started items were asked for', candidate('ACME-1', { free: false, blockers: ['ACME-3'] }), ['--started', 'ACME-9']],
+];
+
+for (const [name, given, options] of blockerCases) {
+  test(`${name} is backend-failed, naming the candidate`, async (t) => {
+    const p = withPlugin(t, { candidates: [given] });
+    await failsWith(p, ['ready', ...options], 'backend-failed', ['./jira.mjs', 'listCandidates', 'ACME-1']);
+  });
+}
+
+test('candidates that keep the meaning of blockers pass, and ready applies its rules to them', async (t) => {
+  const p = withPlugin(t, {
+    candidates: [
+      candidate('ACME-1', { priority: 'Must' }),
+      candidate('ACME-2', { free: false, blockers: ['ACME-3'] }),
+      candidate('ACME-4', { free: false, mine: true, blockers: [], status: 'In Progress' }),
+      candidate('ACME-5', { free: false, blockers: null }),
+    ],
+  });
+  const result = await p.lets('ready', '--met-blockers', 'ACME-3', '--started', 'ACME-4');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-1', 'ACME-2', 'ACME-4']);
+});
