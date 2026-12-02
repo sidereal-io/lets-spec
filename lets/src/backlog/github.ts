@@ -286,6 +286,8 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
 
     // The title search can miss an issue created a few seconds before, so
     // the newest issues are read too, and the two lists merged by number.
+    // The newest issues are read second, so their row wins: an issue renamed
+    // between the two reads shows its new title.
     // GitHub search cannot escape a double quote, so the phrase leaves them
     // out; policy.ts compares the whole title.
     async findTitle(title) {
@@ -293,7 +295,7 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       const phrase = title.replaceAll('"', '');
       const searched = await read(gh, ['issue', 'list', '--state', 'all', '--search', `"${phrase}" in:title`, '--limit', String(TITLE_LIMIT), '--json', 'number,title,url']) as Row[];
       const newest = await read(gh, ['issue', 'list', '--state', 'all', '--limit', String(TITLE_LIMIT), '--json', 'number,title,url']) as Row[];
-      const merged = [...searched, ...newest].filter((row, i, all) => all.findIndex((other) => other.number === row.number) === i);
+      const merged = [...newest, ...searched].filter((row, i, all) => all.findIndex((other) => other.number === row.number) === i);
       if (searched.length >= TITLE_LIMIT && !merged.some((row) => row.title === title)) {
         throw new BacklogError('backend-failed', `The title lookup was incomplete: the search for ${JSON.stringify(title)} returned ${searched.length} issues, its limit, and none of the issues read has exactly that title. lets cannot show that no issue has it, so it wrote nothing.`);
       }

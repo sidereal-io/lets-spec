@@ -206,6 +206,17 @@ test('a title that differs in case is another issue: create makes a new one', as
   assert.equal(out.result, 'created');
 });
 
+test('create reads the title an issue has after the search: an issue renamed meanwhile is found', async (t) => {
+  const state = repoState([repoIssue(390, TITLE, { body: PACKET })], { next: 391 });
+  const before = [{ number: 390, title: `${TITLE} (draft)`, url: URL_390 }];
+  const search: StandInRow = { args: ['issue', 'list', '--state', 'all', '--search'], prefix: true, stdout: `${JSON.stringify(before)}\n` };
+  const { out, calls, repo } = await create(t, STORY, { state, rows: [search] });
+  assert.equal(out.result, 'found');
+  assert.equal(out.key, '390');
+  assert.equal(indexOf(calls, 'issue', 'create'), -1);
+  assert.equal(titled(repo, TITLE).length, 1);
+});
+
 test('create stops with backend-failed, and writes nothing, when the title search fills its limit without the title', async (t) => {
   const hundred = Array.from({ length: 100 }, (_, i) => ({ number: 1000 + i, title: `${TITLE}, take ${i}`, url: `https://github.com/acme/app/issues/${1000 + i}` }));
   const search: StandInRow = { args: ['issue', 'list', '--state', 'all', '--search'], prefix: true, stdout: `${JSON.stringify(hundred)}\n` };
