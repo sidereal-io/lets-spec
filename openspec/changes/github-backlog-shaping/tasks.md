@@ -19,7 +19,7 @@
 
 ## 4. Acceptance [depends-on: 2, 3]
 
-- [ ] 4.1 [medium] All three project checks pass, and every requirement in the `lets-backlog` delta has at least one black-box test; the `shape-backlog-writes`, `discovery-checkpoints` and `issue-comments` requirements are prose, checked by review and by task 4.2 (verify: `deli -- pnpm test && deli -- nix flake check && mise run check`)
+- [x] 4.1 [medium] All three project checks pass, and every requirement in the `lets-backlog` delta has at least one black-box test; the `shape-backlog-writes`, `discovery-checkpoints` and `issue-comments` requirements are prose, checked by review and by task 4.2 (verify: `deli -- pnpm test && deli -- nix flake check && mise run check`) (✓ `deli -- mise exec -- pnpm test` passed, 1174 tests and the type check; `deli -- nix flake check` passed; `mise run check` passed, 24 of 24. Each of the nine `lets-backlog` delta requirements has black-box tests in `tests/backlog/create.test.ts`, `edit.test.ts`, `add.test.ts` or `where.test.ts`)
 - [ ] 4.2 [medium] Live shape-to-build run in a clone of `mstelz/test-repo-pls-ignore` and its Project, with this branch's `lets` and `lets-shape` (D6): Shape one issue creates a story with Kind, Priority, Size, Status Todo, a parent and a blocker; the same `create` run again returns `result: found`; then, with the blocker closed, `lets-go` picks and claims the story. Record the results, and what `gh issue edit --parent` does on an issue that has another parent (design.md's Open Questions), in the pull request (verify: `lets backlog item <story>` in the clone shows `"kind": "Story"`, the parent, `"status": "In Progress"` and the user in `assignees`)
 
 ## Deviations Ledger
