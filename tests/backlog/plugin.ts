@@ -25,9 +25,12 @@ export function fakePluginSource(): string {
 
 /** One entry of the fake plugin's log. */
 export interface LogEntry {
-  event: 'load' | 'parseKey' | 'create' | 'call' | 'created' | 'exec';
+  event: 'load' | 'parseKey' | 'create' | 'call' | 'created' | 'exec' | 'posted';
   method?: string;
   text?: string;
+  // A posted claim's ID and login.
+  id?: number;
+  login?: string;
   args?: unknown[];
   pid: number;
 }

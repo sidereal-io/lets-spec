@@ -387,6 +387,9 @@ test('two sessions, as two users, that claim one item at once through a plugin h
   assert.notEqual(winner, -1, JSON.stringify(out));
   assert.equal(out.filter((o) => o.result === 'claimed').length, 1, JSON.stringify(out));
   assert.deepEqual(out[1 - winner], { result: 'taken', assignees: [['alice', 'bob'][winner]] });
+  // The plugin answers claims newest first: the winner posted the lowest ID.
+  const first = p.log().find((entry) => entry.event === 'posted' && entry.id === 1);
+  assert.equal(first?.login, ['alice', 'bob'][winner]);
 });
 
 test('a claims read that cannot show it saw every claim is that error, and the claim runs no write', async (t) => {

@@ -11,7 +11,9 @@
 // apart, one JSON line each, to fake-plugin.log beside the copy.
 //
 // The signed-in login is the file's login, or LETS_FAKE_LOGIN when set, so
-// two sessions can be two users.
+// two sessions can be two users. claims answers newest first, which the
+// contract allows, so the claim lets elects is the lowest ID, not the first
+// in the answer.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { Adapter, Claim, ExecFile, Provider } from '../../../lets/types/backlog-provider.d.ts';
 
@@ -139,7 +141,7 @@ function adapter(execFile: ExecFile): Adapter {
       return login();
     },
     async claims(key) {
-      return answer('claims', read().claims?.[key] ?? []);
+      return answer('claims', [...(read().claims?.[key] ?? [])].reverse());
     },
     async postClaim(key, token) {
       change((b) => {
@@ -147,6 +149,7 @@ function adapter(execFile: ExecFile): Adapter {
         b.nextClaim = id + 1;
         b.claims ??= {};
         (b.claims[key] ??= []).push({ id, login: login(), token });
+        log({ event: 'posted', id, login: login() });
       });
     },
     async deleteClaim(key, id) {
