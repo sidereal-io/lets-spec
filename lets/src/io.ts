@@ -163,9 +163,9 @@ function stopGroup(pid: number): Promise<void> {
 // execFile with group: the command starts in a process group of its own
 // (on Windows, as usual). Whenever lets stops it, at the timeout or an
 // output limit, the whole group or tree is stopped before this resolves.
-// When the command exits and its output closes first, whatever is still
-// running in the group is stopped too, before this resolves with the
-// command's own result. Node's execFile does not pass detached on to
+// When the command exits first, whatever is still running in the group is
+// stopped too, even a child that holds the command's output open, before
+// this resolves with the command's own result. Node's execFile does not pass detached on to
 // spawn, so this spawns itself. Results match execFile's.
 function execInGroup(
   cmd: string,
@@ -223,13 +223,14 @@ function execInGroup(
       if (stopped) return;
       finish({ stdout: '', stderr: error.message, code: null });
     });
-    child.on('close', async (code, signal) => {
-      if (stopped || settled) return;
-      // The command has exited: stop what it left running in its group,
-      // such as a worker whose output goes elsewhere.
-      stopped = true;
-      clearTimeout(timer);
-      if (child.pid !== undefined) await stopGroup(child.pid);
+    // The command's own result, once it has exited, its group is stopped
+    // and its output has closed.
+    let exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    let groupStopped = false;
+    let closed = false;
+    const result = () => {
+      if (stopped || settled || exit === undefined) return;
+      const { code, signal } = exit;
       try {
         finish({
           stdout: Buffer.concat(out).toString('utf8'),
@@ -240,8 +241,35 @@ function execInGroup(
       } catch {
         finish({ stdout: '', stderr: 'output decoding failed', code: 1, outputLimitExceeded: true, ...(signal ? { signal } : {}) });
       }
+    };
+    // The command has exited: stop what it left running in its group, such
+    // as a worker whose output goes elsewhere, or a child that still holds
+    // the command's output open. Then the output closes, and the result is
+    // the command's own.
+    const exited = (code: number | null, signal: NodeJS.Signals | null) => {
+      if (stopped || settled || exit !== undefined) return;
+      exit = { code, signal };
+      const stopping = child.pid === undefined ? Promise.resolve() : stopGroup(child.pid);
+      void stopping.then(() => {
+        groupStopped = true;
+        if (closed) result();
+      });
+    };
+    child.on('exit', exited);
+    child.on('close', (code, signal) => {
+      closed = true;
+      exited(code, signal);
+      if (groupStopped) result();
     });
-    if (timeoutMs !== undefined) timer = setTimeout(() => void stop('timeout'), timeoutMs);
+    // At the deadline, a command that has exited keeps its own result: only
+    // a process that left the group can still hold its output open.
+    const deadline = () => {
+      if (exit === undefined) return void stop('timeout');
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      result();
+    };
+    if (timeoutMs !== undefined) timer = setTimeout(deadline, timeoutMs);
     child.stdin!.on('error', () => {});
     child.stdin!.end(input);
   });

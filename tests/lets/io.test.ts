@@ -139,11 +139,13 @@ test('with group, the real execFile stops a child of the command at its deadline
   assert.equal(existsSync(file), false);
 });
 
-test('with group, the real execFile stops a child that keeps the output open after the program has exited', { skip: process.platform === 'win32' }, async (t) => {
+test('with group, the real execFile stops a child that keeps the output open after the program has exited, and keeps its exit code and output', { skip: process.platform === 'win32' }, async (t) => {
   const file = join(tempDir(t), 'late');
   const began = Date.now();
-  const result = await realIo().execFile('sh', ['-c', childWrites(file, 'exit 0')], { timeoutMs: 500, group: true });
-  assert.equal(result.timedOut, true);
+  const result = await realIo().execFile('sh', ['-c', childWrites(file, 'echo done; exit 7')], { timeoutMs: 10_000, group: true });
+  assert.equal(result.code, 7);
+  assert.equal(result.stdout, 'done\n');
+  assert.equal(result.timedOut, undefined);
   assert.ok(Date.now() - began < 2000);
   await pastTheChild();
   assert.equal(existsSync(file), false);
