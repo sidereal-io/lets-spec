@@ -117,13 +117,14 @@ export interface StandInAnswerer {
 
 /**
  * The shape of the function a `StandInAnswerer` names. It gets the call's
- * arguments, the state earlier calls left and the row's `data`, and returns
+ * arguments, the state earlier calls left, the row's `data` and the call's
+ * standard input, empty text when it got none, and returns
  * the reply. It may change `state` in place; the stand-in saves it once the
  * function returns, and no other call reads or writes the state meanwhile.
  * When it throws, the stand-in exits 127, saves nothing and says why on
  * standard error.
  */
-export type StandInAnswer = (call: { args: string[]; state: any; data: unknown }) => StandInReply | Promise<StandInReply>;
+export type StandInAnswer = (call: { args: string[]; state: any; data: unknown; stdin: string }) => StandInReply | Promise<StandInReply>;
 
 /**
  * One answer of a stand-in, given to the call whose arguments equal `args`,
@@ -659,7 +660,7 @@ async function answer({ module, name: exported, data }) {
     const file = path.join(shared, 'state.json');
     const state = JSON.parse(fs.readFileSync(file, 'utf8'));
     const found = await import(module.startsWith('file:') ? module : pathToFileURL(module).href);
-    result = await found[exported]({ args, state, data });
+    result = await found[exported]({ args, state, data, stdin });
     fs.writeFileSync(file + '.new', JSON.stringify(state));
     fs.renameSync(file + '.new', file);
   } catch (error) {

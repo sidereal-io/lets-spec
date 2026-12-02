@@ -2,7 +2,7 @@
 // repository, and lets calls gh for each primitive, with the same commands
 // and limits the skills ran before lets backlog existed.
 import type { Io } from '../io.ts';
-import type { Adapter, Candidate, Claim, Item, Ref, Status } from './adapter.ts';
+import type { Adapter, Candidate, Claim, Field, Item, Ref, Related, Status } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
 export const CLAIM_MARKER = 'lets-go claimed this issue.';
@@ -38,6 +38,10 @@ export const LOOKUP_JQ = `.data.repository.nameWithOwner as $repo
 // the signed-in user.
 export const ITEM_LIMIT = '500';
 export const FREE_LIMIT = '500';
+// The windows a create reads for its title: 100 issues from the title
+// search, and the 100 newest issues, which GitHub lists with no search
+// delay.
+export const TITLE_LIMIT = 100;
 
 type Project = { number: number; title: string; url: string; owner: string };
 
@@ -49,11 +53,12 @@ export function parseGithubKey(text: string): { key: string; label: string } | n
 
 const NOT_FOUND = /could not resolve to an? (issue|issueorpullrequest)/i;
 
-type Gh = (args: string[], timeoutMs: number) => Promise<{ ok: true; stdout: string } | { ok: false; message: string; timedOut: boolean }>;
+// input, when given, is written to gh's standard input.
+type Gh = (args: string[], timeoutMs: number, input?: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string; timedOut: boolean }>;
 
 function ghRunner(io: Pick<Io, 'execFile'>, cwd: string): Gh {
-  return async (args, timeoutMs) => {
-    const result = await io.execFile('gh', args, { cwd, timeoutMs });
+  return async (args, timeoutMs, input) => {
+    const result = await io.execFile('gh', args, { cwd, timeoutMs, ...(input === undefined ? {} : { input }) });
     const command = `gh ${args.slice(0, 2).join(' ')}`;
     if (result.timedOut) return { ok: false, message: `${command} timed out after ${timeoutMs / 1000} seconds`, timedOut: true };
     if (result.code === 0) return { ok: true, stdout: result.stdout };
@@ -76,10 +81,11 @@ async function read(gh: Gh, args: string[]): Promise<unknown> {
   }
 }
 
-// A write: nothing, or WriteFailed with gh's error.
-async function write(gh: Gh, args: string[]): Promise<void> {
-  const result = await gh(args, WRITE_TIMEOUT_MS);
-  if (result.ok) return;
+// A write: what gh printed, or WriteFailed with gh's error. input, when
+// given, is gh's standard input.
+async function write(gh: Gh, args: string[], input?: string): Promise<string> {
+  const result = await gh(args, WRITE_TIMEOUT_MS, input);
+  if (result.ok) return result.stdout;
   throw new WriteFailed(result.timedOut ? TIMED_OUT_WRITE : result.message);
 }
 
@@ -91,11 +97,6 @@ function nodes(value: unknown): Record<string, unknown>[] {
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
-
-// A shaping primitive the GitHub adapter does not have yet.
-async function unbuilt(): Promise<never> {
-  throw new Error('not built yet');
-}
 
 async function findProject(gh: Gh): Promise<{ repo: string; project: Project }> {
   const found = await read(gh, ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${LOOKUP_QUERY}`, '--jq', LOOKUP_JQ]) as { repo: string; projects: Project[] };
@@ -144,6 +145,17 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
     const { url } = await read(gh, ['issue', 'view', issue, '--json', 'url']) as { url: string };
     urls.set(issue, url);
     return url;
+  };
+  // A write to a Project field of the issue, which gh names by its URL. A
+  // failed read of the URL fails the write.
+  const setProjectField = async (issue: string, field: Field | 'Status', value: string) => {
+    let url: string;
+    try {
+      url = await urlOf(issue);
+    } catch (error) {
+      throw new WriteFailed((error as Error).message);
+    }
+    await write(gh, ['project', 'item-edit', String(project.number), '--owner', project.owner, '--url', url, '--field', field, '--value', value]);
   };
 
   return {
@@ -234,7 +246,7 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       return user.login;
     },
 
-    postClaim: (issue, token) => write(gh, ['api', `repos/${repo}/issues/${issue}/comments`, '--method', 'POST', '-f', `body=${CLAIM_MARKER}\n\nToken: ${token}`]),
+    postClaim: async (issue, token) => { await write(gh, ['api', `repos/${repo}/issues/${issue}/comments`, '--method', 'POST', '-f', `body=${CLAIM_MARKER}\n\nToken: ${token}`]); },
 
     async claims(issue) {
       // --slurp retains page boundaries; read every page before electing.
@@ -251,20 +263,12 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       return claims.sort((a, b) => a.id - b.id);
     },
 
-    deleteClaim: (_issue, id) => write(gh, ['api', `repos/${repo}/issues/comments/${id}`, '--method', 'DELETE']),
+    deleteClaim: async (_issue, id) => { await write(gh, ['api', `repos/${repo}/issues/comments/${id}`, '--method', 'DELETE']); },
 
-    assignSelf: (issue) => write(gh, ['issue', 'edit', issue, '--add-assignee', '@me']),
-    unassignSelf: (issue) => write(gh, ['issue', 'edit', issue, '--remove-assignee', '@me']),
+    assignSelf: async (issue) => { await write(gh, ['issue', 'edit', issue, '--add-assignee', '@me']); },
+    unassignSelf: async (issue) => { await write(gh, ['issue', 'edit', issue, '--remove-assignee', '@me']); },
 
-    async setStatus(issue, status: Status) {
-      let url: string;
-      try {
-        url = await urlOf(issue);
-      } catch (error) {
-        throw new WriteFailed((error as Error).message);
-      }
-      await write(gh, ['project', 'item-edit', String(project.number), '--owner', project.owner, '--url', url, '--field', 'Status', '--value', status]);
-    },
+    setStatus: (issue, status: Status) => setProjectField(issue, 'Status', status),
 
     // Done is a closed issue. lets writes no Project field: the Project's
     // own workflow moves Status when the issue closes.
@@ -274,13 +278,57 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       await write(gh, ['issue', 'close', issue, '--reason', 'completed']);
     },
 
-    describe: unbuilt,
-    findTitle: unbuilt,
-    createIssue: unbuilt,
-    editIssue: unbuilt,
-    addToBacklog: unbuilt,
-    setField: unbuilt,
-    setParent: unbuilt,
-    addBlockers: unbuilt,
+    // The Project lookup gave the title and URL. The issues page is on the
+    // Project's host, github.com or an Enterprise host.
+    async describe() {
+      return { title: project.title, url: project.url, issuesUrl: `${new URL(project.url).origin}/${repo}/issues` };
+    },
+
+    // The title search can miss an issue created a few seconds before, so
+    // the newest issues are read too, and the two lists merged by number.
+    // GitHub search cannot escape a double quote, so the phrase leaves them
+    // out; policy.ts compares the whole title.
+    async findTitle(title) {
+      type Row = { number: number; title: string; url: string };
+      const phrase = title.replaceAll('"', '');
+      const searched = await read(gh, ['issue', 'list', '--state', 'all', '--search', `"${phrase}" in:title`, '--limit', String(TITLE_LIMIT), '--json', 'number,title,url']) as Row[];
+      const newest = await read(gh, ['issue', 'list', '--state', 'all', '--limit', String(TITLE_LIMIT), '--json', 'number,title,url']) as Row[];
+      const merged = [...searched, ...newest].filter((row, i, all) => all.findIndex((other) => other.number === row.number) === i);
+      if (searched.length >= TITLE_LIMIT && !merged.some((row) => row.title === title)) {
+        throw new BacklogError('backend-failed', `The title lookup was incomplete: the search for ${JSON.stringify(title)} returned ${searched.length} issues, its limit, and none of the issues read has exactly that title. lets cannot show that no issue has it, so it wrote nothing.`);
+      }
+      return merged.map((row): Related => ({ ...named(row.number, row.url), title: row.title, url: row.url }));
+    },
+
+    // gh prints the new issue's URL. The body goes on standard input, so its
+    // length never meets the limit of one argument.
+    async createIssue(title, body) {
+      const printed = await write(gh, ['issue', 'create', '--title', title, '--body-file', '-'], body);
+      const url = printed.trim().split('\n').at(-1) ?? '';
+      const number = /\/issues\/([1-9][0-9]*)$/.exec(url)?.[1];
+      if (number === undefined) throw new WriteFailed(`gh issue create printed no issue URL: ${printed.slice(0, 200)}`);
+      urls.set(number, url);
+      return { ...named(Number(number), url), url };
+    },
+
+    async editIssue(issue, { title, body }) {
+      await write(gh, ['issue', 'edit', issue, ...(title === undefined ? [] : ['--title', title]), ...(body === undefined ? [] : ['--body-file', '-'])], body);
+    },
+
+    // GitHub answers with the existing item when the issue is on the
+    // Project already, and changes nothing on it.
+    async addToBacklog(issue) {
+      let url: string;
+      try {
+        url = await urlOf(issue);
+      } catch (error) {
+        throw new WriteFailed((error as Error).message);
+      }
+      await write(gh, ['project', 'item-add', String(project.number), '--owner', project.owner, '--url', url]);
+    },
+
+    setField: (issue, field, value) => setProjectField(issue, field, value),
+    setParent: async (issue, parent) => { await write(gh, ['issue', 'edit', issue, '--parent', parent]); },
+    addBlockers: async (issue, keys) => { await write(gh, ['issue', 'edit', issue, '--add-blocked-by', keys.join(',')]); },
   };
 }

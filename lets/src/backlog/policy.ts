@@ -184,14 +184,75 @@ export type ShapeResult =
 // Make or change one issue and shape it, in the order the spec gives, with
 // Status last. Stops at the first write that fails; nothing is undone or
 // retried.
-export async function shapeIssue(_adapter: Adapter, _request: ShapeRequest): Promise<ShapeResult> {
-  throw new Error('not built yet');
+//
+// create first looks for issues with exactly the title given: one is found
+// and gets every write but its title and body; several get no write. A
+// found issue, and an issue edit names, is read first, so a parent, blocker
+// or assignee in place is not written again. Fields are always written,
+// since lets cannot know which landed.
+export async function shapeIssue(adapter: Adapter, request: ShapeRequest): Promise<ShapeResult> {
+  let issue: Named | undefined;
+  let item: Item | undefined;
+  let done: 'created' | 'found' | 'edited';
+  if ('create' in request) {
+    const { title } = request.create;
+    const same = uniqueIssues((await adapter.findTitle(title)).filter((found) => found.title === title));
+    if (same.length > 1) return { result: 'several', issues: same.map(({ key, label, title, url }) => ({ key, label, title, url })) };
+    done = same.length === 1 ? 'found' : 'created';
+    if (same.length === 1) {
+      item = await adapter.readItem(same[0].key);
+      issue = { key: same[0].key, label: same[0].label, url: same[0].url };
+    }
+  } else {
+    item = await adapter.readItem(request.edit.key);
+    issue = { key: request.edit.key, label: item.label, url: item.url };
+    done = 'edited';
+  }
+  const login = request.assignSelf && item !== undefined ? await adapter.signedInLogin() : undefined;
+  // The issue's key, once it exists: each write after create runs then.
+  const key = () => issue!.key;
+  const { kind, priority, size, status, parent, blockedBy = [], assignSelf } = request;
+  const writes: [ShapeWrite, () => Promise<void>][] = [];
+  if ('create' in request) {
+    const { title, body } = request.create;
+    if (issue === undefined) writes.push(['create', async () => { issue = await adapter.createIssue(title, body); }]);
+  } else {
+    const { title, body } = request.edit;
+    if (title !== undefined || body !== undefined) {
+      writes.push(['edit', () => adapter.editIssue(key(), { ...(title === undefined ? {} : { title }), ...(body === undefined ? {} : { body }) })]);
+    }
+  }
+  const fieldGiven = [kind, priority, size, status].some((value) => value !== undefined);
+  if ('create' in request || fieldGiven) writes.push(['add', () => adapter.addToBacklog(key())]);
+  if (kind !== undefined) writes.push(['kind', () => adapter.setField(key(), 'Kind', kind)]);
+  if (priority !== undefined) writes.push(['priority', () => adapter.setField(key(), 'Priority', priority)]);
+  if (size !== undefined) writes.push(['size', () => adapter.setField(key(), 'Size', size)]);
+  if (parent !== undefined && !(item?.parent != null && sameIssue(item.parent, parent))) {
+    writes.push(['parent', () => adapter.setParent(key(), parent.key)]);
+  }
+  const blockers = uniqueIssues(blockedBy).filter((blocker) => !(item?.blockedBy ?? []).some((b) => sameIssue(b, blocker)));
+  if (blockers.length > 0) writes.push(['blocked-by', () => adapter.addBlockers(key(), blockers.map((b) => b.key))]);
+  if (assignSelf && !(login !== undefined && item!.assignees.includes(login))) writes.push(['assign', () => adapter.assignSelf(key())]);
+  if (status !== undefined) writes.push(['status', () => adapter.setStatus(key(), status)]);
+
+  const ran = await inOrder(done, writes);
+  if (ran.result === 'failed') return { ...ran, ...(issue === undefined ? {} : issue) };
+  return { result: done, ...issue! };
+}
+
+// A parent or blocker is the same issue only by its key and its label
+// together: an issue in another repository can share a key with one here.
+const sameIssue = (a: KeyLabel, b: KeyLabel) => a.key === b.key && a.label === b.label;
+
+function uniqueIssues<T extends KeyLabel>(issues: T[]): T[] {
+  return issues.filter((issue, i) => issues.findIndex((other) => sameIssue(other, issue)) === i);
 }
 
 export type AddResult = { result: 'added' } | { result: 'failed'; write: 'add'; message: string };
 
 // Put an existing issue on the backlog. A key that names no issue is
 // not-found, with nothing written.
-export async function addIssue(_adapter: Adapter, _key: string): Promise<AddResult> {
-  throw new Error('not built yet');
+export async function addIssue(adapter: Adapter, key: string): Promise<AddResult> {
+  await adapter.readItem(key);
+  return inOrder('added', [['add', () => adapter.addToBacklog(key)]]);
 }
