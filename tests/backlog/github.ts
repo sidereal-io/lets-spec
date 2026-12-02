@@ -66,6 +66,18 @@ export function issue({ number = 149, login = 'octocat' }: Partial<IssueData> = 
 const ISSUE_MODULE = fileURLToPath(new URL('./issue.ts', import.meta.url));
 
 /**
+ * The row that answers every `gh` call on the repository and its Project
+ * through the stand-in repository, `answerRepository` in `repository.ts`,
+ * as the user `login`. It matches every call, so it goes last in a table.
+ * Its state is the stand-in's state: `repoState` makes one.
+ */
+export function repository({ login = 'octocat' }: { login?: string } = {}): StandInRow {
+  return { args: [], prefix: true, answer: { module: REPOSITORY_MODULE, name: 'answerRepository', data: { login } } };
+}
+
+const REPOSITORY_MODULE = fileURLToPath(new URL('./repository.ts', import.meta.url));
+
+/**
  * An open issue with no assignees, one empty comment page, `nextId` 1, no
  * Status written, no rivals and `ownDeletesOnly` unset, with `partial` on
  * top.
@@ -100,6 +112,8 @@ export interface Session {
   lets(...args: string[]): Promise<LetsResult>;
   /** The argument list of each call to this session's `gh`, in order. Empty before the first. */
   calls(): string[][];
+  /** The standard input of each call to this session's `gh`, in order; empty text for a call that got none. */
+  inputs(): string[];
 }
 
 /** One test's repository, and lets backlog run in it. */
@@ -159,6 +173,7 @@ export function backlog(t: TestContext, rows: StandInRow[], { config, repoConfig
     return {
       lets: (...args) => runLets(['backlog', ...args], { cwd: repo, standIns: bin, env: { XDG_CONFIG_HOME: xdg } }),
       calls: gh.calls,
+      inputs: gh.inputs,
     };
   };
   const first = session(rows);

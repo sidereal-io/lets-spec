@@ -1,7 +1,7 @@
 // The backlog rules every backend shares: what is ready, how it ranks, and
-// the claim, release and complete sequences. Written once, here, outside the adapter.
+// the claim, release, complete and shaping sequences. Written once, here, outside the adapter.
 import { randomUUID } from 'node:crypto';
-import type { Adapter, Candidate, Item, Related } from './adapter.ts';
+import type { Adapter, Candidate, CreatePart, Item, Named, Related, Status } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
 // The priorities that make an issue a candidate, best first. A Wont is never
@@ -149,4 +149,120 @@ export async function complete(adapter: Adapter, key: string): Promise<CompleteR
     return { result: 'failed', message: error.message };
   }
   return { result: 'completed' };
+}
+
+// An issue an option names, as the backlog provider parsed it. A parent or
+// blocker is the same issue only when its key and its label both match.
+export type KeyLabel = { key: string; label: string };
+
+// What create and edit set besides the title and the body. Each is written
+// only when given.
+export type Shaping = {
+  kind?: string;
+  priority?: string;
+  size?: string;
+  status?: Status;
+  parent?: KeyLabel;
+  blockedBy?: KeyLabel[];
+  assignSelf?: boolean;
+};
+
+// create makes an issue with this title and body, unless exactly one issue
+// has the title already; edit changes the issue key names.
+export type ShapeRequest = Shaping & (
+  | { create: { title: string; body: string } }
+  | { edit: { key: string; title?: string; body?: string } }
+);
+
+export type ShapeWrite = 'create' | 'edit' | 'add' | 'kind' | 'priority' | 'size' | 'parent' | 'blocked-by' | 'assign' | 'status';
+
+export type ShapeResult =
+  | ({ result: 'created' | 'found' | 'edited' } & Named)
+  | { result: 'several'; issues: Related[] }
+  | ({ result: 'failed'; write: ShapeWrite; message: string } & Partial<Named>);
+
+// Make or change one issue and shape it, in the order the spec gives, with
+// Status last. Stops at the first write that fails; nothing is undone or
+// retried.
+//
+// create first looks for issues with exactly the title given: one is found
+// and gets every write but its title and body; several get no write. A
+// found issue, and an issue edit names, is read first, so a parent, blocker
+// or assignee in place is not written again. Fields are always written,
+// since lets cannot know which landed. A new issue goes to the adapter whole,
+// and each part its create made gets no write of its own.
+export async function shapeIssue(adapter: Adapter, request: ShapeRequest): Promise<ShapeResult> {
+  let issue: Named | undefined;
+  let item: Item | undefined;
+  let done: 'created' | 'found' | 'edited';
+  if ('create' in request) {
+    const { title } = request.create;
+    const same = uniqueIssues((await adapter.findTitle(title)).filter((found) => found.title === title));
+    if (same.length > 1) return { result: 'several', issues: same.map(({ key, label, title, url }) => ({ key, label, title, url })) };
+    done = same.length === 1 ? 'found' : 'created';
+    if (same.length === 1) {
+      item = await adapter.readItem(same[0].key);
+      issue = { key: same[0].key, label: same[0].label, url: same[0].url };
+    }
+  } else {
+    item = await adapter.readItem(request.edit.key);
+    issue = { key: request.edit.key, label: item.label, url: item.url };
+    done = 'edited';
+  }
+  const login = request.assignSelf && item !== undefined ? await adapter.signedInLogin() : undefined;
+  // The issue's key, once it exists: each write after create runs then.
+  const key = () => issue!.key;
+  const { kind, priority, size, status, parent, blockedBy = [], assignSelf } = request;
+  const blockers = uniqueIssues(blockedBy).filter((blocker) => !(item?.blockedBy ?? []).some((b) => sameIssue(b, blocker)));
+  const parentWanted = parent !== undefined && !(item?.parent != null && sameIssue(item.parent, parent));
+  // The parts the create made itself, which get no write of their own.
+  let made: CreatePart[] = [];
+  const writes: [ShapeWrite, () => Promise<void>][] = [];
+  const unlessMade = (part: CreatePart, run: () => Promise<void>) => writes.push([part, async () => { if (!made.includes(part)) await run(); }]);
+  if ('create' in request) {
+    const { title, body } = request.create;
+    if (issue === undefined) {
+      const fields = Object.fromEntries(([['Kind', kind], ['Priority', priority], ['Size', size]] as const).filter(([, value]) => value !== undefined));
+      writes.push(['create', async () => {
+        const { set, ...named } = await adapter.createIssue({ title, body, fields, ...(parent === undefined ? {} : { parent: parent.key }), blockedBy: blockers.map((b) => b.key) });
+        issue = named;
+        made = set;
+      }]);
+    }
+  } else {
+    const { title, body } = request.edit;
+    if (title !== undefined || body !== undefined) {
+      writes.push(['edit', () => adapter.editIssue(key(), { ...(title === undefined ? {} : { title }), ...(body === undefined ? {} : { body }) })]);
+    }
+  }
+  const fieldGiven = [kind, priority, size, status].some((value) => value !== undefined);
+  if ('create' in request || fieldGiven) unlessMade('add', () => adapter.addToBacklog(key()));
+  if (kind !== undefined) unlessMade('kind', () => adapter.setField(key(), 'Kind', kind));
+  if (priority !== undefined) unlessMade('priority', () => adapter.setField(key(), 'Priority', priority));
+  if (size !== undefined) unlessMade('size', () => adapter.setField(key(), 'Size', size));
+  if (parentWanted) unlessMade('parent', () => adapter.setParent(key(), parent!.key));
+  if (blockers.length > 0) unlessMade('blocked-by', () => adapter.addBlockers(key(), blockers.map((b) => b.key)));
+  if (assignSelf && !(login !== undefined && item!.assignees.includes(login))) writes.push(['assign', () => adapter.assignSelf(key())]);
+  if (status !== undefined) writes.push(['status', () => adapter.setStatus(key(), status)]);
+
+  const ran = await inOrder(done, writes);
+  if (ran.result === 'failed') return { ...ran, ...(issue === undefined ? {} : issue) };
+  return { result: done, ...issue! };
+}
+
+// A parent or blocker is the same issue only by its key and its label
+// together: an issue in another repository can share a key with one here.
+const sameIssue = (a: KeyLabel, b: KeyLabel) => a.key === b.key && a.label === b.label;
+
+function uniqueIssues<T extends KeyLabel>(issues: T[]): T[] {
+  return issues.filter((issue, i) => issues.findIndex((other) => sameIssue(other, issue)) === i);
+}
+
+export type AddResult = { result: 'added' } | { result: 'failed'; write: 'add'; message: string };
+
+// Put an existing issue on the backlog. A key that names no issue is
+// not-found, with nothing written.
+export async function addIssue(adapter: Adapter, key: string): Promise<AddResult> {
+  await adapter.readItem(key);
+  return inOrder('added', [['add', () => adapter.addToBacklog(key)]]);
 }
