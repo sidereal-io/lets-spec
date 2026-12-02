@@ -60,6 +60,18 @@
 // assigned. created: when it was created, in ISO 8601; it may be '' only for
 // an item that is neither free, nor mine, nor in the blocked search, which
 // can never be ready.
+//
+// kind, priority, size and status hold the values lets names, not the
+// backend's own: the adapter translates them, as createIssue and setField
+// translate them the other way. kind is 'Epic', 'Story', 'Bug' or 'Chore';
+// priority is 'Must', 'Should', 'Could' or 'Wont'; size is 'XS', 'S',
+// 'M', 'L' or 'XL'; status is 'Todo', 'In Progress' or another of the
+// backend's, such as 'Done'. Each is null when the backlog does not set
+// it. lets checks only that each is a string or null, so a backend value
+// it does not know, such as a Jira status of 'To Do' or a priority of
+// 'High', passes, and the item is never ready: an item is ready only with
+// a priority of Must, Should or Could, a kind that is not Epic, and a
+// status of Todo, or In Progress for a started item.
 export type Candidate = {
   key: string;
   label: string;
@@ -82,7 +94,8 @@ export type Related = Ref & { url: string };
 
 // One issue, as the adapter reads it. A field the backlog does not set, or
 // every field of an issue that is not on the backlog, is null. subIssues
-// holds every sub-issue, with its state: lets keeps the open ones.
+// holds every sub-issue, with its state: lets keeps the open ones. kind,
+// priority, size and status hold the values lets names, as on a Candidate.
 export type Item = {
   key: string;
   label: string;
