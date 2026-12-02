@@ -30,14 +30,22 @@ In Shape one issue, `lets-shape` SHALL search open issue titles with `lets backl
 - **THEN** `lets-shape` runs one `lets backlog create` with `--parent 52 --blocked-by 137`
 
 ### Requirement: lets-shape retries a failed write with the same command
-When `lets backlog create` or `lets backlog edit` returns `result: failed`, `lets-shape` SHALL stop, and tell the user which write failed, from its `write` field, and the backend's error, from its `message` field. To retry, it SHALL run the same command again; it SHALL never search for the issue itself, and never create it another way. When `create` returns `result: found`, it SHALL tell the user that the issue already existed and that lets reused it, naming its `label` field. When `create` returns `result: several`, it SHALL list the issues and ask the user which one is this work, and SHALL make no write until the user answers.
+When `lets backlog create` or `lets backlog edit` returns `result: failed`, `lets-shape` SHALL stop, and tell the user which write failed, from its `write` field, and the backend's error, from its `message` field. To retry, it SHALL run the same command again; it SHALL never search for the issue itself, and never create it another way. When `create` returns `result: found`, it SHALL tell the user that the issue already existed and that lets reused it, naming its `label` field. When `create` returns `result: several`, it SHALL list the issues and ask the user which one is this work, and SHALL make no write until the user answers. When the user names one, `lets-shape` SHALL run `lets backlog edit <key>` with every option of the `create` except `--title` and `--body-file`, so the issue's title and body stay as they are, and SHALL go on with that key as it would after `result: found`. When the user names none, it SHALL ask for another title and run `create` again with it.
+
+#### Scenario: The user picks one of several
+- **WHEN** `lets backlog create --title 't' --body-file packet.md --kind Story --priority Must --size S --status Todo --parent 52` returns `result: several` with #200 and #301, and the user says #301 is this work
+- **THEN** `lets-shape` runs `lets backlog edit 301 --kind Story --priority Must --size S --status Todo --parent 52`, with no `--title` and no `--body-file`
 
 #### Scenario: A retry after a failed Size write
 - **WHEN** `lets backlog create` made #390 and returned `write: size`, and the user asks `lets-shape` to retry
 - **THEN** `lets-shape` runs the same `lets backlog create` command, says that #390 already existed and was reused, and creates no second issue
 
 ### Requirement: Discovery creates its parent and its stories with lets backlog create
-At Ingest, `lets-shape` SHALL create the parent issue with `lets backlog create --title 'Epic: <capability>' --body-file <file> --kind Epic`. In Phase 5, it SHALL create each story with one `lets backlog create`, with `--kind Story`, its Priority, its Size, `--status Todo`, `--parent <parent>`, and `--blocked-by` naming the stories that block it, blockers first. When the whole run fits one story, it SHALL turn the parent into that story with one `lets backlog edit <parent>`, with `--title`, `--body-file`, `--kind Story`, its Priority, its Size and `--status Todo`.
+At Ingest, `lets-shape` SHALL create the parent issue with `lets backlog create --title 'Epic: <capability>' --body-file <file> --kind Epic`. When that returns `result: found`, `lets-shape` SHALL read the issue with `lets backlog item <key>`, and SHALL go on with it only when its body's `Input:` line names this run's input. Otherwise the issue is another run's parent: `lets-shape` SHALL name it to the user, write nothing more to it, and ask for another capability name for the title. In Phase 5, it SHALL create each story with one `lets backlog create`, with `--kind Story`, its Priority, its Size, `--status Todo`, `--parent <parent>`, and `--blocked-by` naming the stories that block it, blockers first. When the whole run fits one story, it SHALL turn the parent into that story with one `lets backlog edit <parent>`, with `--title`, `--body-file`, `--kind Story`, its Priority, its Size and `--status Todo`.
+
+#### Scenario: Ingest finds another run's parent
+- **WHEN** Ingest for the input `returns-prd.md` runs `lets backlog create --title 'Epic: Returns' …`, and it returns `result: found` with #250, whose `Input:` line names `#240`
+- **THEN** `lets-shape` names #250 to the user, writes nothing more to #250, and asks for another capability name
 
 #### Scenario: Two stories, one blocked
 - **WHEN** the user confirms a Phase 5 table for the parent #300 with the story A and the story B, which A blocks

@@ -22,7 +22,7 @@
 
 - `lets-backlog`: adds `create`, `edit`, `add` and `where`, with their results, the safe retry, and their GitHub behavior. The purpose now covers shaping writes as well as reading, claiming and completing.
 - `discovery-checkpoints`: the skipped title search is `lets backlog find`, not `gh issue list`. An empty epic's body is written with `lets backlog edit`, not `gh issue edit`.
-- `issue-comments`: a fold in Revision mode writes the body with `lets backlog edit`, not `gh issue edit`.
+- `issue-comments`: a fold in Revision mode, and a body or parent change after the thread is fetched again, write the body with `lets backlog edit`, not `gh issue edit`.
 
 ## Impact
 

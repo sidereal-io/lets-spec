@@ -23,7 +23,7 @@
 - **THEN** the exit code is 2, and no issue is created
 
 ### Requirement: create and edit write in a fixed order, with Status last
-`create` and `edit` SHALL make their writes in this order, skipping each write that no option asks for: create the issue (`create` only), or change its title and body (`edit` only); put the issue on the backlog; set Kind, then Priority, then Size; set the parent; add the blockers; assign the signed-in user; and set Status last. So an issue is never Todo before its parent and its blockers are set.
+`create` and `edit` SHALL make their writes in this order, skipping each write that no option asks for: create the issue (`create` only), or change its title and body (`edit` only); put the issue on the backlog; set Kind, then Priority, then Size; set the parent; add the blockers; assign the signed-in user; and set Status last. So an issue that `create` makes, or that `edit` moves to Todo from another Status or from none, is never Todo before its parent and its blockers are set. An issue that is already Todo stays Todo while `edit` adds them: the order does not keep it from being picked meanwhile.
 
 #### Scenario: Status comes after the blockers
 - **WHEN** a user runs `lets backlog create` with `--status Todo` and `--blocked-by 137`
@@ -34,7 +34,11 @@
 - **THEN** the signed-in user is assigned before Status is set to In Progress
 
 ### Requirement: A retried create finds the issue it made
-Before it creates an issue, `create` SHALL look for issues in this repository, open or closed, whose title is exactly the title given, including an issue created a moment before. When exactly one has that title, `create` SHALL create no issue and SHALL not change that issue's title or body. It SHALL make every other write the options ask for, in the order above, and return `"result": "found"` with the issue's `key`, `label` and `url`. When two or more have that title, `create` SHALL return `"result": "several"` with `issues`, each with its `key`, `label`, `title` and `url`, and SHALL make no write. A title that only contains the title given, or differs from it in case, SHALL not count.
+Before it creates an issue, `create` SHALL look for issues in this repository, open or closed, whose title is exactly the title given, including an issue created a moment before. When exactly one has that title, `create` SHALL create no issue and SHALL not change that issue's title or body. It SHALL make every other write the options ask for, in the order above, and return `"result": "found"` with the issue's `key`, `label` and `url`. When two or more have that title, `create` SHALL return `"result": "several"` with `issues`, each with its `key`, `label`, `title` and `url`, and SHALL make no write. A title that only contains the title given, or differs from it in case, SHALL not count. When the backlog provider cannot show that no issue has the title, `create` SHALL make no write and SHALL return the error `backend-failed`, with a message that says the title lookup was incomplete. With the GitHub backlog provider, that is when the title search returns as many issues as its limit and none of the issues read has exactly the title given.
+
+#### Scenario: A title search that fills its limit
+- **WHEN** the backlog provider is GitHub, the title search returns 100 issues, and neither it nor the newest issues hold one with exactly the title given
+- **THEN** `create` creates no issue, makes no write, returns `"error": "backend-failed"` with a message that says the title lookup was incomplete, and the exit code is 1
 
 #### Scenario: A retry after the Status write failed
 - **WHEN** `lets backlog create --title 'quiet-sync — lets sync prints nothing on success' … --status Todo` made #390 and then failed to set Status, and the user runs the same command again
@@ -57,7 +61,11 @@ Before it creates an issue, `create` SHALL look for issues in this repository, o
 - **THEN** `create --title 'quiet-sync — lets sync prints nothing'` creates a new issue and returns `"result": "created"`
 
 ### Requirement: A parent, blocker or assignee already in place is not written again
-`create` on an issue it found, and `edit`, SHALL write the parent only when the issue's parent is not already the issue `--parent` names. They SHALL add only the blockers `--blocked-by` names that do not already block the issue. They SHALL assign the signed-in user only when that user is not already assigned. They SHALL set each field an option names, even when it already holds that value.
+`create` on an issue it found, and `edit`, SHALL write the parent only when the issue's parent is not already the issue `--parent` names. They SHALL add only the blockers `--blocked-by` names that do not already block the issue. They SHALL assign the signed-in user only when that user is not already assigned. They SHALL set each field an option names, even when it already holds that value. A parent or blocker is already in place only when it is the same issue as the one the option names, by its `key` and its `label` together: an issue in another repository can share a key with an issue in this one.
+
+#### Scenario: A blocker in another repository with the same number
+- **WHEN** #390 is blocked by `acme/lib#137`, and a user in `acme/app` runs `lets backlog edit 390 --blocked-by 137`
+- **THEN** lets adds `acme/app#137` as a blocker of #390
 
 #### Scenario: A blocker already in place
 - **WHEN** #137 already blocks #390, and a user runs `lets backlog edit 390 --blocked-by 137,138`
