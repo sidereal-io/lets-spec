@@ -62,6 +62,12 @@ test('create with a body file that does not exist is a usage error, and creates 
   assert.match(run.result.stderr, /missing\.md/);
 });
 
+test('create with a body file that is a folder is a usage error, and creates no issue', async (t) => {
+  const run = await usage(t, ['--title', 'x — y', '--body-file', '.', '--kind', 'Chore']);
+  isUsageError(run);
+  assert.match(run.result.stderr, /Cannot read \./);
+});
+
 for (const missing of ['--title', '--body-file', '--kind']) {
   test(`create without ${missing} is a usage error, and runs no gh command`, async (t) => {
     const all: Record<string, string> = { '--title': TITLE, '--body-file': 'packet.md', '--kind': 'Story' };

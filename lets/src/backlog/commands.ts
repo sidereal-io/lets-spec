@@ -235,9 +235,15 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       work = (adapter, key) => release(adapter, key, token);
     });
   // A body file's text, read now, relative to the working folder, so a
-  // missing file is a usage error before any backend command.
+  // missing file, a folder or a file lets may not read is a usage error
+  // before any backend command.
   const bodyFile = (path: string) => {
-    const text = deps.io.readFile(resolve(deps.cwd, path));
+    let text: string | null;
+    try {
+      text = deps.io.readFile(resolve(deps.cwd, path));
+    } catch (error) {
+      throw new InvalidArgumentError(`Cannot read ${path}: ${(error as Error).message}`);
+    }
     if (text === null) throw new InvalidArgumentError(`Cannot read ${path}.`);
     return text;
   };
