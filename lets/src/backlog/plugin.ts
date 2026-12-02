@@ -6,6 +6,7 @@
 // loading it, and wrapping it as a Provider that policy.ts can trust.
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { ExecFile, Provider as PluginProvider } from '../../types/backlog-provider.d.ts';
 import type { Io } from '../io.ts';
 import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, Named, Ref, Related } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
@@ -83,7 +84,7 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
     async create(io, cwd) {
       let adapter: unknown;
       try {
-        adapter = await plugin.create({ execFile: io.execFile }, cwd);
+        adapter = await plugin.create({ execFile: pluginExec(io) }, cwd);
       } catch (error) {
         throw readError(error, value, 'create');
       }
@@ -97,11 +98,36 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
   };
 }
 
+// The deadline of a plugin's command when it gives none lets can use, as
+// lets gives each gh read. Node sets a timer above MAX_TIMER_MS to 1 ms.
+export const PLUGIN_TIMEOUT_MS = 60_000;
+const MAX_TIMER_MS = 2_147_483_647;
+
+// The execFile a plugin's create gets. Every command runs in a process
+// group of its own, which lets stops whole at the deadline or the output
+// limit, and once the command exits. The deadline is the plugin's
+// timeoutMs when it is a safe integer from 1 to MAX_TIMER_MS, and
+// PLUGIN_TIMEOUT_MS otherwise. Only cwd, env, input and maxBytes pass on.
+export function pluginExec(io: Pick<Io, 'execFile'>): ExecFile {
+  return (cmd, args, options) => {
+    const { cwd, env, input, maxBytes, timeoutMs } = options ?? {};
+    const deadline = Number.isSafeInteger(timeoutMs) && timeoutMs! >= 1 && timeoutMs! <= MAX_TIMER_MS ? timeoutMs! : PLUGIN_TIMEOUT_MS;
+    return io.execFile(cmd, args, {
+      ...(cwd === undefined ? {} : { cwd }),
+      ...(env === undefined ? {} : { env }),
+      ...(input === undefined ? {} : { input }),
+      ...(maxBytes === undefined ? {} : { maxBytes }),
+      timeoutMs: deadline,
+      group: true,
+    });
+  };
+}
+
 // The plugin module's default export, once it is an object with an
 // apiVersion this release supports, a description that is a string that is
 // not empty, and a parseKey and a create that are functions. Throws
 // unknown-backlog-provider, naming the module (label) and the first fault.
-export function checkPluginExport(module: unknown, label: string): Provider {
+export function checkPluginExport(module: unknown, label: string): PluginProvider {
   const fail = (fault: string) => new BacklogError('unknown-backlog-provider', `${label}: ${fault}.`);
   try {
     if (typeof module !== 'object' || module === null || !('default' in module)) throw fail('the module has no default export, so it is no backlog provider plugin');
@@ -114,7 +140,7 @@ export function checkPluginExport(module: unknown, label: string): Provider {
     for (const method of ['parseKey', 'create']) {
       if (typeof plugin[method] !== 'function') throw fail(`${method} must be a function, got ${show(plugin[method])}`);
     }
-    return plugin as unknown as Provider;
+    return plugin as unknown as PluginProvider;
   } catch (error) {
     if (error instanceof BacklogError) throw error;
     throw fail(`its default export cannot be read: ${firstLine(error)}`);
