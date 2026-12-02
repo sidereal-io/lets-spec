@@ -132,3 +132,37 @@ test('a plugin\'s unsupported apiVersion names the value found and the one this 
   const out = b.json(await b.lets('ready'));
   assert.equal(out.message, './plugin.mjs: apiVersion is 2, and this release supports apiVersion 1.');
 });
+
+test('key loads the plugin and calls only its parseKey, and prints one line', async (t) => {
+  const p = withPlugin(t);
+  const result = await p.lets('key', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.stdout, '{"key":"ACME-12","label":"ACME-12"}\n');
+  assert.deepEqual(p.log().map(({ event, text }) => (text === undefined ? event : `${event} ${text}`)), ['load', 'parseKey ACME-12']);
+});
+
+test('the help and a usage error load the plugin and call no adapter method', async (t) => {
+  const p = withPlugin(t);
+  const help = await p.lets('--help');
+  assert.equal(help.code, 0, help.output);
+  const usage = await p.lets('claim');
+  assert.equal(usage.code, 2, usage.output);
+  assert.equal(usage.stdout, '');
+  assert.deepEqual(p.log().map(({ event }) => event), ['load', 'load']);
+});
+
+test('with a plugin that throws while it loads, a usage error exits 2, the helps exit 0, and a command is unknown-backlog-provider', async (t) => {
+  const b = withModule(t, 'throw new Error(\'boom\');\n');
+  const usage = await b.lets('claim');
+  assert.equal(usage.code, 2, usage.output);
+  assert.equal(usage.stdout, '');
+  const help = await b.lets('--help');
+  assert.equal(help.code, 0, help.output);
+  assert.match(help.stdout, /The backlog provider cannot be used: .*boom/);
+  const readyHelp = await b.lets('ready', '--help');
+  assert.equal(readyHelp.code, 0, readyHelp.output);
+  assert.match(readyHelp.stdout, /^Usage: lets backlog ready/);
+  const ready = await b.lets('ready');
+  assert.equal(ready.code, 1, ready.output);
+  assert.equal(b.json(ready).error, 'unknown-backlog-provider');
+});
