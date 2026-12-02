@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runLets } from '../support/lets.ts';
 import { itemList, json, LOOKUP_ONE } from './github.ts';
-import { candidate, withPlugin, write } from './plugin.ts';
+import { candidate, withModule, withPlugin, write } from './plugin.ts';
 
 const TWO_STORIES = { candidates: [candidate('ACME-1', { priority: 'Should' }), candidate('ACME-2', { priority: 'Must' })] };
 
@@ -98,3 +98,37 @@ test('a shipped name wins over a package of that name, which never loads', async
   assert.deepEqual(p.log(), []);
 });
 
+// A plugin's default export with fields replaced, as a module's source. Its
+// create fails the test's command if it ever runs.
+const exporting = (fields: string) => `export default { apiVersion: 1, description: 'a plugin', parseKey: () => null, create: async () => { throw new Error('create ran'); }, ${fields} };\n`;
+
+const unusable = [
+  { name: 'throws while it loads', source: 'throw new Error(\'boom\');\n', named: ['boom'] },
+  { name: 'has no default export', source: 'export const provider = {};\n', named: ['no default export'] },
+  { name: 'has a default export that is not an object', source: 'export default 7;\n', named: ['default export'] },
+  { name: 'has apiVersion 2', source: exporting('apiVersion: 2'), named: ['apiVersion', '2', '1'] },
+  { name: 'has apiVersion "1"', source: exporting('apiVersion: \'1\''), named: ['apiVersion', '"1"'] },
+  { name: 'has no apiVersion', source: exporting('apiVersion: undefined'), named: ['apiVersion'] },
+  { name: 'has an empty description', source: exporting('description: \'\''), named: ['description'] },
+  { name: 'has no parseKey', source: exporting('parseKey: undefined'), named: ['parseKey'] },
+  { name: 'has no create', source: exporting('create: undefined'), named: ['create'] },
+];
+
+for (const { name, source, named } of unusable) {
+  test(`a plugin that ${name} is unknown-backlog-provider, naming the module and the fault, and runs no backend command`, async (t) => {
+    const b = withModule(t, source);
+    const result = await b.lets('ready');
+    assert.equal(result.code, 1, result.output);
+    const out = b.json(result);
+    assert.equal(out.error, 'unknown-backlog-provider');
+    for (const text of [b.value, ...named]) assert.ok(out.message.includes(text), `${text}: ${out.message}`);
+    assert.ok(!out.message.includes('create ran'), out.message);
+    assert.deepEqual(b.calls(), []);
+  });
+}
+
+test('a plugin\'s unsupported apiVersion names the value found and the one this release supports', async (t) => {
+  const b = withModule(t, exporting('apiVersion: 2'));
+  const out = b.json(await b.lets('ready'));
+  assert.equal(out.message, './plugin.mjs: apiVersion is 2, and this release supports apiVersion 1.');
+});
