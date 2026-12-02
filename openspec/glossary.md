@@ -32,8 +32,8 @@ are not.
 ## Backlog provider plugin
 
 A module outside the lets release whose default export describes one
-backlog provider. `backlog.provider` names it by a path in the
-repository or an npm package.
+backlog provider. `backlog.provider` names it by a file path, relative
+to the lets config file that names it, or by an npm package.
 
 ## User's lets config
 
