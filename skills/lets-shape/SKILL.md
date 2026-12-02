@@ -534,8 +534,12 @@ when the file is missing, so a resumed run always finds it.
 When `create` prints `result: found`, an issue already has that title. Read
 it with `lets backlog item <key>`, using its `key` field. When the `Input:`
 line of its `body` field names this run's input, it is this run's parent,
-made by an earlier try: go on with it. Otherwise it is another run's
-parent. Name it to the user, write nothing more to it, and ask for another
+made by an earlier try: go on with it. `create` kept the earlier try's
+body, so when that body differs from the text the user just confirmed,
+write the confirmed text with `lets backlog edit <key> --body-file <file>`
+before anything else, so no point the user took in is lost. When the
+`Input:` line names anything else, the issue is another run's parent.
+Name it to the user, write nothing more to it, and ask for another
 capability name for the title.
 
 When the input is an empty epic, as
