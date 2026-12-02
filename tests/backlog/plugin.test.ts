@@ -229,3 +229,35 @@ test('a result field from createIssue never changes the result lets sets', async
   assert.ok(!result.stdout.includes('oops'), result.stdout);
   assert.deepEqual(p.json(result), { result: 'created', key: 'ACME-100', label: 'ACME-100', url: 'https://jira.example/ACME-100' });
 });
+
+const keyCases: [string, string, Record<string, unknown>, string[], string[]][] = [
+  ['an empty key from listCandidates', 'ready', { candidates: [candidate('')] }, ['listCandidates'], []],
+  ['a key with a comma from listCandidates', 'ready', { candidates: [candidate('OPS,42')] }, ['listCandidates', 'OPS,42'], []],
+  ['a key with a NUL character from listCandidates', 'ready', { candidates: [candidate('OPS\u000042')] }, ['listCandidates'], []],
+  ['a blocker key with white space from listCandidates', 'ready', { candidates: [candidate('ACME-1', { free: false, blockers: ['ACME-2 '] })] }, ['listCandidates'], []],
+  ['a parent key with white space at one end from readItem', 'item', { items: { 'ACME-12': item('ACME-12', { parent: { key: ' ACME-1', label: 'ACME-1', title: 't', url: 'u', body: '' } }) } }, ['readItem', 'parent.key'], ['ACME-12']],
+  ['a key with a comma from parseKey', 'item', { parsed: { 'ACME-12': { key: 'ACME,12', label: 'ACME-12' } } }, ['parseKey'], ['ACME-12']],
+];
+
+for (const [name, command, fake, named, args] of keyCases) {
+  test(`${name} is backend-failed, naming the module, the method and the key`, async (t) => {
+    const p = withPlugin(t, fake);
+    await failsWith(p, [command, ...args], 'backend-failed', ['./jira.mjs', ...named]);
+  });
+}
+
+const claimCases: [string, unknown[], string[]][] = [
+  ['two claims with one id', [{ id: 7, login: 'alice', token: 'a' }, { id: 7, login: 'bob', token: 'b' }], ['./jira.mjs', 'claims', '7']],
+  ['an id that is not a safe integer', [{ id: 2 ** 53, login: 'alice', token: 'a' }], ['claims', 'id']],
+  ['an id that is not a whole number', [{ id: 1.5, login: 'alice', token: 'a' }], ['claims', 'id']],
+  ['an id that is a string', [{ id: '7', login: 'alice', token: 'a' }], ['claims', 'id']],
+  ['a login that is not a string', [{ id: 7, login: null, token: 'a' }], ['claims', 'login']],
+];
+
+for (const [name, claims, named] of claimCases) {
+  test(`a claims answer with ${name} is backend-failed, and the claim runs no write`, async (t) => {
+    const p = withPlugin(t, { claims: { 'ACME-12': claims as never } });
+    await failsWith(p, ['claim', 'ACME-12'], 'backend-failed', named);
+    assert.deepEqual(p.methods(), ['claims']);
+  });
+}

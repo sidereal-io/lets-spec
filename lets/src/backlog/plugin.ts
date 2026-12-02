@@ -71,7 +71,15 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
   const plugin = checkPluginExport(module, value);
   return {
     description: plugin.description,
-    parseKey: (text) => plugin.parseKey(text),
+    parseKey(text) {
+      let parsed: unknown;
+      try {
+        parsed = plugin.parseKey(text);
+      } catch (error) {
+        throw new BacklogError('backend-failed', `${value}: parseKey: ${firstLine(error)}`);
+      }
+      return checkResult(value, 'parseKey', parsed, PARSED);
+    },
     async create(io, cwd) {
       const adapter: unknown = await plugin.create({ execFile: io.execFile }, cwd);
       return checkedAdapter(adapter, value);
@@ -143,8 +151,17 @@ const object = <T>(shape: { [K in keyof T]: Check<T[K]> }): Check<T> => (value, 
   return built;
 };
 
-// A key lets can use. Each is checked where the declaration file gives one.
-const key: Check<string> = string;
+// A key lets can use: not empty, with no white space at either end, and
+// with no comma, so a list of keys can hold it, and no NUL character, so a
+// process argument can. Each is checked where the declaration file gives one.
+const key: Check<string> = (value, at) => {
+  const text = string(value, at);
+  if (text === '') throw fault(at, 'a key that is not empty', value);
+  if (text !== text.trim()) throw fault(at, 'a key with no white space at either end', value);
+  if (text.includes(',')) throw fault(at, 'a key that holds no comma', value);
+  if (text.includes('\0')) throw fault(at, 'a key that holds no NUL character', value);
+  return text;
+};
 const state = oneOf('OPEN', 'CLOSED');
 const CREATE_PARTS: CreatePart[] = ['add', 'kind', 'priority', 'size', 'parent', 'blocked-by'];
 
@@ -166,8 +183,30 @@ const ITEM = object<Item>({
   subIssues: list(object<Related & { state: 'OPEN' | 'CLOSED' }>({ ...relatedShape, state })),
 });
 const CLAIM = object<Claim>({ id: safeInteger, login: string, token: string });
+// The claims of one answer, no two with the same id.
+const CLAIMS: Check<Claim[]> = (value, at) => {
+  const claims = list(CLAIM)(value, at);
+  const seen = new Set<number>();
+  for (const { id } of claims) {
+    if (seen.has(id)) throw new Fault(`two claims have the id ${id}, and each claim's id must be its own`);
+    seen.add(id);
+  }
+  return claims;
+};
+const PARSED = nullable(object<{ key: string; label: string }>({ key, label: string }));
 const BACKLOG = object<Backlog>({ title: string, url: string, issuesUrl: string });
 const CREATED = object<Named & { set: CreatePart[] }>({ key, label: string, url: string, set: list(oneOf(...CREATE_PARTS)) });
+
+// What a plugin's method returned, checked and built anew. Throws
+// backend-failed, naming the module (label), the method and the fault.
+function checkResult<T>(label: string, method: string, value: unknown, check: Check<T>): T {
+  try {
+    return check(value, '');
+  } catch (error) {
+    if (error instanceof Fault) throw new BacklogError('backend-failed', `${label}: ${method}: ${error.message}.`);
+    throw new BacklogError('backend-failed', `${label}: ${method}: its result cannot be read: ${firstLine(error)}`);
+  }
+}
 
 // The adapter methods, as the declaration file gives them.
 const READS = ['listCandidates', 'readItem', 'searchTitles', 'assignees', 'signedInLogin', 'claims', 'describe', 'findTitle'] as const;
@@ -187,15 +226,7 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     if (typeof plugin[method] !== 'function') throw failed(`create returned an adapter with no ${method} method.`);
   }
   const call = (method: string, args: unknown[]) => (plugin[method] as (...args: unknown[]) => unknown).apply(plugin, args);
-  // What the method returned, checked.
-  const checked = <T>(method: string, value: unknown, check: Check<T>): T => {
-    try {
-      return check(value, '');
-    } catch (error) {
-      if (error instanceof Fault) throw failed(`${method}: ${error.message}.`);
-      throw failed(`${method}: its result cannot be read: ${firstLine(error)}`);
-    }
-  };
+  const checked = <T>(method: string, value: unknown, check: Check<T>): T => checkResult(label, method, value, check);
   const read = async <T>(method: string, args: unknown[], check: Check<T>): Promise<T> => checked(method, await call(method, args), check);
   const write = async (method: string, args: unknown[]): Promise<void> => {
     await call(method, args);
@@ -206,7 +237,7 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     searchTitles: (words) => read('searchTitles', [words], list(REF)),
     assignees: (item) => read('assignees', [item], list(string)),
     signedInLogin: () => read('signedInLogin', [], string),
-    claims: (item) => read('claims', [item], list(CLAIM)),
+    claims: (item) => read('claims', [item], CLAIMS),
     describe: () => read('describe', [], BACKLOG),
     findTitle: (title) => read('findTitle', [title], list(RELATED)),
     postClaim: (item, token) => write('postClaim', [item, token]),
