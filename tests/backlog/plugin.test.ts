@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runLets } from '../support/lets.ts';
 import { itemList, json, LOOKUP_ONE } from './github.ts';
-import { candidate, withModule, withPlugin, write } from './plugin.ts';
+import { candidate, item, withModule, withPlugin, write } from './plugin.ts';
 
 const TWO_STORIES = { candidates: [candidate('ACME-1', { priority: 'Should' }), candidate('ACME-2', { priority: 'Must' })] };
 
@@ -165,4 +165,67 @@ test('with a plugin that throws while it loads, a usage error exits 2, the helps
   const ready = await b.lets('ready');
   assert.equal(ready.code, 1, ready.output);
   assert.equal(b.json(ready).error, 'unknown-backlog-provider');
+});
+
+// The error lets backlog printed, after checking it exited 1.
+async function failsWith(p: ReturnType<typeof withPlugin>, args: string[], error: string, named: string[]): Promise<string> {
+  const result = await p.lets(...args);
+  assert.equal(result.code, 1, result.output);
+  const out = p.json(result);
+  assert.equal(out.error, error, out.message);
+  for (const text of named) assert.ok(out.message.includes(text), `${text}: ${out.message}`);
+  return out.message;
+}
+
+test('a title that is not a string is backend-failed, naming the module, readItem and title', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { title: 42 }) } });
+  await failsWith(p, ['item', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'readItem', 'title']);
+});
+
+test('an adapter with a method missing is backend-failed when create returns, naming the module and the method', async (t) => {
+  const p = withPlugin(t, { leaveOut: ['claims'] });
+  await failsWith(p, ['claim', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'claims']);
+  assert.deepEqual(p.methods(), []);
+});
+
+test('a state that is neither OPEN nor CLOSED is backend-failed, naming the module, readItem and state', async (t) => {
+  const blocker = { key: 'ACME-1', label: 'ACME-1', title: 'issue ACME-1', url: 'https://jira.example/ACME-1', state: 'Open' };
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { blockedBy: [blocker] }) } });
+  await failsWith(p, ['item', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'readItem', 'state']);
+  const closed = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { state: 'Done' }) } });
+  await failsWith(closed, ['item', 'ACME-12'], 'backend-failed', ['readItem', 'state']);
+});
+
+test('waves keeps a plugin\'s open blocker', async (t) => {
+  const blocker = { key: 'ACME-1', label: 'ACME-1', title: 'issue ACME-1', url: 'https://jira.example/ACME-1', state: 'OPEN' };
+  const p = withPlugin(t, {
+    items: {
+      'ACME-1': item('ACME-1', { body: '- **Relevant code**: `src/a.ts`\n' }),
+      'ACME-2': item('ACME-2', { body: '- **Relevant code**: `src/b.ts`\n', blockedBy: [blocker] }),
+    },
+  });
+  const result = await p.lets('waves', '--only', 'ACME-1,ACME-2');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).waves, [
+    { stories: [{ key: 'ACME-1', label: 'ACME-1', waitsFor: null, reason: null }] },
+    { stories: [{ key: 'ACME-2', label: 'ACME-2', waitsFor: { key: 'ACME-1', label: 'ACME-1' }, reason: 'blocked by ACME-1' }] },
+  ]);
+});
+
+test('a field the declaration file does not give, such as a bigint, never reaches the output', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12') }, extra: ['readItem'] });
+  const result = await p.lets('item', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.ok(!result.stdout.includes('jiraId'), result.stdout);
+  assert.equal(p.json(result).key, 'ACME-12');
+});
+
+test('a result field from createIssue never changes the result lets sets', async (t) => {
+  const created = { key: 'ACME-100', label: 'ACME-100', url: 'https://jira.example/ACME-100', set: [], result: 'oops' };
+  const p = withPlugin(t, { created });
+  write(join(p.repo, 'body.md'), 'The body.\n');
+  const result = await p.lets('create', '--title', 'New work', '--body-file', 'body.md', '--kind', 'Story');
+  assert.equal(result.code, 0, result.output);
+  assert.ok(!result.stdout.includes('oops'), result.stdout);
+  assert.deepEqual(p.json(result), { result: 'created', key: 'ACME-100', label: 'ACME-100', url: 'https://jira.example/ACME-100' });
 });

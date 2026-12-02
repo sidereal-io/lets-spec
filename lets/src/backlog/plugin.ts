@@ -7,6 +7,7 @@
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Io } from '../io.ts';
+import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, Named, Ref, Related } from './adapter.ts';
 import { BacklogError } from './adapter.ts';
 import type { Provider } from './providers.ts';
 
@@ -71,7 +72,10 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
   return {
     description: plugin.description,
     parseKey: (text) => plugin.parseKey(text),
-    create: (io, cwd) => plugin.create({ execFile: io.execFile }, cwd),
+    async create(io, cwd) {
+      const adapter: unknown = await plugin.create({ execFile: io.execFile }, cwd);
+      return checkedAdapter(adapter, value);
+    },
   };
 }
 
@@ -97,4 +101,125 @@ export function checkPluginExport(module: unknown, label: string): Provider {
     if (error instanceof BacklogError) throw error;
     throw fail(`its default export cannot be read: ${firstLine(error)}`);
   }
+}
+
+// A value that has not the shape the declaration file gives it. Its
+// message names the field, such as blockedBy[0].state, and the rule.
+class Fault extends Error {}
+
+// Checks a value, at the field named, and builds it anew from the declared
+// fields only, nested objects included. Throws a Fault.
+type Check<T> = (value: unknown, at: string) => T;
+
+const fault = (at: string, rule: string, value: unknown) => new Fault(`${at === '' ? 'the result' : at} must be ${rule}, got ${show(value)}`);
+
+const string: Check<string> = (value, at) => {
+  if (typeof value !== 'string') throw fault(at, 'a string', value);
+  return value;
+};
+const boolean: Check<boolean> = (value, at) => {
+  if (typeof value !== 'boolean') throw fault(at, 'true or false', value);
+  return value;
+};
+const safeInteger: Check<number> = (value, at) => {
+  if (!Number.isSafeInteger(value)) throw fault(at, 'a safe integer', value);
+  return value as number;
+};
+const oneOf = <T extends string>(...values: T[]): Check<T> => (value, at) => {
+  if (!values.includes(value as T)) throw fault(at, `one of ${values.join(', ')}`, value);
+  return value as T;
+};
+const nullable = <T>(check: Check<T>): Check<T | null> => (value, at) => (value === null ? null : check(value, at));
+const list = <T>(check: Check<T>): Check<T[]> => (value, at) => {
+  if (!Array.isArray(value)) throw fault(at, 'a list', value);
+  return Array.from({ length: value.length }, (_, i) => check(value[i], `${at}[${i}]`));
+};
+const object = <T>(shape: { [K in keyof T]: Check<T[K]> }): Check<T> => (value, at) => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw fault(at, 'an object', value);
+  const built = {} as T;
+  for (const name of Object.keys(shape) as (keyof T & string)[]) {
+    built[name] = shape[name]((value as Record<string, unknown>)[name], at === '' ? name : `${at}.${name}`);
+  }
+  return built;
+};
+
+// A key lets can use. Each is checked where the declaration file gives one.
+const key: Check<string> = string;
+const state = oneOf('OPEN', 'CLOSED');
+const CREATE_PARTS: CreatePart[] = ['add', 'kind', 'priority', 'size', 'parent', 'blocked-by'];
+
+const refShape = { key, label: string, title: string };
+const relatedShape = { ...refShape, url: string };
+const REF = object<Ref>(refShape);
+const RELATED = object<Related>(relatedShape);
+const CANDIDATE = object<Candidate>({
+  key, label: string, title: string, url: string,
+  kind: nullable(string), priority: nullable(string), size: nullable(string), status: nullable(string),
+  free: boolean, mine: boolean, blockers: nullable(list(key)), created: string,
+});
+const ITEM = object<Item>({
+  key, label: string, title: string, body: string, url: string, state,
+  kind: nullable(string), priority: nullable(string), size: nullable(string), status: nullable(string),
+  assignees: list(string),
+  blockedBy: list(object<Related & { state: 'OPEN' | 'CLOSED' }>({ ...relatedShape, state })),
+  parent: nullable(object<Related & { body: string }>({ ...relatedShape, body: string })),
+  subIssues: list(object<Related & { state: 'OPEN' | 'CLOSED' }>({ ...relatedShape, state })),
+});
+const CLAIM = object<Claim>({ id: safeInteger, login: string, token: string });
+const BACKLOG = object<Backlog>({ title: string, url: string, issuesUrl: string });
+const CREATED = object<Named & { set: CreatePart[] }>({ key, label: string, url: string, set: list(oneOf(...CREATE_PARTS)) });
+
+// The adapter methods, as the declaration file gives them.
+const READS = ['listCandidates', 'readItem', 'searchTitles', 'assignees', 'signedInLogin', 'claims', 'describe', 'findTitle'] as const;
+const WRITES = ['postClaim', 'deleteClaim', 'assignSelf', 'unassignSelf', 'setStatus', 'complete', 'createIssue', 'editIssue', 'addToBacklog', 'setField', 'setParent', 'addBlockers'] as const;
+
+// The adapter a plugin's create returned, as an Adapter policy.ts can
+// trust: each method calls the plugin's, then checks what it returned and
+// builds it anew from the declared fields only. Throws backend-failed,
+// naming the module (label), when create returned no object or one with a
+// method missing; each method throws backend-failed, naming the module, the
+// method and the field, when its result fails a check.
+export function checkedAdapter(adapter: unknown, label: string): Adapter {
+  const failed = (message: string) => new BacklogError('backend-failed', `${label}: ${message}`);
+  if (typeof adapter !== 'object' || adapter === null) throw failed(`create must return an adapter, an object, got ${show(adapter)}.`);
+  const plugin = adapter as Record<string, unknown>;
+  for (const method of [...READS, ...WRITES]) {
+    if (typeof plugin[method] !== 'function') throw failed(`create returned an adapter with no ${method} method.`);
+  }
+  const call = (method: string, args: unknown[]) => (plugin[method] as (...args: unknown[]) => unknown).apply(plugin, args);
+  // What the method returned, checked.
+  const checked = <T>(method: string, value: unknown, check: Check<T>): T => {
+    try {
+      return check(value, '');
+    } catch (error) {
+      if (error instanceof Fault) throw failed(`${method}: ${error.message}.`);
+      throw failed(`${method}: its result cannot be read: ${firstLine(error)}`);
+    }
+  };
+  const read = async <T>(method: string, args: unknown[], check: Check<T>): Promise<T> => checked(method, await call(method, args), check);
+  const write = async (method: string, args: unknown[]): Promise<void> => {
+    await call(method, args);
+  };
+  return {
+    listCandidates: (options) => read('listCandidates', [options], list(CANDIDATE)),
+    readItem: (item) => read('readItem', [item], ITEM),
+    searchTitles: (words) => read('searchTitles', [words], list(REF)),
+    assignees: (item) => read('assignees', [item], list(string)),
+    signedInLogin: () => read('signedInLogin', [], string),
+    claims: (item) => read('claims', [item], list(CLAIM)),
+    describe: () => read('describe', [], BACKLOG),
+    findTitle: (title) => read('findTitle', [title], list(RELATED)),
+    postClaim: (item, token) => write('postClaim', [item, token]),
+    deleteClaim: (item, id) => write('deleteClaim', [item, id]),
+    assignSelf: (item) => write('assignSelf', [item]),
+    unassignSelf: (item) => write('unassignSelf', [item]),
+    setStatus: (item, status) => write('setStatus', [item, status]),
+    complete: (item) => write('complete', [item]),
+    createIssue: async (issue) => checked('createIssue', await call('createIssue', [issue]), CREATED),
+    editIssue: (item, change) => write('editIssue', [item, change]),
+    addToBacklog: (item) => write('addToBacklog', [item]),
+    setField: (item, field, value) => write('setField', [item, field, value]),
+    setParent: (item, parent) => write('setParent', [item, parent]),
+    addBlockers: (item, keys) => write('addBlockers', [item, keys]),
+  };
 }
