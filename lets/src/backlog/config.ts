@@ -8,6 +8,7 @@ import type { ConfigDeps, FileOf, LetsConfig } from '../delegate/config.ts';
 import { readLetsConfig } from '../delegate/config.ts';
 import { UsageError } from '../resolvers/kit/errors.ts';
 import { BacklogError } from './adapter.ts';
+import { loadPlugin } from './plugin.ts';
 import type { Provider, Providers } from './providers.ts';
 
 export const DEFAULT_PROVIDER = 'github';
@@ -33,9 +34,11 @@ export function backlogProviderFor(document: Record<string, unknown>, fileOf: Fi
 // path: the file that set the backlog provider, when set is true.
 export type Selection = { name: string; provider: Provider; path: string; set: boolean };
 
-// The backlog provider the lets config in effect selects. Throws
-// unknown-backlog-provider for a config lets cannot read, or a backlog
-// provider this release does not ship, before any backend command runs.
+// The backlog provider the lets config in effect selects: a name this
+// release ships wins; any other value names a backlog provider plugin,
+// which is loaded now. Throws unknown-backlog-provider for a config lets
+// cannot read, or a plugin lets cannot find or load, before any backend
+// command runs.
 export async function selectProvider(deps: ConfigDeps & { cwd: string }, providers: Providers): Promise<Selection> {
   let config: LetsConfig;
   try {
@@ -48,9 +51,6 @@ export async function selectProvider(deps: ConfigDeps & { cwd: string }, provide
   const named = document === null ? null : backlogProviderFor(document, fileOf);
   const path = fileOf('backlog.provider');
   const name = named ?? DEFAULT_PROVIDER;
-  const provider = Object.hasOwn(providers, name) ? providers[name] : undefined;
-  if (provider === undefined) {
-    throw new BacklogError('unknown-backlog-provider', `${path} sets backlog.provider to '${name}', which this release does not ship. The backlog providers it ships: ${Object.keys(providers).join(', ')}.`);
-  }
+  const provider = Object.hasOwn(providers, name) ? providers[name] : await loadPlugin(name, path, deps.io, Object.keys(providers));
   return { name, provider, path, set: named !== null };
 }
