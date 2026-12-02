@@ -17,8 +17,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { ResolverName } from './delegate/config.ts';
 import type { Adapter } from './resolvers/kit/adapter.ts';
 
@@ -82,6 +84,14 @@ export type Io = {
   // The user's home folder.
   homedir(): string;
   now(): number;
+  // The URL of the module an import of specifier, a package name, finds
+  // from a module at parentPath, with the import condition, or null when
+  // no package of that name can be found. Throws when the package is there
+  // but cannot be resolved, such as for a broken package.json.
+  resolveModule(specifier: string, parentPath: string): string | null;
+  // The module at url, once it has loaded. Rejects with what the module
+  // threw while it loaded, or why it cannot load.
+  importModule(url: string): Promise<unknown>;
 };
 
 // Everything a command needs from the real world.
@@ -268,5 +278,24 @@ export function realIo(): Io {
 
     homedir: () => homedir(),
     now: () => Date.now(),
+
+    // import.meta.resolve(specifier, parent) ignores parent unless Node runs
+    // with --experimental-import-meta-resolve, so a resolve hook, for this
+    // one call, sets the parent of this one specifier instead.
+    resolveModule(specifier, parentPath) {
+      const parentURL = pathToFileURL(parentPath).href;
+      const hook = registerHooks({
+        resolve: (spec, context, nextResolve) => nextResolve(spec, spec === specifier ? { ...context, parentURL } : context),
+      });
+      try {
+        return import.meta.resolve(specifier);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND') return null;
+        throw error;
+      } finally {
+        hook.deregister();
+      }
+    },
+    importModule: (url) => import(url),
   };
 }
