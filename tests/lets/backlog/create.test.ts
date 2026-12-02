@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { run } from '../../../lets/src/backlog/commands.ts';
 import { PROVIDERS } from '../../../lets/src/backlog/providers.ts';
-import { backlogDeps } from './fixtures/fake-gh.ts';
+import { backlogDeps, json, LOOKUP_ONE, TIMED_OUT } from './fixtures/fake-gh.ts';
 import { fakeProvider, JIRA_CONFIG, jiraItem } from './fixtures/fake-provider.ts';
 
 const PACKET = '## Story\n';
@@ -37,4 +37,30 @@ test('create --parent with a GitHub key is not-found on a backlog provider with 
   assert.equal(code, 1);
   assert.equal(t.json().error, 'not-found');
   assert.deepEqual(jira.calls(), []);
+});
+
+// In process because a black-box gh would make the test wait for the
+// write's whole timeout.
+test('a create whose issue write times out returns failed with create, says the write may have happened, and gives no key', async () => {
+  const t = backlogDeps([
+    ...LOOKUP_ONE,
+    ['issue list', json([])],
+    ['issue create', TIMED_OUT],
+  ], { files: { '/repo/packet.md': PACKET } });
+  assert.equal(await run(['create', '--title', 'quiet-sync — outcome', '--body-file', 'packet.md', '--kind', 'Story', '--status', 'Todo'], t.deps), 0);
+  assert.deepEqual(t.json(), { result: 'failed', write: 'create', message: 'timed out; the write may have happened' });
+  assert.equal(t.calls().filter(([command]) => command === 'project').length, 0);
+});
+
+test('create gives gh the body on standard input', async () => {
+  const t = backlogDeps([
+    ...LOOKUP_ONE,
+    ['issue list', json([])],
+    ['issue create', { stdout: 'https://github.com/acme/app/issues/390\n', stderr: '', code: 0 }],
+    ['project item-add', json({})],
+    ['project item-edit', json({})],
+  ], { files: { '/repo/packet.md': PACKET } });
+  assert.equal(await run(['create', '--title', 'quiet-sync — outcome', '--body-file', 'packet.md', '--kind', 'Story'], t.deps), 0);
+  const index = t.calls().findIndex(([command, verb]) => command === 'issue' && verb === 'create');
+  assert.equal(t.options()[index].input, PACKET);
 });

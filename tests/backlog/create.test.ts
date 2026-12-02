@@ -230,3 +230,40 @@ test('a retried create writes no parent, blocker or assignee already in place', 
   assert.deepEqual(issue(390).blockedBy.map((b) => b.number), [137, 138]);
   assert.equal(issue(390).project?.status, 'Todo');
 });
+
+test('a failed Priority write returns failed with priority and gh\'s error, and stops there', async (t) => {
+  const { out, calls } = await create(t, [...STORY, '--parent', '52', '--blocked-by', '137'], {
+    state: repoState([repoIssue(52, 'parent'), repoIssue(137, 'blocker')]),
+    rows: [failing(`project item-edit 7 --owner acme --url ${URL_390} --field Priority`, 'field not found')],
+  });
+  assert.deepEqual(out, { result: 'failed', write: 'priority', message: 'field not found', key: '390', label: '#390', url: URL_390 });
+  assert.ok(!calls.some((call) => call.includes('Size') || call.includes('Status') || call.includes('--parent') || call.includes('--add-blocked-by')), JSON.stringify(calls));
+});
+
+// Each write create makes, the row that fails it, and the name it reports.
+const WRITES: [write: string, args: string][] = [
+  ['create', 'issue create'],
+  ['add', 'project item-add'],
+  ['kind', `project item-edit 7 --owner acme --url ${URL_390} --field Kind`],
+  ['size', `project item-edit 7 --owner acme --url ${URL_390} --field Size`],
+  ['parent', 'issue edit 390 --parent'],
+  ['blocked-by', 'issue edit 390 --add-blocked-by'],
+  ['assign', 'issue edit 390 --add-assignee'],
+  ['status', `project item-edit 7 --owner acme --url ${URL_390} --field Status`],
+];
+for (const [write, args] of WRITES) {
+  test(`a failed ${write} write is reported by that name, with exit code 0, and nothing undone`, async (t) => {
+    const { out, calls, repo } = await create(t, [...STORY, '--parent', '52', '--blocked-by', '137', '--assign-self'], {
+      state: repoState([repoIssue(52, 'parent'), repoIssue(137, 'blocker')]),
+      rows: [failing(args, 'HTTP 502')],
+    });
+    assert.equal(out.result, 'failed');
+    assert.equal(out.write, write);
+    assert.equal(out.message, 'HTTP 502');
+    if (write === 'create') assert.equal(out.key, undefined);
+    else assert.equal(out.key, '390');
+    // The failing write is the last write.
+    assert.deepEqual(writes(calls).at(-1)?.slice(0, args.split(' ').length), args.split(' '));
+    assert.equal(titled(repo, TITLE).length, write === 'create' ? 0 : 1);
+  });
+}
