@@ -7,7 +7,7 @@
 //   const t = backlogDeps([], { config: JIRA_CONFIG });
 //   await run(['item', 'PROJ-12'], t.deps, { ...PROVIDERS, jira: jira.provider });
 //   jira.calls()
-import type { Adapter, Candidate, Claim, Item } from '../../../../lets/src/backlog/adapter.ts';
+import type { Adapter, Candidate, Claim, CreatePart, Item } from '../../../../lets/src/backlog/adapter.ts';
 import { BacklogError, WriteFailed } from '../../../../lets/src/backlog/adapter.ts';
 import type { Provider } from '../../../../lets/src/backlog/providers.ts';
 
@@ -32,8 +32,10 @@ export const JIRA_BACKLOG = { title: 'PROJ board', url: 'https://acme.atlassian.
 // items: the issues it holds, each on the backlog. failing: the adapter
 // methods that throw WriteFailed with the message given, such as
 // { setField: 'field not found' }; the call is still recorded. A created
-// issue's key is PROJ-<n>, from PROJ-100 up.
-export function fakeProvider({ items = [], candidates = [], failing = {} }: { items?: Item[]; candidates?: Candidate[]; failing?: Partial<Record<keyof Adapter, string>> } = {}) {
+// issue's key is PROJ-<n>, from PROJ-100 up. madeAtCreate: the parts its
+// create makes itself when the issue asks for them, as Jira sets the issue
+// type; by default it makes only the title and body.
+export function fakeProvider({ items = [], candidates = [], failing = {}, madeAtCreate = [] }: { items?: Item[]; candidates?: Candidate[]; failing?: Partial<Record<keyof Adapter, string>>; madeAtCreate?: CreatePart[] } = {}) {
   const calls: [string, ...unknown[]][] = [];
   const byKey = new Map(items.map((item) => [item.key, structuredClone(item)]));
   const onBacklog = new Set(items.map((item) => item.key));
@@ -66,13 +68,37 @@ export function fakeProvider({ items = [], candidates = [], failing = {} }: { it
       calls.push(['findTitle', title]);
       return [...byKey.values()].filter((i) => i.title.includes(title)).map(({ key, label, title, url }) => ({ key, label, title, url }));
     },
-    async createIssue(title, body) {
-      calls.push(['createIssue', title, body]);
+    async createIssue(issue) {
+      calls.push(['createIssue', issue]);
       fails('createIssue');
+      const { title, body, fields, parent, blockedBy } = issue;
       const key = `PROJ-${nextKey++}`;
       const item = jiraItem(key, { title, body, kind: null, priority: null, size: null, status: null });
       byKey.set(key, item);
-      return { key, label: key, url: item.url };
+      const asked: CreatePart[] = [
+        'add',
+        ...(fields.Kind === undefined ? [] : ['kind' as const]),
+        ...(fields.Priority === undefined ? [] : ['priority' as const]),
+        ...(fields.Size === undefined ? [] : ['size' as const]),
+        ...(parent === undefined ? [] : ['parent' as const]),
+        ...(blockedBy.length === 0 ? [] : ['blocked-by' as const]),
+      ];
+      const set = asked.filter((part) => madeAtCreate.includes(part));
+      if (set.includes('add')) onBacklog.add(key);
+      if (set.includes('kind')) item.kind = fields.Kind!;
+      if (set.includes('priority')) item.priority = fields.Priority!;
+      if (set.includes('size')) item.size = fields.Size!;
+      if (set.includes('parent')) {
+        const { label, title: parentTitle, url, body: parentBody } = find(parent!);
+        item.parent = { key: parent!, label, title: parentTitle, url, body: parentBody };
+      }
+      if (set.includes('blocked-by')) {
+        for (const blocker of blockedBy) {
+          const { label, title: blockerTitle, url, state } = find(blocker);
+          item.blockedBy.push({ key: blocker, label, title: blockerTitle, url, state });
+        }
+      }
+      return { key, label: key, url: item.url, set };
     },
     async editIssue(key, change) {
       calls.push(['editIssue', key, change]);

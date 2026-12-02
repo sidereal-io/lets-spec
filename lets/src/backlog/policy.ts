@@ -1,7 +1,7 @@
 // The backlog rules every backend shares: what is ready, how it ranks, and
 // the claim, release, complete and shaping sequences. Written once, here, outside the adapter.
 import { randomUUID } from 'node:crypto';
-import type { Adapter, Candidate, Item, Named, Related, Status } from './adapter.ts';
+import type { Adapter, Candidate, CreatePart, Item, Named, Related, Status } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
 // The priorities that make an issue a candidate, best first. A Wont is never
@@ -189,7 +189,8 @@ export type ShapeResult =
 // and gets every write but its title and body; several get no write. A
 // found issue, and an issue edit names, is read first, so a parent, blocker
 // or assignee in place is not written again. Fields are always written,
-// since lets cannot know which landed.
+// since lets cannot know which landed. A new issue goes to the adapter whole,
+// and each part its create made gets no write of its own.
 export async function shapeIssue(adapter: Adapter, request: ShapeRequest): Promise<ShapeResult> {
   let issue: Named | undefined;
   let item: Item | undefined;
@@ -212,10 +213,22 @@ export async function shapeIssue(adapter: Adapter, request: ShapeRequest): Promi
   // The issue's key, once it exists: each write after create runs then.
   const key = () => issue!.key;
   const { kind, priority, size, status, parent, blockedBy = [], assignSelf } = request;
+  const blockers = uniqueIssues(blockedBy).filter((blocker) => !(item?.blockedBy ?? []).some((b) => sameIssue(b, blocker)));
+  const parentWanted = parent !== undefined && !(item?.parent != null && sameIssue(item.parent, parent));
+  // The parts the create made itself, which get no write of their own.
+  let made: CreatePart[] = [];
   const writes: [ShapeWrite, () => Promise<void>][] = [];
+  const unlessMade = (part: CreatePart, run: () => Promise<void>) => writes.push([part, async () => { if (!made.includes(part)) await run(); }]);
   if ('create' in request) {
     const { title, body } = request.create;
-    if (issue === undefined) writes.push(['create', async () => { issue = await adapter.createIssue(title, body); }]);
+    if (issue === undefined) {
+      const fields = Object.fromEntries(([['Kind', kind], ['Priority', priority], ['Size', size]] as const).filter(([, value]) => value !== undefined));
+      writes.push(['create', async () => {
+        const { set, ...named } = await adapter.createIssue({ title, body, fields, ...(parent === undefined ? {} : { parent: parent.key }), blockedBy: blockers.map((b) => b.key) });
+        issue = named;
+        made = set;
+      }]);
+    }
   } else {
     const { title, body } = request.edit;
     if (title !== undefined || body !== undefined) {
@@ -223,15 +236,12 @@ export async function shapeIssue(adapter: Adapter, request: ShapeRequest): Promi
     }
   }
   const fieldGiven = [kind, priority, size, status].some((value) => value !== undefined);
-  if ('create' in request || fieldGiven) writes.push(['add', () => adapter.addToBacklog(key())]);
-  if (kind !== undefined) writes.push(['kind', () => adapter.setField(key(), 'Kind', kind)]);
-  if (priority !== undefined) writes.push(['priority', () => adapter.setField(key(), 'Priority', priority)]);
-  if (size !== undefined) writes.push(['size', () => adapter.setField(key(), 'Size', size)]);
-  if (parent !== undefined && !(item?.parent != null && sameIssue(item.parent, parent))) {
-    writes.push(['parent', () => adapter.setParent(key(), parent.key)]);
-  }
-  const blockers = uniqueIssues(blockedBy).filter((blocker) => !(item?.blockedBy ?? []).some((b) => sameIssue(b, blocker)));
-  if (blockers.length > 0) writes.push(['blocked-by', () => adapter.addBlockers(key(), blockers.map((b) => b.key))]);
+  if ('create' in request || fieldGiven) unlessMade('add', () => adapter.addToBacklog(key()));
+  if (kind !== undefined) unlessMade('kind', () => adapter.setField(key(), 'Kind', kind));
+  if (priority !== undefined) unlessMade('priority', () => adapter.setField(key(), 'Priority', priority));
+  if (size !== undefined) unlessMade('size', () => adapter.setField(key(), 'Size', size));
+  if (parentWanted) unlessMade('parent', () => adapter.setParent(key(), parent!.key));
+  if (blockers.length > 0) unlessMade('blocked-by', () => adapter.addBlockers(key(), blockers.map((b) => b.key)));
   if (assignSelf && !(login !== undefined && item!.assignees.includes(login))) writes.push(['assign', () => adapter.assignSelf(key())]);
   if (status !== undefined) writes.push(['status', () => adapter.setStatus(key(), status)]);
 

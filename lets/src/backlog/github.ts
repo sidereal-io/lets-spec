@@ -303,14 +303,15 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
     },
 
     // gh prints the new issue's URL. The body goes on standard input, so its
-    // length never meets the limit of one argument.
-    async createIssue(title, body) {
+    // length never meets the limit of one argument. It sets nothing else:
+    // the same separate writes then serve a new issue and a found one.
+    async createIssue({ title, body }) {
       const printed = await write(gh, ['issue', 'create', '--title', title, '--body-file', '-'], body);
       const url = printed.trim().split('\n').at(-1) ?? '';
       const number = /\/issues\/([1-9][0-9]*)$/.exec(url)?.[1];
       if (number === undefined) throw new WriteFailed(`gh issue create printed no issue URL: ${printed.slice(0, 200)}`);
       urls.set(number, url);
-      return { ...named(Number(number), url), url };
+      return { ...named(Number(number), url), url, set: [] };
     },
 
     async editIssue(issue, { title, body }) {

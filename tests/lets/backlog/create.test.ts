@@ -18,7 +18,7 @@ test('create --parent PROJ-1 makes the issue and shapes it through a backlog pro
   assert.deepEqual(jira.calls(), [
     ['create'],
     ['findTitle', 'quiet-sync — outcome'],
-    ['createIssue', 'quiet-sync — outcome', PACKET],
+    ['createIssue', { title: 'quiet-sync — outcome', body: PACKET, fields: { Kind: 'Story', Priority: 'Must' }, parent: 'PROJ-1', blockedBy: [] }],
     ['addToBacklog', 'PROJ-100'],
     ['setField', 'PROJ-100', 'Kind', 'Story'],
     ['setField', 'PROJ-100', 'Priority', 'Must'],
@@ -28,6 +28,39 @@ test('create --parent PROJ-1 makes the issue and shapes it through a backlog pro
   assert.equal(jira.item('PROJ-100')?.parent?.key, 'PROJ-1');
   assert.ok(jira.onBacklog('PROJ-100'));
   assert.deepEqual(t.calls(), []);
+});
+
+test('a backlog provider that sets the Kind, the parent and the backlog in its create gets no separate write for them', async () => {
+  const jira = fakeProvider({ items: [jiraItem('PROJ-1', { kind: 'Epic' }), jiraItem('PROJ-2')], madeAtCreate: ['add', 'kind', 'parent'] });
+  const t = backlogDeps([], { config: JIRA_CONFIG, files: { '/repo/packet.md': PACKET } });
+  const code = await run(['create', '--title', 'quiet-sync — outcome', '--body-file', 'packet.md', '--kind', 'Story', '--priority', 'Must', '--status', 'Todo', '--parent', 'PROJ-1', '--blocked-by', 'PROJ-2'], t.deps, { ...PROVIDERS, jira: jira.provider });
+  assert.equal(code, 0, t.stderr());
+  assert.deepEqual(t.json(), { result: 'created', key: 'PROJ-100', label: 'PROJ-100', url: 'https://acme.atlassian.net/browse/PROJ-100' });
+  assert.deepEqual(jira.calls(), [
+    ['create'],
+    ['findTitle', 'quiet-sync — outcome'],
+    ['createIssue', { title: 'quiet-sync — outcome', body: PACKET, fields: { Kind: 'Story', Priority: 'Must' }, parent: 'PROJ-1', blockedBy: ['PROJ-2'] }],
+    ['setField', 'PROJ-100', 'Priority', 'Must'],
+    ['addBlockers', 'PROJ-100', ['PROJ-2']],
+    ['setStatus', 'PROJ-100', 'Todo'],
+  ]);
+  const made = jira.item('PROJ-100');
+  assert.equal(made?.kind, 'Story');
+  assert.equal(made?.parent?.key, 'PROJ-1');
+  assert.ok(jira.onBacklog('PROJ-100'));
+});
+
+test('a retried create that finds its issue sets the Kind with a write of its own, whatever the create could have set', async () => {
+  const jira = fakeProvider({ items: [jiraItem('PROJ-7', { title: 'quiet-sync — outcome', kind: null })], madeAtCreate: ['add', 'kind'] });
+  const t = backlogDeps([], { config: JIRA_CONFIG, files: { '/repo/packet.md': PACKET } });
+  const code = await run(['create', '--title', 'quiet-sync — outcome', '--body-file', 'packet.md', '--kind', 'Story'], t.deps, { ...PROVIDERS, jira: jira.provider });
+  assert.equal(code, 0, t.stderr());
+  assert.equal(t.json().result, 'found');
+  assert.deepEqual(jira.calls().slice(2), [
+    ['readItem', 'PROJ-7'],
+    ['addToBacklog', 'PROJ-7'],
+    ['setField', 'PROJ-7', 'Kind', 'Story'],
+  ]);
 });
 
 test('create --parent with a GitHub key is not-found on a backlog provider with Jira-style keys, and builds no adapter', async () => {
