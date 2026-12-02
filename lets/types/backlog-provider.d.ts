@@ -12,7 +12,13 @@
 //
 // An item is named by its key, a string only its backlog provider reads,
 // and shown to a person by its label, as the backlog provider writes it.
-// lets never takes a key apart.
+// lets never takes a key apart. lets counts two issues as the same only
+// when their keys and their labels both match, as in waves and in a
+// shaping write's parent and blockers. So give an issue the same key and
+// label in every answer, the label parseKey gives included, and give an
+// issue in another repository or project a label that differs from any
+// issue of this backlog with the same key: GitHub, for one, labels issue 12
+// of this repository #12, and issue 12 of another other/repo#12.
 //
 // lets loads the module for every lets backlog command, --help included,
 // and calls parseKey for each key typed. So loading the module and calling
@@ -70,7 +76,8 @@ export type Candidate = {
 };
 
 export type Ref = { key: string; label: string; title: string };
-// A related issue, which can sit in another repository: its URL names it.
+// A related issue, which can sit in another repository. Its key and label
+// name it, by the rule at the top of this file; its url is its address.
 export type Related = Ref & { url: string };
 
 // One issue, as the adapter reads it. A field the backlog does not set, or
