@@ -32,20 +32,23 @@ lets checks the rest at run time (D3).
   module loads, that its default export is a valid `Provider`, and that
   lets supports its `apiVersion`, which is `1` for now. A plugin that
   fails is `error: unknown-backlog-provider`, and the message names the
-  module and the fault (D13).
+  module and the fault (D13). A usage error still exits 2, and `--help`
+  exits 0 and prints the problem (D26).
 - Lets checks what a plugin's adapter returns before policy uses it:
-  claim IDs are unique safe integers, keys are not empty and have no
-  white space at either end, each `state` is `OPEN` or `CLOSED`, and
-  `blockers` keeps the meaning `adapter.ts` gives it. A result that
-  fails is `error: backend-failed` (D3, D13, D18). Lets keeps only the
+  claim IDs are unique safe integers, keys are not empty, have no
+  white space at either end and hold no comma, each `state` is `OPEN`
+  or `CLOSED`, and `blockers` keeps the meaning `adapter.ts` gives it.
+  A result that fails is `error: backend-failed` (D3, D13, D18, D25). Lets keeps only the
   fields the declaration file gives, so a plugin's extra field never
   reaches the output (D19).
 - What a plugin throws becomes lets's own result. Every error from a
   write is a failed write, as with the GitHub adapter, except a coded
-  error from `complete`, which means its read failed (D17).
+  error from `complete`, which means its read failed (D17). The
+  declaration file and the README show `complete`'s two cases (D27).
 - The declaration file and the README state what `claims` must return,
   which lets cannot check from one answer, so that two sessions never
-  both win a claim (D16).
+  both win a claim (D16). How `assignees` and `assignSelf` behave when
+  two sessions race is left to the plugin's author (D23, D24).
 - On Linux and macOS, each command a plugin runs through lets runs in
   a process group of its own, with a deadline from 1 to 2147483647 ms,
   or 60 seconds. At the deadline or an output limit, lets stops the

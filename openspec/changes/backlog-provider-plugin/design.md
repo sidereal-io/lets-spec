@@ -218,10 +218,15 @@ method calls the plugin's, then checks the result:
   plugin's extra field, such as a `bigint` that `JSON.stringify` cannot
   print, or a `result` in what `createIssue` returns, never reaches
   `policy.ts` or the output.
-- **Keys:** every key is a string that is not empty and equals its own
-  `trim()`. This covers candidates and their `blockers`, items,
-  `blockedBy`, `parent`, `subIssues`, search and title results and a
-  created issue (D3).
+- **Keys:** every key is a string that is not empty, equals its own
+  `trim()` and holds no comma. This covers candidates and their
+  `blockers`, items, `blockedBy`, `parent`, `subIssues`, search and
+  title results and a created issue (D3). `keyList` in `commands.ts`
+  splits `--only` and `--blocked-by` at each comma, and assumes no
+  backlog provider's key holds one (`commands.ts:113-117`). Without the
+  comma check, a plugin's key `OPS,42` would work with `item` but split
+  in two in `waves --only`, which breaks ADR-025's promise that a key
+  can be passed back as it came (D25).
 - **Claims:** each `id` is `Number.isSafeInteger`, no two share an
   `id` in one answer, and `login` and `token` are strings (D3).
 - **Blockers:** the rules the spec lists, checked against the
@@ -265,6 +270,14 @@ plugin throws `Object.assign(new Error(message), { code })`.
 `unknown-backlog-provider` is not one of them: it is about the config,
 not the backend.
 
+A plugin author who reads "throw errors with a `code`" and applies it
+to every failure would turn a failed close into a failed read, though
+the close may have landed. So the declaration file, in its comments on
+`complete`, and the README both show the two cases: throw an error with
+a `code`, such as `backend-failed`, when the read of whether the item
+is done fails; throw a plain `Error` when the close fails or times out
+(D27). A test covers each case.
+
 - *Alternative:* pass `BacklogError` and `WriteFailed` to `create`.
   Rejected: it changes `create`'s signature away from the `Provider`
   that D1 names. Also, a `code` property is how Node's own errors work.
@@ -299,7 +312,11 @@ use.
 It imports nothing and uses no `NodeJS` namespace: a signal is a
 `string`. The comments that explain `free`, `mine`, `blockers` and each
 method move from `adapter.ts` into this file, because plugin authors
-read it. The file types `Item.state`, and the `state` of each
+read it. They are rewritten as they move, so they name no class of
+lets's own: `adapter.ts:102-111` say a write "throws WriteFailed" and
+a failed read "throws BacklogError", which a plugin cannot import. The
+moved comments say which errors to throw in terms of `PluginErrorCode`
+and a plain `Error`, as Decision 7 gives (D27). The file types `Item.state`, and the `state` of each
 `blockedBy` and `subIssues` entry, as `'OPEN' | 'CLOSED'`. gh prints
 those two values, so the GitHub adapter's casts in `github.ts` keep
 working.
@@ -352,7 +369,19 @@ It keeps the existing scenario's three names.
 `run` in `commands.ts` selects the provider before it parses the
 command, so the help can name it (`commands.ts:140-150`). Selecting a
 plugin loads it. So every `lets backlog` command loads the plugin:
-`--help`, `key` and a call that fails to parse included. Lets cannot
+`--help`, `key` and a call that fails to parse included.
+
+A plugin that cannot be used keeps the exit codes `run` already gives a
+selection error (D26). `run` keeps the error until a command has
+parsed (`commands.ts:140-150`). A parse error then returns 2 with
+nothing on stdout (`commands.ts:309-315`). `--help` prints the problem
+in the help, through `backlogHelp`, and exits 0 (`commands.ts:95-98`).
+Only a command whose arguments parse returns `unknown-backlog-provider`
+and exit 1. The spec says so, and task 2.3 tests the usage error and the
+help with a plugin that throws at load. No code in `run` changes for
+this.
+
+Lets cannot
 stop a module's top-level code, so the contract states the rules
 instead. The declaration file and the README say that loading the
 module and `parseKey` do no backend work and write nothing to stdout,
@@ -386,6 +415,14 @@ the fake plugin, sharing its state, and asserts that exactly one gets
 `code: 'backend-failed'` and asserts the error, exit 1 and no write.
 No skill changes.
 
+The rules cover `claims` only. They say nothing of `assignees` or of
+how `assignSelf` and `unassignSelf` treat other assignees, and the
+two-session test does not check who stays assigned. A plugin whose
+`assignees` read lags, or whose backend holds one assignee, such as
+Jira, can still let two sessions win or leave the winner unassigned.
+That is the plugin author's to handle, as the user decided (D23, D24).
+GitHub's `assignees` read is current, and GitHub keeps every assignee.
+
 ## Risks / Trade-offs
 
 - [A committed `.lets/config.yaml` runs repository code on every
@@ -405,6 +442,10 @@ No skill changes.
   sessions both win] → Lets cannot see this. The declaration file and
   the README state the rules (Decision 13), and a read that cannot
   show it saw every claim throws `backend-failed`.
+- [A plugin's `assignees` read lags, or its `assignSelf` replaces the
+  one assignee, and two sessions win or the winner ends unassigned]
+  → Accepted. The contract states no rule for these, and lets cannot
+  see them; the plugin's author owns them (D23, D24, Decision 13).
 - [A plugin logs or connects while it loads, on every command]
   → The declaration file and the README forbid it (Decision 12).
 - [`tsc` 7 refuses `export type … from '….d.ts'`] → The first task

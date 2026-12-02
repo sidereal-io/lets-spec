@@ -12,7 +12,7 @@ description: Architecture decision record (ADR) for checking a backlog provider 
 
 ## Context
 
-`lets backlog` keeps its shared rules apart from each backend's adapter: one module decides what is ready, how work ranks, and whether a claim may go ahead, and it trusts what the adapter returns. Those rules depend on the adapter's contract. A claim is won by the lowest claim ID, so IDs must be unique numbers that compare exactly. An item is named by an opaque key, so a key with stray white space names a different item. Whether an item counts as ready depends on the meaning of its `free`, `mine` and `blockers` fields together. A shipped adapter is tested with lets. A plugin is not: a plugin written in JavaScript skips the type check, and even a typed plugin can return data that breaks a rule the types cannot state, such as two claims with one ID.
+`lets backlog` keeps its shared rules apart from each backend's adapter: one module decides what is ready, how work ranks, and whether a claim may go ahead, and it trusts what the adapter returns. Those rules depend on the adapter's contract. A claim is won by the lowest claim ID, so IDs must be unique numbers that compare exactly. An item is named by an opaque key, so a key with stray white space names a different item, and a key with a comma splits in two when it is passed back in a list of keys. Whether an item counts as ready depends on the meaning of its `free`, `mine` and `blockers` fields together. A shipped adapter is tested with lets. A plugin is not: a plugin written in JavaScript skips the type check, and even a typed plugin can return data that breaks a rule the types cannot state, such as two claims with one ID.
 
 ## Decision
 
