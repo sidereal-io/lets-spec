@@ -16,7 +16,7 @@ description: Architecture decision record (ADR) for checking a backlog provider 
 
 ## Decision
 
-Lets wraps each plugin's adapter, and its `parseKey`, in a checking layer. The layer checks each result's shape, keys, claim IDs and the meaning of `blockers` before the shared rules see it. A result that fails is the error `backend-failed`, with a message that names the plugin, the method and the fault. The layer also turns what a plugin throws into lets's own errors, by the error's `code` property, because a plugin cannot import lets's error classes. Shipped providers do not pass through the layer, and the shared rules stay unaware of which adapter they have.
+Lets wraps each plugin's adapter, and its `parseKey`, in a checking layer. The layer checks each result's shape, keys, states, claim IDs and the meaning of `blockers` before the shared rules see it. It then builds each result anew from the declared fields only, so a field the plugin adds never reaches the shared rules or the output. A result that fails is the error `backend-failed`, with a message that names the plugin, the method and the fault. The layer also turns what a plugin throws into lets's own errors, by the error's `code` property, because a plugin cannot import lets's error classes. Every error from a write is a failed write, as with a shipped adapter, except a coded error from `complete`, which means its read failed. Shipped providers do not pass through the layer, and the shared rules stay unaware of which adapter they have.
 
 ## Consequences
 
@@ -26,6 +26,7 @@ Lets wraps each plugin's adapter, and its `parseKey`, in a checking layer. The l
 - Harder: every contract rule the shared rules rely on must also be a check in the layer. A new rule in the shared code needs a new check, or a plugin can break it unseen.
 - Harder: every plugin result is checked, on every call. The cost is small next to a backend read, but it is not zero.
 - Harder: a plugin signals an error by convention, a `code` property, which the type check cannot enforce.
+- Harder: some rules cannot be checked from one answer, such as whether `claims` saw every claim posted before it. The declaration file states them, and a plugin that breaks one can let two sessions both win a claim.
 
 ## Alternatives Considered
 

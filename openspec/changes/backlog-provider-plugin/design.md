@@ -27,10 +27,24 @@
   the children it started. Branch `config-backlog-adapter` (closed PR
   #369) holds the fix: the `group` option in 1a682350 (its type only),
   aefbf523 and 48852ebb.
-- Node resolves an ESM-only package from a chosen folder with
-  `import.meta.resolve(name, parentUrl)`. `createRequire(...).resolve`
-  fails on such a package with `ERR_PACKAGE_PATH_NOT_EXPORTED`. This was
-  checked on Node 24, and lets needs Node 26.
+- On Node 26, `import.meta.resolve(name, parentUrl)` ignores
+  `parentUrl` unless Node runs with `--experimental-import-meta-resolve`,
+  and no launcher of lets passes that flag: `lets/bin/lets`, the
+  `makeWrapper` in `flake.nix` and the `dist` check. A resolve hook
+  registered with `module.registerHooks` can set `parentURL` for one
+  specifier, and it needs no flag. On Node 26.13.1 it found an
+  import-only package under the folder of a config file, and the same
+  lookup without the hook did not. `createRequire(...).resolve` fails on
+  such a package with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+- `policy.ts` and `commands.ts` compare a state with `'OPEN'`
+  (`policy.ts:50`, `commands.ts:219`), and spread the adapter's objects
+  into the output (`policy.ts:52`, `policy.ts:250`).
+- `policy.ts` returns `result: failed` for a write only when the write
+  throws `WriteFailed`. The GitHub adapter turns every failure inside a
+  write, its inner reads included, into `WriteFailed`
+  (`github.ts:84-89`, `github.ts:151-158`). The one exception is
+  `complete`: a failed read of whether the item is done is a
+  `BacklogError`.
 
 ## Goals / Non-Goals
 
@@ -67,7 +81,20 @@
   The fake plugin, `tests/backlog/fixtures/fake-plugin.ts`, imports its
   types only from `lets/types/backlog-provider.d.ts`. It reads what to
   return, faults included, from a JSON file beside it, and logs each
-  method it runs, as the `gh` stand-in does.
+  method it runs, as the `gh` stand-in does. It logs its load and each
+  `parseKey` call apart from the adapter's calls, so a test can tell
+  load, `parseKey` and backend work apart. Two sessions that share its
+  JSON file share its backlog, so a claim race runs through it. When
+  its JSON asks, it adds fields the declaration file does not give,
+  such as a `bigint`, which JSON alone cannot hold.
+- **The fixture runs as JavaScript.** Node refuses to strip types from
+  a file under `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`).
+  So the tests copy the fixture as JavaScript, stripped with Node's
+  `module.stripTypeScriptTypes` at copy time, both as a path and as a
+  package. `tsc --noEmit` type checks the `.ts` source. The package is
+  import-only: its `package.json` exports it under the `import`
+  condition alone. It sits only under the folder of the lets config
+  that names it, so lets can find it from nowhere else.
 - **Existing seams reused:** `tests/lets/io.test.ts` for the process
   group, with the cases from #369. The `dist` check in `flake.nix` for
   the declaration file in the release folder, and for one plugin run
@@ -126,9 +153,18 @@ repository's lets config, the lets config folder for the user's (D10).
 
 - A path is `resolve(base, value)`. Lets checks it exists with
   `io.exists` first, so the message can say "no file at <path>".
-- A package is `import.meta.resolve(value, pathToFileURL(configFile))`.
-  Node then searches `node_modules` from `base` upward, with the
-  `import` condition, as it would for an `import` in a module there.
+- A package is found through a one-off resolve hook. Lets registers a
+  hook with `module.registerHooks` whose `resolve` passes
+  `parentURL: pathToFileURL(configFile)` for that one specifier and
+  leaves every other specifier alone. It calls `import.meta.resolve(value)`,
+  then deregisters the hook in a `finally`. Node then searches
+  `node_modules` from `base` upward, with the `import` condition, as it
+  would for an `import` in a module there. This works with no Node flag,
+  through every launcher.
+- *Alternative:* `import.meta.resolve(value, parentURL)`. Rejected: Node
+  26 ignores the second argument without
+  `--experimental-import-meta-resolve`, so lets would look from its own
+  folder instead.
 - *Alternative:* `createRequire(configFile).resolve(value)`. Rejected:
   it uses the `require` condition, so an ESM-only package fails.
 
@@ -136,7 +172,7 @@ repository's lets config, the lets config folder for the user's (D10).
 
 `Io` gains `resolveModule(specifier, parentPath): string | null` and
 `importModule(url): Promise<unknown>`. `realIo` implements them with
-`import.meta.resolve` and `import()`. In-process tests can then give a
+the resolve hook of Decision 3 and `import()`. In-process tests can then give a
 module without touching the file system, as they give a fake
 `execFile`. Each import error is caught and becomes
 `unknown-backlog-provider`, naming the module and quoting the error's
@@ -173,6 +209,15 @@ method calls the plugin's, then checks the result:
   string. `createIssue`'s `set` holds only `CreatePart` values. A
   missing method on the adapter is found when `create` returns, not
   when a command first calls it.
+- **States:** an item's `state`, and the `state` of each entry of its
+  `blockedBy` and `subIssues`, is `'OPEN'` or `'CLOSED'`. Any other
+  value, such as `'Open'`, would count as closed in `waves` and `item`,
+  so it is a fault.
+- **Plain values:** the layer builds each result anew from the declared
+  fields only, nested objects included, and drops every other field. A
+  plugin's extra field, such as a `bigint` that `JSON.stringify` cannot
+  print, or a `result` in what `createIssue` returns, never reaches
+  `policy.ts` or the output.
 - **Keys:** every key is a string that is not empty and equals its own
   `trim()`. This covers candidates and their `blockers`, items,
   `blockedBy`, `parent`, `subIssues`, search and title results and a
@@ -195,16 +240,25 @@ fake plugin tests drive each one once and the rest stay in the code.
 
 `translateError(error, kind)` maps what a plugin throws:
 
-| Thrown | From a read, or `create` | From a write |
-|---|---|---|
-| An error whose `code` is `no-backlog`, `several-backlogs`, `backend-failed` or `not-found` | `BacklogError` with that code and the error's message | the same |
-| Any other error | `BacklogError('backend-failed', "<module>: <method>: <message>")` | `WriteFailed(<message>)` |
+| Thrown | From a read, or `create` | From `complete` | From any other write |
+|---|---|---|---|
+| An error whose `code` is `no-backlog`, `several-backlogs`, `backend-failed` or `not-found` | `BacklogError` with that code and the error's message | the same | `WriteFailed(<message>)` |
+| Any other error | `BacklogError('backend-failed', "<module>: <method>: <message>")` | `WriteFailed(<message>)` | `WriteFailed(<message>)` |
 
 The writes are `postClaim`, `deleteClaim`, `assignSelf`,
 `unassignSelf`, `setStatus`, `complete`, `createIssue`, `editIssue`,
-`addToBacklog`, `setField`, `setParent` and `addBlockers`. A plugin's
-`complete` that cannot read whether the item is done throws with
-`code: 'backend-failed'`, matching what `adapter.ts` says.
+`addToBacklog`, `setField`, `setParent` and `addBlockers`. Every error a
+write throws is a failed write, with a code or without, as the GitHub
+adapter does: a write's own inner reads fail the write
+(`github.ts:151-158`). So a plugin whose `setStatus` throws
+`code: 'backend-failed'` after the claim is posted gives `claim`'s
+`result: failed`, `write: status` and the claim token, with exit 0, as
+the main spec requires.
+
+`complete` is the one exception, matching what `adapter.ts` says. A
+coded error from it means its read of whether the item is done failed,
+so it stays a `BacklogError` with that code: `complete` writes nothing
+and exits 1. Any other error from `complete` is a failed write.
 
 The declaration file declares `PluginErrorCode`, the four codes. A
 plugin throws `Object.assign(new Error(message), { code })`.
@@ -219,8 +273,15 @@ not the backend.
 
 `pluginExec(io)` returns `execFile(cmd, args, options)` that calls
 `io.execFile` with `group: true`. `timeoutMs` is the plugin's when it is
-a positive finite number, and `60_000` otherwise, matching
-`READ_TIMEOUT_MS`. It passes `cwd`, `env`, `input` and `maxBytes`, and
+a safe integer from 1 to 2_147_483_647, and `60_000` otherwise,
+matching `READ_TIMEOUT_MS`. Node sets a timer above 2_147_483_647 ms to
+1 ms, with only a `TimeoutOverflowWarning`, so a larger deadline would
+end a command almost as soon as it starts.
+
+The guarantee covers Linux and macOS, the platforms `flake.nix` builds
+lets for. Lets makes no promise for Windows: the Windows branch of
+`execInGroup` in aefbf523 comes along with the rest, but no test covers
+it. It passes `cwd`, `env`, `input` and `maxBytes`, and
 drops anything else, such as `killSignal`, which a group stop does not
 use.
 
@@ -238,7 +299,16 @@ use.
 It imports nothing and uses no `NodeJS` namespace: a signal is a
 `string`. The comments that explain `free`, `mine`, `blockers` and each
 method move from `adapter.ts` into this file, because plugin authors
-read it.
+read it. The file types `Item.state`, and the `state` of each
+`blockedBy` and `subIssues` entry, as `'OPEN' | 'CLOSED'`. gh prints
+those two values, so the GitHub adapter's casts in `github.ts` keep
+working.
+
+The file's comments also state the rules the types cannot, which
+Decisions 12 and 13 give: what `claims` must return, and what a plugin
+may do at load and in `parseKey`. They also name the run-time checks a
+plugin that type-checks can still fail, starting with a `description`
+that is not empty.
 
 `lets/src/backlog/adapter.ts` re-exports the shared types with
 `export type { … } from '../../types/backlog-provider.d.ts'` and keeps
@@ -259,10 +329,12 @@ drops it as well.
 In `flake.nix`, `dist` installs `${./lets/types/backlog-provider.d.ts}`
 to `$out/types/backlog-provider.d.ts` with mode 644. The `dist` check
 asserts the file is there and has no `import` and no `/// <reference`
-line. It then runs the bundled `lets backlog key ACME-1` against a tiny
-plugin, once by path and once as a package. This proves that the bundle
-keeps `import.meta.resolve` and `import()` working, which the source
-tests cannot show. The release workflow tars the whole `dist` folder,
+line. It then runs the bundled `lets backlog key ACME-1` against the
+fake plugin, stripped to JavaScript as the tests strip it, once by path
+and once as an import-only package that sits only under the folder of
+the lets config that names it. This proves that the bundle keeps the
+resolve hook, `import.meta.resolve` and `import()` working, which the
+source tests cannot show. The release workflow tars the whole `dist` folder,
 so the file reaches the tarball with no workflow change.
 
 ### 11. Help and messages name the forms a value can take
@@ -275,6 +347,45 @@ backlog provider ships with that name, and no package 'jria' can be
 found from <folder>. The backlog providers this release ships: github.`
 It keeps the existing scenario's three names.
 
+### 12. Lets loads the plugin for every `lets backlog` command
+
+`run` in `commands.ts` selects the provider before it parses the
+command, so the help can name it (`commands.ts:140-150`). Selecting a
+plugin loads it. So every `lets backlog` command loads the plugin:
+`--help`, `key` and a call that fails to parse included. Lets cannot
+stop a module's top-level code, so the contract states the rules
+instead. The declaration file and the README say that loading the
+module and `parseKey` do no backend work and write nothing to stdout,
+and that a plugin writes its diagnostics to stderr. A black-box test
+asserts the whole stdout of `key` and `--help`, and reads the fake
+plugin's log to show that `key` loaded it and called `parseKey`, and
+called nothing else.
+
+- *Alternative:* select the provider after parsing. Rejected: the help
+  could no longer name the provider in use, which the main spec
+  requires.
+
+### 13. What `claims` must return under `apiVersion` 1
+
+Lets elects the lowest claim ID among the claims it reads
+(`policy.ts:95-98`). That is safe only when each read sees every claim
+posted before it. The GitHub adapter reads every comment page
+(`github.ts:251-264`). Lets cannot check this of a plugin from one
+answer, so the declaration file, as doc comments on `claims`, and the
+README's plugin section state the `apiVersion` 1 rules:
+
+- `claims` returns every active claim on the item, by any user,
+  including one posted a moment before.
+- IDs rise in the order the backend accepted the posts.
+- A read that cannot show it saw every claim, such as a cached,
+  paged or filtered read, throws an error with `code: 'backend-failed'`.
+
+A black-box test runs two sessions that claim one item at once through
+the fake plugin, sharing its state, and asserts that exactly one gets
+`result: claimed`. A second test has `claims` throw
+`code: 'backend-failed'` and asserts the error, exit 1 and no write.
+No skill changes.
+
 ## Risks / Trade-offs
 
 - [A committed `.lets/config.yaml` runs repository code on every
@@ -284,6 +395,18 @@ It keeps the existing scenario's three names.
 - [esbuild rewrites `import.meta.resolve` or a dynamic `import()` in
   the bundle] → The `dist` check runs a plugin through the bundled
   `lets` (Decision 10).
+- [`module.registerHooks` changes in a later Node] → The black-box
+  tests and the `dist` check both find an import-only package that only
+  the config's folder can reach, so a change fails a check, not a user.
+- [`module.stripTypeScriptTypes` is experimental and prints a warning]
+  → Only the tests and the `dist` check use it, to copy the fixture.
+  Lets itself never calls it.
+- [A plugin's `claims` misses a claim posted a moment before, and two
+  sessions both win] → Lets cannot see this. The declaration file and
+  the README state the rules (Decision 13), and a read that cannot
+  show it saw every claim throws `backend-failed`.
+- [A plugin logs or connects while it loads, on every command]
+  → The declaration file and the README forbid it (Decision 12).
 - [`tsc` 7 refuses `export type … from '….d.ts'`] → The first task
   runs `pnpm test` straight after the move. Fall back to a hand-written
   file and a type equality test (Decision 9, first alternative) if it

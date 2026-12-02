@@ -23,8 +23,11 @@ lets checks the rest at run time (D3).
   - a value that starts with `./` or `../` is a file path, relative to
     the folder of the lets config file that set it (D10);
   - anything else is an npm package name, `@scope/name` included, found
-    as Node would find it from that folder. Lets never installs a
-    package (D10).
+    as Node would find an `import` of it from that folder, with no Node
+    flag. Lets never installs a package (D10, D15).
+- Lets loads the plugin for every `lets backlog` command, `--help`
+  included. Loading it and its `parseKey` must do no backend work and
+  write nothing to stdout (D20).
 - Lets checks a plugin before it runs any backend command: that the
   module loads, that its default export is a valid `Provider`, and that
   lets supports its `apiVersion`, which is `1` for now. A plugin that
@@ -32,20 +35,31 @@ lets checks the rest at run time (D3).
   module and the fault (D13).
 - Lets checks what a plugin's adapter returns before policy uses it:
   claim IDs are unique safe integers, keys are not empty and have no
-  white space at either end, and `blockers` keeps the meaning
-  `adapter.ts` gives it. A result that fails is `error: backend-failed`
-  (D3, D13).
-- Each command a plugin runs through lets runs in a process group of
-  its own, with a deadline. At the deadline or an output limit, lets
-  stops the whole group, not only the command. This takes the two
-  `lets/src/io.ts` fixes from #369 and their tests (D4).
+  white space at either end, each `state` is `OPEN` or `CLOSED`, and
+  `blockers` keeps the meaning `adapter.ts` gives it. A result that
+  fails is `error: backend-failed` (D3, D13, D18). Lets keeps only the
+  fields the declaration file gives, so a plugin's extra field never
+  reaches the output (D19).
+- What a plugin throws becomes lets's own result. Every error from a
+  write is a failed write, as with the GitHub adapter, except a coded
+  error from `complete`, which means its read failed (D17).
+- The declaration file and the README state what `claims` must return,
+  which lets cannot check from one answer, so that two sessions never
+  both win a claim (D16).
+- On Linux and macOS, each command a plugin runs through lets runs in
+  a process group of its own, with a deadline from 1 to 2147483647 ms,
+  or 60 seconds. At the deadline or an output limit, lets stops the
+  whole group, not only the command. This takes the two
+  `lets/src/io.ts` fixes from #369 and their tests (D4, D21).
 - The release tarball holds a TypeScript declaration file,
   `types/backlog-provider.d.ts`, for `Provider`, `Adapter` and the
   shapes they return. A fake plugin in `tests/` is written against that
   same file (D5, D14).
 - The README says how to write a plugin, where to copy the declaration
   file from, and that a plugin which calls a web API itself owns its own
-  timeouts. It warns that lets runs a plugin with your rights, like any
+  timeouts. It gives a minimal example, from the copied declaration
+  file to the JavaScript entry Node imports, and says a path plugin may
+  be a `.ts` file while a package plugin publishes JavaScript (D22). It warns that lets runs a plugin with your rights, like any
   script in the repository, and needs no opt-in (D6, D11).
 - An unknown name such as `jria` is now read as a package name. It
   still fails with `unknown-backlog-provider`, and the message still
@@ -89,5 +103,5 @@ Jira Data Center plugin itself, and mirroring one backlog into another.
 - **Security:** a plugin named in a repository's committed
   `.lets/config.yaml` runs as code with the rights of whoever runs
   `lets backlog`. The README says so (D11).
-- **Dependencies:** none new. Lets loads a plugin with Node's own
-  dynamic `import()`.
+- **Dependencies:** none new. Lets finds a package with Node's own
+  `module.registerHooks` and loads a plugin with dynamic `import()`.

@@ -22,10 +22,10 @@ When the `backlog.provider` in effect starts with `./` or `../` and is not a nam
 - **THEN** stdout holds `"error": "unknown-backlog-provider"` with a `message` that names `./missing.mjs`, `.lets/config.yaml` and the path under `.lets/`, no backend command runs, and the exit code is 1
 
 ### Requirement: A plugin package is found as Node finds it from the lets config's folder
-When the `backlog.provider` in effect is not a name this release ships and does not start with `./` or `../`, lets SHALL read it as the name of an npm package, `@scope/name` included, and SHALL find the package as Node finds an `import` of that name from a module in the folder of the lets config file that set it. Lets SHALL never install a package. When no package of that name can be found, the command SHALL return `unknown-backlog-provider` and exit 1, with a `message` that names the value, the file that set it and each backlog provider this release ships, and SHALL run no command.
+When the `backlog.provider` in effect is not a name this release ships and does not start with `./` or `../`, lets SHALL read it as the name of an npm package, `@scope/name` included, and SHALL find the package as Node finds an `import` of that name from a module in the folder of the lets config file that set it, with the `import` condition. It SHALL find it there with no Node flag, through every way lets is launched, and SHALL not look for it from the folder lets is installed in. Lets SHALL never install a package. When no package of that name can be found, the command SHALL return `unknown-backlog-provider` and exit 1, with a `message` that names the value, the file that set it and each backlog provider this release ships, and SHALL run no command.
 
 #### Scenario: A package installed in the repository
-- **WHEN** `.lets/config.yaml` sets `backlog.provider` to `@acme/lets-jira`, `node_modules/@acme/lets-jira` at the repository root holds a valid plugin, and a user runs `lets backlog ready`
+- **WHEN** `.lets/config.yaml` sets `backlog.provider` to `@acme/lets-jira`, `node_modules/@acme/lets-jira` at the repository root holds a valid plugin whose `package.json` exports it only under the `import` condition, no other folder that Node searches from lets's own files holds that package, and a user runs `lets backlog ready`
 - **THEN** lets loads that package, and stdout holds the plugin's ready issues
 
 #### Scenario: A package that is not installed
@@ -73,6 +73,17 @@ When the plugin passes the checks, every `lets backlog` command SHALL use it as 
 - **WHEN** a valid plugin's `parseKey` reads `ACME-12` as key `ACME-12` and label `ACME-12`, and a user runs `lets backlog key ACME-12`
 - **THEN** stdout holds `{"key":"ACME-12","label":"ACME-12"}`, the plugin's `create` is not called, and the exit code is 0
 
+### Requirement: Lets loads the plugin for every lets backlog command
+When `backlog.provider` names a plugin, every `lets backlog` command SHALL load the plugin before it parses its arguments, so the help can name it: `--help`, `key` and a call whose arguments do not parse included. Lets SHALL call no adapter method for `--help`, for `key`, or for a call whose arguments do not parse. The declaration file and the README SHALL say that loading the module and calling `parseKey` must do no backend work and write nothing to stdout, and that a plugin writes its diagnostics to stderr.
+
+#### Scenario: key loads the plugin and calls only parseKey
+- **WHEN** `.lets/config.yaml` names a valid plugin, and a user runs `lets backlog key ACME-12`
+- **THEN** the plugin's log shows that the module loaded and `parseKey` ran, and that neither `create` nor any adapter method ran, and stdout holds exactly one line, `{"key":"ACME-12","label":"ACME-12"}`
+
+#### Scenario: The help loads the plugin and calls no backend
+- **WHEN** `.lets/config.yaml` names a valid plugin, and a user runs `lets backlog --help`
+- **THEN** the plugin's log shows that the module loaded, and that neither `create` nor any adapter method ran, and the exit code is 0
+
 ### Requirement: Lets checks the keys a plugin returns
 Lets SHALL check every key that the plugin's `parseKey` or adapter returns before its own rules use it: each key SHALL be a string that is not empty and has no white space at either end. This covers the key of each candidate, item, search result, blocker, parent, sub-issue and created issue, and each entry of a candidate's `blockers`. When a key fails, the command SHALL return `backend-failed` and exit 1, with a `message` that names the module, the method and the bad key.
 
@@ -95,6 +106,17 @@ Lets SHALL check each answer of the plugin adapter's `claims` before its own rul
 - **WHEN** a plugin's `claims` returns a claim whose `id` is `2 ** 53`, or `1.5`, or `"7"`, and a user runs `lets backlog claim ACME-12`
 - **THEN** stdout holds `"error": "backend-failed"`, no write runs, and the exit code is 1
 
+### Requirement: The plugin contract states what claims must return
+Lets cannot check from one answer that a plugin's `claims` saw every claim. The declaration file, in its comments on `claims`, and the README's plugin section SHALL state these rules for `apiVersion` 1. `claims` returns every active claim on the item, by any user, including one posted a moment before. Claim IDs rise in the order the backend accepted the posts. A read that cannot show it saw every claim, such as a cached, paged or filtered read, throws an error with `code` `backend-failed`. When a plugin keeps these rules, two sessions that claim one item at once SHALL not both get `"result": "claimed"`.
+
+#### Scenario: Two sessions claim one item through a plugin
+- **WHEN** two sessions run `lets backlog claim ACME-12` at once, through one plugin whose backend both share, on an item nobody has
+- **THEN** exactly one stdout holds `"result": "claimed"`, and the other holds `"result": "taken"` and names the winner's login
+
+#### Scenario: A claims read that cannot show it saw every claim
+- **WHEN** a plugin's `claims` throws an error with `code: "backend-failed"` and message `claims read was incomplete`, and a user runs `lets backlog claim ACME-12`
+- **THEN** stdout holds `"error": "backend-failed"` and `"message": "claims read was incomplete"`, no write runs, and the exit code is 1
+
 ### Requirement: Lets checks that a plugin's candidates keep the meaning of blockers
 Lets SHALL check each candidate a plugin adapter's `listCandidates` returns against the meaning the adapter interface gives `free`, `mine` and `blockers`, before its own rules use it. A candidate SHALL NOT be both `free` and `mine`. A candidate SHALL be `mine` only when the call asked for the started items. A candidate's `blockers` SHALL be `null` when the call asked for neither the blocked nor the started items, and `null` for a `free` candidate. A `blockers` that is not `null`, on a candidate that is not `mine`, SHALL hold at least one key, and the call SHALL have asked for the blocked items. When a candidate fails, the command SHALL return `backend-failed` and exit 1, with a `message` that names the module, the candidate's key and the fault.
 
@@ -111,7 +133,7 @@ Lets SHALL check each candidate a plugin adapter's `listCandidates` returns agai
 - **THEN** stdout holds `"error": "backend-failed"`, and the exit code is 1
 
 ### Requirement: Lets checks the shape of a plugin's results
-Lets SHALL check that each value a plugin's `parseKey`, `create` or adapter method returns has the shape the declaration file gives it, such as a string where a string is due and an array where an array is due, before its own rules use it. A plugin written in JavaScript skips the type check, so this check SHALL hold for it too. When a value fails, the command SHALL return `backend-failed` and exit 1, with a `message` that names the module, the method and the field.
+Lets SHALL check that each value a plugin's `parseKey`, `create` or adapter method returns has the shape the declaration file gives it, such as a string where a string is due and an array where an array is due, before its own rules use it. An item's `state`, and the `state` of each entry of its `blockedBy` and `subIssues`, SHALL be `OPEN` or `CLOSED`. A plugin written in JavaScript skips the type check, so this check SHALL hold for it too. When a value fails, the command SHALL return `backend-failed` and exit 1, with a `message` that names the module, the method and the field. Lets SHALL build each value it uses from the fields the declaration file gives, nested objects included, and SHALL drop every other field, so a field the plugin adds never reaches the output or changes a field lets sets.
 
 #### Scenario: A title that is not a string
 - **WHEN** a plugin's `readItem` returns an item whose `title` is `42`, and a user runs `lets backlog item ACME-12`
@@ -121,8 +143,24 @@ Lets SHALL check that each value a plugin's `parseKey`, `create` or adapter meth
 - **WHEN** a plugin's `create` returns an object with no `claims`, and a user runs `lets backlog claim ACME-12`
 - **THEN** stdout holds `"error": "backend-failed"` with a `message` that names the module and `claims`, and the exit code is 1
 
+#### Scenario: A state that is neither OPEN nor CLOSED
+- **WHEN** a plugin's `readItem` returns an item one of whose `blockedBy` entries has `state` `"Open"`, and a user runs `lets backlog item ACME-12`
+- **THEN** stdout holds `"error": "backend-failed"` with a `message` that names the module, `readItem` and `state`, and the exit code is 1
+
+#### Scenario: waves keeps a plugin's open blocker
+- **WHEN** a plugin's `readItem` returns `ACME-2` with a `blockedBy` entry for `ACME-1` whose `state` is `OPEN`, and a user runs `lets backlog waves --only ACME-1,ACME-2`
+- **THEN** `ACME-2` is in a later wave than `ACME-1`, and the exit code is 0
+
+#### Scenario: A field the declaration file does not give
+- **WHEN** a plugin's `readItem` returns a valid item that also holds a field `jiraId` whose value is a `bigint`, and a user runs `lets backlog item ACME-12`
+- **THEN** stdout holds the item with no `jiraId`, and the exit code is 0
+
+#### Scenario: createIssue returns a result field
+- **WHEN** a plugin's `createIssue` returns a valid created issue that also holds `result: "oops"`, and a user runs `lets backlog create` with a new title
+- **THEN** stdout holds `"result": "created"`, holds no `oops`, and the exit code is 0
+
 ### Requirement: A plugin's errors are reported as lets backlog's own
-When a plugin's `create` or an adapter method that reads throws an error whose `code` is `no-backlog`, `several-backlogs`, `backend-failed` or `not-found`, the command SHALL return that `error`, with the error's message as its `message`, and exit 1. Any other error a read throws SHALL be `backend-failed`, with a `message` that names the module and holds the error's message. When an adapter method that writes throws an error with one of those codes, the command SHALL return that `error` too. Any other error a write throws SHALL be a failed write, reported as *lets-backlog* reports a failed write, with the error's message.
+When a plugin's `create` or an adapter method that reads throws an error whose `code` is `no-backlog`, `several-backlogs`, `backend-failed` or `not-found`, the command SHALL return that `error`, with the error's message as its `message`, and exit 1. Any other error a read throws SHALL be `backend-failed`, with a `message` that names the module and holds the error's message. Every error an adapter method that writes throws, with a `code` or without, SHALL be a failed write, reported as *lets-backlog* reports a failed write, with the error's message. The one exception is `complete`: an error with one of those codes means its read of whether the item is done failed, so the command SHALL return that `error` and exit 1, as *lets-backlog* says for that read.
 
 #### Scenario: A read reports not-found
 - **WHEN** a plugin's `readItem` throws an error with `code: "not-found"` and message `ACME-99 does not exist`, and a user runs `lets backlog item ACME-99`
@@ -136,8 +174,16 @@ When a plugin's `create` or an adapter method that reads throws an error whose `
 - **WHEN** a plugin's `assignSelf` throws `Error('HTTP 403')`, and a user runs `lets backlog claim ACME-12` on an issue nobody has
 - **THEN** stdout holds `"result": "failed"`, `"write": "assign"` and a `message` that holds `HTTP 403`, and the exit code is 0
 
+#### Scenario: A write throws an error with a code after the claim is posted
+- **WHEN** a plugin's `setStatus` throws an error with `code: "backend-failed"` and message `HTTP 503`, and a user runs `lets backlog claim ACME-12` on an issue nobody has
+- **THEN** stdout holds `"result": "failed"`, `"write": "status"`, a `message` that holds `HTTP 503` and the `claim` token, and the exit code is 0
+
+#### Scenario: complete cannot read whether the item is done
+- **WHEN** a plugin's `complete` throws an error with `code: "backend-failed"`, and a user runs `lets backlog complete ACME-12`
+- **THEN** stdout holds `"error": "backend-failed"`, and the exit code is 1
+
 ### Requirement: Each command a plugin runs through lets runs in its own process group, with a deadline
-Each command a plugin runs through the `execFile` that lets gives its `create` SHALL start in a process group of its own, and on Windows as a process tree. It SHALL have the deadline the plugin gives, when that is a positive finite number of milliseconds, and 60 seconds otherwise. At the deadline or at an output limit, lets SHALL stop the whole group or tree, not only the command, before `execFile` returns, and SHALL report the command as timed out or over its output limit. A command that cannot start, including one Node refuses to start, such as an empty program name or an argument with a NUL byte, SHALL be reported with a `null` exit code and a message, not thrown.
+On Linux and macOS, the platforms lets ships for, each command a plugin runs through the `execFile` that lets gives its `create` SHALL start in a process group of its own. It SHALL have the deadline the plugin gives, when that is a safe integer from 1 to 2147483647 milliseconds, and 60 seconds otherwise. At the deadline or at an output limit, lets SHALL stop the whole group, not only the command, before `execFile` returns, and SHALL report the command as timed out or over its output limit. A command that cannot start, including one Node refuses to start, such as an empty program name or an argument with a NUL byte, SHALL be reported with a `null` exit code and a message, not thrown.
 
 #### Scenario: A child of the command outlives its deadline
 - **WHEN** a plugin runs, through lets, a command that starts a child which would write a file 2 seconds later, and the plugin gives a deadline of 300 milliseconds
@@ -147,17 +193,21 @@ Each command a plugin runs through the `execFile` that lets gives its `create` S
 - **WHEN** a plugin runs a command through lets and gives no `timeoutMs`
 - **THEN** the command's deadline is 60 seconds
 
+#### Scenario: A deadline too large for a timer
+- **WHEN** a plugin runs a command through lets with `timeoutMs` `2147483648`
+- **THEN** the command's deadline is 60 seconds
+
 #### Scenario: A program Node refuses to start
 - **WHEN** a plugin runs, through lets, a command whose program name is empty
 - **THEN** `execFile` returns an exit code of `null` and a message that is not empty, and does not throw
 
 ### Requirement: The release ships a declaration file for plugin authors
-The release tarball SHALL hold `types/backlog-provider.d.ts`, a TypeScript declaration file that declares the default export a plugin gives, with `apiVersion: 1`, and the adapter and every shape its methods take and return, such as candidates, items and claims. The file SHALL import nothing, so an author can copy it alone into a plugin's repository. It SHALL declare the error codes a plugin may throw, and the `execFile` lets gives `create`. A plugin that type-checks against it SHALL pass the checks on its default export.
+The release tarball SHALL hold `types/backlog-provider.d.ts`, a TypeScript declaration file that declares the default export a plugin gives, with `apiVersion: 1`, and the adapter and every shape its methods take and return, such as candidates, items and claims. The file SHALL import nothing, so an author can copy it alone into a plugin's repository. It SHALL declare the error codes a plugin may throw, and the `execFile` lets gives `create`. It SHALL type each `state` as `'OPEN' | 'CLOSED'`. Its comments SHALL name the checks lets makes at run time that the types cannot express: a `description` that is not empty, keys that are not empty and have no white space at either end, claim IDs that are unique safe integers, and the meaning of `free`, `mine` and `blockers`.
 
 #### Scenario: The tarball holds the file
 - **WHEN** the release folder is built
 - **THEN** it holds `types/backlog-provider.d.ts`, and the file has no `import` and no `/// <reference` line
 
 #### Scenario: A plugin written against the file
-- **WHEN** a plugin's source imports its types only from `types/backlog-provider.d.ts`, type-checks, and is named in the lets config
+- **WHEN** a plugin's source imports its types only from `types/backlog-provider.d.ts`, type-checks, has a `description` that is not empty, and is named in the lets config as the JavaScript Node runs
 - **THEN** `lets backlog ready` uses it, and returns no `unknown-backlog-provider`

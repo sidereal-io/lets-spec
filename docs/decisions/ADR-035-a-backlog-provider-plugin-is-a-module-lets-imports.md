@@ -28,6 +28,8 @@ A backlog provider that lets does not ship is a JavaScript module, a backlog pro
 - Harder: the interface is now public. A change that breaks a plugin needs a new `apiVersion`, and lets must say which versions it supports.
 - Harder: lets runs plugin code with the rights of whoever runs `lets backlog`, including a plugin that a repository's committed lets config names. Lets cannot sandbox it. The documentation must say so.
 - Harder: a plugin that calls a web API itself, rather than through lets, owns its own timeouts. Lets cannot stop a call it does not make.
+- Harder: lets loads the plugin for every `lets backlog` command, help included, so it can name the provider in the help. A plugin's load and its `parseKey` must do no backend work and write nothing to stdout, and lets can only document that.
+- Harder: Node finds a package from the lets config's folder only through a resolve hook, because `import.meta.resolve` ignores its parent argument without a flag. A change to Node's hooks would break package plugins, so a release check must find one.
 - Harder: lets must check what a plugin returns at run time, because a plugin written in JavaScript skips the type check, and lets's rules depend on the contract.
 
 ## Alternatives Considered
