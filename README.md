@@ -251,11 +251,17 @@ A minimal path plugin, `.lets/jira-backlog.ts`, beside the copied
 import type { Adapter, ExecFile, Provider } from './backlog-provider.d.ts';
 
 function adapterFor(execFile: ExecFile, cwd: string): Adapter {
-  // A read that fails throws an error with a code.
+  // A read that fails throws an error with a code, even when its output
+  // cannot be read.
+  const failedRead = (message: string) => Object.assign(new Error(message), { code: 'backend-failed' });
   const read = async (args: string[]) => {
     const result = await execFile('acme-jira', [...args, '--json'], { cwd, timeoutMs: 30_000 });
-    if (result.code !== 0) throw Object.assign(new Error(result.stderr || 'acme-jira failed'), { code: 'backend-failed' });
-    return JSON.parse(result.stdout);
+    if (result.code !== 0) throw failedRead(result.stderr || 'acme-jira failed');
+    try {
+      return JSON.parse(result.stdout);
+    } catch {
+      throw failedRead('acme-jira printed output that is not JSON');
+    }
   };
   // A write that fails throws a plain Error.
   const write = async (args: string[]) => {
@@ -269,6 +275,7 @@ function adapterFor(execFile: ExecFile, cwd: string): Adapter {
     async complete(key) {
       // A failed read of whether the item is done throws with a code, from read.
       const { status } = await read(['issue', 'view', key]);
+      if (typeof status !== 'string') throw failedRead(`acme-jira gave ${key} no status`);
       if (status === 'Done') return;
       // A failed close throws a plain Error, from write: it may have landed.
       await write(['issue', 'move', key, 'Done']);
