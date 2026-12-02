@@ -190,6 +190,164 @@ Kind's template: `lets-shape` writes it, and `lets-go` checks it.
 | Review an existing PR as a collaborator | `lets-review-pr` |
 | Set up or check this repository's backlog | `lets-setup-backlog` |
 
+A backlog outside GitHub works through a backlog provider plugin, as
+[A backlog that is not on GitHub](#a-backlog-that-is-not-on-github) says.
+
+### A backlog that is not on GitHub
+
+By default, the backlog is the GitHub Project linked to your repository.
+To keep it somewhere else, such as in Jira, name a **backlog provider
+plugin** in `backlog.provider`. A plugin is a JavaScript module that you
+or your team write. It tells `lets backlog` how to read and change your
+backlog, and nothing more: `lets` still ranks, claims and shapes the work
+by its own rules. A new backlog needs no `lets` release.
+
+`backlog.provider` takes one of three forms, read in this order:
+
+| Value | Example | What `lets` loads |
+|---|---|---|
+| A name this release ships | `github` | That backlog provider. It always wins, even over a file or package of the same name. |
+| A path that starts with `./` or `../` | `./jira-backlog.ts` | The file at that path, from the folder of the lets config file that sets it: `.lets/` for the repository's lets config, `~/.config/lets/` for yours. |
+| An npm package name | `@acme/lets-jira` | The package, found as an `import` in a file in that same folder would find it. `lets` never installs a package. |
+
+Any other value, such as an absolute path, a `file:` URL or `node:fs`,
+stops every `lets backlog` command with
+`error: unknown-backlog-provider`, and so does a plugin that `lets`
+cannot find or load.
+
+> [!WARNING]
+> `lets` runs a plugin with your rights, like any script in the
+> repository. This includes a plugin that a committed `.lets/config.yaml`
+> names: anyone who runs a `lets backlog` command in that repository,
+> `--help` included, runs its code. `lets` asks for no opt-in, so read a
+> plugin before you name it.
+
+**Upgrade note.** Before plugins, `lets` rejected any `backlog.provider`
+value other than `github`. It now reads a value such as `jira` as a
+package name. If a package of that name is installed where `lets` looks,
+`lets` loads it and runs its code before it checks what the package
+exports. Check that your lets configs name only a backlog provider you
+mean to run.
+
+#### Write a backlog provider plugin
+
+1. **Copy the declaration file.** The release tarball holds
+   `types/backlog-provider.d.ts`. Copy it into your plugin's repository.
+   It depends on no other file. It declares everything below, with
+   comments that say what each method must do.
+2. **Export a `Provider`** as the module's default export, with
+   `apiVersion: 1`, a `description` that is not empty, a `parseKey` and
+   a `create`. `create` returns the adapter: the methods that read and
+   change your backend.
+3. **Run the plugin as JavaScript.** A path plugin may be a `.ts` file:
+   Node 26 runs it directly, with its types stripped. A package plugin
+   publishes JavaScript, because Node does not strip types from a file
+   under `node_modules`.
+
+A minimal path plugin, `.lets/jira-backlog.ts`, beside the copied
+`.lets/backlog-provider.d.ts`, for a command-line tool called `acme-jira`:
+
+```ts
+import type { Adapter, ExecFile, Provider } from './backlog-provider.d.ts';
+
+function adapterFor(execFile: ExecFile, cwd: string): Adapter {
+  // A read that fails throws an error with a code.
+  const read = async (args: string[]) => {
+    const result = await execFile('acme-jira', [...args, '--json'], { cwd, timeoutMs: 30_000 });
+    if (result.code !== 0) throw Object.assign(new Error(result.stderr || 'acme-jira failed'), { code: 'backend-failed' });
+    return JSON.parse(result.stdout);
+  };
+  // A write that fails throws a plain Error.
+  const write = async (args: string[]) => {
+    const result = await execFile('acme-jira', args, { cwd, timeoutMs: 30_000 });
+    if (result.timedOut) throw new Error('timed out; the write may have happened');
+    if (result.code !== 0) throw new Error(result.stderr || 'acme-jira failed');
+  };
+  return {
+    readItem: (key) => read(['issue', 'view', key]),
+    assignSelf: (key) => write(['issue', 'assign', key, '--me']),
+    async complete(key) {
+      // A failed read of whether the item is done throws with a code, from read.
+      const { status } = await read(['issue', 'view', key]);
+      if (status === 'Done') return;
+      // A failed close throws a plain Error, from write: it may have landed.
+      await write(['issue', 'move', key, 'Done']);
+    },
+    // ...and every other method the declaration file gives.
+  } as Adapter;
+}
+
+const provider: Provider = {
+  apiVersion: 1,
+  description: 'the backlog is the ACME project in Jira',
+  parseKey: (text) => (/^ACME-[0-9]+$/.test(text) ? { key: text, label: text } : null),
+  create: async ({ execFile }, cwd) => adapterFor(execFile, cwd),
+};
+
+export default provider;
+```
+
+Name it with `backlog.provider: ./jira-backlog.ts` in
+`.lets/config.yaml`. To publish it as a package instead, compile it to
+JavaScript, such as `dist/index.js`, and give the package's
+`package.json` an `exports` entry that Node's `import` finds, such as
+`"exports": { ".": { "import": "./dist/index.js" } }`.
+
+A plugin keeps these rules:
+
+- **Loading and `parseKey` do no backend work.** `lets` loads the plugin
+  for every `lets backlog` command, `--help` included, and calls
+  `parseKey` for each key typed. Neither may call the backend, and
+  neither may write to stdout, which carries the JSON that `lets backlog`
+  prints. Write diagnostics to stderr.
+- **Report a failure with an error.** A read, and `create`, throws an
+  error whose `code` property is `no-backlog`, `several-backlogs`,
+  `backend-failed` or `not-found`; `lets backlog` prints that code and the
+  message. Any other error from a read is `backend-failed`. Every error
+  from a write, with a code or without, is a failed write.
+- **`complete` fails in two ways.** When its read of whether the item is
+  done fails, throw an error with a code: nothing was written. When the
+  close fails or times out, throw a plain `Error`: the close may have
+  landed. The example above shows both.
+- **Say when a write may have happened.** `lets` passes the message on as
+  it is, so when a write times out, say in the message that it may have
+  happened, as the example does.
+- **Give the backlogs with `several-backlogs`.** When more than one backlog
+  may be this repository's, throw the error with a `projects` property, a
+  list of `{ title, url }`, one for each. The skills show it to the user.
+- **`claims` sees every claim.** `lets` elects the claim with the lowest
+  ID. Under `apiVersion` 1, `claims` returns every active claim on the
+  item, by any user, including one posted a moment before. Claim IDs rise
+  in the order the backend accepted the posts. A read that cannot show
+  it saw every claim, such as a cached, paged or filtered read, throws an
+  error with the code `backend-failed`. A plugin that keeps these rules,
+  and whose `assignees` read is current, never lets two sessions both win
+  a claim.
+- **Run commands through the `execFile` that `create` gets.** `lets`
+  runs each command in a process group of its own, with the plugin's
+  `timeoutMs` when it is from 1 to 2147483647 milliseconds, and 60
+  seconds otherwise. At the deadline or the output limit, and when the
+  command exits, `lets` stops every process still in that group, on Linux
+  and macOS. Keep every helper process in the command's group: a process
+  that starts a session of its own, such as with `setsid`, escapes the
+  stop.
+- **Own your timeouts.** `lets` bounds only the commands it runs. A
+  plugin that calls a web API itself, such as with `fetch`, must give
+  each call a deadline of its own, such as `AbortSignal.timeout(30_000)`,
+  or a backend that hangs hangs `lets backlog`.
+
+`lets` checks each plugin before it trusts it. A plugin whose default
+export fails the checks, such as one with an empty `description`, is
+`error: unknown-backlog-provider`. `lets` then checks every value the
+plugin returns against the declaration file. Every key must not be
+empty, have no white space at either end, and hold no comma and no NUL
+character, so it can be passed back. Each claim ID is a safe integer that
+no other claim in the answer shares. Each candidate keeps the meaning that
+the declaration file gives `free`, `mine` and `blockers`. A value that
+fails is `error: backend-failed`, and the message names the plugin, the
+method and the fault. `lets` keeps only the fields the declaration file
+declares, so a field your plugin adds never reaches the output.
+
 ### Collaborator PR review
 
 Invoke `lets-review-pr` with an existing PR URL to review it as a collaborator.
@@ -587,8 +745,18 @@ mode, is `ask` or `auto`, and is optional. `lets-go` reads it through
 
 `backlog` holds the settings for `lets backlog`. `backlog.provider` names
 the backlog provider, the backend that holds the backlog. It is optional,
-and `github`, the only one this release ships, when unset. A name this
-release does not ship stops every `lets backlog` command with
+and `github` when unset. Its value is one of these, read in this order:
+
+- a name this release ships, which is only `github` for now, and always
+  wins;
+- a path that starts with `./` or `../`, from the folder of the lets config
+  file that sets it, to a backlog provider plugin;
+- the npm package name of a backlog provider plugin, found from that same
+  folder.
+
+[A backlog that is not on GitHub](#a-backlog-that-is-not-on-github) says
+how a plugin works and how to write one. A value that names nothing `lets`
+can load stops every `lets backlog` command with
 `error: unknown-backlog-provider`. A repository can set it for every contributor
 in its own lets config, which the next part explains.
 
