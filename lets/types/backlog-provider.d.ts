@@ -13,6 +13,34 @@
 // An item is named by its key, a string only its backlog provider reads,
 // and shown to a person by its label, as the backlog provider writes it.
 // lets never takes a key apart.
+//
+// lets loads the module for every lets backlog command, --help included,
+// and calls parseKey for each key typed. So loading the module and calling
+// parseKey must do no backend work, such as a web call or a command, and
+// must write nothing to stdout, which carries lets backlog's JSON. A plugin
+// writes its diagnostics to stderr.
+//
+// What lets checks at run time. A plugin that type-checks against this
+// file can still fail these checks, and a plugin written in JavaScript
+// skips the type check, so lets checks every value too:
+//   - the default export is an object; apiVersion is the number 1;
+//     description is a string that is not empty; parseKey and create are
+//     functions. Otherwise lets backlog says unknown-backlog-provider.
+//   - each value parseKey, create and each adapter method returns has the
+//     shape declared here, and create returns every adapter method. lets
+//     keeps only the fields declared here, nested objects included, and
+//     drops every other field.
+//   - every key is a string that is not empty, has no white space at
+//     either end, and holds no comma and no NUL character. lets splits a
+//     list of keys, such as --only, at each comma, and a process argument
+//     cannot hold a NUL character, so such a key could not be passed back.
+//   - every state is 'OPEN' or 'CLOSED'.
+//   - claim IDs are safe integers, and no two in one answer are the same.
+//   - each candidate keeps the meaning of free, mine and blockers that the
+//     comments on Candidate and listCandidates give, for the options of
+//     that call.
+// A result that fails is backend-failed, and the message names the module,
+// the method and the fault.
 
 // One item of this repository on the backlog, with its fields. It may be
 // closed. free: it is open, nobody is assigned to it, and no open issue
@@ -54,15 +82,15 @@ export type Item = {
   title: string;
   body: string;
   url: string;
-  state: string;
+  state: 'OPEN' | 'CLOSED';
   kind: string | null;
   priority: string | null;
   size: string | null;
   status: string | null;
   assignees: string[];
-  blockedBy: (Related & { state: string })[];
+  blockedBy: (Related & { state: 'OPEN' | 'CLOSED' })[];
   parent: (Related & { body: string }) | null;
-  subIssues: (Related & { state: string })[];
+  subIssues: (Related & { state: 'OPEN' | 'CLOSED' })[];
 };
 
 // The Status values the claim writes.
@@ -104,12 +132,26 @@ export type Claim = { id: number; login: string; token: string };
 //   not-found:         the key names no item.
 export type PluginErrorCode = 'no-backlog' | 'several-backlogs' | 'backend-failed' | 'not-found';
 
+// An error a plugin throws with one of the codes above.
+export type PluginError = Error & { code: PluginErrorCode };
+
+// The error create throws when more than one backlog may be this
+// repository's. projects lists each one, so the person can choose: lets
+// backlog prints it beside the error and the message, and keeps only the
+// title and url of each entry. An error with this code and no such list is
+// backend-failed.
+export type SeveralBacklogsError = Error & { code: 'several-backlogs'; projects: { title: string; url: string }[] };
+
 // How a plugin reports a failure. A read, and create, throws an error with
 // one of the PluginErrorCode codes; any other error it throws counts as
 // backend-failed. Every error a write throws, with a code or without, is a
 // failed write: lets reports the write as failed, with the error's message,
 // and carries on as its rules say. complete is the one exception: its
 // comments below give its two cases.
+//
+// A write that timed out may still have happened. lets passes the
+// message on as it is, so the error a plugin throws then must say so in
+// its message, such as 'timed out; the write may have happened'.
 
 export type Adapter = {
   // blocked: also read the open, unassigned items that open issues block,
@@ -122,6 +164,16 @@ export type Adapter = {
   // The login of each user assigned to the item.
   assignees(key: string): Promise<string[]>;
   signedInLogin(): Promise<string>;
+  // The active claims on the item. lets elects the claim with the lowest
+  // ID, so under apiVersion 1 this must keep three rules, which lets cannot
+  // check from one answer:
+  //   - it returns every active claim on the item, by any user, including
+  //     one posted a moment before;
+  //   - IDs rise in the order the backend accepted the posts;
+  //   - a read that cannot show it saw every claim, such as a cached, paged
+  //     or filtered read, throws an error with code 'backend-failed'.
+  // A plugin that keeps them, and whose assignees read is current, never
+  // lets two sessions both win a claim.
   claims(key: string): Promise<Claim[]>;
   // The writes. Each throws an error when the write fails or times out.
   postClaim(key: string, token: string): Promise<void>;
@@ -130,7 +182,15 @@ export type Adapter = {
   unassignSelf(key: string): Promise<void>;
   setStatus(key: string, status: Status): Promise<void>;
   // Mark the item done, in the backlog provider's own terms. When it is
-  // done already, write nothing.
+  // done already, write nothing. It fails in two ways, which lets tells
+  // apart by the error's code:
+  //   - the read of whether the item is done fails: throw an error with a
+  //     code, such as Object.assign(new Error('HTTP 503'), { code:
+  //     'backend-failed' }). Nothing was written, and lets backlog says
+  //     that error.
+  //   - the close fails, or times out: throw a plain Error, with no code,
+  //     such as new Error('HTTP 504'). The close may have landed, and lets
+  //     backlog reports a failed write.
   complete(key: string): Promise<void>;
 
   // The shaping primitives. lets decides their order, which issue a title

@@ -221,12 +221,12 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
         title: raw.title as string,
         body: raw.body as string,
         url: raw.url as string,
-        state: raw.state as string,
+        state: raw.state as 'OPEN' | 'CLOSED',
         ...fields(onProject),
         assignees: nodes(raw.assignees).map((user) => user.login as string),
-        blockedBy: nodes(raw.blockedBy).map((b) => ({ ...named(b.number as number, b.url), title: b.title as string, state: b.state as string, url: b.url as string })),
+        blockedBy: nodes(raw.blockedBy).map((b) => ({ ...named(b.number as number, b.url), title: b.title as string, state: b.state as 'OPEN' | 'CLOSED', url: b.url as string })),
         parent,
-        subIssues: nodes(raw.subIssues).map((s) => ({ ...named(s.number as number, s.url), title: s.title as string, url: s.url as string, state: s.state as string })),
+        subIssues: nodes(raw.subIssues).map((s) => ({ ...named(s.number as number, s.url), title: s.title as string, url: s.url as string, state: s.state as 'OPEN' | 'CLOSED' })),
       };
     },
 
