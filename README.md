@@ -244,8 +244,12 @@ mean to run.
    publishes JavaScript, because Node does not strip types from a file
    under `node_modules`.
 
-A minimal path plugin, `.lets/jira-backlog.ts`, beside the copied
-`.lets/backlog-provider.d.ts`, for a command-line tool called `acme-jira`:
+Here is part of a path plugin, `.lets/jira-backlog.ts`, beside the
+copied `.lets/backlog-provider.d.ts`, for a command-line tool called
+`acme-jira`. It shows three of the adapter's methods. It does not run
+until you add the rest: `lets` checks that `create` returns every method
+the declaration file gives, and says `backend-failed` for the first one
+missing. The type check names each method still missing.
 
 ```ts
 import type { Adapter, ExecFile, Provider } from './backlog-provider.d.ts';
@@ -281,7 +285,7 @@ function adapterFor(execFile: ExecFile, cwd: string): Adapter {
       await write(['issue', 'move', key, 'Done']);
     },
     // ...and every other method the declaration file gives.
-  } as Adapter;
+  };
 }
 
 const provider: Provider = {
@@ -294,8 +298,15 @@ const provider: Provider = {
 export default provider;
 ```
 
-Name it with `backlog.provider: ./jira-backlog.ts` in
-`.lets/config.yaml`. To publish it as a package instead, compile it to
+Name it in `.lets/config.yaml`:
+
+```yaml
+version: 4
+backlog:
+  provider: ./jira-backlog.ts
+```
+
+To publish it as a package instead, compile it to
 JavaScript, such as `dist/index.js`, and give the package's
 `package.json` an `exports` entry that Node's `import` finds, such as
 `"exports": { ".": { "import": "./dist/index.js" } }`.
