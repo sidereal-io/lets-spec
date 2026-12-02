@@ -60,7 +60,10 @@ export type Item = {
 // The Status values the claim writes.
 export type Status = 'Todo' | 'In Progress';
 
-// The Project fields a shaping write sets besides Status.
+// The shared fields a shaping write sets besides Status, named as lets
+// names them. Each backlog provider decides how its backend stores them,
+// in createIssue and setField: GitHub, for one, as Project fields of the
+// same names, and Jira would keep the Kind as the issue type.
 export type Field = 'Kind' | 'Priority' | 'Size';
 
 // An issue the backlog provider names: its key, its label and its address.
@@ -126,6 +129,8 @@ export type Adapter = {
   editIssue(key: string, change: { title?: string; body?: string }): Promise<void>;
   // Put an issue on the backlog. On the backlog already, change nothing.
   addToBacklog(key: string): Promise<void>;
+  // Set one shared field of an issue, stored as the backlog provider
+  // stores it.
   setField(key: string, field: Field, value: string): Promise<void>;
   // Make the issue a sub-issue of parent.
   setParent(key: string, parent: string): Promise<void>;
