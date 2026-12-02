@@ -32,8 +32,7 @@ export function show(value: unknown): string {
 
 // The first line of what was thrown, for a message.
 export function firstLine(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error);
-  return text.split('\n')[0];
+  return messageOf(error).split('\n')[0];
 }
 
 // The plugin backlog.provider names, loaded: value is the value as
@@ -277,11 +276,11 @@ function codeOf(error: unknown): PluginCode | null {
   }
 }
 
-// The message of a thrown value, as it is.
+// The message of a thrown value, as it is. Always a string: a value that
+// cannot be read, such as one with no prototype, gives a message that says so.
 function messageOf(error: unknown): string {
   try {
-    if (error instanceof Error) return error.message;
-    const message = (error as { message?: unknown } | null)?.message;
+    const message = error instanceof Error ? error.message : (error as { message?: unknown } | null)?.message;
     return typeof message === 'string' ? message : String(error);
   } catch {
     return 'the error cannot be read';

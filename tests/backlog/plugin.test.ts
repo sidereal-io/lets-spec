@@ -104,6 +104,7 @@ const exporting = (fields: string) => `export default { apiVersion: 1, descripti
 
 const unusable = [
   { name: 'throws while it loads', source: 'throw new Error(\'boom\');\n', named: ['boom'] },
+  { name: 'throws a value with no prototype while it loads', source: 'throw Object.create(null);\n', named: ['cannot be read'] },
   { name: 'has no default export', source: 'export const provider = {};\n', named: ['no default export'] },
   { name: 'has a default export that is not an object', source: 'export default 7;\n', named: ['default export'] },
   { name: 'has apiVersion 2', source: exporting('apiVersion: 2'), named: ['apiVersion', '2', '1'] },
@@ -131,6 +132,13 @@ test('a plugin\'s unsupported apiVersion names the value found and the one this 
   const b = withModule(t, exporting('apiVersion: 2'));
   const out = b.json(await b.lets('ready'));
   assert.equal(out.message, './plugin.mjs: apiVersion is 2, and this release supports apiVersion 1.');
+});
+
+test('a parseKey that throws a value with no prototype is backend-failed, naming the module and parseKey', async (t) => {
+  const b = withModule(t, exporting('parseKey: () => { throw Object.create(null); }'));
+  const result = await b.lets('key', 'ACME-12');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(b.json(result), { error: 'backend-failed', message: './plugin.mjs: parseKey: the error cannot be read' });
 });
 
 test('key loads the plugin and calls only its parseKey, and prints one line', async (t) => {
