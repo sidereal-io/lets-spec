@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Io } from '../io.ts';
 import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, Named, Ref, Related } from './adapter.ts';
-import { BacklogError } from './adapter.ts';
+import { BacklogError, WriteFailed } from './adapter.ts';
 import type { Provider } from './providers.ts';
 
 // npm's rule for a package name, @scope/name included.
@@ -81,8 +81,18 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
       return checkResult(value, 'parseKey', parsed, PARSED);
     },
     async create(io, cwd) {
-      const adapter: unknown = await plugin.create({ execFile: io.execFile }, cwd);
-      return checkedAdapter(adapter, value);
+      let adapter: unknown;
+      try {
+        adapter = await plugin.create({ execFile: io.execFile }, cwd);
+      } catch (error) {
+        throw readError(error, value, 'create');
+      }
+      try {
+        return checkedAdapter(adapter, value);
+      } catch (error) {
+        if (error instanceof BacklogError) throw error;
+        throw new BacklogError('backend-failed', `${value}: create returned an adapter lets cannot read: ${firstLine(error)}`);
+      }
     },
   };
 }
@@ -227,6 +237,51 @@ function checkResult<T>(label: string, method: string, value: unknown, check: Ch
   }
 }
 
+// The codes a plugin's error may carry, as the declaration file gives them.
+const PLUGIN_CODES = ['no-backlog', 'several-backlogs', 'backend-failed', 'not-found'] as const;
+type PluginCode = (typeof PLUGIN_CODES)[number];
+
+// The plugin code a thrown value carries, or null.
+function codeOf(error: unknown): PluginCode | null {
+  try {
+    const code = (error as { code?: unknown } | null)?.code;
+    return PLUGIN_CODES.includes(code as PluginCode) ? code as PluginCode : null;
+  } catch {
+    return null;
+  }
+}
+
+// The message of a thrown value, as it is.
+function messageOf(error: unknown): string {
+  try {
+    if (error instanceof Error) return error.message;
+    const message = (error as { message?: unknown } | null)?.message;
+    return typeof message === 'string' ? message : String(error);
+  } catch {
+    return 'the error cannot be read';
+  }
+}
+
+const PROJECTS = list(object<{ title: string; url: string }>({ title: string, url: string }));
+
+// What a plugin's read, or its create, threw, as lets backlog's own error.
+// An error with a plugin code keeps it and its message, and a
+// several-backlogs error keeps its projects, each built anew from its title
+// and url. Any other error is backend-failed, naming the module (label) and
+// the method.
+function readError(error: unknown, label: string, method: string): BacklogError {
+  const code = codeOf(error);
+  if (code === null) return new BacklogError('backend-failed', `${label}: ${method}: ${messageOf(error)}`);
+  if (code !== 'several-backlogs') return new BacklogError(code, messageOf(error));
+  try {
+    const projects = PROJECTS((error as { projects?: unknown }).projects, 'projects');
+    return new BacklogError(code, messageOf(error), { projects });
+  } catch (fault) {
+    const why = fault instanceof Fault ? fault.message : `projects cannot be read: ${firstLine(fault)}`;
+    return new BacklogError('backend-failed', `${label}: ${method} threw several-backlogs, which must carry projects, a list of { title, url }: ${why}.`);
+  }
+}
+
 // The adapter methods, as the declaration file gives them.
 const READS = ['listCandidates', 'readItem', 'searchTitles', 'assignees', 'signedInLogin', 'claims', 'describe', 'findTitle'] as const;
 const WRITES = ['postClaim', 'deleteClaim', 'assignSelf', 'unassignSelf', 'setStatus', 'complete', 'createIssue', 'editIssue', 'addToBacklog', 'setField', 'setParent', 'addBlockers'] as const;
@@ -246,9 +301,30 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
   }
   const call = (method: string, args: unknown[]) => (plugin[method] as (...args: unknown[]) => unknown).apply(plugin, args);
   const checked = <T>(method: string, value: unknown, check: Check<T>): T => checkResult(label, method, value, check);
-  const read = async <T>(method: string, args: unknown[], check: Check<T>): Promise<T> => checked(method, await call(method, args), check);
-  const write = async (method: string, args: unknown[]): Promise<void> => {
-    await call(method, args);
+  // A write that returns nothing: whatever the plugin returned is dropped.
+  const done = async (written: Promise<unknown>): Promise<void> => {
+    await written;
+  };
+  // A read: what it throws is lets backlog's own error.
+  const read = async <T>(method: string, args: unknown[], check: Check<T>): Promise<T> => {
+    let value: unknown;
+    try {
+      value = await call(method, args);
+    } catch (error) {
+      throw readError(error, label, method);
+    }
+    return checked(method, value, check);
+  };
+  // A write: whatever it throws, with a code or without, is a failed write,
+  // with the error's message. complete is the one exception: an error with
+  // a plugin code means its read of whether the item is done failed.
+  const write = async (method: string, args: unknown[]): Promise<unknown> => {
+    try {
+      return await call(method, args);
+    } catch (error) {
+      if (method === 'complete' && codeOf(error) !== null) throw readError(error, label, method);
+      throw new WriteFailed(messageOf(error));
+    }
   };
   return {
     listCandidates: (options) => read('listCandidates', [options], candidatesFor(options)),
@@ -259,17 +335,17 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     claims: (item) => read('claims', [item], CLAIMS),
     describe: () => read('describe', [], BACKLOG),
     findTitle: (title) => read('findTitle', [title], list(RELATED)),
-    postClaim: (item, token) => write('postClaim', [item, token]),
-    deleteClaim: (item, id) => write('deleteClaim', [item, id]),
-    assignSelf: (item) => write('assignSelf', [item]),
-    unassignSelf: (item) => write('unassignSelf', [item]),
-    setStatus: (item, status) => write('setStatus', [item, status]),
-    complete: (item) => write('complete', [item]),
-    createIssue: async (issue) => checked('createIssue', await call('createIssue', [issue]), CREATED),
-    editIssue: (item, change) => write('editIssue', [item, change]),
-    addToBacklog: (item) => write('addToBacklog', [item]),
-    setField: (item, field, value) => write('setField', [item, field, value]),
-    setParent: (item, parent) => write('setParent', [item, parent]),
-    addBlockers: (item, keys) => write('addBlockers', [item, keys]),
+    postClaim: (item, token) => done(write('postClaim', [item, token])),
+    deleteClaim: (item, id) => done(write('deleteClaim', [item, id])),
+    assignSelf: (item) => done(write('assignSelf', [item])),
+    unassignSelf: (item) => done(write('unassignSelf', [item])),
+    setStatus: (item, status) => done(write('setStatus', [item, status])),
+    complete: (item) => done(write('complete', [item])),
+    createIssue: async (issue) => checked('createIssue', await write('createIssue', [issue]), CREATED),
+    editIssue: (item, change) => done(write('editIssue', [item, change])),
+    addToBacklog: (item) => done(write('addToBacklog', [item])),
+    setField: (item, field, value) => done(write('setField', [item, field, value])),
+    setParent: (item, parent) => done(write('setParent', [item, parent])),
+    addBlockers: (item, keys) => done(write('addBlockers', [item, keys])),
   };
 }

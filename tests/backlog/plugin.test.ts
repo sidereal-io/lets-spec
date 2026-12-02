@@ -291,3 +291,73 @@ test('candidates that keep the meaning of blockers pass, and ready applies its r
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-1', 'ACME-2', 'ACME-4']);
 });
+
+test('a plugin that finds several backlogs keeps the projects, each with its title and url only', async (t) => {
+  const projects = [{ title: 'Ops', url: 'https://jira.example/ops', id: 1 }, { title: 'Web', url: 'https://jira.example/web' }];
+  const p = withPlugin(t, { throws: { create: { message: '2 boards match', code: 'several-backlogs', projects } } });
+  const result = await p.lets('where');
+  assert.equal(result.code, 1, result.output);
+  assert.equal(result.stdout, '{"error":"several-backlogs","message":"2 boards match","projects":[{"title":"Ops","url":"https://jira.example/ops"},{"title":"Web","url":"https://jira.example/web"}]}\n');
+});
+
+test('a several-backlogs error with no projects is backend-failed, naming the module and projects', async (t) => {
+  const p = withPlugin(t, { throws: { create: { message: '2 boards match', code: 'several-backlogs' } } });
+  await failsWith(p, ['where'], 'backend-failed', ['./jira.mjs', 'projects']);
+  const bad = withPlugin(t, { throws: { create: { message: '2 boards match', code: 'several-backlogs', projects: [{ title: 'Ops' }] } } });
+  await failsWith(bad, ['where'], 'backend-failed', ['./jira.mjs', 'projects']);
+});
+
+test('a read that throws not-found keeps its code and message', async (t) => {
+  const p = withPlugin(t, { items: {} });
+  const result = await p.lets('item', 'ACME-99');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'not-found', message: 'ACME-99 does not exist' });
+});
+
+test('a read that throws a plain error is backend-failed, naming the module and holding the message', async (t) => {
+  const p = withPlugin(t, { throws: { listCandidates: { message: 'HTTP 503' } } });
+  await failsWith(p, ['ready'], 'backend-failed', ['./jira.mjs', 'HTTP 503']);
+});
+
+test('a write that throws a plain error is a failed write', async (t) => {
+  const p = withPlugin(t, { throws: { assignSelf: { message: 'HTTP 403' } } });
+  const result = await p.lets('claim', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  const out = p.json(result);
+  assert.equal(out.result, 'failed');
+  assert.equal(out.write, 'assign');
+  assert.match(out.message, /HTTP 403/);
+});
+
+test('a write that throws an error with a code after the claim is posted is a failed write, with the claim token', async (t) => {
+  const p = withPlugin(t, { throws: { setStatus: { message: 'HTTP 503', code: 'backend-failed' } } });
+  const result = await p.lets('claim', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  const out = p.json(result);
+  assert.equal(out.result, 'failed');
+  assert.equal(out.write, 'status');
+  assert.match(out.message, /HTTP 503/);
+  assert.equal(out.claim, p.state().claims!['ACME-12'][0].token);
+});
+
+test('complete that cannot read whether the item is done is that error', async (t) => {
+  const p = withPlugin(t, { throws: { complete: { message: 'HTTP 503', code: 'backend-failed' } } });
+  const result = await p.lets('complete', 'ACME-12');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'backend-failed', message: 'HTTP 503' });
+});
+
+test('complete that cannot close the item is a failed write', async (t) => {
+  const p = withPlugin(t, { throws: { complete: { message: 'HTTP 504' } } });
+  const result = await p.lets('complete', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'failed', message: 'HTTP 504' });
+});
+
+test('complete whose close times out through lets\'s execFile is a failed write that may have happened', async (t) => {
+  const p = withPlugin(t, { close: { cmd: 'sleep', args: ['5'], timeoutMs: 300 } });
+  const result = await p.lets('complete', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'failed', message: 'timed out; the write may have happened' });
+  assert.equal(p.state().completed, undefined);
+});
