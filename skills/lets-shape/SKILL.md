@@ -20,7 +20,8 @@ project and selects the right path:
 - [Resume mode](#resume-mode) for unfinished discovery.
 - [Revision mode](#revision-mode) to update an existing map and backlog.
 
-[The Project](#the-project) gives the commands those paths use. Read
+[The backlog](#the-backlog) gives the commands those paths use to write
+issues. Read
 [Glossary handoff](#glossary-handoff) when shaping finishes; it first checks
 whether this run has glossary edits to carry forward.
 
@@ -57,61 +58,98 @@ Read [Plain language](references/plain-language.md) before writing.
 Use it for questions, the discovery map and issue packets. Each must give
 its next reader enough context to decide or act.
 
-## The Project
+## The backlog
 
-Kind, Priority, Size and Status are fields on the GitHub Project linked to
-this repository. Set them only with the `gh project item-edit` commands
-below. Kind is Epic, Story, Bug or Chore. Priority is Must, Should, Could or
-Wont. Size is XS, S, M, L or XL.
+The backlog is the GitHub Project linked to this repository. `lets backlog`
+reads and writes it: run its commands to create or edit an issue, put it on
+the backlog, and set its fields, parent, blockers and assignee. Never run
+`gh` for these writes.
 
-Find the Project first:
+Kind, Priority, Size and Status are fields on the backlog. `lets backlog`
+accepts only these values:
 
-```bash
-gh api graphql -F owner='{owner}' -F name='{repo}' -f query='
-query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    nameWithOwner
-    projectsV2(first: 100) { nodes { number title url closed owner { ... on User { login } ... on Organization { login } } } }
-  }
-  repositoryOwner(login: $owner) {
-    ... on ProjectV2Owner {
-      projectsV2(first: 100) { nodes { number title url closed owner { ... on User { login } ... on Organization { login } } repositories(first: 100) { nodes { nameWithOwner } } } }
-    }
-  }
-}' --jq '.data.repository.nameWithOwner as $repo
-  | {repo: $repo, projects: ([.data.repository.projectsV2.nodes[], (.data.repositoryOwner.projectsV2.nodes[] | select(any(.repositories.nodes[]; .nameWithOwner == $repo)))]
-      | map(select(.closed | not) | {number, title, url, owner: .owner.login}) | unique_by(.owner, .number))}'
-```
+| Field | Values |
+|---|---|
+| Kind | `Epic`, `Story`, `Bug`, `Chore` |
+| Priority | `Must`, `Should`, `Could`, `Wont` |
+| Size | `XS`, `S`, `M`, `L`, `XL` |
+| Status | `Todo`, `In Progress` |
 
-The query lists the Projects linked to the repository, and the owner's
-Projects that link back to it. A user-owned Project can be missing from the
-repository's own listing for a while after it is linked, so neither list
-alone is enough.
+An issue is shaped when Kind, Priority and Size are set. Status `Todo`
+says nobody has taken it. Give a story, bug or chore `--status Todo`
+whenever you create or reshape it; the Project's workflows and `lets-go`
+move it on from there. The glossary documentation Chore is the sole
+exception: it gets `--assign-self --status 'In Progress'`, as [Set up a
+documentation pull request](#set-up-a-documentation-pull-request) says. An
+epic gets `--kind Epic` and nothing else.
 
-- **One Project:** use its `number` as `<n>`, its `owner` as `<owner>` and
-  its `title` as `<project title>` in every command below. `repo` is the
-  repository, as `owner/name`.
-- **None:** say to run the `lets-setup-backlog` skill, and stop.
-- **Two or more:** list each one's title and URL, ask the user to unlink the
-  extras, and stop. Never pick one yourself.
+### Check the backlog first
 
-Every issue joins the Project when you create it with `--project "<project title>"`. `gh issue create` prints the issue's URL, `<url>`; for an existing
-issue, get it with `gh issue view <i> --json url --jq .url`. Set the fields
-one at a time:
+Before your first question, run `lets backlog where`. It prints one JSON
+object:
 
-```bash
-gh project item-edit <n> --owner <owner> --url <url> --field Kind --value Story
-gh project item-edit <n> --owner <owner> --url <url> --field Priority --value Must
-gh project item-edit <n> --owner <owner> --url <url> --field Size --value S
-gh project item-edit <n> --owner <owner> --url <url> --field Status --value Todo
-```
+- **A result:** keep its `issuesUrl` field, the address of the page that
+  lists the repository's issues. A discovery map links issues through it.
+- **`error: no-backlog`:** say to run the `lets-setup-backlog` skill, and
+  stop.
+- **`error: several-backlogs`:** list each Project's title and URL, from its
+  `projects` field. Ask the user to unlink all but the backlog, and stop.
+  Never pick one yourself.
+- **Any other error,** or a usage error: show its `message` field, or what
+  it printed, and stop.
 
-An issue is shaped when Kind, Priority and Size are set. Status Todo says
-nobody has taken it. The glossary documentation Chore below is the sole
-exception: assign it and set In Progress. Set Todo once, right after the
-other three, whenever you create or reshape a story, bug or chore; the
-Project's workflows and `lets-go` move it on from there. An epic gets a Kind
-and nothing else.
+### Write an issue
+
+Write each issue with one command. The command makes its writes itself, in
+a fixed order, with Status last, so an issue is never Todo before its
+parent and its blockers are set. Write the body to a file in `.workspace/`
+first, and pass the file with `--body-file`. Quote a title or a value that
+holds a space, such as `--status 'In Progress'`.
+
+- **A new issue:** `lets backlog create --title '<title>' --body-file <file> --kind <kind>`,
+  with `--priority <priority>`, `--size <size>`, `--status <status>`,
+  `--parent <key>`, `--blocked-by <key>,<key>` and `--assign-self` as the
+  issue needs them. Before it creates anything, it looks for an issue in
+  this repository with exactly that title, open or closed.
+- **An existing issue:** `lets backlog edit <key>`, with `--title '<title>'`,
+  `--body-file <file>` and the same options as `create`. It writes only
+  what its options name, so a body change alone leaves the title and every
+  field as they are.
+- **An existing issue that is not on the backlog yet:** `lets backlog add <key>`.
+  It sets no field.
+
+`--parent` and `--blocked-by` take issue keys, such as `52` for `#52`.
+
+### Read the result
+
+`create`, `edit` and `add` print a `result` field:
+
+- **`result: created`, `result: edited` or `result: added`:** the write is
+  done. For `create` and `edit`, the `key` field names the issue in later
+  commands, and the `label` field is how to show it to the user, such as
+  `#390`.
+- **`result: found`:** `create` found one issue with exactly that title,
+  and reused it. It kept that issue's title and body, and made the other
+  writes. Tell the user the issue already existed and that lets reused it,
+  naming its `label` field.
+- **`result: several`:** two or more issues have that title, and nothing
+  was written. List the issues in its `issues` field, and ask the user
+  which one is this work. Write nothing until they answer.
+  - When they name one, run `lets backlog edit <key>` on it with every
+    option of the `create` except `--title` and `--body-file`, so the issue
+    keeps its title and body. Then go on with that key, as after
+    `result: found`.
+  - When they name none, ask for another title, and run `create` again
+    with it.
+- **`result: failed`:** a write failed, and the writes after it did not
+  run. Stop. Tell the user which write failed, from its `write` field, and
+  the backend's error, from its `message` field. When the `key` field is
+  present, the issue exists. To retry, run the same command again: a
+  retried `create` finds the issue it made. Never search for the issue
+  yourself, and never create it another way.
+- **An `error` field:** `lets backlog` could not answer, and wrote nothing,
+  such as `error: not-found` for a key that names no issue. Show its
+  `message` field, and stop.
 
 ## The stance
 
@@ -181,8 +219,8 @@ At the start:
    resolve the shared glossary from that root and context. Load ancestor and
    affected-scope glossaries as capabilities emerge, before using their
    terms.
-3. Find the Project, as in [The Project](#the-project). The map's links need
-   the owner and the name from its `repo`.
+3. Check the backlog, as [Check the backlog first](#check-the-backlog-first)
+   says. The map's links need its `issuesUrl` field.
 4. Pick the path. The input is what the user, or the skill that runs this
    one, brings: an idea in words, a file, or an issue `#<i>`. The answers
    are those this run already has: the ones the user gave in this session,
@@ -663,15 +701,20 @@ discovery map. Work too large for one issue goes to
 here too, such as `lets-brainstorm` when it splits a story; it gives you the
 issue's parent and what blocks it.
 
-1. **Find or create the issue.** When the user names no issue, search for
-   one first: `gh issue list --state open --search "<words> in:title" --json number,title`. If one matches, ask whether it is the same work. If none
-   does, you create it in step 7. When the input says open issues were
-   already searched and none is the same work, skip the search, and create
-   the issue in step 7. Read a named or confirmed issue with `gh issue view <i> --json title,body,url,parent`. Read its thread as [Issue
+1. **Find or create the issue.** When the user names no issue, search the
+   open issues' titles first: `lets backlog find <words>`. If one in its
+   `issues` field matches, ask whether it is the same work. If none does,
+   you create it in step 7. When the input says open issues were already
+   searched and none is the same work, skip the search, and create the
+   issue in step 7. Read a named or confirmed issue with
+   `lets backlog item <i>`. Read its thread as [Issue
    comments](references/issue-comments.md) says, and show the user the list.
    If the issue has a **Glossary handoff**, recover its recorded checkpoint
-   before continuing or deciding whether this run has glossary edits. An
-   existing issue that is not on the Project yet joins it with `gh project item-add <n> --owner <owner> --url <url>`.
+   before continuing or deciding whether this run has glossary edits. When
+   its `kind` field, its `priority` field, its `size` field and its `status`
+   field are all null, the issue is not on the backlog yet: put it there
+   with `lets backlog add <i>`, and read the result as
+   [Read the result](#read-the-result) says.
 2. **Pick the Kind, and confirm it.** A Bug is something that should work
    and does not. A Chore is work no persona sees, such as a dependency bump,
    a CI fix or a tidy-up. A Story is something a persona can do once it
@@ -710,14 +753,20 @@ issue's parent and what blocks it.
    fold, so one write covers them all. When the user confirms that an
    existing packet stands unchanged, write nothing and leave its Project
    fields as they are. Otherwise write the packet, retaining any existing
-   **Glossary handoff** recovery record when replacing the body. For an
-   existing issue, use `gh issue edit <i> --title "<title>" --body-file <file>`. For a new one, use `gh issue create --title "<title>" --body-file <file> --project "<project title>" [--parent <p>] [--blocked-by <i>,<i>]`. Then set Kind, Priority, Size and Status `Todo`,
-   in that order, with `item-edit`. A Chore and a Bug get a Priority and a
-   Size too.
+   **Glossary handoff** recovery record when replacing the body. Write it
+   with one command, as [Write an issue](#write-an-issue) says:
+   - **An existing issue:** `lets backlog edit <i> --title '<title>' --body-file <file> --kind <kind> --priority <priority> --size <size> --status Todo`.
+   - **A new issue:** `lets backlog create --title '<title>' --body-file <file> --kind <kind> --priority <priority> --size <size> --status Todo`,
+     with `--parent <p>` and `--blocked-by <i>,<i>` when the issue has a
+     parent or blockers, such as those `lets-brainstorm` gives.
+
+   A Chore and a Bug get a Priority and a Size too. Read the result as
+   [Read the result](#read-the-result) says, and go on with its `key`
+   field.
 8. **Fetch the thread again**, even when the first fetch found nothing to
    ask about. Show and ask about each comment that is new or edited since
    the last fetch. When a yes changes the body, confirm it and write it with
-   `gh issue edit <i> --body-file <file>`. Repeat until a fetch finds
+   `lets backlog edit <i> --body-file <file>`. Repeat until a fetch finds
    nothing new.
 9. **Reply**, when this run judged at least one comment. Post one reply, as
    the reference says, with `gh issue comment <i> --body-file <file>`. It
