@@ -156,12 +156,14 @@
                 --prefix PATH : ${lib.makeBinPath [ pkgs.git ]}
             '';
 
-        # The folder the release tarball is made from: the lets bundle and
-        # one release for every flow. Its release.json is the one lets-cli
-        # carries.
+        # The folder the release tarball is made from: the lets bundle, one
+        # release for every flow, and the declaration file a backlog
+        # provider plugin is written against. Its release.json is the one
+        # lets-cli carries.
         dist = pkgs.runCommand "lets-spec-dist" { } ''
           mkdir -p $out/bin $out/releases
           cp ${lets-cli}/libexec/lets $out/bin/lets
+          install -Dm644 ${./lets/types/backlog-provider.d.ts} $out/types/backlog-provider.d.ts
           ${lib.concatMapStringsSep "\n" (flow: "cp -R ${release flow} $out/releases/${flow}") (lib.attrNames flows)}
           cp ${lets-cli}/release.json $out/release.json
         '';
@@ -301,6 +303,11 @@
             [ ! -e ${dist}/resolvers ]
             [ "$(ls ${dist}/releases)" = "${names}" ]
             [ "$(jq -r .openspec ${dist}/release.json)" = "${pkgs.openspec.version}" ]
+            # A plugin author copies the declaration file alone, so it
+            # depends on no other file.
+            [ -f ${dist}/types/backlog-provider.d.ts ]
+            if grep -qE '^[[:space:]]*import[[:space:]]' ${dist}/types/backlog-provider.d.ts; then exit 1; fi
+            if grep -q '/// <reference' ${dist}/types/backlog-provider.d.ts; then exit 1; fi
             mkdir project
             cd project
             git init --quiet
@@ -315,6 +322,22 @@
             # With nothing else installed or configured, the tarball's lets
             # answers as the default, which is part of it.
             [ "$(node ${dist}/bin/lets delegate step instructions --for review-build | jq -r .resolver)" = subagent ]
+            # The bundle finds and loads a backlog provider plugin: the
+            # test's fake plugin, its types stripped, once by path and once
+            # as an import-only package that only the lets config's folder
+            # can reach.
+            strip='const fs = require("node:fs"); fs.writeFileSync(process.argv[2], require("node:module").stripTypeScriptTypes(fs.readFileSync(process.argv[1], "utf8")));'
+            mkdir -p .lets node_modules/@acme/lets-jira
+            node -e "$strip" ${./tests/backlog/fixtures/fake-plugin.ts} .lets/jira.mjs
+            echo '{}' > .lets/fake-plugin.json
+            printf 'version: 4\nbacklog:\n  provider: ./jira.mjs\n' > .lets/config.yaml
+            [ "$(node ${dist}/bin/lets backlog key ACME-1)" = '{"key":"ACME-1","label":"ACME-1"}' ]
+            node -e "$strip" ${./tests/backlog/fixtures/fake-plugin.ts} node_modules/@acme/lets-jira/index.js
+            echo '{}' > node_modules/@acme/lets-jira/fake-plugin.json
+            echo '{"name":"@acme/lets-jira","type":"module","exports":{".":{"import":"./index.js"}}}' > node_modules/@acme/lets-jira/package.json
+            printf "version: 4\nbacklog:\n  provider: '@acme/lets-jira'\n" > .lets/config.yaml
+            [ "$(node ${dist}/bin/lets backlog key ACME-1)" = '{"key":"ACME-1","label":"ACME-1"}' ]
+            grep -q '"event":"parseKey"' node_modules/@acme/lets-jira/fake-plugin.log
             touch "$out"
           '';
 
