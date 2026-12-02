@@ -133,3 +133,100 @@ test('create sends a long body on standard input, never as an argument', async (
   assert.ok(b.calls().every((call) => call.every((arg) => arg.length < 1000)));
   assert.equal((b.state() as RepoState).issues[0].body, long);
 });
+
+// The options of a story create with Status Todo.
+const STORY = ['--title', TITLE, '--body-file', 'packet.md', '--kind', 'Story', '--priority', 'Must', '--size', 'S', '--status', 'Todo'];
+const failing = (args: string, stderr: string): StandInRow => ({ args: args.split(' '), prefix: true, stderr, code: 1 });
+const titled = (repo: RepoState, title: string) => repo.issues.filter((i) => i.title === title);
+
+test('a create run again after its Status write failed finds the issue, sets Status, and makes no second issue', async (t) => {
+  const first = await create(t, STORY, { rows: [failing(`project item-edit 7 --owner acme --url ${URL_390} --field Status`, 'HTTP 502')] });
+  assert.equal(first.out.result, 'failed');
+  assert.equal(first.out.write, 'status');
+  const again = first.b.session([...LOOKUP_ONE, repository()]);
+  const result = await again.lets('create', ...STORY);
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(first.b.json(result), { result: 'found', key: '390', label: '#390', url: URL_390 });
+  assert.equal(indexOf(again.calls(), 'issue', 'create'), -1);
+  const repo = first.b.state() as RepoState;
+  assert.equal(titled(repo, TITLE).length, 1);
+  assert.equal(titled(repo, TITLE)[0].project?.status, 'Todo');
+});
+
+test('a create run again after a timeout finds the issue the title search does not show yet', async (t) => {
+  const state = repoState([repoIssue(390, TITLE, { body: PACKET })], { next: 391, unsearchable: [390] });
+  const { out, calls, repo } = await create(t, STORY, { state });
+  assert.equal(out.result, 'found');
+  assert.equal(out.key, '390');
+  assert.equal(indexOf(calls, 'issue', 'create'), -1);
+  assert.equal(titled(repo, TITLE).length, 1);
+});
+
+test('create finds a closed issue with the same title, writes its fields, and leaves its title and body', async (t) => {
+  const state = repoState([repoIssue(200, TITLE, { state: 'CLOSED', body: 'old body' })]);
+  const { out, calls, issue } = await create(t, STORY, { state });
+  assert.deepEqual(out, { result: 'found', key: '200', label: '#200', url: 'https://github.com/acme/app/issues/200' });
+  const url = 'https://github.com/acme/app/issues/200';
+  assert.deepEqual(writes(calls), [
+    ['project', 'item-add', '7', '--owner', 'acme', '--url', url],
+    field(url, 'Kind', 'Story'),
+    field(url, 'Priority', 'Must'),
+    field(url, 'Size', 'S'),
+    field(url, 'Status', 'Todo'),
+  ]);
+  assert.equal(issue(200).body, 'old body');
+  assert.equal(issue(200).title, TITLE);
+});
+
+test('create returns several, and writes nothing, when two issues have the title', async (t) => {
+  const state = repoState([repoIssue(200, TITLE, { state: 'CLOSED' }), repoIssue(301, TITLE)]);
+  const { out, calls } = await create(t, STORY, { state });
+  assert.equal(out.result, 'several');
+  assert.deepEqual(out.issues.map((i: { key: string }) => i.key).sort(), ['200', '301']);
+  for (const found of out.issues) assert.deepEqual(Object.keys(found).sort(), ['key', 'label', 'title', 'url']);
+  assert.deepEqual(writes(calls), []);
+});
+
+test('a longer title is another issue: create makes a new one', async (t) => {
+  const state = repoState([repoIssue(300, 'quiet-sync — lets sync prints nothing on success, twice')]);
+  const { out, repo } = await create(t, ['--title', 'quiet-sync — lets sync prints nothing', '--body-file', 'packet.md', '--kind', 'Story'], { state });
+  assert.equal(out.result, 'created');
+  assert.equal(repo.issues.length, 2);
+});
+
+test('a title that differs in case is another issue: create makes a new one', async (t) => {
+  const state = repoState([repoIssue(300, TITLE.toUpperCase())]);
+  const { out } = await create(t, STORY, { state });
+  assert.equal(out.result, 'created');
+});
+
+test('create stops with backend-failed, and writes nothing, when the title search fills its limit without the title', async (t) => {
+  const hundred = Array.from({ length: 100 }, (_, i) => ({ number: 1000 + i, title: `${TITLE}, take ${i}`, url: `https://github.com/acme/app/issues/${1000 + i}` }));
+  const search: StandInRow = { args: ['issue', 'list', '--state', 'all', '--search'], prefix: true, stdout: `${JSON.stringify(hundred)}\n` };
+  const { out, calls } = await create(t, STORY, { rows: [search], code: 1 });
+  assert.equal(out.error, 'backend-failed');
+  assert.match(out.message, /title lookup was incomplete/);
+  assert.deepEqual(writes(calls), []);
+});
+
+test('create searches for the title without its double quotes, and still compares the whole title', async (t) => {
+  const quoted = 'say-hi — print "hi"';
+  const state = repoState([repoIssue(200, 'say-hi — print hi')]);
+  const { out, calls } = await create(t, ['--title', quoted, '--body-file', 'packet.md', '--kind', 'Chore'], { state });
+  assert.equal(out.result, 'created');
+  assert.ok(calls.some((call) => call.includes('"say-hi — print hi" in:title')), JSON.stringify(calls));
+});
+
+test('a retried create writes no parent, blocker or assignee already in place', async (t) => {
+  const state = repoState([
+    repoIssue(52, 'Epic: Plugin backlog'), repoIssue(137, 'blocker'), repoIssue(138, 'another blocker'),
+    repoIssue(390, TITLE, { parent: 52, blockedBy: [here(137, 'blocker')], assignees: ['octocat'], project: { kind: 'Story' } }),
+  ], { next: 391 });
+  const { out, calls, issue } = await create(t, [...STORY, '--parent', '52', '--blocked-by', '137,138', '--assign-self'], { state });
+  assert.equal(out.result, 'found');
+  assert.equal(indexOf(calls, 'issue', 'edit', '390', '--parent'), -1);
+  assert.deepEqual(calls.filter((call) => call.includes('--add-blocked-by')), [['issue', 'edit', '390', '--add-blocked-by', '138']]);
+  assert.equal(indexOf(calls, 'issue', 'edit', '390', '--add-assignee'), -1);
+  assert.deepEqual(issue(390).blockedBy.map((b) => b.number), [137, 138]);
+  assert.equal(issue(390).project?.status, 'Todo');
+});
