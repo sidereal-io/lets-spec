@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { runLets } from '../support/lets.ts';
+import { runLets, sharedState, tempDir } from '../support/lets.ts';
 import { itemList, json, LOOKUP_ONE } from './github.ts';
 import { candidate, item, withModule, withPlugin, write } from './plugin.ts';
 
@@ -360,4 +360,31 @@ test('complete whose close times out through lets\'s execFile is a failed write 
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(p.json(result), { result: 'failed', message: 'timed out; the write may have happened' });
   assert.equal(p.state().completed, undefined);
+});
+
+test('two sessions, as two users, that claim one item at once through a plugin have one winner', async (t) => {
+  const gates = sharedState(tempDir(t));
+  const p = withPlugin(t, { hold: { dir: gates.dir, gate: 'assignees' } });
+  const runs = [p.as('alice', 'claim', 'ACME-12'), p.as('bob', 'claim', 'ACME-12')];
+  // Both have read that nobody is assigned before either assigns itself.
+  await gates.waiting('assignees', 2);
+  gates.open('assignees');
+  const out = await Promise.all(runs.map(async (run) => {
+    const result = await run;
+    assert.equal(result.code, 0, result.output);
+    return p.json(result);
+  }));
+  assert.equal(p.methods().filter((method) => method === 'postClaim').length, 2);
+  const winner = out.findIndex((o) => o.result === 'claimed');
+  assert.notEqual(winner, -1, JSON.stringify(out));
+  assert.equal(out.filter((o) => o.result === 'claimed').length, 1, JSON.stringify(out));
+  assert.deepEqual(out[1 - winner], { result: 'taken', assignees: [['alice', 'bob'][winner]] });
+});
+
+test('a claims read that cannot show it saw every claim is that error, and the claim runs no write', async (t) => {
+  const p = withPlugin(t, { throws: { claims: { message: 'claims read was incomplete', code: 'backend-failed' } } });
+  const result = await p.lets('claim', 'ACME-12');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'backend-failed', message: 'claims read was incomplete' });
+  assert.deepEqual(p.methods(), ['claims']);
 });
