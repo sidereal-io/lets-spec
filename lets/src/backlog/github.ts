@@ -92,6 +92,11 @@ function nodes(value: unknown): Record<string, unknown>[] {
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
+// A shaping primitive the GitHub adapter does not have yet.
+async function unbuilt(): Promise<never> {
+  throw new Error('not built yet');
+}
+
 async function findProject(gh: Gh): Promise<{ repo: string; project: Project }> {
   const found = await read(gh, ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${LOOKUP_QUERY}`, '--jq', LOOKUP_JQ]) as { repo: string; projects: Project[] };
   const { repo, projects } = found;
@@ -268,5 +273,14 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       if (state === 'CLOSED') return;
       await write(gh, ['issue', 'close', issue, '--reason', 'completed']);
     },
+
+    describe: unbuilt,
+    findTitle: unbuilt,
+    createIssue: unbuilt,
+    editIssue: unbuilt,
+    addToBacklog: unbuilt,
+    setField: unbuilt,
+    setParent: unbuilt,
+    addBlockers: unbuilt,
   };
 }

@@ -60,6 +60,16 @@ export type Item = {
 // The Status values the claim writes.
 export type Status = 'Todo' | 'In Progress';
 
+// The Project fields a shaping write sets besides Status.
+export type Field = 'Kind' | 'Priority' | 'Size';
+
+// An issue the backlog provider names: its key, its label and its address.
+export type Named = { key: string; label: string; url: string };
+
+// The backlog in use: its title, its address, and the address of the page
+// that lists the repository's issues.
+export type Backlog = { title: string; url: string; issuesUrl: string };
+
 // One active session claim, ordered by the backend's comment ID.
 export type Claim = { id: number; login: string; token: string };
 
@@ -85,6 +95,28 @@ export type Adapter = {
   // done already, write nothing. A failed read of whether it is done throws
   // BacklogError; a failed write throws WriteFailed.
   complete(key: string): Promise<void>;
+
+  // The shaping primitives. policy.ts decides their order, which issue a
+  // title names, and what is already in place.
+  // The backlog in use, with no further backend call.
+  describe(): Promise<Backlog>;
+  // The issues of this repository, open or closed, whose title may be the
+  // title given, including one created a moment before. It may hold others:
+  // policy.ts keeps the exact titles. Throws BacklogError('backend-failed')
+  // when it cannot show that no issue has exactly that title.
+  findTitle(title: string): Promise<Related[]>;
+  // The shaping writes. Each throws WriteFailed, as the writes above do.
+  // Make an issue in this repository with this title and body.
+  createIssue(title: string, body: string): Promise<Named>;
+  // Change an issue's title, its body, or both; leave out what is absent.
+  editIssue(key: string, change: { title?: string; body?: string }): Promise<void>;
+  // Put an issue on the backlog. On the backlog already, change nothing.
+  addToBacklog(key: string): Promise<void>;
+  setField(key: string, field: Field, value: string): Promise<void>;
+  // Make the issue a sub-issue of parent.
+  setParent(key: string, parent: string): Promise<void>;
+  // Mark the issue as blocked by each issue named.
+  addBlockers(key: string, keys: string[]): Promise<void>;
 };
 
 // The backlog cannot answer. code is what lets backlog prints as error.
