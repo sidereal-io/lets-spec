@@ -11,7 +11,7 @@ import { BacklogError } from './adapter.ts';
 import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
 import type { KeyLabel, Shaping } from './policy.ts';
-import { addIssue, claim, complete, itemView, ready, release, shapeIssue } from './policy.ts';
+import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue } from './policy.ts';
 import type { Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
 import { placeWaves, wavePaths } from './waves.ts';
@@ -77,6 +77,10 @@ An item's key names it in commands; its label is how the backlog writes it.
                      and every comment, oldest first, as the backlog holds
                      it. A lastEditedAt is null until an edit; author is
                      null for a deleted account.
+  comment <i> --body-file <file>
+                     { result: posted } | { result: failed, write: comment, message }
+                     posts the file's text as one comment. A failed post
+                     may have landed; a retry would post it twice.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
 unknown-backlog-provider or unsupported. unsupported: the backlog provider
@@ -336,6 +340,13 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .action((text: string) => {
       typed = text;
       work = (adapter, key) => supported(adapter, 'readThread', 'thread')(key);
+    });
+  command('comment', 'post a comment on the issue, from a file')
+    .argument('<i>', 'the item\'s key, such as 136', itemKey)
+    .requiredOption('--body-file <file>', 'a file that holds the comment', bodyFile)
+    .action((text: string, { bodyFile: body }: { bodyFile: string }) => {
+      typed = text;
+      work = (adapter, key) => comment(adapter, supported(adapter, 'postComment', 'comment'), key, body);
     });
 
   try {

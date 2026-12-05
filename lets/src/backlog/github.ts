@@ -394,6 +394,10 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       return threadOf(pages, issue);
     },
 
+    // The body goes on standard input, as in createIssue: its length never
+    // meets the limit of one argument, and no shell reads it.
+    postComment: async (issue, body) => { await write(gh, ['issue', 'comment', issue, '--body-file', '-'], body); },
+
     setField: (issue, field, value) => setProjectField(issue, field, value),
     setParent: async (issue, parent) => { await write(gh, ['issue', 'edit', issue, '--parent', parent]); },
     addBlockers: async (issue, keys) => { await write(gh, ['issue', 'edit', issue, '--add-blocked-by', keys.join(',')]); },

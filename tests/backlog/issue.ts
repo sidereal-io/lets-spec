@@ -1,5 +1,5 @@
 // A stand-in GitHub issue: it answers the gh calls of lets backlog claim,
-// release and complete on one issue, from state the stand-in gh keeps
+// release, complete and comment on one issue, from state the stand-in gh keeps
 // between calls. The stand-in imports this file for each call, so it
 // imports nothing at run time. Not named *.test.ts, so node --test does
 // not run it.
@@ -59,7 +59,7 @@ const fail = (stderr: string): StandInReply => ({ stderr: `${stderr}\n`, code: 1
  * backlog is Project 7 of `acme`, as `data.login`, and changes `state` as
  * GitHub would. A call it does not know exits 127, naming the call.
  */
-export const answerIssue: StandInAnswer = ({ args, state, data }) => {
+export const answerIssue: StandInAnswer = ({ args, state, data, stdin }) => {
   const issue = state as IssueState;
   const { number, login } = data as IssueData;
   const n = String(number);
@@ -70,6 +70,16 @@ export const answerIssue: StandInAnswer = ({ args, state, data }) => {
   if (is('issue', 'view', n, '--json', 'assignees,url')) return json({ assignees: issue.assignees.map((user) => ({ login: user })), url });
   if (is('issue', 'view', n, '--json', 'url')) return json({ url });
   if (is('issue', 'view', n, '--json', 'state')) return json({ state: issue.state });
+  if (is('issue', 'view', n, '--json', 'number,title,body,url,state,assignees,parent,blockedBy,subIssues')) {
+    return json({ number, title: `issue ${n}`, body: '', url, state: issue.state, assignees: issue.assignees.map((user) => ({ login: user })), parent: null, blockedBy: [], subIssues: [] });
+  }
+  if (is('project', 'item-list', PROJECT, '--owner', OWNER, '--format', 'json', '--limit', '500')) return json({ items: [], totalCount: 0 });
+  // A comment posted from standard input, as lets backlog comment posts it.
+  if (is('issue', 'comment', n, '--body-file', '-')) {
+    const comment: Comment = { id: issue.nextId++, body: stdin, user: { login, type: 'User' }, author_association: 'OWNER' };
+    issue.pages.at(-1)!.push(comment);
+    return { stdout: `${url}#issuecomment-${comment.id}\n` };
+  }
   if (is('issue', 'edit', n, '--add-assignee', '@me')) {
     if (!issue.assignees.includes(login)) issue.assignees.push(login);
     return {};
