@@ -452,3 +452,76 @@ test('a plugin with both comment methods reads the thread and posts a comment', 
   assert.deepEqual(p.json(posted), { result: 'posted' });
   assert.deepEqual(p.state().comments, { 'ACME-12': ['lets-shape read this thread.\n'] });
 });
+
+// THREAD with its first comment's fields replaced by `fields`.
+const firstComment = (fields: Record<string, unknown>) => ({ ...THREAD, comments: [{ ...THREAD.comments[0], ...fields }] });
+
+const threadCases: [string, unknown, string][] = [
+  ['a bot flag that is not a boolean', firstComment({ bot: 'no' }), 'comments[0].bot'],
+  ['an empty edit time', { ...THREAD, lastEditedAt: '' }, 'lastEditedAt'],
+  ['a creation time with no time zone', { ...THREAD, createdAt: '2026-11-03T10:00:00' }, 'createdAt'],
+  ['a comment\'s creation time that is a date alone', firstComment({ createdAt: '2026-11-04' }), 'comments[0].createdAt'],
+  ['an author that is neither a string nor null', firstComment({ author: { login: 'alice' } }), 'comments[0].author'],
+  ['comments that are not a list', { ...THREAD, comments: {} }, 'comments'],
+];
+
+for (const [name, thread, field] of threadCases) {
+  test(`a thread with ${name} is backend-failed, naming the module, readThread and ${field}`, async (t) => {
+    const p = withPlugin(t, { threads: { 'ACME-12': thread } });
+    const message = await failsWith(p, ['thread', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'readThread', field]);
+    assert.ok(!message.includes('Split the parser out'), message);
+  });
+}
+
+test('a thread keeps the plugin\'s order, and an offset time zone passes', async (t) => {
+  const later = { ...THREAD.comments[0], url: 'https://jira.example/ACME-12#c2', createdAt: '2026-11-05T09:00:00+01:00', body: 'second' };
+  const earlier = { ...THREAD.comments[0], url: 'https://jira.example/ACME-12#c1', createdAt: '2026-11-04T09:00:00Z', body: 'first' };
+  const p = withPlugin(t, { threads: { 'ACME-12': { ...THREAD, comments: [later, earlier] } } });
+  const result = await p.lets('thread', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).comments.map((c: { body: string }) => c.body), ['second', 'first']);
+});
+
+test('a field the declaration file does not give, on a thread\'s comment, never reaches the output', async (t) => {
+  const p = withPlugin(t, { threads: { 'ACME-12': { ...firstComment({ jiraId: 'ACME-C-1' }), sprint: 7 } } });
+  const result = await p.lets('thread', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.ok(!result.stdout.includes('jiraId'), result.stdout);
+  assert.ok(!result.stdout.includes('sprint'), result.stdout);
+  assert.deepEqual(p.json(result), THREAD);
+});
+
+test('a thread read that throws not-found keeps its code and message', async (t) => {
+  const p = withPlugin(t, { threads: {} });
+  const result = await p.lets('thread', 'ACME-99');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'not-found', message: 'ACME-99 does not exist' });
+});
+
+test('a post on an item that does not exist is not-found, and postComment gets no call', async (t) => {
+  const p = withPlugin(t, { items: {} });
+  write(join(p.repo, 'reply.md'), 'lets-shape read this thread.\n');
+  const result = await p.lets('comment', 'ACME-99', '--body-file', 'reply.md');
+  assert.equal(result.code, 1, result.output);
+  assert.equal(p.json(result).error, 'not-found');
+  assert.deepEqual(p.methods(), ['readItem']);
+});
+
+const postFaults: [string, { message: string; code?: string }][] = [
+  ['a plain error', { message: 'HTTP 403' }],
+  ['an error with a code', { message: 'HTTP 403', code: 'backend-failed' }],
+];
+
+for (const [name, fault] of postFaults) {
+  test(`a post that throws ${name} is a failed write of comment`, async (t) => {
+    const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12') }, throws: { postComment: fault } });
+    write(join(p.repo, 'reply.md'), 'lets-shape read this thread.\n');
+    const result = await p.lets('comment', 'ACME-12', '--body-file', 'reply.md');
+    assert.equal(result.code, 0, result.output);
+    const out = p.json(result);
+    assert.equal(out.result, 'failed');
+    assert.equal(out.write, 'comment');
+    assert.match(out.message, /HTTP 403/);
+    assert.deepEqual(p.methods(), ['readItem', 'postComment']);
+  });
+}
