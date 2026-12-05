@@ -23,7 +23,7 @@
 
 ## 5. Integration [depends-on: 3, 4]
 
-- [ ] 5.1 [medium] Every requirement in this change's specs has a black-box test or, for skill prose, a contract test or a line a reviewer can find; the README, the declaration file and the skills agree on the command names, the field names and `unsupported`; and the project's three checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 5.1 [medium] Every requirement in this change's specs has a black-box test or, for skill prose, a contract test or a line a reviewer can find; the README, the declaration file and the skills agree on the command names, the field names and `unsupported`; and the project's three checks pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test, nix flake check and mise run check passed)
 
 ## Deviations Ledger
 
