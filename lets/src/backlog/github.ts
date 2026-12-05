@@ -2,7 +2,7 @@
 // repository, and lets calls gh for each primitive, with the same commands
 // and limits the skills ran before lets backlog existed.
 import type { Io } from '../io.ts';
-import type { Adapter, Candidate, Claim, Field, Item, Ref, Related, Status } from './adapter.ts';
+import type { Adapter, Candidate, Claim, Field, Item, Ref, Related, Status, Thread, ThreadComment } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
 export const CLAIM_MARKER = 'lets-go claimed this issue.';
@@ -32,6 +32,21 @@ export const LOOKUP_QUERY = `query($owner: String!, $name: String!) {
 export const LOOKUP_JQ = `.data.repository.nameWithOwner as $repo
   | {repo: $repo, projects: ([.data.repository.projectsV2.nodes[], (.data.repositoryOwner.projectsV2.nodes[] | select(any(.repositories.nodes[]; .nameWithOwner == $repo)))]
       | map(select(.closed | not) | {number, title, url, owner: .owner.login}) | unique_by(.owner, .number))}`;
+
+// The comment thread of one issue: its creation time, its body's last edit
+// time, and one page of comments. gh pages it through $endCursor.
+export const THREAD_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      createdAt
+      lastEditedAt
+      comments(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { url author { __typename login } authorAssociation createdAt lastEditedAt body }
+      }
+    }
+  }
+}`;
 
 // The windows the skills read: 500 Project items, and 500 issues from each
 // search: unassigned and unblocked, unassigned and blocked, and assigned to
@@ -97,6 +112,47 @@ function nodes(value: unknown): Record<string, unknown>[] {
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
+type ThreadIssue = {
+  createdAt: string;
+  lastEditedAt: string | null;
+  comments: { pageInfo?: { hasNextPage?: unknown }; nodes?: Record<string, unknown>[] };
+};
+
+// The pages `gh api graphql --paginate --slurp` printed for the thread
+// query, as one Thread. Throws backend-failed when they cannot show that
+// every comment was read: no page, a page without its issue or a boolean
+// hasNextPage, or a last page that does not say hasNextPage: false.
+function threadOf(pages: unknown, issue: string): Thread {
+  const fail = (why: string) => new BacklogError('backend-failed', `The comment thread of #${issue} cannot be shown whole: ${why}.`);
+  if (!Array.isArray(pages) || pages.length === 0) throw fail('gh printed no page');
+  const issues = pages.map((page, i) => {
+    const found = (page as { data?: { repository?: { issue?: unknown } } } | null)?.data?.repository?.issue;
+    if (typeof found !== 'object' || found === null) throw fail(`page ${i + 1} holds no issue`);
+    const { comments } = found as ThreadIssue;
+    if (typeof comments?.pageInfo?.hasNextPage !== 'boolean') throw fail(`page ${i + 1} does not say whether another page follows`);
+    if (!Array.isArray(comments.nodes)) throw fail(`page ${i + 1} holds no comment list`);
+    return found as ThreadIssue;
+  });
+  if (issues.at(-1)!.comments.pageInfo!.hasNextPage !== false) throw fail('the last page says another page follows');
+  const [first] = issues;
+  return {
+    createdAt: first.createdAt,
+    lastEditedAt: first.lastEditedAt ?? null,
+    comments: issues.flatMap(({ comments }) => comments.nodes!).map((c): ThreadComment => {
+      const author = c.author as { __typename?: string; login?: string } | null | undefined;
+      return {
+        url: c.url as string,
+        author: typeof author?.login === 'string' ? author.login : null,
+        bot: author?.__typename === 'Bot',
+        association: c.authorAssociation as string,
+        createdAt: c.createdAt as string,
+        lastEditedAt: (c.lastEditedAt as string | null | undefined) ?? null,
+        body: c.body as string,
+      };
+    }),
+  };
+}
 
 async function findProject(gh: Gh): Promise<{ repo: string; project: Project }> {
   const found = await read(gh, ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${LOOKUP_QUERY}`, '--jq', LOOKUP_JQ]) as { repo: string; projects: Project[] };
@@ -328,6 +384,14 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
         throw new WriteFailed((error as Error).message);
       }
       await write(gh, ['project', 'item-add', String(project.number), '--owner', project.owner, '--url', url]);
+    },
+
+    // GraphQL, not REST: only GraphQL gives the body's and each comment's
+    // last edit time. gh reads every page; a missing issue is not-found.
+    async readThread(issue) {
+      const [owner, name] = repo.split('/');
+      const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${issue}`, '-f', `query=${THREAD_QUERY}`]);
+      return threadOf(pages, issue);
     },
 
     setField: (issue, field, value) => setProjectField(issue, field, value),

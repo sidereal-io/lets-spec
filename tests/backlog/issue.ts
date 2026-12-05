@@ -117,3 +117,16 @@ export const answerIssue: StandInAnswer = ({ args, state, data }) => {
   }
   return { stderr: `gh: the stand-in issue ${n} has no answer for gh ${JSON.stringify(args)}\n`, code: 127 };
 };
+
+/**
+ * Answers the thread query of `lets backlog thread` with the row's `data`,
+ * a reply, when the call's query takes `$endCursor`, which gh needs to read
+ * every page. Any other call exits 127, naming it.
+ */
+export const answerThread: StandInAnswer = ({ args, data }) => {
+  const query = args.find((arg, i) => args[i - 1] === '-f' && arg.startsWith('query='));
+  if (query === undefined || !query.includes('$endCursor')) {
+    return { stderr: `gh: the stand-in thread needs a query that takes $endCursor, got gh ${JSON.stringify(args)}\n`, code: 127 };
+  }
+  return data as StandInReply;
+};
