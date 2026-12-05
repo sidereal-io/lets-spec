@@ -1,0 +1,401 @@
+// A backlog provider plugin, run as a program: the lets config names the
+// fake plugin, copied into the test repository as JavaScript, by a path or
+// as a package, and lets backlog runs through it. The plugin logs its load,
+// each parseKey and each adapter call, so a test sees what ran.
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { runLets, sharedState, tempDir } from '../support/lets.ts';
+import { itemList, json, LOOKUP_ONE } from './github.ts';
+import { candidate, item, withModule, withPlugin, write } from './plugin.ts';
+
+const TWO_STORIES = { candidates: [candidate('ACME-1', { priority: 'Should' }), candidate('ACME-2', { priority: 'Must' })] };
+
+test('a plugin path in the repository\'s lets config is found from .lets/, and ready ranks its candidates by lets\'s rules', async (t) => {
+  const p = withPlugin(t, TWO_STORIES);
+  const inside = join(p.repo, 'src', 'deep');
+  mkdirSync(inside, { recursive: true });
+  const result = await runLets(['backlog', 'ready'], { cwd: inside, env: { XDG_CONFIG_HOME: dirname(dirname(p.configFile)) } });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-2', 'ACME-1']);
+  assert.ok(p.methods().includes('listCandidates'));
+  assert.deepEqual(p.calls(), []);
+});
+
+test('a plugin path in the user\'s lets config is found from the lets config folder', async (t) => {
+  const p = withPlugin(t, TWO_STORIES, { place: { userPath: 'plugins/jira.mjs' } });
+  assert.equal(p.value, '../plugins/jira.mjs');
+  assert.equal(p.dir, join(dirname(dirname(p.configFile)), 'plugins'));
+  const result = await p.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-2', 'ACME-1']);
+  assert.equal(p.log()[0].event, 'load');
+});
+
+test('a plugin path with no file there is unknown-backlog-provider, naming the value, the file and the path', async (t) => {
+  const p = withPlugin(t, {}, { repoConfig: 'version: 4\nbacklog:\n  provider: ./missing.mjs\n' });
+  const result = await p.lets('item', '136');
+  assert.equal(result.code, 1, result.output);
+  const out = p.json(result);
+  assert.equal(out.error, 'unknown-backlog-provider');
+  for (const named of ['./missing.mjs', p.repoConfigFile, join(p.repo, '.lets', 'missing.mjs')]) assert.ok(out.message.includes(named), out.message);
+  assert.deepEqual(p.log(), []);
+  assert.deepEqual(p.calls(), []);
+});
+
+test('a plugin package is found from the folder of the lets config, import-only, with no Node flag', async (t) => {
+  const p = withPlugin(t, TWO_STORIES, { place: { package: '@acme/lets-jira' } });
+  const result = await p.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-2', 'ACME-1']);
+  assert.equal(p.log()[0].event, 'load');
+});
+
+test('a plugin package that is not installed is unknown-backlog-provider, naming the value, the file and github, and runs no command', async (t) => {
+  const p = withPlugin(t, {}, { place: { userPath: 'unused.mjs' } });
+  write(p.configFile, 'version: 4\nbacklog:\n  provider: lets-jira\n');
+  const result = await p.lets('ready');
+  assert.equal(result.code, 1, result.output);
+  const out = p.json(result);
+  assert.equal(out.error, 'unknown-backlog-provider');
+  for (const named of ['lets-jira', p.configFile, 'github']) assert.ok(out.message.includes(named), out.message);
+  assert.deepEqual(p.calls(), []);
+  assert.deepEqual(p.log(), []);
+});
+
+test('an absolute path, a URL or a Node built-in is refused before any module loads', async (t) => {
+  const p = withPlugin(t, TWO_STORIES);
+  const absolute = join(p.dir, 'jira.mjs');
+  for (const value of [absolute, pathToFileURL(absolute).href, 'node:fs', 'lets-jira/provider', '.\\jira.mjs']) {
+    write(p.repoConfigFile, `version: 4\nbacklog:\n  provider: '${value}'\n`);
+    const result = await p.lets('ready');
+    assert.equal(result.code, 1, `${value}\n${result.output}`);
+    const out = p.json(result);
+    assert.equal(out.error, 'unknown-backlog-provider', value);
+    assert.ok(out.message.includes(value), out.message);
+    assert.match(out.message, /starts with \.\/ or \.\.\//, value);
+  }
+  assert.deepEqual(p.log(), []);
+});
+
+test('the help names the plugin in use, the file that set it and its description', async (t) => {
+  const p = withPlugin(t);
+  const result = await p.lets('--help');
+  assert.equal(result.code, 0, result.output);
+  assert.ok(result.stdout.includes(`The backlog provider is ./jira.mjs, set in ${p.repoConfigFile}: the backlog is a fake Jira project.`), result.stdout);
+  assert.match(result.stdout, /path that starts with\s+\.\/ or \.\.\//);
+});
+
+test('a shipped name wins over a package of that name, which never loads', async (t) => {
+  const rows = [...LOOKUP_ONE, itemList([]), { args: ['issue', 'list', '--search'], prefix: true, ...json([]) }];
+  const p = withPlugin(t, TWO_STORIES, { place: { package: 'github' }, rows, repoConfig: 'version: 4\nbacklog:\n  provider: github\n' });
+  const result = await p.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { issues: [] });
+  assert.ok(p.calls().length > 0);
+  assert.deepEqual(p.log(), []);
+});
+
+// A plugin's default export with fields replaced, as a module's source. Its
+// create fails the test's command if it ever runs.
+const exporting = (fields: string) => `export default { apiVersion: 1, description: 'a plugin', parseKey: () => null, create: async () => { throw new Error('create ran'); }, ${fields} };\n`;
+
+const unusable = [
+  { name: 'throws while it loads', source: 'throw new Error(\'boom\');\n', named: ['boom'] },
+  { name: 'throws a value with no prototype while it loads', source: 'throw Object.create(null);\n', named: ['cannot be read'] },
+  { name: 'has no default export', source: 'export const provider = {};\n', named: ['no default export'] },
+  { name: 'has a default export that is not an object', source: 'export default 7;\n', named: ['default export'] },
+  { name: 'has apiVersion 2', source: exporting('apiVersion: 2'), named: ['apiVersion', '2', '1'] },
+  { name: 'has apiVersion "1"', source: exporting('apiVersion: \'1\''), named: ['apiVersion', '"1"'] },
+  { name: 'has no apiVersion', source: exporting('apiVersion: undefined'), named: ['apiVersion'] },
+  { name: 'has an empty description', source: exporting('description: \'\''), named: ['description'] },
+  { name: 'has no parseKey', source: exporting('parseKey: undefined'), named: ['parseKey'] },
+  { name: 'has no create', source: exporting('create: undefined'), named: ['create'] },
+];
+
+for (const { name, source, named } of unusable) {
+  test(`a plugin that ${name} is unknown-backlog-provider, naming the module and the fault, and runs no backend command`, async (t) => {
+    const b = withModule(t, source);
+    const result = await b.lets('ready');
+    assert.equal(result.code, 1, result.output);
+    const out = b.json(result);
+    assert.equal(out.error, 'unknown-backlog-provider');
+    for (const text of [b.value, ...named]) assert.ok(out.message.includes(text), `${text}: ${out.message}`);
+    assert.ok(!out.message.includes('create ran'), out.message);
+    assert.deepEqual(b.calls(), []);
+  });
+}
+
+test('a plugin\'s unsupported apiVersion names the value found and the one this release supports', async (t) => {
+  const b = withModule(t, exporting('apiVersion: 2'));
+  const out = b.json(await b.lets('ready'));
+  assert.equal(out.message, './plugin.mjs: apiVersion is 2, and this release supports apiVersion 1.');
+});
+
+test('a parseKey that throws a value with no prototype is backend-failed, naming the module and parseKey', async (t) => {
+  const b = withModule(t, exporting('parseKey: () => { throw Object.create(null); }'));
+  const result = await b.lets('key', 'ACME-12');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(b.json(result), { error: 'backend-failed', message: './plugin.mjs: parseKey: the error cannot be read' });
+});
+
+test('key loads the plugin and calls only its parseKey, and prints one line', async (t) => {
+  const p = withPlugin(t);
+  const result = await p.lets('key', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.stdout, '{"key":"ACME-12","label":"ACME-12"}\n');
+  assert.deepEqual(p.log().map(({ event, text }) => (text === undefined ? event : `${event} ${text}`)), ['load', 'parseKey ACME-12']);
+});
+
+test('the help and a usage error load the plugin and call no adapter method', async (t) => {
+  const p = withPlugin(t);
+  const help = await p.lets('--help');
+  assert.equal(help.code, 0, help.output);
+  const usage = await p.lets('claim');
+  assert.equal(usage.code, 2, usage.output);
+  assert.equal(usage.stdout, '');
+  assert.deepEqual(p.log().map(({ event }) => event), ['load', 'load']);
+});
+
+test('with a plugin that throws while it loads, a usage error exits 2, the helps exit 0, and a command is unknown-backlog-provider', async (t) => {
+  const b = withModule(t, 'throw new Error(\'boom\');\n');
+  const usage = await b.lets('claim');
+  assert.equal(usage.code, 2, usage.output);
+  assert.equal(usage.stdout, '');
+  const help = await b.lets('--help');
+  assert.equal(help.code, 0, help.output);
+  assert.match(help.stdout, /The backlog provider cannot be used: .*boom/);
+  const readyHelp = await b.lets('ready', '--help');
+  assert.equal(readyHelp.code, 0, readyHelp.output);
+  assert.match(readyHelp.stdout, /^Usage: lets backlog ready/);
+  const ready = await b.lets('ready');
+  assert.equal(ready.code, 1, ready.output);
+  assert.equal(b.json(ready).error, 'unknown-backlog-provider');
+});
+
+// The error lets backlog printed, after checking it exited 1.
+async function failsWith(p: ReturnType<typeof withPlugin>, args: string[], error: string, named: string[]): Promise<string> {
+  const result = await p.lets(...args);
+  assert.equal(result.code, 1, result.output);
+  const out = p.json(result);
+  assert.equal(out.error, error, out.message);
+  for (const text of named) assert.ok(out.message.includes(text), `${text}: ${out.message}`);
+  return out.message;
+}
+
+test('a title that is not a string is backend-failed, naming the module, readItem and title', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { title: 42 }) } });
+  await failsWith(p, ['item', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'readItem', 'title']);
+});
+
+test('an adapter with a method missing is backend-failed when create returns, naming the module and the method', async (t) => {
+  const p = withPlugin(t, { leaveOut: ['claims'] });
+  await failsWith(p, ['claim', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'claims']);
+  assert.deepEqual(p.methods(), []);
+});
+
+test('a state that is neither OPEN nor CLOSED is backend-failed, naming the module, readItem and state', async (t) => {
+  const blocker = { key: 'ACME-1', label: 'ACME-1', title: 'issue ACME-1', url: 'https://jira.example/ACME-1', state: 'Open' };
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { blockedBy: [blocker] }) } });
+  await failsWith(p, ['item', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'readItem', 'state']);
+  const closed = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { state: 'Done' }) } });
+  await failsWith(closed, ['item', 'ACME-12'], 'backend-failed', ['readItem', 'state']);
+});
+
+test('waves keeps a plugin\'s open blocker', async (t) => {
+  const blocker = { key: 'ACME-1', label: 'ACME-1', title: 'issue ACME-1', url: 'https://jira.example/ACME-1', state: 'OPEN' };
+  const p = withPlugin(t, {
+    items: {
+      'ACME-1': item('ACME-1', { body: '- **Relevant code**: `src/a.ts`\n' }),
+      'ACME-2': item('ACME-2', { body: '- **Relevant code**: `src/b.ts`\n', blockedBy: [blocker] }),
+    },
+  });
+  const result = await p.lets('waves', '--only', 'ACME-1,ACME-2');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).waves, [
+    { stories: [{ key: 'ACME-1', label: 'ACME-1', waitsFor: null, reason: null }] },
+    { stories: [{ key: 'ACME-2', label: 'ACME-2', waitsFor: { key: 'ACME-1', label: 'ACME-1' }, reason: 'blocked by ACME-1' }] },
+  ]);
+});
+
+test('a field the declaration file does not give, such as a bigint, never reaches the output', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12') }, extra: ['readItem'] });
+  const result = await p.lets('item', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.ok(!result.stdout.includes('jiraId'), result.stdout);
+  assert.equal(p.json(result).key, 'ACME-12');
+});
+
+test('a result field from createIssue never changes the result lets sets', async (t) => {
+  const created = { key: 'ACME-100', label: 'ACME-100', url: 'https://jira.example/ACME-100', set: [], result: 'oops' };
+  const p = withPlugin(t, { created });
+  write(join(p.repo, 'body.md'), 'The body.\n');
+  const result = await p.lets('create', '--title', 'New work', '--body-file', 'body.md', '--kind', 'Story');
+  assert.equal(result.code, 0, result.output);
+  assert.ok(!result.stdout.includes('oops'), result.stdout);
+  assert.deepEqual(p.json(result), { result: 'created', key: 'ACME-100', label: 'ACME-100', url: 'https://jira.example/ACME-100' });
+});
+
+const keyCases: [string, string, Record<string, unknown>, string[], string[]][] = [
+  ['an empty key from listCandidates', 'ready', { candidates: [candidate('')] }, ['listCandidates'], []],
+  ['a key with a comma from listCandidates', 'ready', { candidates: [candidate('OPS,42')] }, ['listCandidates', 'OPS,42'], []],
+  ['a key with a NUL character from listCandidates', 'ready', { candidates: [candidate('OPS\u000042')] }, ['listCandidates'], []],
+  ['a blocker key with white space from listCandidates', 'ready', { candidates: [candidate('ACME-1', { free: false, blockers: ['ACME-2 '] })] }, ['listCandidates'], []],
+  ['a parent key with white space at one end from readItem', 'item', { items: { 'ACME-12': item('ACME-12', { parent: { key: ' ACME-1', label: 'ACME-1', title: 't', url: 'u', body: '' } }) } }, ['readItem', 'parent.key'], ['ACME-12']],
+  ['a key with a comma from parseKey', 'item', { parsed: { 'ACME-12': { key: 'ACME,12', label: 'ACME-12' } } }, ['parseKey'], ['ACME-12']],
+];
+
+for (const [name, command, fake, named, args] of keyCases) {
+  test(`${name} is backend-failed, naming the module, the method and the key`, async (t) => {
+    const p = withPlugin(t, fake);
+    await failsWith(p, [command, ...args], 'backend-failed', ['./jira.mjs', ...named]);
+  });
+}
+
+const claimCases: [string, unknown[], string[]][] = [
+  ['two claims with one id', [{ id: 7, login: 'alice', token: 'a' }, { id: 7, login: 'bob', token: 'b' }], ['./jira.mjs', 'claims', '7']],
+  ['an id that is not a safe integer', [{ id: 2 ** 53, login: 'alice', token: 'a' }], ['claims', 'id']],
+  ['an id that is not a whole number', [{ id: 1.5, login: 'alice', token: 'a' }], ['claims', 'id']],
+  ['an id that is a string', [{ id: '7', login: 'alice', token: 'a' }], ['claims', 'id']],
+  ['a login that is not a string', [{ id: 7, login: null, token: 'a' }], ['claims', 'login']],
+];
+
+for (const [name, claims, named] of claimCases) {
+  test(`a claims answer with ${name} is backend-failed, and the claim runs no write`, async (t) => {
+    const p = withPlugin(t, { claims: { 'ACME-12': claims as never } });
+    await failsWith(p, ['claim', 'ACME-12'], 'backend-failed', named);
+    assert.deepEqual(p.methods(), ['claims']);
+  });
+}
+
+const blockerCases: [string, Record<string, unknown>, string[]][] = [
+  ['blockers on a free candidate', candidate('ACME-1', { blockers: ['ACME-3'] }), ['--met-blockers', 'ACME-3']],
+  ['blockers nobody asked for', candidate('ACME-1', { free: false, blockers: [] }), []],
+  ['a mine candidate when the started items were not asked for', candidate('ACME-1', { free: false, mine: true }), []],
+  ['a candidate both free and mine', candidate('ACME-1', { mine: true }), ['--started', 'ACME-1']],
+  ['an empty blockers on a candidate that is not mine', candidate('ACME-1', { free: false, blockers: [] }), ['--met-blockers', 'ACME-3']],
+  ['blockers on a candidate that is not mine, when only the started items were asked for', candidate('ACME-1', { free: false, blockers: ['ACME-3'] }), ['--started', 'ACME-9']],
+];
+
+for (const [name, given, options] of blockerCases) {
+  test(`${name} is backend-failed, naming the candidate`, async (t) => {
+    const p = withPlugin(t, { candidates: [given] });
+    await failsWith(p, ['ready', ...options], 'backend-failed', ['./jira.mjs', 'listCandidates', 'ACME-1']);
+  });
+}
+
+test('candidates that keep the meaning of blockers pass, and ready applies its rules to them', async (t) => {
+  const p = withPlugin(t, {
+    candidates: [
+      candidate('ACME-1', { priority: 'Must' }),
+      candidate('ACME-2', { free: false, blockers: ['ACME-3'] }),
+      candidate('ACME-4', { free: false, mine: true, blockers: [], status: 'In Progress' }),
+      candidate('ACME-5', { free: false, blockers: null }),
+    ],
+  });
+  const result = await p.lets('ready', '--met-blockers', 'ACME-3', '--started', 'ACME-4');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-1', 'ACME-2', 'ACME-4']);
+});
+
+test('a plugin that finds several backlogs keeps the projects, each with its title and url only', async (t) => {
+  const projects = [{ title: 'Ops', url: 'https://jira.example/ops', id: 1 }, { title: 'Web', url: 'https://jira.example/web' }];
+  const p = withPlugin(t, { throws: { create: { message: '2 boards match', code: 'several-backlogs', projects } } });
+  const result = await p.lets('where');
+  assert.equal(result.code, 1, result.output);
+  assert.equal(result.stdout, '{"error":"several-backlogs","message":"2 boards match","projects":[{"title":"Ops","url":"https://jira.example/ops"},{"title":"Web","url":"https://jira.example/web"}]}\n');
+});
+
+test('a several-backlogs error with no projects is backend-failed, naming the module and projects', async (t) => {
+  const p = withPlugin(t, { throws: { create: { message: '2 boards match', code: 'several-backlogs' } } });
+  await failsWith(p, ['where'], 'backend-failed', ['./jira.mjs', 'projects']);
+  const bad = withPlugin(t, { throws: { create: { message: '2 boards match', code: 'several-backlogs', projects: [{ title: 'Ops' }] } } });
+  await failsWith(bad, ['where'], 'backend-failed', ['./jira.mjs', 'projects']);
+});
+
+test('a read that throws not-found keeps its code and message', async (t) => {
+  const p = withPlugin(t, { items: {} });
+  const result = await p.lets('item', 'ACME-99');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'not-found', message: 'ACME-99 does not exist' });
+});
+
+test('a read that throws a plain error is backend-failed, naming the module and holding the message', async (t) => {
+  const p = withPlugin(t, { throws: { listCandidates: { message: 'HTTP 503' } } });
+  await failsWith(p, ['ready'], 'backend-failed', ['./jira.mjs', 'HTTP 503']);
+});
+
+test('a write that throws a plain error is a failed write', async (t) => {
+  const p = withPlugin(t, { throws: { assignSelf: { message: 'HTTP 403' } } });
+  const result = await p.lets('claim', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  const out = p.json(result);
+  assert.equal(out.result, 'failed');
+  assert.equal(out.write, 'assign');
+  assert.match(out.message, /HTTP 403/);
+});
+
+test('a write that throws an error with a code after the claim is posted is a failed write, with the claim token', async (t) => {
+  const p = withPlugin(t, { throws: { setStatus: { message: 'HTTP 503', code: 'backend-failed' } } });
+  const result = await p.lets('claim', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  const out = p.json(result);
+  assert.equal(out.result, 'failed');
+  assert.equal(out.write, 'status');
+  assert.match(out.message, /HTTP 503/);
+  assert.equal(out.claim, p.state().claims!['ACME-12'][0].token);
+});
+
+test('complete that cannot read whether the item is done is that error', async (t) => {
+  const p = withPlugin(t, { throws: { complete: { message: 'HTTP 503', code: 'backend-failed' } } });
+  const result = await p.lets('complete', 'ACME-12');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'backend-failed', message: 'HTTP 503' });
+});
+
+test('complete that cannot close the item is a failed write', async (t) => {
+  const p = withPlugin(t, { throws: { complete: { message: 'HTTP 504' } } });
+  const result = await p.lets('complete', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'failed', message: 'HTTP 504' });
+});
+
+test('complete whose close times out through lets\'s execFile is a failed write that may have happened', async (t) => {
+  const p = withPlugin(t, { close: { cmd: 'sleep', args: ['5'], timeoutMs: 300 } });
+  const result = await p.lets('complete', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'failed', message: 'timed out; the write may have happened' });
+  assert.equal(p.state().completed, undefined);
+});
+
+test('two sessions, as two users, that claim one item at once through a plugin have one winner', async (t) => {
+  const gates = sharedState(tempDir(t));
+  const p = withPlugin(t, { hold: { dir: gates.dir, gate: 'assignees' } });
+  const runs = [p.as('alice', 'claim', 'ACME-12'), p.as('bob', 'claim', 'ACME-12')];
+  // Both have read that nobody is assigned before either assigns itself.
+  await gates.waiting('assignees', 2);
+  gates.open('assignees');
+  const out = await Promise.all(runs.map(async (run) => {
+    const result = await run;
+    assert.equal(result.code, 0, result.output);
+    return p.json(result);
+  }));
+  assert.equal(p.methods().filter((method) => method === 'postClaim').length, 2);
+  const winner = out.findIndex((o) => o.result === 'claimed');
+  assert.notEqual(winner, -1, JSON.stringify(out));
+  assert.equal(out.filter((o) => o.result === 'claimed').length, 1, JSON.stringify(out));
+  assert.deepEqual(out[1 - winner], { result: 'taken', assignees: [['alice', 'bob'][winner]] });
+  // The plugin answers claims newest first: the winner posted the lowest ID.
+  const first = p.log().find((entry) => entry.event === 'posted' && entry.id === 1);
+  assert.equal(first?.login, ['alice', 'bob'][winner]);
+});
+
+test('a claims read that cannot show it saw every claim is that error, and the claim runs no write', async (t) => {
+  const p = withPlugin(t, { throws: { claims: { message: 'claims read was incomplete', code: 'backend-failed' } } });
+  const result = await p.lets('claim', 'ACME-12');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'backend-failed', message: 'claims read was incomplete' });
+  assert.deepEqual(p.methods(), ['claims']);
+});

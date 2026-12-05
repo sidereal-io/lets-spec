@@ -17,8 +17,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { ResolverName } from './delegate/config.ts';
 import type { Adapter } from './resolvers/kit/adapter.ts';
 
@@ -42,6 +44,15 @@ export type ExecOptions = {
   timeoutMs?: number;
   maxBytes?: number;
   killSignal?: NodeJS.Signals;
+  // group: the command runs in a process group of its own. When lets stops
+  // it, at timeoutMs, at maxBytes or at Node's own output limit, it stops
+  // every process the command started, not only the program, before
+  // execFile returns. When the command exits first, lets stops every
+  // process still in its group, then returns the command's own result. On
+  // Linux and macOS the whole group gets SIGKILL; on Windows, taskkill /T
+  // stops the program's process tree. A program Node refuses to start has
+  // a null code, as one that cannot start does. killSignal is not used.
+  group?: boolean;
 };
 
 // A process that outlives lets: its stdout and stderr go to files, which
@@ -82,6 +93,14 @@ export type Io = {
   // The user's home folder.
   homedir(): string;
   now(): number;
+  // The URL of the module an import of specifier, a package name, finds
+  // from a module at parentPath, with the import condition, or null when
+  // no package of that name can be found. Throws when the package is there
+  // but cannot be resolved, such as for a broken package.json.
+  resolveModule(specifier: string, parentPath: string): string | null;
+  // The module at url, once it has loaded. Rejects with what the module
+  // threw while it loaded, or why it cannot load.
+  importModule(url: string): Promise<unknown>;
 };
 
 // Everything a command needs from the real world.
@@ -118,6 +137,181 @@ function walk(dir: string, prefix = ''): string[] {
   return found;
 }
 
+// The output limit of each stream when no maxBytes is given, as Node's
+// maxBuffer is in execFile.
+const STREAM_LIMIT = 64 * 1024 * 1024;
+
+// Stops the process group, or on Windows the process tree, that pid leads.
+// Resolves once the signal is sent, or taskkill has finished. Never throws:
+// a group that has already gone needs no stop.
+function stopGroup(pid: number): Promise<void> {
+  if (process.platform === 'win32') {
+    return new Promise((done) => {
+      const taskkill = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      taskkill.on('error', () => done());
+      taskkill.on('close', () => done());
+    });
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // ESRCH: every process of the group has exited.
+  }
+  return Promise.resolve();
+}
+
+// The process groups that execInGroup has started and not yet stopped, by
+// the pid that leads each. A command in a group of its own does not get the
+// terminal's Ctrl-C, and its deadline ends with lets. So when lets is
+// stopped by a signal, it stops these groups first, then stops itself with
+// that signal, as it would with no handler.
+const runningGroups = new Set<number>();
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
+function stopRunningGroups(signal: NodeJS.Signals): void {
+  for (const pid of runningGroups) {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // ESRCH: every process of the group has exited.
+    }
+  }
+  runningGroups.clear();
+  for (const name of STOP_SIGNALS) process.removeListener(name, stopRunningGroups);
+  process.kill(process.pid, signal);
+}
+
+function trackGroup(pid: number): void {
+  if (process.platform === 'win32') return;
+  if (runningGroups.size === 0) for (const name of STOP_SIGNALS) process.on(name, stopRunningGroups);
+  runningGroups.add(pid);
+}
+
+function untrackGroup(pid: number): void {
+  if (!runningGroups.delete(pid) || runningGroups.size > 0) return;
+  for (const name of STOP_SIGNALS) process.removeListener(name, stopRunningGroups);
+}
+
+// execFile with group: the command starts in a process group of its own
+// (on Windows, as usual). Whenever lets stops it, at the timeout or an
+// output limit, the whole group or tree is stopped before this resolves.
+// When the command exits first, whatever is still running in the group is
+// stopped too, even a child that holds the command's output open, before
+// this resolves with the command's own result. Node's execFile does not pass detached on to
+// spawn, so this spawns itself. Results match execFile's.
+function execInGroup(
+  cmd: string,
+  args: string[],
+  { cwd, env, input, timeoutMs, maxBytes }: Pick<ExecOptions, 'cwd' | 'env' | 'input' | 'timeoutMs' | 'maxBytes'>,
+): Promise<ExecResult> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The pid that leads the group, once the command has started.
+    let leader: number | undefined;
+    const finish = (result: ExecResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (leader !== undefined) untrackGroup(leader);
+      resolve(result);
+    };
+    // spawn throws, rather than emits error, for a program or argument it
+    // refuses, such as an empty program or a NUL byte: code is null too.
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(cmd, args, { cwd, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    } catch (error) {
+      finish({ stdout: '', stderr: (error as Error).message, code: null });
+      return;
+    }
+    leader = child.pid;
+    if (leader !== undefined) trackGroup(leader);
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    const sizes = { out: 0, err: 0 };
+    const stop = async (reason: 'timeout' | 'output') => {
+      if (settled || stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      if (child.pid !== undefined) await stopGroup(child.pid);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      finish({
+        stdout: '',
+        stderr: '',
+        code: 1,
+        ...(reason === 'timeout' ? { timedOut: true } : { outputLimitExceeded: true }),
+        signal: 'SIGKILL',
+      });
+    };
+    const collect = (into: Buffer[], stream: 'out' | 'err') => (chunk: Buffer) => {
+      if (stopped) return;
+      into.push(chunk);
+      sizes[stream] += chunk.length;
+      const over = maxBytes === undefined ? sizes[stream] > STREAM_LIMIT : sizes.out + sizes.err > maxBytes;
+      if (over) void stop('output');
+    };
+    child.stdout!.on('data', collect(out, 'out'));
+    child.stderr!.on('data', collect(err, 'err'));
+    // The command cannot start: code is null, as in execFile.
+    child.on('error', (error) => {
+      if (stopped) return;
+      finish({ stdout: '', stderr: error.message, code: null });
+    });
+    // The command's own result, once it has exited, its group is stopped
+    // and its output has closed.
+    let exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    let groupStopped = false;
+    let closed = false;
+    const result = () => {
+      if (stopped || settled || exit === undefined) return;
+      const { code, signal } = exit;
+      try {
+        finish({
+          stdout: Buffer.concat(out).toString('utf8'),
+          stderr: Buffer.concat(err).toString('utf8'),
+          code: code ?? 1,
+          ...(signal ? { signal } : {}),
+        });
+      } catch {
+        finish({ stdout: '', stderr: 'output decoding failed', code: 1, outputLimitExceeded: true, ...(signal ? { signal } : {}) });
+      }
+    };
+    // The command has exited: stop what it left running in its group, such
+    // as a worker whose output goes elsewhere, or a child that still holds
+    // the command's output open. Then the output closes, and the result is
+    // the command's own.
+    const exited = (code: number | null, signal: NodeJS.Signals | null) => {
+      if (stopped || settled || exit !== undefined) return;
+      exit = { code, signal };
+      const stopping = child.pid === undefined ? Promise.resolve() : stopGroup(child.pid);
+      void stopping.then(() => {
+        groupStopped = true;
+        if (closed) result();
+      });
+    };
+    child.on('exit', exited);
+    child.on('close', (code, signal) => {
+      closed = true;
+      exited(code, signal);
+      if (groupStopped) result();
+    });
+    // At the deadline, a command that has exited keeps its own result: only
+    // a process that left the group can still hold its output open.
+    const deadline = () => {
+      if (exit === undefined) return void stop('timeout');
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      result();
+    };
+    if (timeoutMs !== undefined) timer = setTimeout(deadline, timeoutMs);
+    child.stdin!.on('error', () => {});
+    child.stdin!.end(input);
+  });
+}
+
 export function realIo(): Io {
   return {
     readFile: (path) => orNull(() => readFileSync(path, 'utf8')),
@@ -152,8 +346,9 @@ export function realIo(): Io {
     execFile(
       cmd,
       args,
-      { cwd, env, input, timeoutMs, maxBytes, killSignal = 'SIGTERM' } = {},
+      { cwd, env, input, timeoutMs, maxBytes, killSignal = 'SIGTERM', group = false } = {},
     ) {
+      if (group) return execInGroup(cmd, args, { cwd, env, input, timeoutMs, maxBytes });
       return new Promise((resolve) => {
         let settled = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -268,5 +463,24 @@ export function realIo(): Io {
 
     homedir: () => homedir(),
     now: () => Date.now(),
+
+    // import.meta.resolve(specifier, parent) ignores parent unless Node runs
+    // with --experimental-import-meta-resolve, so a resolve hook, for this
+    // one call, sets the parent of this one specifier instead.
+    resolveModule(specifier, parentPath) {
+      const parentURL = pathToFileURL(parentPath).href;
+      const hook = registerHooks({
+        resolve: (spec, context, nextResolve) => nextResolve(spec, spec === specifier ? { ...context, parentURL } : context),
+      });
+      try {
+        return import.meta.resolve(specifier);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND') return null;
+        throw error;
+      } finally {
+        hook.deregister();
+      }
+    },
+    importModule: (url) => import(url),
   };
 }

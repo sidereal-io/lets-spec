@@ -29,6 +29,12 @@ GitHub when neither sets it. A backlog provider is a backend; not every
 backend is a backlog provider. Delegation backends, such as a harness,
 are not.
 
+## Backlog provider plugin
+
+A module outside the lets release whose default export describes one
+backlog provider. `backlog.provider` names it by a file path, relative
+to the lets config file that names it, or by an npm package.
+
 ## User's lets config
 
 The file of lets settings each person writes by hand on each machine:

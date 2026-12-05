@@ -84,7 +84,11 @@ Exit codes:
 const SETTING = `backlog.provider chooses the backlog provider; it is github when unset.
 Two files may set it: the user's lets config, $XDG_CONFIG_HOME/lets/config.yaml
 or ~/.config/lets/config.yaml, and the repository's lets config,
-.lets/config.yaml at the repository root. The repository's value wins.`;
+.lets/config.yaml at the repository root. The repository's value wins.
+Its value is a backlog provider this release ships, such as github, which
+always wins; or a backlog provider plugin, named by a path that starts with
+./ or ../, from the folder of the lets config file that sets it, or by an
+npm package name, found from that folder.`;
 
 // The help text lets help backlog prints.
 export const BACKLOG_HELP = `

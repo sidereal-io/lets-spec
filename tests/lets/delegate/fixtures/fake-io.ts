@@ -42,6 +42,8 @@ export function fakeIo({ results = [], files = {}, ...overrides }: Options = {})
     isAlive: notInFake('isAlive'),
     sleep: notInFake('sleep'),
     letsCommand: notInFake('letsCommand'),
+    resolveModule: notInFake('resolveModule'),
+    importModule: notInFake('importModule'),
 
     readFile: (path) => io.files.get(path) ?? null,
     readBytes: (path) => (io.files.has(path) ? Buffer.from(io.files.get(path)!) : null),
