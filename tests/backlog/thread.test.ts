@@ -45,7 +45,7 @@ test('thread returns a maintainer, a bot and a deleted account in order, as GitH
   // query are the only gh calls.
   assert.equal(calls.length, 2);
   const [, read] = calls;
-  assert.deepEqual(read.slice(0, 10), ['api', 'graphql', '--paginate', '--slurp', '-F', 'owner=acme', '-F', 'name=app', '-F', 'number=149']);
+  assert.deepEqual(read.slice(0, 10), ['api', 'graphql', '--paginate', '--slurp', '-f', 'owner=acme', '-f', 'name=app', '-F', 'number=149']);
 });
 
 test('thread gives an edited comment its last edit time, and a body never edited a null lastEditedAt', async (t) => {

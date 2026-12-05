@@ -388,9 +388,11 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
 
     // GraphQL, not REST: only GraphQL gives the body's and each comment's
     // last edit time. gh reads every page; a missing issue is not-found.
+    // The owner and name go with -f, as strings, so gh never reads a name
+    // such as 123 or true as another type; the number goes with -F.
     async readThread(issue) {
       const [owner, name] = repo.split('/');
-      const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${issue}`, '-f', `query=${THREAD_QUERY}`]);
+      const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${issue}`, '-f', `query=${THREAD_QUERY}`]);
       return threadOf(pages, issue);
     },
 

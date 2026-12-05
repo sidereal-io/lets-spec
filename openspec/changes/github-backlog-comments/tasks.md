@@ -30,4 +30,5 @@
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
 
 - 2026-12-05, 3.1 and 3.2: the `THREAD` check in `plugin.ts` landed in 3.1's commit, not 3.2's. The checked adapter's `readThread` wraps the plugin's with that check, and lets never passes a plugin's result on unchecked (ADR-036). 3.2's commit adds the tests of the check.
+- 2026-12-05, 5.1: the GitHub `readThread` passes the owner and the name with `-f`, not `-F` as design decision 6 writes. `-F` makes `gh` convert a value such as `123`, `true` or `null`, so a repository with such a name would send GraphQL the wrong type. The issue number keeps `-F`, which makes it the integer the query takes.
 - 2026-12-05, 2.1: the `unsupported` check in `commands.ts` landed with the `thread` command in 2.1, and with `comment` in 2.2, not in 3.1: the type of the optional method made each command handle its absence. 3.1 adds the plugin side and its tests.
