@@ -251,10 +251,22 @@ const PARSED = nullable(object<{ key: string; label: string }>({ key, label: str
 const BACKLOG = object<Backlog>({ title: string, url: string, issuesUrl: string });
 // An ISO 8601 date and time with a time zone, such as 2026-11-03T10:00:00Z
 // or 2026-11-03T11:00:00+01:00, that names a real moment. Not empty.
-const TIMESTAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$/;
+// Date.parse alone is not enough: it rolls 2026-02-30 over to March 2 and
+// 24:00 over to the next day, so each part is checked against its range.
+const TIMESTAMP = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?(?:Z|[+-]([0-9]{2}):([0-9]{2}))$/;
+function realMoment(text: string): boolean {
+  const parts = TIMESTAMP.exec(text);
+  if (parts === null) return false;
+  // A part the text leaves out, the seconds or the offset after Z, is 0.
+  const [year, month, day, hour, minute, second, zoneHour, zoneMinute] = parts.slice(1).map((part) => Number(part ?? '0'));
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    && hour <= 23 && minute <= 59 && second <= 59 && zoneHour <= 23 && zoneMinute <= 59;
+}
 const timestamp: Check<string> = (value, at) => {
   const text = string(value, at);
-  if (!TIMESTAMP.test(text) || Number.isNaN(Date.parse(text))) throw fault(at, 'an ISO 8601 date and time with a time zone, such as 2026-11-03T10:00:00Z', value);
+  if (!realMoment(text)) throw fault(at, 'an ISO 8601 date and time with a time zone, such as 2026-11-03T10:00:00Z', value);
   return text;
 };
 // The thread, its comments in the order the plugin gave them.

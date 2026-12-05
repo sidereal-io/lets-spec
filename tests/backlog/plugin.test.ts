@@ -461,6 +461,8 @@ const threadCases: [string, unknown, string][] = [
   ['an empty edit time', { ...THREAD, lastEditedAt: '' }, 'lastEditedAt'],
   ['a creation time with no time zone', { ...THREAD, createdAt: '2026-11-03T10:00:00' }, 'createdAt'],
   ['a comment\'s creation time that is a date alone', firstComment({ createdAt: '2026-11-04' }), 'comments[0].createdAt'],
+  ['a creation time on a day the month does not have', { ...THREAD, createdAt: '2026-02-30T08:00:00Z' }, 'createdAt'],
+  ['a comment\'s edit time at hour 24', firstComment({ lastEditedAt: '2026-11-04T24:00:00Z' }), 'comments[0].lastEditedAt'],
   ['an author that is neither a string nor null', firstComment({ author: { login: 'alice' } }), 'comments[0].author'],
   ['comments that are not a list', { ...THREAD, comments: {} }, 'comments'],
 ];
