@@ -18,6 +18,7 @@ https://github.com/sidereal-io/lets-spec/issues/382
 | D7 | Do providers other than GitHub get the commands? | No. Only the GitHub adapter implements them here; other providers are out of scope. | Evidence: #382 packet, **Scope** (out) |
 | D8 | Must a backlog provider plugin implement the new comment methods (D4), or may it leave them out? | It may leave them out: they are optional methods. lets still loads such a plugin, and `lets backlog` returns an error for the commands that need them. Reason: a file-based backlog has no real comments. | User |
 | D9 | What happens when posting the `lets-shape` reply fails or times out? | `lets-shape` reports the failure and stops, saying the reply may have landed. Nothing retries it, the same way claim and complete report a failed write. | User |
+| D10 | Under D8, what does `lets backlog` return for a comment command when the plugin lacks its method, and what do `lets-go` and `lets-shape` do with it? | A new error value, `unsupported`, whose message names the plugin and the missing method. `lets-go` and `lets-shape` read it as an issue with no comments and carry on: the watermark is the body's last edit, shaping shows no list and posts no reply. The `Skipped shape` line needs another date when the creation time is missing too. Reason: a plugin with no comments, such as a file-based backlog, must still let a story past `lets-go`'s thread check. | User |
 
 ## Changes from the story
 
