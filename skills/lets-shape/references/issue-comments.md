@@ -119,3 +119,8 @@ tell the user that the reply failed, show the `message` field, and say
 that the reply may have landed on the issue anyway. Do not run the
 command again, and stop. Leave the body and Project fields you wrote
 before the reply as they are.
+
+An `error` field, such as `error: not-found` when the issue was deleted
+after the thread was read, means nothing was posted. Tell the user that
+the reply was not posted, show the `message` field, and stop. Leave the
+body and Project fields you wrote before the reply as they are.
