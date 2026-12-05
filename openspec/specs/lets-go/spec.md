@@ -12,7 +12,6 @@ Says what the `lets-go` skill does for a shaped Chore, Bug or Story, or for an i
 - `lets go questions`, run once when it reads the request, as *lets-go picks the question mode and says why* says;
 - `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name` and `git branch --show-current`, run once after it, to find the default branch and the current one;
 - the blocker read above;
-- `gh issue view <i> --json createdAt`, run only when the issue's `lastEditedAt` is null;
 - the issue search of *lets-go takes one issue number or an idea*;
 - `lets go shape-name`, run for each input whose shape step's name the run needs, as *The shape step shapes an idea or an unshaped issue* and *A stopped discovery resumes from its parent issue* say;
 - `git branch --list <name>` and `git ls-remote --heads origin refs/heads/<name>`, to find the change's branch, and the fetch, switch and fast-forward above;
@@ -25,7 +24,7 @@ No part SHALL be a step: the parts before the walk SHALL run no `lets delegate s
 
 #### Scenario: The skill names the sections
 - **WHEN** a reader reads `skills/lets-go/SKILL.md`
-- **THEN** the reader finds *Find the source of demand*, *Confirm the packet*, *Route*, *Glossary preflight*, *Claim* and *Import the glossary checkpoint* as headings of `lets-go`. The reader also finds `gh issue view <i> --json createdAt`, `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name` and `lets backlog claim <i>`, no `gh project` and no `gh api graphql`, and no section named as `lets-build`'s
+- **THEN** the reader finds *Find the source of demand*, *Confirm the packet*, *Route*, *Glossary preflight*, *Claim* and *Import the glossary checkpoint* as headings of `lets-go`. The reader also finds `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name` and `lets backlog claim <i>`, no `gh issue view <i> --json createdAt`, no `gh project` and no `gh api graphql`, and no section named as `lets-build`'s
 
 #### Scenario: A lost race on next
 - **WHEN** `lets-go` ran alone, `next` picked #149, and *Claim* finds that #149 has an assignee
@@ -84,15 +83,19 @@ No part SHALL be a step: the parts before the walk SHALL run no `lets delegate s
 - **THEN** `lets-go` does not run *Claim* or `git switch`, runs `git fetch origin epic-run-stacks`, then `git worktree add .workspace/lets-go/worktrees/epic-run-stacks epic-run-stacks`, and the epic run's checkout stays on the default branch
 
 ### Requirement: A complete packet means shape is skipped, and the skip line says when
-When *Confirm the packet* returns `complete`, and no shape step ran in this run, `lets-go` SHALL print `Skipped shape: #<i>'s packet is complete, last edited <date>.`, once for that issue. `<date>` SHALL be the day of the issue's `lastEditedAt`, which the thread query in *Confirm the packet* returns, as `YYYY-MM-DD`. When `lastEditedAt` is null, `<date>` SHALL be the day of the issue's `createdAt`, read with `gh issue view <i> --json createdAt`. When *Confirm the packet* returns `complete` after a shape step reported `done` in this run, `lets-go` SHALL print `Done shape: <date>. <evidence>` instead, with the report's `date` and its `evidence` joined with `; `. It SHALL print the `Done shape` line once per run: after a lost claim, *Check the issue* SHALL not print it again for the issue picked next, and in an epic run that a shape step started, it SHALL not print it again for any story. When *Confirm the packet* returns `needs-shape`, `lets-go` SHALL go on as *Only an idea or a named issue goes to the shape step* says, and print no skip line.
+When *Confirm the packet* returns `complete`, and no shape step ran in this run, `lets-go` SHALL print `Skipped shape: #<i>'s packet is complete, last edited <date>.`, once for that issue. `<date>` SHALL be the day of the issue's `lastEditedAt`, which `lets backlog thread <i>` returns in *Confirm the packet*, as `YYYY-MM-DD`. When `lastEditedAt` is null, `<date>` SHALL be the day of the issue's `createdAt`, from the same result: `lets-go` SHALL run no other command for it. When `lets backlog thread <i>` returned `error: unsupported`, the backlog gives neither date, and `lets-go` SHALL print `Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.` instead, once for that issue. When *Confirm the packet* returns `complete` after a shape step reported `done` in this run, `lets-go` SHALL print `Done shape: <date>. <evidence>` instead, with the report's `date` and its `evidence` joined with `; `. It SHALL print the `Done shape` line once per run: after a lost claim, *Check the issue* SHALL not print it again for the issue picked next, and in an epic run that a shape step started, it SHALL not print it again for any story. When *Confirm the packet* returns `needs-shape`, `lets-go` SHALL go on as *Only an idea or a named issue goes to the shape step* says, and print no skip line.
 
 #### Scenario: An edited packet
 - **WHEN** issue `#149`'s body was last edited on 2026-11-04
 - **THEN** `lets-go` prints `Skipped shape: #149's packet is complete, last edited 2026-11-04.`
 
 #### Scenario: A packet never edited
-- **WHEN** the issue's `lastEditedAt` is null and `gh issue view <i> --json createdAt` says it was created on 2026-11-03
-- **THEN** the skip line's date is `2026-11-03`
+- **WHEN** `lets backlog thread 149` returns `"lastEditedAt": null` and `"createdAt": "2026-11-03T10:00:00Z"`
+- **THEN** `lets-go` prints `Skipped shape: #149's packet is complete, last edited 2026-11-03.`, and runs no `gh issue view`
+
+#### Scenario: A backlog without comments
+- **WHEN** issue `ACME-12`'s packet is complete, `lets backlog item ACME-12` returns the `label` `ACME-12`, its backlog provider plugin has no comment methods, and `lets backlog thread ACME-12` returns `"error": "unsupported"`
+- **THEN** `lets-go` prints `Skipped shape: ACME-12's packet is complete; the backlog gives no edit date.`
 
 #### Scenario: A packet with a missing line
 - **WHEN** the packet lacks its one-line outcome
@@ -341,6 +344,7 @@ The review build step SHALL run the `lets-review-build` skill. On `lets-standard
 `skills/lets-go/SKILL.md`, or a file in `skills/lets-go/references/`, SHALL hold each of these strings, exactly as written: they are lines `lets-go` prints, commands it runs, and names, paths and markers that its steps and other skills read. A string may wrap across lines. `## Placeholders` SHALL be in `SKILL.md` itself, as *Each placeholder in lets-go names one thing* says:
 
 - `Skipped shape: #<i>'s packet is complete, last edited <date>.`
+- `Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.`
 - `Done shape: <date>. <evidence>`
 - `Done plan: <date>. <evidence>`
 - `Done review plan: <date>. <evidence>`
@@ -1625,11 +1629,11 @@ In prose, `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references
 - **THEN** `Failed review build: <reason>` and `Failed shape: <reason>` are lines of a `text` block
 
 ### Requirement: lets-go reads and claims the backlog only through lets backlog
-`lets-go` SHALL read the ready issues with `lets backlog ready`, read an issue with `lets backlog item <i>`, search titles with `lets backlog find`, claim with `lets backlog claim <i>` and release with `lets backlog release <i>`. It SHALL run no `gh project` command and no Project query. These stay as `gh` until the shaping side moves: the comment thread read of *Confirm the packet*, which is a GraphQL query with its pagination; `gh issue view <i> --json createdAt`; the parent query of *A stopped discovery resumes from its parent issue*; and the issue body edit that records a **Glossary handoff** import. Pull request reads and edits stay as `gh pr` commands.
+`lets-go` SHALL read the ready issues with `lets backlog ready`, read an issue with `lets backlog item <i>`, read an issue's comment thread with `lets backlog thread <i>`, through the *Issue comments* reference, search titles with `lets backlog find`, claim with `lets backlog claim <i>` and release with `lets backlog release <i>`. It SHALL run no `gh project` command and no Project query. It SHALL run no `gh api graphql` thread query and no `gh issue view <i> --json createdAt`: the creation date comes from `lets backlog thread <i>`. These stay as `gh` for now: the parent query of *A stopped discovery resumes from its parent issue*; and the issue body edit that records a **Glossary handoff** import. Pull request reads and edits stay as `gh pr` commands.
 
 #### Scenario: No backlog gh in the skill
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
-- **THEN** the reader finds no `gh project`, no `projectsV2`, no `--add-assignee`, no `--remove-assignee` and no `gh issue list --search "is:open no:assignee`, and finds `lets backlog ready`, `lets backlog item <i>`, `lets backlog find`, `lets backlog claim <i>` and `lets backlog release <i>`
+- **THEN** the reader finds no `gh project`, no `projectsV2`, no `--add-assignee`, no `--remove-assignee` and no `gh issue list --search "is:open no:assignee`, no `gh issue view <i> --json createdAt`, and finds `lets backlog ready`, `lets backlog item <i>`, `lets backlog find`, `lets backlog claim <i>` and `lets backlog release <i>`
 
 #### Scenario: Why no shaped story is ready
 - **WHEN** a shape step files #190 with the stories #191 and #192 in one wave, the epic run on #190 runs `lets backlog ready --only 191,192`, which returns no issues, and `lets backlog item 191` returns `"assignees": ["octocat"]`
@@ -1644,7 +1648,7 @@ In prose, `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references
 - **THEN** it reads the parent's **Shared decisions** from the `parent` that `lets backlog item <i>` returned, and runs no `gh issue view 52`
 
 ### Requirement: A backlog error stops the run
-When a `lets backlog` command returns an `error`, `lets-go` SHALL stop, claim nothing more and run no step. For `no-backlog` it SHALL say to run the `lets-setup-backlog` skill. For `several-backlogs` it SHALL list each Project's title and URL, ask the user to unlink the extras, and never pick one. For any other error it SHALL show the error's `message`. *Backlog errors* SHALL hold this rule, and every part that runs a `lets backlog` command SHALL link to it.
+When a `lets backlog` command returns an `error`, `lets-go` SHALL stop, claim nothing more and run no step. For `no-backlog` it SHALL say to run the `lets-setup-backlog` skill. For `several-backlogs` it SHALL list each Project's title and URL, ask the user to unlink the extras, and never pick one. For any other error it SHALL show the error's `message`. The one exception is `error: unsupported` from `lets backlog thread <i>`: the backlog keeps no comments, so `lets-go` SHALL read it as an issue with no comments and go on, as the `issue-comments` capability says. *Backlog errors* SHALL hold this rule and its exception, and every part that runs a `lets backlog` command SHALL link to it.
 
 #### Scenario: No Project
 - **WHEN** no Project is linked to the repository, and the user runs `lets-go` on the branch `fix-typo`
@@ -1661,6 +1665,14 @@ When a `lets backlog` command returns an `error`, `lets-go` SHALL stop, claim no
 #### Scenario: An unknown backlog provider
 - **WHEN** the user's lets config sets `backlog.provider` to `jria`, and `lets backlog ready` returns `"error": "unknown-backlog-provider"`
 - **THEN** `lets-go` shows the error's `message`, which names `jria`, and stops
+
+#### Scenario: A backlog without comments
+- **WHEN** `lets backlog thread ACME-12` returns `"error": "unsupported"`, and the packet of `ACME-12` is complete
+- **THEN** `lets-go` does not stop: *Confirm the packet* returns `complete` and the run goes on to *Route*
+
+#### Scenario: A thread read that fails
+- **WHEN** `lets backlog thread 149` returns `"error": "backend-failed"` with the message `HTTP 502`
+- **THEN** `lets-go` shows `HTTP 502`, claims nothing and stops
 
 ### Requirement: A failed claim write stops the run
 When `lets backlog claim <i>` returns `failed`, *Claim* SHALL return `claim-failed` with the write and the message, before it creates a branch. `lets-go` SHALL show which write failed and the message, say what the issue may be left holding, such as the user's assignment, and stop. It SHALL not release the claim, and SHALL run no step. When creating the branch fails and `lets backlog release <i>` then returns `failed`, *Claim* SHALL return `branch-failed` with both errors.

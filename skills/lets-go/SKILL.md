@@ -161,14 +161,19 @@ reads as it always has.
 
 ## Backlog errors
 
-The run reads and claims the backlog through `lets backlog`. Three
-reads stay as `gh` commands for now: the comment thread read of
-[Confirm the packet](#confirm-the-packet),
-`gh issue view <i> --json createdAt`, and the parent query of
+The run reads and claims the backlog through `lets backlog`. One read
+stays as a `gh` command for now: the parent query of
 [Find the input's discovery](references/shape.md#find-the-inputs-discovery).
 Each `lets backlog` command prints one JSON object. When the object
-holds the `error` field, the backlog cannot answer. Stop: claim nothing more,
-and run no step. In an epic run, while the run is on a story, this
+holds the `error` field, the backlog cannot answer.
+
+The one exception is `error: unsupported` from `lets backlog thread <i>`:
+the backlog keeps no comments. Do not stop. Read it as an issue with no
+comments, as
+[Issue comments](../lets-shape/references/issue-comments.md#fetch-the-thread)
+says, and go on.
+
+On any other error, stop: claim nothing more, and run no step. In an epic run, while the run is on a story, this
 stop ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says. A stop between stories, such as an error in a pick, still ends
@@ -1066,7 +1071,11 @@ the result is `needs-shape`: return it now. Never write or fix the
 packet yourself.
 
 Then read the issue's thread as
-[Issue comments](../lets-shape/references/issue-comments.md) says. A
+[Issue comments](../lets-shape/references/issue-comments.md) says, and
+keep the result: [The step lines](#the-step-lines) take shape's date
+from it. When the thread read returns `error: unsupported`, the backlog
+keeps no comments, so no comment is unread: skip the rest of this
+paragraph. A
 read marker is a comment that `lets-shape` posts when it has read the
 thread, as
 [The read marker](../lets-shape/references/issue-comments.md#the-read-marker)
@@ -1265,13 +1274,18 @@ no row. Its line is:
 Skipped shape: #<i>'s packet is complete, last edited <date>.
 ```
 
-Here `<date>` is the day of the issue's `lastEditedAt`, from the thread
-query in [Confirm the packet](#confirm-the-packet), as `YYYY-MM-DD`.
-When `lastEditedAt` is null, the body was never edited. Use the day the
-issue was created:
+Here `<date>` is the day of the issue's `lastEditedAt` field, from the
+`lets backlog thread <i>` result that
+[Confirm the packet](#confirm-the-packet) read, as `YYYY-MM-DD`. When
+the `lastEditedAt` field is null, the body was never edited: use the day
+of the `createdAt` field of the same result. Run no other command for
+the date.
 
-```bash
-gh issue view <i> --json createdAt --jq .createdAt
+When that thread read returned `error: unsupported`, the backlog gives
+neither date. Print this line instead:
+
+```text
+Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.
 ```
 
 When every step was already done, all five lines are `Skipped` lines.

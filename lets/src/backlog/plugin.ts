@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ExecFile, Provider as PluginProvider } from '../../types/backlog-provider.d.ts';
 import type { Io } from '../io.ts';
-import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, Named, Ref, Related } from './adapter.ts';
+import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, Named, Ref, Related, Thread, ThreadComment } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 import type { Provider } from './providers.ts';
 
@@ -249,6 +249,35 @@ const CLAIMS: Check<Claim[]> = (value, at) => {
 };
 const PARSED = nullable(object<{ key: string; label: string }>({ key, label: string }));
 const BACKLOG = object<Backlog>({ title: string, url: string, issuesUrl: string });
+// An ISO 8601 date and time with a time zone, such as 2026-11-03T10:00:00Z
+// or 2026-11-03T11:00:00+01:00, that names a real moment. Not empty.
+// Date.parse alone is not enough: it rolls 2026-02-30 over to March 2 and
+// 24:00 over to the next day, so each part is checked against its range.
+const TIMESTAMP = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?(?:Z|[+-]([0-9]{2}):([0-9]{2}))$/;
+function realMoment(text: string): boolean {
+  const parts = TIMESTAMP.exec(text);
+  if (parts === null) return false;
+  // A part the text leaves out, the seconds or the offset after Z, is 0.
+  const [year, month, day, hour, minute, second, zoneHour, zoneMinute] = parts.slice(1).map((part) => Number(part ?? '0'));
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    && hour <= 23 && minute <= 59 && second <= 59 && zoneHour <= 23 && zoneMinute <= 59;
+}
+const timestamp: Check<string> = (value, at) => {
+  const text = string(value, at);
+  if (!realMoment(text)) throw fault(at, 'an ISO 8601 date and time with a time zone, such as 2026-11-03T10:00:00Z', value);
+  return text;
+};
+// The thread, its comments in the order the plugin gave them.
+const THREAD = object<Thread>({
+  createdAt: timestamp,
+  lastEditedAt: nullable(timestamp),
+  comments: list(object<ThreadComment>({
+    url: string, author: nullable(string), bot: boolean, association: string,
+    createdAt: timestamp, lastEditedAt: nullable(timestamp), body: string,
+  })),
+});
 const CREATED = object<Named & { set: CreatePart[] }>({ key, label: string, url: string, set: list(oneOf(...CREATE_PARTS)) });
 
 // What a plugin's method returned, checked and built anew. Throws
@@ -310,19 +339,31 @@ function readError(error: unknown, label: string, method: string): BacklogError 
 // The adapter methods, as the declaration file gives them.
 const READS = ['listCandidates', 'readItem', 'searchTitles', 'assignees', 'signedInLogin', 'claims', 'describe', 'findTitle'] as const;
 const WRITES = ['postClaim', 'deleteClaim', 'assignSelf', 'unassignSelf', 'setStatus', 'complete', 'createIssue', 'editIssue', 'addToBacklog', 'setField', 'setParent', 'addBlockers'] as const;
+// The comment methods, which a plugin gives both of, or neither.
+const COMMENTS = ['readThread', 'postComment'] as const;
 
 // The adapter a plugin's create returned, as an Adapter policy.ts can
 // trust: each method calls the plugin's, then checks what it returned and
 // builds it anew from the declared fields only. Throws backend-failed,
-// naming the module (label), when create returned no object or one with a
-// method missing; each method throws backend-failed, naming the module, the
-// method and the field, when its result fails a check.
+// naming the module (label), when create returned no object, one with a
+// method missing, or one with only one of the comment methods, or one that
+// is not a function; each method throws backend-failed, naming the module,
+// the method and the field, when its result fails a check. The adapter has
+// the comment methods only when the plugin gave them.
 export function checkedAdapter(adapter: unknown, label: string): Adapter {
   const failed = (message: string) => new BacklogError('backend-failed', `${label}: ${message}`);
   if (typeof adapter !== 'object' || adapter === null) throw failed(`create must return an adapter, an object, got ${show(adapter)}.`);
   const plugin = adapter as Record<string, unknown>;
   for (const method of [...READS, ...WRITES]) {
     if (typeof plugin[method] !== 'function') throw failed(`create returned an adapter with no ${method} method.`);
+  }
+  const comments = COMMENTS.filter((method) => plugin[method] !== undefined);
+  for (const method of comments) {
+    if (typeof plugin[method] !== 'function') throw failed(`create returned an adapter whose ${method} must be a function, got ${show(plugin[method])}.`);
+  }
+  if (comments.length === 1) {
+    const missing = COMMENTS.find((method) => !comments.includes(method));
+    throw failed(`create returned an adapter with ${comments[0]} and no ${missing} method: a plugin gives both comment methods, or neither.`);
   }
   const call = (method: string, args: unknown[]) => (plugin[method] as (...args: unknown[]) => unknown).apply(plugin, args);
   const checked = <T>(method: string, value: unknown, check: Check<T>): T => checkResult(label, method, value, check);
@@ -372,5 +413,9 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     setField: (item, field, value) => done(write('setField', [item, field, value])),
     setParent: (item, parent) => done(write('setParent', [item, parent])),
     addBlockers: (item, keys) => done(write('addBlockers', [item, keys])),
+    ...(comments.length === 0 ? {} : {
+      readThread: (item: string) => read('readThread', [item], THREAD),
+      postComment: (item: string, body: string) => done(write('postComment', [item, body])),
+    }),
   };
 }

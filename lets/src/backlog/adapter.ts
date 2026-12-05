@@ -15,6 +15,8 @@ export type {
   Ref,
   Related,
   Status,
+  Thread,
+  ThreadComment,
 } from '../../types/backlog-provider.d.ts';
 
 // Inside lets, an adapter's read that fails throws BacklogError, and a write
@@ -23,7 +25,9 @@ export type {
 // them.
 
 // The backlog cannot answer. code is what lets backlog prints as error.
-export type ErrorCode = 'no-backlog' | 'several-backlogs' | 'backend-failed' | 'not-found' | 'unknown-backlog-provider';
+// unsupported: the backlog provider lacks a method the command needs. lets
+// alone decides it, from a missing method; a plugin cannot throw it.
+export type ErrorCode = 'no-backlog' | 'several-backlogs' | 'backend-failed' | 'not-found' | 'unknown-backlog-provider' | 'unsupported';
 
 export class BacklogError extends Error {
   readonly code: ErrorCode;

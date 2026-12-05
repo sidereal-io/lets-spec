@@ -11,7 +11,7 @@ import { BacklogError } from './adapter.ts';
 import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
 import type { KeyLabel, Shaping } from './policy.ts';
-import { addIssue, claim, complete, itemView, ready, release, shapeIssue } from './policy.ts';
+import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue } from './policy.ts';
 import type { Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
 import { placeWaves, wavePaths } from './waves.ts';
@@ -71,9 +71,20 @@ An item's key names it in commands; its label is how the backlog writes it.
   where              { title, url, issuesUrl }
                      the backlog in use, and the page that lists the
                      repository's issues.
+  thread <i>         { createdAt, lastEditedAt, comments: [{ url, author, bot,
+                       association, createdAt, lastEditedAt, body }] }
+                     the issue's creation time, its body's last edit time,
+                     and every comment, oldest first, as the backlog holds
+                     it. A lastEditedAt is null until an edit; author is
+                     null for a deleted account.
+  comment <i> --body-file <file>
+                     { result: posted } | { result: failed, write: comment, message }
+                     posts the file's text as one comment. A failed post
+                     may have landed; a retry would post it twice.
 On an error: { error, message }, where error is no-backlog,
-several-backlogs (with projects: [{ title, url }]), backend-failed, not-found
-or unknown-backlog-provider. create is backend-failed, with nothing
+several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
+unknown-backlog-provider or unsupported. unsupported: the backlog provider
+cannot do what the command needs. create is backend-failed, with nothing
 written, when the title lookup was incomplete.
 
 Exit codes:
@@ -106,6 +117,9 @@ ${line}
 ${SETTING}
 ${HELP_BODY}`;
 }
+
+// The adapter methods a backlog provider may leave out.
+type OptionalMethod = 'readThread' | 'postComment';
 
 // An item's key, as typed. Any text but the empty string: the backlog
 // provider decides whether it is one of its keys.
@@ -165,6 +179,18 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
   let refs: string[] = [];
   // A command that needs only the backlog provider, not its adapter.
   let answer: ((selection: Selection) => unknown) | undefined;
+  // An optional adapter method the command named needs, bound to its
+  // adapter. unsupported, naming the backlog provider by the value of
+  // backlog.provider, and the method, when the backlog provider left it out.
+  // A command checks before it calls any adapter method, so nothing runs.
+  const supported = <M extends OptionalMethod>(adapter: Adapter, method: M, command: string): NonNullable<Adapter[M]> => {
+    const found = adapter[method];
+    if (found === undefined) {
+      const name = selection instanceof BacklogError ? 'in use' : selection.name;
+      throw new BacklogError('unsupported', `The backlog provider ${name} has no ${method} method, so lets backlog ${command} cannot run on it: its backlog keeps no comments.`);
+    }
+    return found.bind(adapter) as NonNullable<Adapter[M]>;
+  };
 
   const program = new Command('lets backlog')
     .description('Read, shape, claim and complete work on the repository\'s backlog. Each command prints one JSON object.')
@@ -308,6 +334,19 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .action((text: string) => {
       typed = text;
       work = (adapter, key) => complete(adapter, key);
+    });
+  command('thread', 'read the issue\'s whole comment thread, oldest first')
+    .argument('<i>', 'the item\'s key, such as 136', itemKey)
+    .action((text: string) => {
+      typed = text;
+      work = (adapter, key) => supported(adapter, 'readThread', 'thread')(key);
+    });
+  command('comment', 'post a comment on the issue, from a file')
+    .argument('<i>', 'the item\'s key, such as 136', itemKey)
+    .requiredOption('--body-file <file>', 'a file that holds the comment', bodyFile)
+    .action((text: string, { bodyFile: body }: { bodyFile: string }) => {
+      typed = text;
+      work = (adapter, key) => comment(adapter, supported(adapter, 'postComment', 'comment'), key, body);
     });
 
   try {
