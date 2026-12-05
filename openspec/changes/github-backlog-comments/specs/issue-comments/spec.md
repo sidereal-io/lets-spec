@@ -86,7 +86,7 @@ When `lets-brainstorm` reads the story packet, it SHALL read the issue's thread 
 ## ADDED Requirements
 
 ### Requirement: A backlog that keeps no comments reads as an issue with no comments
-When `lets backlog thread <i>` returns `error: unsupported`, the backlog provider keeps no comments. `lets-shape`, `lets-go` and `lets-brainstorm` SHALL then go on as for an issue whose thread holds no comment: shaping SHALL show no list, ask no question about a comment and post no reply; `lets-go`'s packet check SHALL find no unread comment; the brainstorm SHALL ask nothing about comments. The reference SHALL say so beside the command that reads the thread. Any other error from `lets backlog thread <i>` SHALL stop the skill, as its rule for backlog errors says.
+When `lets backlog thread <i>` returns `error: unsupported`, the backlog provider keeps no comments. `lets-shape`, `lets-go` and `lets-brainstorm` SHALL then go on as for an issue whose thread holds no comment: shaping SHALL show no list, ask no question about a comment and post no reply; `lets-go`'s packet check SHALL find no unread comment; the brainstorm SHALL ask nothing about comments. The reference SHALL say so beside the command that reads the thread. Any other error from `lets backlog thread <i>` SHALL stop the skill: it SHALL show the error's `message` and stop, and follow its own rule for backlog errors where it has one. The reference SHALL say so, so that a skill with no rule for backlog errors, such as `lets-brainstorm`, still stops.
 
 #### Scenario: Shaping on a backlog without comments
 - **WHEN** `lets-shape` shapes `ACME-12`, and `lets backlog thread ACME-12` returns `"error": "unsupported"`
@@ -103,6 +103,10 @@ When `lets backlog thread <i>` returns `error: unsupported`, the backlog provide
 #### Scenario: A thread read that fails
 - **WHEN** `lets backlog thread 149` returns `"error": "backend-failed"`
 - **THEN** `lets-shape` shows the error's `message` and stops, and shows no comment list
+
+#### Scenario: A thread read that fails in the brainstorm
+- **WHEN** the brainstorm fetches #149's thread before it asks the user to confirm the ledger, and `lets backlog thread 149` returns `"error": "backend-failed"`
+- **THEN** the brainstorm shows the error's `message` and stops, and does not ask the user to confirm the ledger
 
 ### Requirement: A failed reply is reported, not retried
 When `lets backlog comment <i> --body-file <file>` returns `result: failed`, `lets-shape` SHALL tell the user that the reply failed, show the `message` field, and say that the reply may have landed on the issue. It SHALL not run the command again, and SHALL stop. The body and Project fields it wrote before the reply SHALL stay as they are.

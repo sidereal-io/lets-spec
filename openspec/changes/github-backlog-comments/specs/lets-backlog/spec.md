@@ -34,8 +34,12 @@
 - **WHEN** the second page of #149's thread fails with `HTTP 502`
 - **THEN** `lets backlog thread 149` returns `"error": "backend-failed"` with a `message` that holds `HTTP 502`, and no `comments`
 
+#### Scenario: A last page that does not say it is the last
+- **WHEN** the backlog provider is GitHub, `gh` exits 0, and the last page of #149's thread holds comments but no `hasNextPage`
+- **THEN** `lets backlog thread 149` returns `"error": "backend-failed"`, and no `comments`
+
 ### Requirement: comment posts a comment from a file
-`lets backlog comment <i> --body-file <file>` SHALL post one comment on the issue, whose body is the file's text, and return `"result": "posted"`. lets SHALL read the file, relative to the folder the command runs in, before any backend command: a file it cannot read SHALL be a usage error, exit 2, with nothing posted. `--body-file` SHALL be required. A failed post SHALL return `"result": "failed"`, `"write": "comment"` and the backend's error as `message`, with exit code 0. When the post times out, `message` SHALL say that the write may have happened. The command SHALL not retry the post. A key that names no issue SHALL return the error `not-found`. `lets backlog --help` SHALL list `comment` and its result.
+`lets backlog comment <i> --body-file <file>` SHALL post one comment on the issue, whose body is the file's text, and return `"result": "posted"`. lets SHALL read the file, relative to the folder the command runs in, before any backend command: a file it cannot read SHALL be a usage error, exit 2, with nothing posted. `--body-file` SHALL be required. A failed post SHALL return `"result": "failed"`, `"write": "comment"` and the backend's error as `message`, with exit code 0. When the post times out, `message` SHALL say that the write may have happened. The command SHALL not retry the post. lets SHALL read the item before it posts: a key that names no issue SHALL return the error `not-found` and exit 1, with nothing posted. A post that fails after that read SHALL be a failed write. `lets backlog --help` SHALL list `comment` and its result.
 
 #### Scenario: A reply
 - **WHEN** the backlog provider is GitHub, `.workspace/reply.md` holds `lets-shape read this thread.` and one `Dismissed:` line, and a user runs `lets backlog comment 149 --body-file .workspace/reply.md`
@@ -51,7 +55,11 @@
 
 #### Scenario: The post times out
 - **WHEN** posting on #149 times out
-- **THEN** it returns `"result": "failed"`, `"write": "comment"` and `"message": "timed out; the write may have happened"`, posts once, and the exit code is 0
+- **THEN** it returns `"result": "failed"`, `"write": "comment"` and `"message": "timed out; the write may have happened"`, runs the post command once, and the exit code is 0
+
+#### Scenario: Comment on an issue that does not exist
+- **WHEN** a user runs `lets backlog comment 999 --body-file .workspace/reply.md`, `.workspace/reply.md` is a file lets can read, and #999 does not exist
+- **THEN** it returns `"error": "not-found"`, runs no `gh issue comment`, and the exit code is 1
 
 ### Requirement: A command the backlog provider cannot serve returns unsupported
 When the backlog provider in use has no way to do what a command needs, the command SHALL return the error `unsupported` and exit 1, with a `message` that names the backlog provider and what it lacks. It SHALL write nothing. `lets backlog --help` SHALL list `unsupported` among the error values. The GitHub backlog provider SHALL serve every command, so it SHALL never return `unsupported`.

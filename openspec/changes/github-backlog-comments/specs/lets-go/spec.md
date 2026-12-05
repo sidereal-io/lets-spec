@@ -89,8 +89,8 @@ When *Confirm the packet* returns `complete`, and no shape step ran in this run,
 - **THEN** `lets-go` prints `Skipped shape: #149's packet is complete, last edited 2026-11-03.`, and runs no `gh issue view`
 
 #### Scenario: A backlog without comments
-- **WHEN** issue `ACME-12`'s packet is complete, its backlog provider plugin has no comment methods, and `lets backlog thread ACME-12` returns `"error": "unsupported"`
-- **THEN** `lets-go` prints `Skipped shape: #ACME-12's packet is complete; the backlog gives no edit date.`
+- **WHEN** issue `ACME-12`'s packet is complete, `lets backlog item ACME-12` returns the `label` `ACME-12`, its backlog provider plugin has no comment methods, and `lets backlog thread ACME-12` returns `"error": "unsupported"`
+- **THEN** `lets-go` prints `Skipped shape: ACME-12's packet is complete; the backlog gives no edit date.`
 
 #### Scenario: A packet with a missing line
 - **WHEN** the packet lacks its one-line outcome
