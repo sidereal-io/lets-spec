@@ -33,9 +33,9 @@
 //     description is a string that is not empty; parseKey and create are
 //     functions. Otherwise lets backlog says unknown-backlog-provider.
 //   - each value parseKey, create and each adapter method returns has the
-//     shape declared here, and create returns every adapter method. lets
-//     keeps only the fields declared here, nested objects included, and
-//     drops every other field.
+//     shape declared here, and create returns every adapter method that
+//     is not marked optional. lets keeps only the fields declared here,
+//     nested objects included, and drops every other field.
 //   - every key is a string that is not empty, has no white space at
 //     either end, and holds no comma and no NUL character. lets splits a
 //     list of keys, such as --only, at each comma, and a process argument
@@ -45,6 +45,11 @@
 //   - each candidate keeps the meaning of free, mine and blockers that the
 //     comments on Candidate and listCandidates give, for the options of
 //     that call.
+//   - every timestamp of a Thread is an ISO 8601 date and time with a time
+//     zone, such as 2026-11-03T10:00:00Z or 2026-11-03T11:00:00+01:00. An
+//     empty string is not a timestamp.
+//   - an adapter has both readThread and postComment, or neither; each it
+//     has is a function.
 // A result that fails is backend-failed, and the message names the module,
 // the method and the fault.
 
@@ -143,6 +148,39 @@ export type Backlog = { title: string; url: string; issuesUrl: string };
 // One active session claim, ordered by the backend's comment ID.
 export type Claim = { id: number; login: string; token: string };
 
+// One comment on an issue, as the backend holds it. author is the author's
+// login, or null when the account no longer exists. bot is true when the
+// author is a bot, such as a GitHub App. lastEditedAt is null until someone
+// edits the comment. createdAt and lastEditedAt are timestamps, in the form
+// the checks at the top of this file give.
+//
+// association is the author's association with the backlog, in GitHub's
+// values: 'OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR',
+// 'FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'MANNEQUIN' or 'NONE'. It decides
+// whose reply marks a thread read, so it is a trust boundary. Give 'OWNER',
+// 'MEMBER' or 'COLLABORATOR' only to an author who may shape the backlog's
+// items, as a GitHub collaborator with write access may. Give 'NONE' to an
+// author who may only file items or comment, such as a reporter, and to a
+// deleted account.
+export type ThreadComment = {
+  url: string;
+  author: string | null;
+  bot: boolean;
+  association: string;
+  createdAt: string;
+  lastEditedAt: string | null;
+  body: string;
+};
+
+// An issue's comment thread, as readThread reads it. createdAt is when the
+// issue was created, and lastEditedAt when its body was last edited, or
+// null when it never was. comments holds every comment, oldest first.
+export type Thread = {
+  createdAt: string;
+  lastEditedAt: string | null;
+  comments: ThreadComment[];
+};
+
 // The error codes a plugin may give an error it throws, as its code
 // property: throw Object.assign(new Error(message), { code }). The message
 // is what lets backlog prints.
@@ -240,6 +278,24 @@ export type Adapter = {
   setParent(key: string, parent: string): Promise<void>;
   // Mark the issue as blocked by each issue named.
   addBlockers(key: string, keys: string[]): Promise<void>;
+
+  // The comment methods. Both are optional: a plugin gives both or
+  // neither, and lets refuses an adapter with only one of them. Leave both
+  // out only when the backend keeps no comments. Without them, lets backlog
+  // thread and lets backlog comment answer error: unsupported, and lets-go
+  // reads every issue as having no comments, so it never stops on an
+  // unread one.
+  //
+  // The issue's whole comment thread: its creation time, its body's last
+  // edit time and every comment, oldest first. It labels, hides, skips and
+  // reorders no comment. A key that names no item throws an error with
+  // code 'not-found'. A read that cannot show it read every comment, such
+  // as a cached, paged or filtered read, throws an error with code
+  // 'backend-failed'.
+  readThread?(key: string): Promise<Thread>;
+  // Post one comment on the item, whose body is body. A write: it throws
+  // an error when the post fails or times out, as the writes above do.
+  postComment?(key: string, body: string): Promise<void>;
 };
 
 // What a command printed, and its exit code. code is null when the command

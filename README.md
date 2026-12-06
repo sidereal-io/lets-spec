@@ -248,8 +248,9 @@ Here is part of a path plugin, `.lets/jira-backlog.ts`, beside the
 copied `.lets/backlog-provider.d.ts`, for a command-line tool called
 `acme-jira`. It shows three of the adapter's methods. It does not run
 until you add the rest: `lets` checks that `create` returns every method
-the declaration file gives, and says `backend-failed` for the first one
-missing. The type check names each method still missing.
+the declaration file does not mark optional, and says `backend-failed`
+for the first one missing. The type check names each method still
+missing.
 
 ```ts
 import type { Adapter, ExecFile, Provider } from './backlog-provider.d.ts';
@@ -341,6 +342,27 @@ A plugin keeps these rules:
   error with the code `backend-failed`. A plugin that keeps these rules,
   and whose `assignees` read is current, never lets two sessions both win
   a claim.
+- **The comment methods are optional, and go together.** `readThread`
+  reads an item's comment thread, and `postComment` posts one comment.
+  Give both or neither: an adapter with only one of them, or with either
+  set to something that is not a function, is `error: backend-failed` on
+  every command. Leave both out only when your backend keeps no
+  comments. Without them, `lets backlog thread` and `lets backlog comment`
+  answer `error: unsupported`, and `lets-go` reads every item as having
+  no comments, so it never stops on one it has not read.
+- **`readThread` returns the whole thread.** It returns when the item was
+  created, `createdAt`; when its body was last edited, `lastEditedAt`, or
+  null when it never was; and every comment, oldest first. Each comment
+  has its `url`, its `author` login, or null for a deleted account,
+  `bot`, `association`, `createdAt`, `lastEditedAt`, or null until an
+  edit, and `body`. Every time is an ISO 8601 date and time with a time
+  zone, such as `2026-11-03T10:00:00Z`. A read that cannot show it read
+  every comment throws an error with the code `backend-failed`.
+- **`association` decides whose reply marks a thread read.** Give
+  `OWNER`, `MEMBER` or `COLLABORATOR` only to an author who may shape the
+  backlog's items, as a GitHub collaborator with write access may. Give
+  `NONE` to an author who may only file items or comment, such as a
+  reporter, and to a deleted account.
 - **Run commands through the `execFile` that `create` gets.** `lets`
   runs each command in a process group of its own, with the plugin's
   `timeoutMs` when it is from 1 to 2147483647 milliseconds, and 60
@@ -361,7 +383,8 @@ plugin returns against the declaration file. Every key must not be
 empty, have no white space at either end, and hold no comma and no NUL
 character, so it can be passed back. Each claim ID is a safe integer that
 no other claim in the answer shares. Each candidate keeps the meaning that
-the declaration file gives `free`, `mine` and `blockers`. A value that
+the declaration file gives `free`, `mine` and `blockers`. Each time in a
+thread is an ISO 8601 date and time with a time zone. A value that
 fails is `error: backend-failed`, and the message names the plugin, the
 method and the fault. `lets` keeps only the fields the declaration file
 declares, so a field your plugin adds never reaches the output.

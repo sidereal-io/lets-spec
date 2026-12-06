@@ -95,3 +95,20 @@ test('lets backlog create --help lists the values each field option takes', asyn
   assert.match(flat, /--size <size> the Size \(choices: "XS", "S", "M", "L", "XL"\)/);
   assert.match(flat, /--status <status> the Status, set last \(choices: "Todo", "In Progress"\)/);
 });
+
+test('lets backlog --help lists thread and the fields of its result', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const flat = stdout.replace(/\s+/g, ' ');
+  assert.match(stdout, /^ {2}thread <i> +\{ createdAt, lastEditedAt, comments: \[/m);
+  assert.match(flat, /thread <i> \{ createdAt, lastEditedAt, comments: \[\{ url, author, bot, association, createdAt, lastEditedAt, body \}\] \}/);
+});
+
+test('lets backlog --help names unsupported among the error values', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  assert.match(stdout.replace(/\s+/g, ' '), /where error is no-backlog, several-backlogs \(with projects: \[\{ title, url \}\]\), backend-failed, not-found, unknown-backlog-provider or unsupported\./);
+});
+
+test('lets backlog --help lists comment and its results', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  assert.match(stdout, /^ {2}comment <i> --body-file <file>\n +\{ result: posted \} \| \{ result: failed, write: comment, message \}$/m);
+});

@@ -36,14 +36,54 @@ export const json = (value: unknown): Answer => ({ stdout: `${JSON.stringify(val
 export const fail = (stderr: string, code = 1): Answer => ({ stderr, code });
 
 /**
- * The row for the Project lookup, `gh api graphql …`, answering that
- * `REPO` has `projects`. It matches by prefix, so a test need not copy the
- * query, and it matches every `gh api graphql` call.
+ * The row for the Project lookup, `gh api graphql -F owner={owner} -F
+ * name={repo} …`, answering that `REPO` has `projects`. It matches by the
+ * lookup's own first arguments, so a test need not copy the query, and it
+ * leaves the thread query to `thread`.
  */
-export const lookup = (projects: unknown[]): StandInRow => ({ args: ['api', 'graphql'], prefix: true, ...json({ repo: REPO, projects }) });
+export const lookup = (projects: unknown[]): StandInRow => ({ args: ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}'], prefix: true, ...json({ repo: REPO, projects }) });
 
 /** The Project lookup finding `PROJECT` alone. */
 export const LOOKUP_ONE: StandInRow[] = [lookup([PROJECT])];
+
+/**
+ * The row for the thread query of `lets backlog thread`, answering with
+ * `answer`: `threadPages(…)` for the pages gh prints, or `fail(…)`. It
+ * matches only `gh api graphql --paginate --slurp …` whose query takes
+ * `$endCursor`, so a test fails when lets stops asking gh to read every
+ * page. Any other such call exits 127.
+ */
+export function thread(answer: Answer): StandInRow {
+  return { args: ['api', 'graphql', '--paginate', '--slurp'], prefix: true, answer: { module: ISSUE_MODULE, name: 'answerThread', data: answer } };
+}
+
+/** One comment as the thread query's `nodes` hold it. By the MEMBER `andrewduckett`, never edited, unless `partial` says otherwise. */
+export function threadComment(partial: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    url: 'https://github.com/acme/app/issues/149#issuecomment-1',
+    author: { __typename: 'User', login: 'andrewduckett' },
+    authorAssociation: 'MEMBER',
+    createdAt: '2026-11-04T09:00:00Z',
+    lastEditedAt: null,
+    body: 'A comment.',
+    ...partial,
+  };
+}
+
+/**
+ * The pages `gh api graphql --paginate --slurp` prints for the thread
+ * query: one page for each list of comments in `pages`, each saying
+ * another page follows but the last. `issue` goes on each page's issue:
+ * its `createdAt` and `lastEditedAt`. A page's `hasNextPage` is what
+ * `hasNext` gives for its index, when given; `undefined` leaves it out.
+ */
+export function threadPages(pages: Record<string, unknown>[][], { issue = {}, hasNext }: { issue?: Record<string, unknown>; hasNext?: (i: number) => boolean | undefined } = {}): Answer {
+  return json(pages.map((nodes, i) => {
+    const hasNextPage = hasNext === undefined ? i < pages.length - 1 : hasNext(i);
+    const pageInfo = { ...(hasNextPage === undefined ? {} : { hasNextPage }), endCursor: `cursor-${i + 1}` };
+    return { data: { repository: { issue: { createdAt: '2026-11-03T10:00:00Z', lastEditedAt: null, ...issue, comments: { pageInfo, nodes } } } } };
+  }));
+}
 
 /**
  * The row for `gh project item-list …`, by prefix, answering with `items`,

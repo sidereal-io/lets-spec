@@ -6,11 +6,11 @@ Says how `lets-shape` writes issues, their Project fields, parents and blockers 
 ## Requirements
 
 ### Requirement: lets-shape writes the backlog only through lets backlog
-`skills/lets-shape/SKILL.md` SHALL create and edit issues, and set Kind, Priority, Size, Status, parents, blockers and its own assignment, only with `lets backlog create`, `lets backlog edit` and `lets backlog add`. It SHALL hold no `gh issue create`, no `gh issue edit`, no `gh project item-edit`, no `gh project item-add` and no `projectsV2` query. The `gh` calls this change leaves in the skill are the comment thread read, the reply comment, and the discovery reads and the close that #380 moves.
+`skills/lets-shape/SKILL.md` SHALL create and edit issues, and set Kind, Priority, Size, Status, parents, blockers and its own assignment, only with `lets backlog create`, `lets backlog edit` and `lets backlog add`. It SHALL hold no `gh issue create`, no `gh issue edit`, no `gh project item-edit`, no `gh project item-add` and no `projectsV2` query. It SHALL read an issue's comment thread with `lets backlog thread <i>` and post its reply with `lets backlog comment <i> --body-file <file>`, as the *Issue comments* reference says, and SHALL hold no `gh issue comment`. The `gh` calls left in the skill are the discovery reads and the close that #380 moves.
 
 #### Scenario: The skill's commands
 - **WHEN** a reader reads `skills/lets-shape/SKILL.md`
-- **THEN** the reader finds `lets backlog where`, `lets backlog create`, `lets backlog edit` and `lets backlog add`, and finds no `gh issue create`, `gh issue edit`, `gh project item-edit`, `gh project item-add` or `projectsV2`
+- **THEN** the reader finds `lets backlog where`, `lets backlog create`, `lets backlog edit`, `lets backlog add` and `lets backlog comment <i> --body-file <file>`, and finds no `gh issue create`, `gh issue edit`, `gh issue comment`, `gh project item-edit`, `gh project item-add` or `projectsV2`
 
 ### Requirement: lets-shape checks the backlog before its first question
 `lets-shape` SHALL run `lets backlog where` before it asks the user anything. On `error: no-backlog`, it SHALL say to run the `lets-setup-backlog` skill, and stop. On `error: several-backlogs`, it SHALL list each Project's title and URL, ask the user to unlink all but the backlog, and stop, and SHALL never pick one. On any other error, it SHALL show the error's message and stop.

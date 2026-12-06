@@ -266,3 +266,14 @@ export async function addIssue(adapter: Adapter, key: string): Promise<AddResult
   await adapter.readItem(key);
   return inOrder('added', [['add', () => adapter.addToBacklog(key)]]);
 }
+
+export type CommentResult = WriteResult<'posted', 'comment'>;
+
+// Post one comment, whose text is body, on an existing issue, with post,
+// the adapter's postComment. A key that names no issue is not-found, with
+// nothing posted. A post that fails after that read is a failed write, and
+// is not retried.
+export async function comment(adapter: Adapter, post: (key: string, body: string) => Promise<void>, key: string, body: string): Promise<CommentResult> {
+  await adapter.readItem(key);
+  return inOrder('posted', [['comment', () => post(key, body)]]);
+}

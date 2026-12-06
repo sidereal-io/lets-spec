@@ -788,8 +788,9 @@ issue's parent and what blocks it.
    `lets backlog edit <i> --body-file <file>`. Repeat until a fetch finds
    nothing new.
 9. **Reply**, when this run judged at least one comment. Post one reply, as
-   the reference says, with `gh issue comment <i> --body-file <file>`. It
-   lists every comment judged in steps 4 and 8.
+   the reference says, with `lets backlog comment <i> --body-file <file>`.
+   It lists every comment judged in steps 4 and 8. When the post fails,
+   do as the reference says: report it, run nothing again, and stop.
 
 Checkpoint any glossary edits and run [Glossary handoff](#glossary-handoff).
 Then say that `lets-go` can take it: on the default branch, it picks the
@@ -861,8 +862,9 @@ map](#pick-the-map) says, so you read no thread and change no stage first.
         after the last answer when nothing was folded. Ask about each new or
         edited comment, and write what each yes calls for. Repeat until a
         fetch finds nothing new.
-     5. Post one reply with `gh issue comment <i> --body-file <file>`. An
-        issue with nothing to ask gets no second fetch and no reply.
+     5. Post one reply with `lets backlog comment <i> --body-file <file>`,
+        as the reference says, failure included. An issue with nothing to
+        ask gets no second fetch and no reply.
    - Re-annotate every journey stage against the code; stages move to
      `supported` as their stories ship
    - Update the freshness line to today

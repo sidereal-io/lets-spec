@@ -4,8 +4,8 @@
 // and name it in the lets config.
 //
 // It answers from fake-plugin.json, the file beside the copy, and keeps its
-// backlog there: the claims, the assignees, the Status and the completed
-// items. Each call reads the file again, and each write saves it under a
+// backlog there: the claims, the assignees, the Status, the completed
+// items and the posted comments. Each call reads the file again, and each write saves it under a
 // lock, one write at a time, so two lets processes that load the same copy
 // share one backlog. It logs its load, each parseKey and each adapter call
 // apart, one JSON line each, to fake-plugin.log beside the copy.
@@ -47,6 +47,10 @@ export interface FakeBacklog {
   nextClaim?: number;
   status?: Record<string, string>;
   completed?: string[];
+  // What readThread returns, by key, as it is. A key with no entry is not-found.
+  threads?: Record<string, unknown>;
+  // The bodies postComment posted, by key, in order.
+  comments?: Record<string, string[]>;
   // The error each method named throws, before it does anything else.
   throws?: Record<string, Fault>;
   // Methods whose result gets a field the declaration file does not give,
@@ -54,6 +58,9 @@ export interface FakeBacklog {
   extra?: string[];
   // Adapter methods that create leaves out.
   leaveOut?: string[];
+  // Adapter methods that create sets to this value in place of the method,
+  // such as 42.
+  values?: Record<string, unknown>;
   // Hold each session after its assignees read, at the gate gates/<gate>,
   // until the test writes gates/<gate>.open, as the gh stand-in does.
   hold?: { dir: string; gate: string };
@@ -203,6 +210,16 @@ function adapter(execFile: ExecFile): Adapter {
     async setField() {},
     async setParent() {},
     async addBlockers() {},
+    async readThread(key) {
+      const thread = read().threads?.[key];
+      if (thread === undefined) throw notFound(key);
+      return answer('readThread', thread as never);
+    },
+    async postComment(key, body) {
+      change((b) => {
+        ((b.comments ??= {})[key] ??= []).push(body);
+      });
+    },
   };
   // Each method logs its call and throws the fault the backlog gives it.
   const logged: Record<string, unknown> = {};
@@ -216,6 +233,7 @@ function adapter(execFile: ExecFile): Adapter {
       return method(...args);
     };
   }
+  for (const [name, value] of Object.entries(read().values ?? {})) logged[name] = value;
   return logged as Adapter;
 }
 
