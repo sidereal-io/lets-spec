@@ -42,6 +42,14 @@ stdout: one JSON object and a newline.
                      parent written before the mark did. Mark one with
                      edit <i> --discovery-parent. A plugin's unmarked is
                      always empty.
+  list               { issues: [{ key, label, title, url, state: OPEN|CLOSED,
+                       closedAs: completed|not-planned|null, body, assignees,
+                       parent }] }
+                     every issue of the repository, open and closed, on the
+                     backlog or not, with no pull request. closedAs is null
+                     for an open issue, and not-planned for one closed as not
+                     planned or as a duplicate. assignees holds logins;
+                     parent is the parent's { key, label }, or null.
   waves --only <keys>
                      { waves: [{ stories: [{ key, label, waitsFor, reason }] }] }
                      sorts the items named, such as 283,285, into waves: an
@@ -94,8 +102,8 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: posted } | { result: failed, write: comment, message }
                      posts the file's text as one comment. A failed post
                      may have landed; a retry would post it twice.
-parents reads every issue it lists, with no limit, or is backend-failed and
-lists none.
+parents and list read every issue they list, with no limit, or are
+backend-failed and list none.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
 unknown-backlog-provider or unsupported. unsupported: the backlog provider
@@ -245,6 +253,10 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
         parents: await adapter.listParents(),
         unmarked: adapter.listUnmarked === undefined ? [] : await adapter.listUnmarked(),
       });
+    });
+  command('list', 'list every issue of the repository, open and closed')
+    .action(() => {
+      work = async (adapter) => ({ issues: await adapter.listIssues() });
     });
   command('key', 'say whether the text is one of the backlog provider\'s keys')
     .argument('<text>', 'the text, such as 149; put -- before text that starts with -')

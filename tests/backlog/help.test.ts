@@ -132,5 +132,13 @@ test('lets backlog --help lists parents and its result, and says an unmarked iss
   const flat = stdout.replace(/\s+/g, ' ');
   assert.match(stdout, /^ {2}parents +\{ parents: \[\{ key, label, title, url, body \}\],\n +unmarked: \[\{ key, label, title, url, body \}\] \}$/m);
   assert.match(flat, /An unmarked issue is not a discovery parent/);
-  assert.match(flat, /parents reads every issue it lists, with no limit, or is backend-failed/);
+  assert.match(flat, /parents and list read every issue they list, with no limit, or are backend-failed and list none\./);
+});
+
+test('lets backlog --help lists list and its result', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const flat = stdout.replace(/\s+/g, ' ');
+  assert.match(stdout, /^ {2}list +\{ issues: \[/m);
+  assert.match(flat, /list \{ issues: \[\{ key, label, title, url, state: OPEN\|CLOSED, closedAs: completed\|not-planned\|null, body, assignees, parent \}\] \}/);
+  assert.match(flat, /closedAs is null for an open issue, and not-planned for one closed as not planned or as a duplicate\./);
 });

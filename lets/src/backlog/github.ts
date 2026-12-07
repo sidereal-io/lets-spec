@@ -2,7 +2,7 @@
 // repository, and lets calls gh for each primitive, with the same commands
 // and limits the skills ran before lets backlog existed.
 import type { Io } from '../io.ts';
-import type { Adapter, Candidate, Claim, Field, Item, Parent, Ref, Related, Status, Thread, ThreadComment } from './adapter.ts';
+import type { Adapter, Candidate, Claim, Field, Item, ListedIssue, Parent, Ref, Related, Status, Thread, ThreadComment } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
 export const CLAIM_MARKER = 'lets-go claimed this issue.';
@@ -59,6 +59,18 @@ export const OPEN_ISSUES_QUERY = `query($owner: String!, $name: String!, $endCur
     issues(first: 100, after: $endCursor, states: [OPEN], orderBy: { field: CREATED_AT, direction: ASC }) {
       pageInfo { hasNextPage endCursor }
       nodes { number title url body labels(first: 100) { totalCount nodes { name } } }
+    }
+  }
+}`;
+
+// Every issue of the repository, open and closed, one page of 100 at a
+// time, oldest first, for lets backlog list. GraphQL's issues hold no pull
+// request.
+export const ALL_ISSUES_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $endCursor, states: [OPEN, CLOSED], orderBy: { field: CREATED_AT, direction: ASC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title url state stateReason body assignees(first: 100) { totalCount nodes { login } } parent { number url } }
     }
   }
 }`;
@@ -309,6 +321,24 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
 
     async listUnmarked() {
       return (await readOpenIssues()).filter((issue) => !issue.labels.includes(MARK_LABEL) && opensWithInput(issue.body)).map(asParent);
+    },
+
+    // closedAs: GitHub's NOT_PLANNED and DUPLICATE are not-planned; any
+    // other reason, or none, is completed.
+    async listIssues() {
+      const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `query=${ALL_ISSUES_QUERY}`], LIST_TIMEOUT_MS);
+      return issuePages(pages, `The issues of ${repo}`).map((node) => {
+        const number = node.number as number;
+        const state = node.state as 'OPEN' | 'CLOSED';
+        const parent = node.parent as { number?: unknown; url?: unknown } | null | undefined;
+        const listed: ListedIssue = {
+          ...named(number, node.url), title: node.title as string, url: node.url as string, body: node.body as string, state,
+          closedAs: state === 'OPEN' ? null : ['NOT_PLANNED', 'DUPLICATE'].includes(node.stateReason as string) ? 'not-planned' : 'completed',
+          assignees: wholeNames(node.assignees, 'login', `The assignees of #${number}`),
+          parent: typeof parent?.number === 'number' ? named(parent.number, parent.url) : null,
+        };
+        return { number, listed };
+      }).sort((a, b) => a.number - b.number).map(({ listed }) => listed);
     },
 
     async listCandidates({ blocked = false, started = false } = {}) {
