@@ -9,8 +9,8 @@
 - *Locate the discovery*, with no input: `lets backlog parents`, keeping each entry of its `parents` field whose `body` field says `Discovery status: in-progress`.
 - *Add a second product*: `lets backlog parents`, as the `discovery-maps` capability says.
 - Ingest, for an issue input: `lets backlog item <i>`, for the issue's title and body.
-- Phase 5, before it cuts the stories: `lets backlog list --page <n>` and `lets backlog list --match <term>`, to find an open, unassigned story that the work fits.
-- Revision mode: `lets backlog list --page <n>`, for the shipped and open stories, and for the closed issues: an issue whose `state` field is `CLOSED`. A map's link is stale when its target equals the `url` field of a closed issue.
+- Phase 5, before it cuts the stories: `lets backlog list` and `lets backlog list --match <term>`, each read to its last page, to find an open, unassigned story that the work fits.
+- Revision mode: `lets backlog list`, read to its last page, for the shipped and open stories, and for the closed issues: an issue whose `state` field is `CLOSED`. A map's link is stale when its target equals the `url` field of a closed issue.
 
 `lets-shape` SHALL never resume, finish, retarget or edit as a parent an issue that `parents` does not list. It SHALL not run `lets backlog unmarked`, and SHALL not ask whether to mark older parents. The skill SHALL hold no limit on the number of issues for any of these reads.
 
@@ -31,7 +31,7 @@
 - **THEN** `lets-shape` reads #180 with `lets backlog item 180`
 
 #### Scenario: A stale link in Revision mode
-- **WHEN** `openspec/discovery.md` links `https://github.com/acme/app/issues/250` and `https://github.com/acme/app/issues/251`, and `lets backlog list --page 1` returns #250 with `"state": "CLOSED"` and `"url": "https://github.com/acme/app/issues/250"`, and #251 with `"state": "OPEN"`
+- **WHEN** `openspec/discovery.md` links `https://github.com/acme/app/issues/250` and `https://github.com/acme/app/issues/251`, and a page of `lets backlog list` returns #250 with `"state": "CLOSED"` and `"url": "https://github.com/acme/app/issues/250"`, and #251 with `"state": "OPEN"`
 - **THEN** Revision mode re-checks the stage that links #250 against the code, and does not count the link to #251 as stale
 
 #### Scenario: A plugin's closed issue
@@ -39,18 +39,22 @@
 - **THEN** Revision mode counts that link as stale
 
 ### Requirement: lets-shape reads the backlog list a page at a time
-Before it acts on the backlog list, `lets-shape` SHALL read every page of it: `lets backlog list --page 1`, then each next page up to the `pages` field. Phase 5 SHALL also run `lets backlog list --match <term>` with the new work's key terms, such as paths, command names and nouns from its scope, one `--match` for each term, and read in full each issue it returns with `lets backlog item <key>`. The skill SHALL save no list to a file, run no script over it, and pipe no output into `jq`.
+Before it acts on the backlog list, `lets-shape` SHALL read every page of it: `lets backlog list`, then `lets backlog list --after <key>` with the `next` field of the page before, until a page's `next` field is null. Phase 5 SHALL also run `lets backlog list --match <term>` with the new work's key terms, such as paths, command names and nouns from its scope, one `--match` for each term, read every page of it the same way, with the same `--match` options and `--after <key>`, and read in full each issue it returns with `lets backlog item <key>`. When any of these reads exits with a code other than 0, `lets-shape` SHALL stop and cut no story: it SHALL show the `message` field when stdout holds one, and the command's stderr otherwise. The skill SHALL save no list to a file, run no script over it, and pipe no output into `jq`.
 
 #### Scenario: A large backlog
-- **WHEN** the repository has 390 issues, and Phase 5 cuts stories for a change to `lets backlog waves`
-- **THEN** `lets-shape` runs `lets backlog list --page 1` through `lets backlog list --page 4`, runs `lets backlog list --match 'lets backlog waves' --match waves.ts`, and reads each issue that returns with `lets backlog item <key>`
+- **WHEN** Phase 5 cuts stories for a change to `lets backlog waves`, `lets backlog list` returns 100 issues and `"next": "180"`, `lets backlog list --after 180` returns 100 issues and `"next": "290"`, `lets backlog list --after 290` returns 100 issues and `"next": "385"`, and `lets backlog list --after 385` returns 5 issues and `"next": null`
+- **THEN** `lets-shape` runs those four commands, runs no fifth, runs `lets backlog list --match 'lets backlog waves' --match waves.ts`, and reads each issue that returns with `lets backlog item <key>`
 
 #### Scenario: The list fails
-- **WHEN** `lets backlog list --page 2` exits 1 with `"error": "backend-failed"` and a `message` that holds `HTTP 502`
+- **WHEN** `lets backlog list --after 180` exits 1 with `"error": "backend-failed"` and a `message` that holds `HTTP 502`
 - **THEN** `lets-shape` shows `HTTP 502`, stops, and cuts no story
 
+#### Scenario: A list read that prints nothing
+- **WHEN** `lets backlog list --after 180` exits 2 with nothing on stdout and a usage error on stderr
+- **THEN** `lets-shape` shows the usage error, stops, and cuts no story
+
 ### Requirement: A failed discovery read stops lets-shape
-When `lets backlog parents`, `lets backlog item <i>` or a `lets backlog list` command returns an `error` field during discovery, `lets-shape` SHALL stop and write nothing more. On `error: no-backlog`, it SHALL say to run the `lets-setup-backlog` skill. On any other error, it SHALL show the error's `message` field. It SHALL never go on as if the read had found no issue: a run that cannot list the parents could start a second discovery for an input that has one.
+When `lets backlog parents`, `lets backlog item <i>` or a `lets backlog list` command returns an `error` field during discovery, or a `lets backlog list` command exits with a code other than 0, `lets-shape` SHALL stop and write nothing more. On `error: no-backlog`, it SHALL say to run the `lets-setup-backlog` skill. On any other error, it SHALL show the error's `message` field. It SHALL never go on as if the read had found no issue: a run that cannot list the parents could start a second discovery for an input that has one.
 
 #### Scenario: The parent list is incomplete
 - **WHEN** the input is the idea `rewrite the backlog around a plugin model`, and `lets backlog parents` returns `"error": "backend-failed"` with a `message` that says the read is incomplete
@@ -108,11 +112,11 @@ When the user agrees in Revision mode that a story is superseded, `lets-shape` S
 ## MODIFIED Requirements
 
 ### Requirement: lets-shape writes the backlog only through lets backlog
-`skills/lets-shape/SKILL.md` SHALL create and edit issues, and set Kind, Priority, Size, Status, parents, blockers, the discovery-parent mark and its own assignment, only with `lets backlog create`, `lets backlog edit` and `lets backlog add`. It SHALL hold no `gh issue create`, no `gh issue edit`, no `gh project item-edit`, no `gh project item-add` and no `projectsV2` query. It SHALL read an issue's comment thread with `lets backlog thread <i>` and post its reply with `lets backlog comment <i> --body-file <file>`, as the *Issue comments* reference says, and SHALL hold no `gh issue comment`. It SHALL make the discovery reads with `lets backlog parents`, `lets backlog item <i>`, `lets backlog list --page <n>` and `lets backlog list --match <term>`, and close a superseded story with `lets backlog supersede`, as *Discovery reads the backlog through lets backlog* says. It SHALL hold no `gh issue` command and no `gh label` command.
+`skills/lets-shape/SKILL.md` SHALL create and edit issues, and set Kind, Priority, Size, Status, parents, blockers, the discovery-parent mark and its own assignment, only with `lets backlog create`, `lets backlog edit` and `lets backlog add`. It SHALL hold no `gh issue create`, no `gh issue edit`, no `gh project item-edit`, no `gh project item-add` and no `projectsV2` query. It SHALL read an issue's comment thread with `lets backlog thread <i>` and post its reply with `lets backlog comment <i> --body-file <file>`, as the *Issue comments* reference says, and SHALL hold no `gh issue comment`. It SHALL make the discovery reads with `lets backlog parents`, `lets backlog item <i>`, `lets backlog list`, `lets backlog list --after <key>` and `lets backlog list --match <term>`, and close a superseded story with `lets backlog supersede`, as *Discovery reads the backlog through lets backlog* says. It SHALL hold no `gh issue` command and no `gh label` command.
 
 #### Scenario: The skill's commands
 - **WHEN** a reader reads `skills/lets-shape/SKILL.md`
-- **THEN** the reader finds `lets backlog where`, `lets backlog create`, `lets backlog edit`, `lets backlog add`, `lets backlog comment <i> --body-file <file>`, `lets backlog parents`, `lets backlog list --page <n>`, `lets backlog list --match <term>`, `lets backlog supersede` and `--discovery-parent`, and finds no `lets backlog unmarked`, `gh issue`, `gh label`, `gh project item-edit`, `gh project item-add`, `projectsV2` or `in:body`
+- **THEN** the reader finds `lets backlog where`, `lets backlog create`, `lets backlog edit`, `lets backlog add`, `lets backlog comment <i> --body-file <file>`, `lets backlog parents`, `lets backlog list --after <key>`, `lets backlog list --match <term>`, `lets backlog supersede` and `--discovery-parent`, and finds no `lets backlog list --page`, `lets backlog unmarked`, `gh issue`, `gh label`, `gh project item-edit`, `gh project item-add`, `projectsV2` or `in:body`
 
 ### Requirement: lets-shape retries a failed write with the same command
 When `lets backlog create` or `lets backlog edit` returns `result: failed`, `lets-shape` SHALL stop, and tell the user which write failed, from its `write` field, and the backend's error, from its `message` field. To retry, it SHALL run the same command again; it SHALL never search for the issue itself, and never create it another way. When `create` returns `result: found`, it SHALL tell the user that the issue already existed and that lets reused it, naming its `label` field. When `create` returns `result: several`, it SHALL list the issues and ask the user which one is this work, and SHALL make no write until the user answers. When the user names one, `lets-shape` SHALL run `lets backlog edit <key>` with every option of the `create` except `--title`, `--body-file` and `--discovery-parent`, so the issue's title and body stay as they are and it gets no mark before Ingest checks it, and SHALL go on with that key as it would after `result: found`. When the user names none, it SHALL ask for another title and run `create` again with it.
@@ -130,7 +134,7 @@ When `lets backlog create` or `lets backlog edit` returns `result: failed`, `let
 - **THEN** `lets-shape` runs the same `lets backlog create` command, says that #390 already existed and was reused, and creates no second issue
 
 ### Requirement: Discovery creates its parent and its stories with lets backlog create
-At Ingest, `lets-shape` SHALL create the run's map from the discovery template, when the file is missing, before it writes the parent, so a later run that resumes the parent finds the map its `Map:` line names. It SHALL then create the parent issue with `lets backlog create --title 'Epic: <capability>' --body-file <file> --kind Epic --discovery-parent`. When that returns `result: found`, `create` has not marked the issue. `lets-shape` SHALL read it with `lets backlog item <key>`. When its `state` field is `OPEN` and its body's `Input:` line names this run's input, it is this run's parent from an earlier try: `lets-shape` SHALL mark it with `lets backlog edit <key> --discovery-parent` before any other write to it, then, when its body differs from the text the user confirmed, write the confirmed text with `lets backlog edit <key> --body-file <file>`, and go on with it. When the issue is closed, or its `Input:` line names another input, or it has none, the issue is not this run's open parent: `lets-shape` SHALL name it to the user, say that `create` gave it the Kind Epic, mark nothing, write nothing more to it, and ask for another capability name for the title. In Phase 5, it SHALL create each story with one `lets backlog create`, with `--kind Story`, its Priority, its Size, `--status Todo`, `--parent <parent>`, and `--blocked-by` naming the stories that block it, blockers first, and without `--discovery-parent`. When the whole run fits one story, it SHALL turn the parent into that story with one `lets backlog edit <parent>`, with `--title`, `--body-file`, `--kind Story`, its Priority, its Size and `--status Todo`; the parent keeps its mark.
+At Ingest, `lets-shape` SHALL create the run's map from the discovery template, when the file is missing, before it writes the parent, so a later run that resumes the parent finds the map its `Map:` line names. It SHALL then create the parent issue with `lets backlog create --title 'Epic: <capability>' --body-file <file> --kind Epic --discovery-parent`. When that returns `result: found`, `create` has not marked the issue. `lets-shape` SHALL read it with `lets backlog item <key>`. It is this run's parent from an earlier try only when its `state` field is `OPEN`, its body's `Input:` line names this run's input, and its body's status line says `next phase: personas`, the status line Ingest writes. Then `lets-shape` SHALL mark it, and SHALL go on with it. When its body is the text the user confirmed, it SHALL run `lets backlog edit <key> --discovery-parent`. When its body differs, it SHALL run one `lets backlog edit <key> --body-file <file> --discovery-parent` with the confirmed text, which writes the body before the mark, so the issue carries the mark only once its body is right. In every other case, the issue is not this run's open parent: it is closed, its `Input:` line names another input or it has none, or its status line is missing or names another phase, as in an older discovery of the same input that went past Ingest or finished. `lets-shape` SHALL then name it to the user, say that `create` gave it the Kind Epic, mark nothing, write nothing more to it, and ask for another capability name for the title. In Phase 5, it SHALL create each story with one `lets backlog create`, with `--kind Story`, its Priority, its Size, `--status Todo`, `--parent <parent>`, and `--blocked-by` naming the stories that block it, blockers first, and without `--discovery-parent`. When the whole run fits one story, it SHALL turn the parent into that story with one `lets backlog edit <parent>`, with `--title`, `--body-file`, `--kind Story`, its Priority, its Size and `--status Todo`; the parent keeps its mark.
 
 #### Scenario: Ingest marks the new parent
 - **WHEN** Ingest for the idea `rewrite the backlog around a plugin model` creates its parent
@@ -145,12 +149,20 @@ At Ingest, `lets-shape` SHALL create the run's map from the discovery template, 
 - **THEN** `lets-shape` names #200 to the user, runs no `lets backlog edit 200`, and asks for another capability name
 
 #### Scenario: Ingest finds its own parent from an earlier try
-- **WHEN** an earlier try's `create` made #390 for the idea `rewrite the backlog around a plugin model` and failed with `write: discovery-parent`, and Ingest's `create` for the same idea returns `result: found` with #390, whose `Input:` line names that idea
-- **THEN** `lets-shape` runs `lets backlog edit 390 --discovery-parent` before any other write to #390, and goes on with #390
+- **WHEN** an earlier try's `create` made #390 for the idea `rewrite the backlog around a plugin model` and failed with `write: discovery-parent`, and Ingest's `create` for the same idea returns `result: found` with #390, whose `Input:` line names that idea, whose status line says `next phase: personas`, and whose body is the text the user just confirmed
+- **THEN** `lets-shape` runs `lets backlog edit 390 --discovery-parent` and no other write to #390, and goes on with #390
 
 #### Scenario: Ingest finds its own parent with an older body
-- **WHEN** Ingest's `create` returns `result: found` with open #390, whose `Input:` line names this run's input and whose body differs from the text the user just confirmed
-- **THEN** `lets-shape` runs `lets backlog edit 390 --discovery-parent`, then `lets backlog edit 390 --body-file <file>` with the confirmed text
+- **WHEN** Ingest's `create` returns `result: found` with open #390, whose `Input:` line names this run's input, whose status line says `next phase: personas`, and whose body differs from the text the user just confirmed
+- **THEN** `lets-shape` runs one `lets backlog edit 390 --body-file <file> --discovery-parent` with the confirmed text
+
+#### Scenario: Ingest finds an older discovery of the same input
+- **WHEN** Ingest's `create` for the idea `rewrite the backlog around a plugin model` returns `result: found` with open #52, which does not carry the mark, whose `Input:` line names that idea and whose status line says `next phase: moscow`
+- **THEN** `lets-shape` names #52 to the user, runs no `lets backlog edit 52`, and asks for another capability name; #52 still does not carry the mark and its body is unchanged
+
+#### Scenario: Ingest finds a finished discovery of the same input
+- **WHEN** Ingest's `create` returns `result: found` with open #53, whose `Input:` line names this run's input and whose body has no status line
+- **THEN** `lets-shape` names #53 to the user, runs no `lets backlog edit 53`, and asks for another capability name
 
 #### Scenario: Two stories, one blocked
 - **WHEN** the user confirms a Phase 5 table for the parent #300 with the story A and the story B, which A blocks

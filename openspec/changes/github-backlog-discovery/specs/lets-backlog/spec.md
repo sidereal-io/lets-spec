@@ -83,7 +83,7 @@ With the GitHub backlog provider, `parents` SHALL read the repository's open iss
 ### Requirement: unmarked lists the older parents that lack the mark
 `lets backlog unmarked` SHALL return `unmarked`: open issues that look like discovery parents written before the mark existed, and lack it, each with its `key`, `label`, `title`, `url` and `body`. An entry of `unmarked` SHALL not be a discovery parent: `parents` does not list it. The command SHALL write nothing. `lets backlog --help` SHALL list `unmarked` and its result, and say that an `unmarked` issue is not a discovery parent until it is marked.
 
-With the GitHub backlog provider, `unmarked` SHALL hold every open issue without the `lets-shape-discovery` label whose opening quote block has an `Input:` line. The opening quote block is the run of lines at the start of the body, after any blank lines, that each begin with `>`; an `Input:` line there is a line that matches `^>[ \t>]*Input:`. lets SHALL read every open issue of the repository to find them, and SHALL list them lowest number first. With a backlog provider plugin, `unmarked` SHALL be `[]`, and lets SHALL call no plugin method for it.
+With the GitHub backlog provider, `unmarked` SHALL hold every open issue without the `lets-shape-discovery` label whose opening quote block has an `Input:` line. The opening quote block is the run of lines at the start of the body, after any blank lines, that each begin with `>`; an `Input:` line there is a line that matches `^>[ \t>]*Input:`. lets SHALL read every open issue of the repository to find them, and SHALL list them lowest number first. With a backlog provider plugin, `unmarked` SHALL be `[]`. Lets SHALL answer it before it builds the plugin's adapter, so it calls no plugin method, the plugin's `create` included.
 
 #### Scenario: An older parent
 - **WHEN** the backlog provider is GitHub, and open #52 has no `lets-shape-discovery` label and its body starts with `> Input: conversation, 2026-10-21`
@@ -101,35 +101,61 @@ With the GitHub backlog provider, `unmarked` SHALL hold every open issue without
 - **WHEN** the backlog provider is a plugin, and a user runs `lets backlog unmarked`
 - **THEN** it returns `"unmarked": []`, and the exit code is 0
 
+#### Scenario: A plugin whose adapter cannot be built
+- **WHEN** the backlog provider is a plugin whose `create` throws `Error('no token')`, and a user runs `lets backlog unmarked`
+- **THEN** it returns `"unmarked": []`, the plugin's `create` was not called, and the exit code is 0
+
 #### Scenario: The help lists unmarked
 - **WHEN** a user runs `lets backlog --help`
 - **THEN** the help lists `unmarked` with the fields `unmarked`, `key`, `label`, `title`, `url` and `body`
 
 ### Requirement: list lists every issue of the repository, a page at a time
-`lets backlog list --page <n>` SHALL return one page of every issue of this repository, open and closed: `page`, the page's number; `pages`, how many pages there are; `total`, how many issues there are; and `issues`, at most 100 issues, each with its `key`, `label`, `title`, `url`, `state`, `closedAs`, `assignees` and `parent`. `--page` SHALL default to 1. Page 1 holds the first 100 issues, page 2 the next 100, and so on. A repository with no issue SHALL have one page, which holds no issue. A `--page` that is not a whole number of 1 or more, or that is past the last page, SHALL be a usage error, exit 2. `list` SHALL print no issue's body. `state` SHALL be `OPEN` or `CLOSED`. `closedAs` SHALL be null for an open issue; for a closed issue, `not-planned` when it was closed as not planned, and `completed` otherwise. `assignees` SHALL hold the login of each user assigned to the issue. `parent` SHALL be the `key` and `label` of the issue's parent, or null when it has none. The command SHALL write nothing. `lets backlog --help` SHALL list `list` and its results.
+`lets backlog list` SHALL list every issue of this repository, open and closed, in pages that follow one another by key. Each command SHALL read the whole backlog again and return one page: `issues`, at most 100 issues, each with its `key`, `label`, `title`, `url`, `state`, `closedAs`, `assignees` and `parent`; `next`, the key to pass to `--after` for the next page, or null when no issue follows this page; and `total`, how many issues this read found, which can change from one page to the next. The issues SHALL come in lets's key order. Without `--after`, the page SHALL start at the first issue in that order. With `--after <key>`, it SHALL hold the issues that come after that key in that order, whether or not an issue with that key still exists. So an issue deleted or moved between two pages takes only itself out of the read, and no other issue is skipped. When no issue comes after the key, the page SHALL hold no issue and `next` SHALL be null. A `next` that is not null SHALL be the key of the page's last issue. The `<key>` of `--after` SHALL be one of the backlog provider's keys, or the command SHALL return `not-found` before any backend command. `list` SHALL print no issue's body. `state` SHALL be `OPEN` or `CLOSED`. `closedAs` SHALL be null for an open issue; for a closed issue, `not-planned` when it was closed as not planned, and `completed` otherwise. `assignees` SHALL hold the login of each user assigned to the issue. `parent` SHALL be the `key` and `label` of the issue's parent, or null when it has none. The command SHALL write nothing. `lets backlog --help` SHALL list `list` and its results.
 
-`lets backlog list --match <term>` SHALL return `issues`: every issue of this repository, open and closed, whose body holds at least one of the terms, each with its `key`, `label`, `title`, `state` and `matches`, the terms its body holds, in the order the command was given them. A term SHALL match when the body holds it, whatever the case of its letters. `--match` MAY be given more than once. Its result SHALL not be paged. An empty term SHALL be a usage error, exit 2. `--page` and `--match` together SHALL be a usage error, exit 2.
+Lets's key order SHALL compare two keys a piece at a time, where each piece is a run of digits or a run of other characters: two runs of digits by their value as whole numbers, and any other two pieces by their characters' code points. Two keys that still compare equal SHALL be ordered by their characters' code points. So `ACME-9` comes before `ACME-10`, and on GitHub, whose keys are issue numbers, the order is lowest number first.
 
-With the GitHub backlog provider, `list` SHALL list the repository's issues whether or not they are on the Project, and SHALL list no pull request. It SHALL order them lowest number first. An issue GitHub closed as not planned or as a duplicate SHALL have `closedAs` `not-planned`.
+`lets backlog list --match <term>` SHALL return the issues of this repository, open and closed, whose body holds at least one of the terms, each with its `key`, `label`, `title`, `state` and `matches`, the terms its body holds, in the order the command was given them. A term SHALL match when the body holds it, whatever the case of its letters. `--match` MAY be given more than once. Its result SHALL come in pages as the list does, with `issues`, `next` and `total`, where `total` counts the issues that match, and `--after <key>` SHALL work with it as it works without it. An empty term SHALL be a usage error, exit 2.
+
+With the GitHub backlog provider, `list` SHALL list the repository's issues whether or not they are on the Project, and SHALL list no pull request. An issue GitHub closed as not planned or as a duplicate SHALL have `closedAs` `not-planned`.
 
 #### Scenario: A shipped story, a superseded one and an open one
 - **WHEN** the backlog provider is GitHub, #301 was closed as completed, #302 was closed as not planned, #303 is open and assigned to `octocat`, all three are sub-issues of #300, and a user runs `lets backlog list`
 - **THEN** `issues` holds #301 with `"state": "CLOSED"` and `"closedAs": "completed"`, #302 with `"closedAs": "not-planned"`, and #303 with `"state": "OPEN"`, `"closedAs": null` and `"assignees": ["octocat"]`, each with `parent` holding the key `300` and the label `#300`, and no entry holds a `body`
 
-#### Scenario: Pages of 100
-- **WHEN** the repository has 250 issues, and a user runs `lets backlog list --page 3`
-- **THEN** it returns `"page": 3`, `"pages": 3`, `"total": 250` and the 50 issues after the first 200, lowest number first
+#### Scenario: The first page
+- **WHEN** the backlog provider is GitHub, the repository's issues are #1 to #250, and a user runs `lets backlog list`
+- **THEN** it returns #1 to #100, lowest number first, `"next": "100"` and `"total": 250`
 
-#### Scenario: A page past the last
-- **WHEN** the repository has 250 issues, and a user runs `lets backlog list --page 4`
-- **THEN** the exit code is 2, and stdout is empty
+#### Scenario: The last page
+- **WHEN** the backlog provider is GitHub, the repository's issues are #1 to #250, and a user runs `lets backlog list --after 200`
+- **THEN** it returns #201 to #250, `"next": null` and `"total": 250`
+
+#### Scenario: An issue deleted between two pages
+- **WHEN** the backlog provider is GitHub, the repository's issues are #1 to #250, `lets backlog list` returned #1 to #100 with `"next": "100"`, and #40 and #100 are then deleted
+- **THEN** `lets backlog list --after 100` returns #101 to #200, `"next": "200"` and `"total": 248`
+
+#### Scenario: After the last issue
+- **WHEN** the repository's last issue in key order is #250, and a user runs `lets backlog list --after 250`
+- **THEN** it returns `"issues": []` and `"next": null`, and the exit code is 0
+
+#### Scenario: A plugin's keys in lets's key order
+- **WHEN** a plugin's `listIssues` returns `ACME-10`, `ACME-9` and `ACME-100`, in that order, and a user runs `lets backlog list`
+- **THEN** `issues` holds `ACME-9`, `ACME-10` and `ACME-100`, in that order
+
+#### Scenario: An --after that is not a key
+- **WHEN** the backlog provider is GitHub, and a user runs `lets backlog list --after PROJ-1`
+- **THEN** it returns `"error": "not-found"`, runs no `gh` command, and the exit code is 1
 
 #### Scenario: Bodies that name a term
 - **WHEN** #301's body holds `waves.ts`, #302's body holds `Lets Backlog Waves` and `waves.ts`, #303's body holds neither, and a user runs `lets backlog list --match waves.ts --match 'lets backlog waves'`
 - **THEN** `issues` holds #301 with `"matches": ["waves.ts"]` and #302 with `"matches": ["waves.ts", "lets backlog waves"]`, and not #303
 
-#### Scenario: Page and match together
-- **WHEN** a user runs `lets backlog list --page 2 --match waves.ts`
+#### Scenario: Matches over two pages
+- **WHEN** the backlog provider is GitHub, the bodies of #1 to #150 hold `waves.ts`, and a user runs `lets backlog list --match waves.ts`
+- **THEN** it returns #1 to #100, `"next": "100"` and `"total": 150`, and `lets backlog list --match waves.ts --after 100` returns #101 to #150 and `"next": null`
+
+#### Scenario: An empty term
+- **WHEN** a user runs `lets backlog list --match ''`
 - **THEN** the exit code is 2, stdout is empty, and no backend command runs
 
 #### Scenario: A duplicate
@@ -142,21 +168,21 @@ With the GitHub backlog provider, `list` SHALL list the repository's issues whet
 
 #### Scenario: The help lists list
 - **WHEN** a user runs `lets backlog --help`
-- **THEN** the help lists `list --page <n>` with the fields `page`, `pages`, `total`, `issues`, `state`, `closedAs`, `assignees` and `parent`, and `list --match <term>` with the field `matches`
+- **THEN** the help lists `list --after <key>` with the fields `issues`, `next`, `total`, `state`, `closedAs`, `assignees` and `parent`, and `list --match <term>` with the field `matches`
 
 ### Requirement: parents, unmarked and list read every issue or fail
 `lets backlog parents`, `lets backlog unmarked` and `lets backlog list` SHALL read every page the backend gives and work from every issue they read, however many there are. They SHALL have no limit on the number of issues. When lets cannot show that it read every page, or every label or assignee of an issue it decides on, the command SHALL return the error `backend-failed`, exit 1, and return no partial list.
 
 #### Scenario: More than 500 issues
-- **WHEN** the backlog provider is GitHub, the repository has 620 issues, and a user runs `lets backlog list --page 7`
-- **THEN** it returns `"pages": 7`, `"total": 620` and 20 issues, and the exit code is 0
+- **WHEN** the backlog provider is GitHub, the repository's issues are #1 to #620, and a user runs `lets backlog list --after 600`
+- **THEN** it returns #601 to #620, `"next": null` and `"total": 620`, and the exit code is 0
 
 #### Scenario: A parent past the first page
 - **WHEN** the backlog provider is GitHub, 250 open issues carry the `lets-shape-discovery` label, which GitHub returns as pages of 100, 100 and 50, and #390 is the last of them
 - **THEN** `lets backlog parents` lists #390 in `parents`
 
 #### Scenario: A page that cannot be read
-- **WHEN** the second page of the repository's issues fails with `HTTP 502`, and a user runs `lets backlog list`
+- **WHEN** the second page GitHub returns for the repository's issues fails with `HTTP 502`, and a user runs `lets backlog list`
 - **THEN** stdout holds `"error": "backend-failed"` with a `message` that holds `HTTP 502`, and no `issues`, and the exit code is 1
 
 #### Scenario: A last page that does not say it is the last
