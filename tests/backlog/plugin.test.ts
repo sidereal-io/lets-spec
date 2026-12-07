@@ -549,16 +549,32 @@ test('a listParents that is not a function is backend-failed, naming the module 
   await failsWith(p, ['parents'], 'backend-failed', ['./jira.mjs', 'listParents']);
 });
 
-test('lets lists what the plugin marks, in its order, whatever the body holds, and unmarked is empty', async (t) => {
+test('lets lists what the plugin marks, in its order, whatever the body holds', async (t) => {
   const p = withPlugin(t, { parents: [parent('ACME-1', { body: '> Input: rewrite the backlog\n' }), parent('ACME-2', { body: 'No Input line.' })] });
   const result = await p.lets('parents');
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(p.json(result), {
     parents: [parent('ACME-1', { body: '> Input: rewrite the backlog\n' }), parent('ACME-2', { body: 'No Input line.' })],
-    unmarked: [],
   });
   assert.deepEqual(p.methods(), ['listParents']);
   assert.deepEqual(p.calls(), []);
+});
+
+test('a plugin\'s unmarked is empty, and lets calls no plugin method for it', async (t) => {
+  const p = withPlugin(t, { parents: [parent('ACME-1', { body: '> Input: rewrite the backlog\n' })] });
+  const result = await p.lets('unmarked');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { unmarked: [] });
+  assert.deepEqual(p.methods(), []);
+  assert.deepEqual(p.calls(), []);
+});
+
+test('a plugin whose create throws still gives an empty unmarked, and its create is not called', async (t) => {
+  const p = withPlugin(t, { throws: { create: { message: 'no token' } } });
+  const result = await p.lets('unmarked');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { unmarked: [] });
+  assert.ok(!p.log().some((entry) => entry.event === 'create'), JSON.stringify(p.log()));
 });
 
 test('a plugin marks a new parent before addToBacklog and setField run', async (t) => {

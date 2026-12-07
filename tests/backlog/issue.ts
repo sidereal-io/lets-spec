@@ -161,23 +161,29 @@ export interface IssueListData {
 }
 
 /**
- * Answers a query over `repository.issues` of `lets backlog parents` or
- * `lets backlog list`, when the call's query takes `$endCursor`, which gh
+ * Answers a query over `repository.issues` of `lets backlog parents`,
+ * `unmarked` or `list`, when the call's query takes `$endCursor`, which gh
  * needs to read every page, and asks for issues by their states: with the
- * row's `reply`, or else with its `issues` in those states, one page of
+ * row's `reply`, or else with its `issues` in those states, and with one of
+ * the labels its `labels: [...]` filter names, when it has one, one page of
  * 100 at a time, each page saying whether another follows. Any other call,
  * the thread query included, exits 127, naming it.
  */
 export const answerIssueList: StandInAnswer = ({ args, data }) => {
   const query = args.find((arg, i) => args[i - 1] === '-f' && arg.startsWith('query='));
-  const states = query === undefined ? undefined : /issues\(first: 100, after: \$endCursor, states: \[([A-Z, ]+)\]/.exec(query)?.[1];
-  if (query === undefined || !query.includes('$endCursor') || states === undefined) {
+  const filter = query === undefined ? undefined : /issues\(first: 100, after: \$endCursor, states: \[([A-Z, ]+)\](?:, labels: \[([^\]]*)\])?/.exec(query);
+  if (query === undefined || !query.includes('$endCursor') || filter === undefined || filter === null) {
     return { stderr: `gh: the stand-in issue list needs a query over repository.issues that takes $endCursor, got gh ${JSON.stringify(args)}\n`, code: 127 };
   }
   const { issues = [], reply } = data as IssueListData;
   if (reply !== undefined) return reply;
-  const wanted = states.split(',').map((state) => state.trim());
-  const kept = issues.filter((issue) => wanted.includes(issue.state as string));
+  const wanted = filter[1].split(',').map((state) => state.trim());
+  const labels = filter[2] === undefined ? undefined : JSON.parse(`[${filter[2]}]`) as string[];
+  const labelled = (issue: Record<string, unknown>) => {
+    const names = ((issue.labels as { nodes?: { name: string }[] } | undefined)?.nodes ?? []).map(({ name }) => name);
+    return labels === undefined || names.some((name) => labels.includes(name));
+  };
+  const kept = issues.filter((issue) => wanted.includes(issue.state as string) && labelled(issue));
   const pages: Record<string, unknown>[][] = [];
   for (let i = 0; i < kept.length; i += 100) pages.push(kept.slice(i, i + 100));
   if (pages.length === 0) pages.push([]);

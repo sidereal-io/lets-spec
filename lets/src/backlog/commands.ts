@@ -32,16 +32,17 @@ stdout: one JSON object and a newline.
                        status, assignees, blockedBy, parent, subIssues,
                        closedSubIssues }
   find <words...>    { issues: [{ key, label, title }] }
-  parents            { parents: [{ key, label, title, url, body }],
-                       unmarked: [{ key, label, title, url, body }] }
+  parents            { parents: [{ key, label, title, url, body }] }
                      the open discovery parents: each open issue that
                      carries the discovery-parent mark, whatever its body
-                     holds, with its whole body. An unmarked issue is not a
-                     discovery parent: it lacks the mark, and its body opens
-                     with a quote block that holds an Input: line, as a
-                     parent written before the mark did. Mark one with
-                     edit <i> --discovery-parent. A plugin's unmarked is
-                     always empty.
+                     holds, with its whole body.
+  unmarked           { unmarked: [{ key, label, title, url, body }] }
+                     the open issues that look like discovery parents
+                     written before the mark, and lack it: each body opens
+                     with a quote block that holds an Input: line. An
+                     unmarked issue is not a discovery parent until it is
+                     marked with edit <i> --discovery-parent. A plugin's
+                     unmarked is always empty.
   list               { issues: [{ key, label, title, url, state: OPEN|CLOSED,
                        closedAs: completed|not-planned|null, body, assignees,
                        parent }] }
@@ -107,8 +108,8 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: posted } | { result: failed, write: comment, message }
                      posts the file's text as one comment. A failed post
                      may have landed; a retry would post it twice.
-parents and list read every issue they list, with no limit, or are
-backend-failed and list none.
+parents, unmarked and list read every issue they list, with no limit, or
+are backend-failed and list none.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
 unknown-backlog-provider or unsupported. unsupported: the backlog provider
@@ -214,7 +215,8 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
   // the backlog provider's keys, or the command is not-found, before any
   // backend command runs.
   let refs: string[] = [];
-  // A command that needs only the backlog provider, not its adapter.
+  // A command that needs only the backlog provider, not its adapter. When
+  // it answers undefined, the command builds the adapter and does its work.
   let answer: ((selection: Selection) => unknown) | undefined;
   // An optional adapter method the command named needs, bound to its
   // adapter. unsupported, naming the backlog provider by the value of
@@ -260,12 +262,16 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .action((words: string[]) => {
       work = async (adapter) => ({ issues: await adapter.searchTitles(words.join(' ')) });
     });
-  command('parents', 'list the open discovery parents, and the open issues that look like parents but lack the mark')
+  command('parents', 'list the open discovery parents')
     .action(() => {
-      work = async (adapter) => ({
-        parents: await adapter.listParents(),
-        unmarked: adapter.listUnmarked === undefined ? [] : await adapter.listUnmarked(),
-      });
+      work = async (adapter) => ({ parents: await adapter.listParents() });
+    });
+  // A plugin has no older parents: its answer needs no adapter, so a plugin
+  // whose create would fail still answers.
+  command('unmarked', 'list the open issues that look like discovery parents but lack the mark')
+    .action(() => {
+      answer = ({ plugin }) => (plugin ? { unmarked: [] } : undefined);
+      work = async (adapter) => ({ unmarked: adapter.listUnmarked === undefined ? [] : await adapter.listUnmarked() });
     });
   command('list', 'list every issue of the repository, open and closed')
     .action(() => {
@@ -421,8 +427,9 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
 
   try {
     if (selection instanceof BacklogError) throw selection;
-    if (answer !== undefined) {
-      print(answer(selection));
+    const answered = answer?.(selection);
+    if (answered !== undefined) {
+      print(answered);
       return 0;
     }
     // A key the backlog provider does not use names no item: not-found,

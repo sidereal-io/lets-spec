@@ -26,7 +26,7 @@ export type {
 // contract does not declare. listUnmarked lists the open issues that look
 // like discovery parents written before the mark, and lack it. Only the
 // GitHub adapter has it: no plugin has older parents, so plugin.ts never
-// builds it, and lets backlog parents gives a plugin "unmarked": [].
+// builds it, and lets backlog unmarked gives a plugin "unmarked": [].
 export type Adapter = PluginAdapter & {
   listUnmarked?(): Promise<Parent[]>;
 };

@@ -31,8 +31,9 @@ export function backlogProviderFor(document: Record<string, unknown>, fileOf: Fi
   return provider;
 }
 
-// path: the file that set the backlog provider, when set is true.
-export type Selection = { name: string; provider: Provider; path: string; set: boolean };
+// path: the file that set the backlog provider, when set is true. plugin:
+// whether it is a backlog provider plugin, not one this release ships.
+export type Selection = { name: string; provider: Provider; path: string; set: boolean; plugin: boolean };
 
 // The backlog provider the lets config in effect selects: a name this
 // release ships wins; any other value names a backlog provider plugin,
@@ -51,6 +52,7 @@ export async function selectProvider(deps: ConfigDeps & { cwd: string }, provide
   const named = document === null ? null : backlogProviderFor(document, fileOf);
   const path = fileOf('backlog.provider');
   const name = named ?? DEFAULT_PROVIDER;
-  const provider = Object.hasOwn(providers, name) ? providers[name] : await loadPlugin(name, path, deps.io, Object.keys(providers));
-  return { name, provider, path, set: named !== null };
+  const shipped = Object.hasOwn(providers, name);
+  const provider = shipped ? providers[name] : await loadPlugin(name, path, deps.io, Object.keys(providers));
+  return { name, provider, path, set: named !== null, plugin: !shipped };
 }

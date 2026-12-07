@@ -1,5 +1,5 @@
 // lets backlog parents, run as a program against a stand-in gh whose
-// repository answers the open-issue query page by page.
+// repository answers the labelled open-issue query page by page.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import type { StandInRow } from '../support/lets.ts';
@@ -20,68 +20,57 @@ async function parents(t: TestContext, row: StandInRow, code = 0) {
   return { out: b.json(result), calls: b.calls() };
 }
 
-test('a parent in progress and a finished epic are listed lowest number first, each with its whole body', async (t) => {
+test('a parent in progress and a finished epic are listed lowest number first, each with its whole body, and nothing else', async (t) => {
   const { out } = await parents(t, issueList({ issues: [
     issueNode(300, { body: IN_PROGRESS, labels: ['epic', MARK] }),
     issueNode(278, { body: FINISHED, labels: [MARK] }),
   ] }));
-  assert.deepEqual(out, { parents: [entry(278, FINISHED), entry(300, IN_PROGRESS)], unmarked: [] });
+  assert.deepEqual(out, { parents: [entry(278, FINISHED), entry(300, IN_PROGRESS)] });
 });
 
-test('parents reads the open issues once, every page, with the owner and name as strings', async (t) => {
+test('parents reads only the open issues with the label, every page, with the owner and name as strings, and no search', async (t) => {
   const { calls } = await parents(t, issueList({ issues: [] }));
   const reads = calls.filter((call) => call[0] === 'api' && call[2] === '--paginate');
   assert.equal(reads.length, 1);
   assert.deepEqual(reads[0].slice(0, 8), ['api', 'graphql', '--paginate', '--slurp', '-f', 'owner=acme', '-f', 'name=app']);
+  const query = reads[0].find((arg) => arg.startsWith('query='))!;
+  assert.match(query, new RegExp(`issues\\(first: 100, after: \\$endCursor, states: \\[OPEN\\], labels: \\["${MARK}"\\]`));
+  assert.doesNotMatch(query, /\bsearch\b/);
+  assert.equal(calls.filter((call) => call[0] === 'issue' || call[0] === 'search').length, 0);
 });
 
-test('an ordinary issue with an Input: line in a fenced block is in neither list', async (t) => {
+test('an ordinary issue with an Input: line in a fenced block is not listed', async (t) => {
   const body = 'Steps to reproduce:\n\n```\nInput: empty file\n```\n';
   const { out } = await parents(t, issueList({ issues: [issueNode(310, { body })] }));
-  assert.deepEqual(out, { parents: [], unmarked: [] });
+  assert.deepEqual(out, { parents: [] });
 });
 
-test('an Input: line after the opening quote block does not make an issue unmarked', async (t) => {
-  const body = '> A note first.\n\nThen:\n> Input: something\n';
-  const { out } = await parents(t, issueList({ issues: [issueNode(311, { body })] }));
-  assert.deepEqual(out, { parents: [], unmarked: [] });
-});
-
-test('an older parent without the mark is unmarked, not a parent', async (t) => {
-  const body = '\n> Input: conversation, 2026-10-21\n> Map: docs/discovery/lets.md\n';
+test('an older parent without the mark is not listed', async (t) => {
+  const body = '> Input: conversation, 2026-10-21\n> Map: docs/discovery/lets.md\n';
   const { out } = await parents(t, issueList({ issues: [issueNode(52, { body, title: 'Epic: Plugins' })] }));
-  assert.deepEqual(out, { parents: [], unmarked: [entry(52, body, 'Epic: Plugins')] });
-});
-
-test('an older parent whose Input: line sits after the status line, in a nested quote, is unmarked', async (t) => {
-  const body = '> Discovery status: in-progress\n>> Input: #77\n';
-  const { out } = await parents(t, issueList({ issues: [issueNode(65, { body })] }));
-  assert.deepEqual(out.unmarked.map((i: { key: string }) => i.key), ['65']);
+  assert.deepEqual(out, { parents: [] });
 });
 
 test('a marked parent with no Input: line is a parent', async (t) => {
   const { out } = await parents(t, issueList({ issues: [issueNode(320, { body: 'No quote block here.', labels: [MARK] })] }));
-  assert.deepEqual(out, { parents: [entry(320, 'No quote block here.')], unmarked: [] });
+  assert.deepEqual(out, { parents: [entry(320, 'No quote block here.')] });
 });
 
-test('a closed parent is in neither list', async (t) => {
-  const { out } = await parents(t, issueList({ issues: [
-    issueNode(250, { body: FINISHED, labels: [MARK], state: 'CLOSED', stateReason: 'COMPLETED' }),
-    issueNode(251, { body: FINISHED, state: 'CLOSED', stateReason: 'COMPLETED' }),
-  ] }));
-  assert.deepEqual(out, { parents: [], unmarked: [] });
+test('a closed parent is not listed', async (t) => {
+  const { out } = await parents(t, issueList({ issues: [issueNode(250, { body: FINISHED, labels: [MARK], state: 'CLOSED', stateReason: 'COMPLETED' })] }));
+  assert.deepEqual(out, { parents: [] });
 });
 
-test('no parents: both lists are empty, and the exit code is 0', async (t) => {
+test('no parents: the list is empty, and the exit code is 0', async (t) => {
   const { out } = await parents(t, issueList({ issues: [issueNode(1), issueNode(2, { labels: ['bug'] })] }));
-  assert.deepEqual(out, { parents: [], unmarked: [] });
+  assert.deepEqual(out, { parents: [] });
 });
 
 test('a parent on the third of three pages is listed', async (t) => {
-  const issues = Array.from({ length: 250 }, (_, i) => issueNode(141 + i, i === 249 ? { labels: [MARK] } : {}));
+  const issues = Array.from({ length: 250 }, (_, i) => issueNode(141 + i, { labels: [MARK] }));
   const { out } = await parents(t, issueList({ issues }));
-  assert.equal((issues.at(-1) as { number: number }).number, 390);
-  assert.deepEqual(out.parents.map((p: { key: string }) => p.key), ['390']);
+  assert.equal(out.parents.length, 250);
+  assert.equal(out.parents.at(-1).key, '390');
 });
 
 test('a page that fails is backend-failed with gh\'s error, and lists nothing', async (t) => {
@@ -106,11 +95,4 @@ test('a last page that says another follows is backend-failed', async (t) => {
 test('a page with no issues connection is backend-failed', async (t) => {
   const { out } = await parents(t, issueList({ reply: { stdout: '[{"data":{"repository":null}}]\n' } }), 1);
   assert.equal(out.error, 'backend-failed');
-});
-
-test('an issue with more labels than were read is backend-failed', async (t) => {
-  const { out } = await parents(t, issueList({ issues: [issueNode(5, { labels: ['bug'], labelCount: 101 })] }), 1);
-  assert.equal(out.error, 'backend-failed');
-  assert.match(out.message, /#5/);
-  assert.equal(out.parents, undefined);
 });

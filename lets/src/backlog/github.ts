@@ -13,8 +13,8 @@ const CLAIM_BODY = /^lets-go claimed this issue\.\n\nToken: ([0-9a-f]{8}-[0-9a-f
 export const READ_TIMEOUT_MS = 60_000;
 export const WRITE_TIMEOUT_MS = 60_000;
 export const TIMED_OUT_WRITE = 'timed out; the write may have happened';
-// The two paged reads of every issue, one gh command each, which reads
-// every page inside it.
+// The paged reads of the issues, one gh command each, which reads every
+// page inside it.
 export const LIST_TIMEOUT_MS = 180_000;
 
 // The Project lookup the skills ran. It lists the Projects linked to the
@@ -51,8 +51,28 @@ export const THREAD_QUERY = `query($owner: String!, $name: String!, $number: Int
   }
 }`;
 
-// The open issues of the repository, one page of 100 at a time, oldest
-// first, with each one's labels, for lets backlog parents. gh pages it
+// The discovery-parent mark on GitHub: a repository label, which lets
+// creates when the repository lacks it, with this description and color,
+// and never changes once it exists.
+export const MARK_LABEL = 'shape-discovery';
+export const MARK_DESCRIPTION = 'Discovery parent: lets-shape keeps a discovery run here';
+export const MARK_COLOR = '5319e7';
+
+// The open issues that carry the mark, one page of 100 at a time, oldest
+// first, for lets backlog parents. The label filter is part of the issue
+// list itself, not of search: it has no result cap and no index lag. gh
+// pages it through $endCursor.
+export const PARENTS_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $endCursor, states: [OPEN], labels: ["${MARK_LABEL}"], orderBy: { field: CREATED_AT, direction: ASC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title url body }
+    }
+  }
+}`;
+
+// Every open issue of the repository, one page of 100 at a time, oldest
+// first, with each one's labels, for lets backlog unmarked. gh pages it
 // through $endCursor.
 export const OPEN_ISSUES_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
@@ -84,13 +104,6 @@ export const FREE_LIMIT = '500';
 // search, and the 100 newest issues, which GitHub lists with no search
 // delay.
 export const TITLE_LIMIT = 100;
-
-// The discovery-parent mark on GitHub: a repository label, which lets
-// creates when the repository lacks it, with this description and color,
-// and never changes once it exists.
-export const MARK_LABEL = 'shape-discovery';
-export const MARK_DESCRIPTION = 'Discovery parent: lets-shape keeps a discovery run here';
-export const MARK_COLOR = '5319e7';
 
 type Project = { number: number; title: string; url: string; owner: string };
 
@@ -298,29 +311,28 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
     await write(gh, ['project', 'item-edit', String(project.number), '--owner', project.owner, '--url', url, '--field', field, '--value', value]);
   };
 
-  // The open issues, read whole once for the adapter's command, with their
-  // label names, lowest number first.
-  type OpenIssue = Parent & { number: number; labels: string[] };
-  let openIssues: Promise<OpenIssue[]> | undefined;
-  const readOpenIssues = () => openIssues ??= (async () => {
-    const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `query=${OPEN_ISSUES_QUERY}`], LIST_TIMEOUT_MS);
-    return issuePages(pages, `The open issues of ${repo}`).map((node): OpenIssue => {
-      const number = node.number as number;
-      return {
-        number, ...named(number, node.url), title: node.title as string, url: node.url as string, body: node.body as string,
-        labels: wholeNames(node.labels, 'name', `The labels of #${number}`),
-      };
-    }).sort((a, b) => a.number - b.number);
-  })();
-  const asParent = ({ key, label, title, url, body }: OpenIssue): Parent => ({ key, label, title, url, body });
+  // A paged read of repository.issues with query, every page or
+  // backend-failed, lowest number first. what names it in a failure.
+  const readIssues = async (query: string, what: string) => {
+    const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `query=${query}`], LIST_TIMEOUT_MS);
+    return issuePages(pages, what).sort((a, b) => (a.number as number) - (b.number as number));
+  };
+  const asParent = (node: Record<string, unknown>): Parent => ({
+    ...named(node.number as number, node.url), title: node.title as string, url: node.url as string, body: node.body as string,
+  });
 
   return {
     async listParents() {
-      return (await readOpenIssues()).filter((issue) => issue.labels.includes(MARK_LABEL)).map(asParent);
+      return (await readIssues(PARENTS_QUERY, `The open issues of ${repo} labelled ${MARK_LABEL}`)).map(asParent);
     },
 
+    // Every open issue is read, with its labels, for the older parents.
     async listUnmarked() {
-      return (await readOpenIssues()).filter((issue) => !issue.labels.includes(MARK_LABEL) && opensWithInput(issue.body)).map(asParent);
+      const open = await readIssues(OPEN_ISSUES_QUERY, `The open issues of ${repo}`);
+      return open.filter((node) => {
+        const labels = wholeNames(node.labels, 'name', `The labels of #${node.number as number}`);
+        return !labels.includes(MARK_LABEL) && opensWithInput(node.body as string);
+      }).map(asParent);
     },
 
     // closedAs: GitHub's NOT_PLANNED and DUPLICATE are not-planned; any

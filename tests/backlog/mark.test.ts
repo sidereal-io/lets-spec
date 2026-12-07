@@ -27,12 +27,13 @@ async function lets(t: TestContext, args: string[], { state = repoState(), rows 
   assert.equal(result.code, code, result.output);
   const repo = b.state() as RepoState;
   // lets backlog parents, run after, in another session whose gh answers
-  // the open-issue query from the repository as this command left it.
+  // the labelled open-issue query from the repository as this command
+  // left it.
   const later = async () => {
     const issues = repo.issues.map((i) => issueNode(i.number, { title: i.title, body: i.body, state: i.state, labels: i.labels }));
     const result = await b.session([...LOOKUP_ONE, issueList({ issues })]).lets('parents');
     assert.equal(result.code, 0, result.output);
-    return b.json(result) as { parents: { key: string }[]; unmarked: { key: string }[] };
+    return b.json(result) as { parents: { key: string }[] };
   };
   return { out: b.json(result), calls: b.calls(), repo, issue: (n: number) => repo.issues.find((i) => i.number === n) as RepoIssue, later };
 }
