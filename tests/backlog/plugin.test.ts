@@ -527,3 +527,119 @@ for (const [name, fault] of postFaults) {
     assert.deepEqual(p.methods(), ['readItem', 'postComment']);
   });
 }
+
+// The discovery methods: listParents, listIssues, markDiscoveryParent and
+// closeNotPlanned.
+
+// An entry of listParents, with partial on top.
+const parent = (key: string, partial: Record<string, unknown> = {}) => ({ key, label: key, title: `issue ${key}`, url: `https://jira.example/${key}`, body: '', ...partial });
+// An entry of listIssues, open, with partial on top.
+const listed = (key: string, partial: Record<string, unknown> = {}) => ({ ...parent(key), state: 'OPEN', closedAs: null, assignees: [], parent: null, ...partial });
+
+for (const method of ['listParents', 'listIssues', 'markDiscoveryParent', 'closeNotPlanned']) {
+  test(`a plugin without ${method} is backend-failed on any command, naming the module and ${method}`, async (t) => {
+    const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12') }, leaveOut: [method] });
+    await failsWith(p, ['item', 'ACME-12'], 'backend-failed', ['./jira.mjs', method]);
+    assert.deepEqual(p.methods(), []);
+  });
+}
+
+test('a listParents that is not a function is backend-failed, naming the module and listParents', async (t) => {
+  const p = withPlugin(t, { values: { listParents: 42 } });
+  await failsWith(p, ['parents'], 'backend-failed', ['./jira.mjs', 'listParents']);
+});
+
+test('lets lists what the plugin marks, in its order, whatever the body holds, and unmarked is empty', async (t) => {
+  const p = withPlugin(t, { parents: [parent('ACME-1', { body: '> Input: rewrite the backlog\n' }), parent('ACME-2', { body: 'No Input line.' })] });
+  const result = await p.lets('parents');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), {
+    parents: [parent('ACME-1', { body: '> Input: rewrite the backlog\n' }), parent('ACME-2', { body: 'No Input line.' })],
+    unmarked: [],
+  });
+  assert.deepEqual(p.methods(), ['listParents']);
+  assert.deepEqual(p.calls(), []);
+});
+
+test('a plugin marks a new parent before addToBacklog and setField run', async (t) => {
+  const p = withPlugin(t, { created: { key: 'ACME-7', label: 'ACME-7', url: 'https://jira.example/ACME-7', set: [] } });
+  write(join(p.repo, 'parent.md'), '> Input: rewrite the backlog\n');
+  const result = await p.lets('create', '--title', 'Epic: Plugin backlog', '--body-file', 'parent.md', '--kind', 'Epic', '--discovery-parent');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.methods(), ['findTitle', 'createIssue', 'markDiscoveryParent', 'addToBacklog', 'setField']);
+  const marked = p.log().find((entry) => entry.method === 'markDiscoveryParent');
+  assert.deepEqual(marked?.args, ['ACME-7']);
+  assert.deepEqual(p.state().marked, ['ACME-7']);
+});
+
+test('a markDiscoveryParent that throws is write: discovery-parent, and no later write runs', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12') }, throws: { markDiscoveryParent: { message: 'HTTP 403', code: 'backend-failed' } } });
+  const result = await p.lets('edit', 'ACME-12', '--discovery-parent', '--kind', 'Epic');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'failed', write: 'discovery-parent', message: 'HTTP 403', key: 'ACME-12', label: 'ACME-12', url: 'https://jira.example/ACME-12' });
+  assert.ok(!p.methods().includes('addToBacklog'), p.methods().join());
+});
+
+test('supersede through a plugin gives closeNotPlanned the key and the reason with the label of --by', async (t) => {
+  const p = withPlugin(t, { parsed: { 'ACME-3': { key: 'acme-3', label: 'ACME-3' } } });
+  const result = await p.lets('supersede', 'ACME-2', '--by', 'ACME-3', '--reason', 'merged');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'closed' });
+  assert.deepEqual(p.state().superseded, { 'ACME-2': 'Superseded by ACME-3: merged' });
+  assert.deepEqual(p.methods(), ['closeNotPlanned']);
+});
+
+test('listIssues passes each entry built anew from its declared fields, in the plugin\'s order', async (t) => {
+  const issues = [
+    listed('ACME-3', { state: 'CLOSED', closedAs: 'not-planned', parent: { key: 'ACME-1', label: 'ACME-1', title: 'dropped' } }),
+    listed('ACME-2', { assignees: ['octocat'] }),
+  ];
+  const p = withPlugin(t, { issues, extra: ['listIssues'] });
+  const result = await p.lets('list');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { issues: [
+    listed('ACME-3', { state: 'CLOSED', closedAs: 'not-planned', parent: { key: 'ACME-1', label: 'ACME-1' } }),
+    listed('ACME-2', { assignees: ['octocat'] }),
+  ] });
+});
+
+test('an open issue with a closedAs is backend-failed, naming the module, listIssues and closedAs', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-2', { closedAs: 'completed' })] });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'listIssues', 'closedAs']);
+});
+
+test('a closed issue with no closedAs is backend-failed, naming closedAs', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-2', { state: 'CLOSED' })] });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'listIssues', 'closedAs']);
+});
+
+test('a parent with no label is backend-failed, naming the module, listIssues and parent.label', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-2', { parent: { key: 'ACME-1' } })] });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'listIssues', 'parent.label']);
+});
+
+test('a listParents entry with a key that holds a comma is backend-failed, naming the module and listParents', async (t) => {
+  const p = withPlugin(t, { parents: [parent('ACME-1,ACME-2')] });
+  await failsWith(p, ['parents'], 'backend-failed', ['./jira.mjs', 'listParents', 'comma']);
+});
+
+test('an incomplete read keeps its code and message', async (t) => {
+  const p = withPlugin(t, { throws: { listParents: { message: 'page 3 is missing', code: 'backend-failed' } } });
+  const result = await p.lets('parents');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'backend-failed', message: 'page 3 is missing' });
+});
+
+test('closeNotPlanned that cannot read whether the item is closed is that error', async (t) => {
+  const p = withPlugin(t, { throws: { closeNotPlanned: { message: 'ACME-99 does not exist', code: 'not-found' } } });
+  const result = await p.lets('supersede', 'ACME-99', '--by', 'ACME-3', '--reason', 'merged');
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'not-found', message: 'ACME-99 does not exist' });
+});
+
+test('closeNotPlanned that cannot close the item is write: close', async (t) => {
+  const p = withPlugin(t, { throws: { closeNotPlanned: { message: 'HTTP 504' } } });
+  const result = await p.lets('supersede', 'ACME-2', '--by', 'ACME-3', '--reason', 'merged');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'failed', write: 'close', message: 'HTTP 504' });
+});
