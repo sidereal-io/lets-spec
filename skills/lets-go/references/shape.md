@@ -15,47 +15,23 @@ input is an idea, or an issue `#<i>`.
    carries the discovery-parent mark. When the command returns an `error`
    field, stop, as [Backlog errors](../SKILL.md#backlog-errors) says, and
    run no title search and no shape step. Read the `body` field of the
-   `parents` field's entries only: an entry of the `unmarked` field is
-   never this input's discovery.
-2. When the `unmarked` field is not empty, it lists open issues that look
-   like parents written before the mark, and lack it. Ask the user, at
-   `auto` as at `ask`, with no recommendation, the question `lets-shape`
-   asks, before you match any parent:
-
-   `Mark these open issues as discovery parents: <list>?`
-
-   `<list>` holds each entry of the `unmarked` field as its `label` field
-   and its `title` field, in the field's order, separated by `; `. Ask it
-   at most once in a run.
-   - **Yes:** run `lets backlog edit <i> --discovery-parent` for each
-     entry, in order. When one returns `result: failed`, stop, as
-     [Backlog errors](../SKILL.md#backlog-errors) says, and name each
-     entry you have not marked. Then run `lets backlog parents` again,
-     and use that result.
-   - **Anything else:** mark nothing, and write nothing yet. Keep the
-     question and the answer `no`. When this run then runs a shape step,
-     write them, as one pair, to that step's answers file,
-     `.workspace/lets-go/<shape-name>-shape-answers.yaml`, in the form
-     [Relay the questions](../SKILL.md#relay-the-questions) gives, before
-     the step starts, so the step does not ask it again. Never write them
-     during this lookup: step 4 compares when answers files changed, and
-     the write would make an older round look like the last one.
-3. Keep each entry of the `parents` field whose `Input:` line, read from
+   `parents` field's entries. An issue that `parents` does not list is
+   never this input's discovery, whatever its body holds. Ask nothing
+   about older parents that lack the mark: the `lets-setup-backlog`
+   skill's check offers to mark them.
+2. Keep each entry of the `parents` field whose `Input:` line, read from
    its `body` field, names this input: the idea word for word, or `#<i>`
    or the issue's URL. When the input is an issue `#<i>` that is itself
    an entry of the `parents` field, keep it too, whatever its `Input:`
    line names. An epic that discovery shaped in place names itself, and
    an epic that an idea's discovery filed names the idea.
-4. A kept parent is this input's discovery in any of three states. In
-   each, a pair that answers the marking question,
-   `Mark these open issues as discovery parents: <list>?`, settles only
-   that question: it never counts as a pair that shows a round ran.
+3. A kept parent is this input's discovery in any of three states:
    - **It says `Discovery status: in-progress`.** The discovery stopped
      between rounds, or before [Claim](../SKILL.md#claim).
    - **It has no status line, and an earlier shape round of this input
      left answers.** That is, this input's answers file,
      `.workspace/lets-go/<shape-name>-shape-answers.yaml`, holds at
-     least one pair other than the marking question's. It is the
+     least one pair. It is the
      `answers` that `lets go shape-name`
      printed for this input:
      [Read the request](../SKILL.md#read-the-request) ran it for an
@@ -88,8 +64,7 @@ input is an idea, or an issue `#<i>`.
      ```
 
      The epic is this input's discovery when the `answers` it prints
-     names a file that holds at least one pair other than the marking
-     question's. When the command exits
+     names a file that holds at least one pair. When the command exits
      non-zero, this state finds nothing. Beside that command, which
      reads no file, read no other file and run no other query for this
      state: the parents' `body` field already holds the `Input:` line. The answers file
