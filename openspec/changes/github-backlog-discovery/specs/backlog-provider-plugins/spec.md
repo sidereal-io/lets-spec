@@ -52,7 +52,7 @@ Lets SHALL check what `listParents` and `listIssues` return before it uses it, a
 - **THEN** stdout holds `"result": "failed"`, `"write": "close"` and `"message": "HTTP 504"`, and the exit code is 0
 
 ### Requirement: A plugin orders its own keys
-Under `apiVersion` 1, a plugin's default export SHALL have a required `compareKeys(a, b)`, beside `parseKey`. It SHALL order two of the plugin's keys from the keys alone: a negative number when `a` comes before `b`, a positive number when it comes after, and zero only when `a` and `b` are the same key. Its order SHALL be total and SHALL not change from one call to the next, so that a page that starts after a key holds every issue that comes later. Like `parseKey`, it SHALL do no backend work and write nothing to stdout. Lets SHALL order keys only through it, for `lets backlog list` and its `--after`, and SHALL never take a key apart. When `compareKeys` throws, or returns a value that is not a finite number, the command SHALL return `backend-failed`, exit 1, with a `message` that names the module and `compareKeys`. When it returns zero for two different keys that `listIssues` returned, the command SHALL return `backend-failed`, exit 1, with a `message` that names the module, `compareKeys` and both keys. No other command SHALL call it.
+Under `apiVersion` 1, a plugin's default export SHALL have a required `compareKeys(a, b)`, beside `parseKey`. It SHALL order two of the plugin's keys from the keys alone: a negative number when `a` comes before `b`, a positive number when it comes after, and zero only when `a` and `b` are the same key. Its order SHALL be total and SHALL not change from one call to the next, so that a page that starts after a key holds every issue that comes later. Like `parseKey`, it SHALL do no backend work and write nothing to stdout. Lets SHALL order keys only through it, for `lets backlog list` and its `--after`, and SHALL never take a key apart. When `compareKeys` throws, or returns a value that is not a finite number, the command SHALL return `backend-failed`, exit 1, with a `message` that names the module and `compareKeys`. When it returns zero for two different keys, whether both came from `listIssues` or one is the `--after` key, the command SHALL return `backend-failed`, exit 1, with a `message` that names the module, `compareKeys` and both keys, and SHALL print no page. No other command SHALL call it.
 
 #### Scenario: compareKeys throws
 - **WHEN** a plugin's `compareKeys` throws `Error('bad key')`, and a user runs `lets backlog list`
@@ -65,6 +65,10 @@ Under `apiVersion` 1, a plugin's default export SHALL have a required `compareKe
 #### Scenario: compareKeys puts two keys level
 - **WHEN** a plugin's `listIssues` returns `ACME-4` and `acme-4`, its `compareKeys` returns 0 for them, and a user runs `lets backlog list`
 - **THEN** stdout holds `"error": "backend-failed"` with a `message` that names the module, `compareKeys`, `ACME-4` and `acme-4`, and the exit code is 1
+
+#### Scenario: compareKeys puts a key level with the cursor
+- **WHEN** a plugin's `listIssues` returns `acme-100` and no `ACME-100`, its `compareKeys` returns 0 for `acme-100` and `ACME-100`, and a user runs `lets backlog list --after ACME-100`
+- **THEN** stdout holds `"error": "backend-failed"` with a `message` that names the module, `compareKeys`, `ACME-100` and `acme-100`, and the exit code is 1
 
 #### Scenario: Other commands do not call compareKeys
 - **WHEN** a plugin's `compareKeys` throws on every call, and a user runs `lets backlog ready`

@@ -139,12 +139,12 @@ With the GitHub backlog provider, `list` SHALL list the repository's issues whet
 - **THEN** it returns `"issues": []` and `"next": null`, and the exit code is 0
 
 #### Scenario: A plugin's keys in its own key order
-- **WHEN** a plugin's `listIssues` returns `ACME-10`, `ACME-9` and `ACME-100`, in that order, its `compareKeys` puts `ACME-9` before `ACME-10` and `ACME-10` before `ACME-100`, and a user runs `lets backlog list`
-- **THEN** `issues` holds `ACME-9`, `ACME-10` and `ACME-100`, in that order
+- **WHEN** a plugin's `listIssues` returns `ACME-9`, `ACME-100` and `ACME-10`, in that order, its `compareKeys` compares keys by their characters' code points, so it puts `ACME-10` before `ACME-100` and `ACME-100` before `ACME-9`, and a user runs `lets backlog list`
+- **THEN** `issues` holds `ACME-10`, `ACME-100` and `ACME-9`, in that order
 
 #### Scenario: A plugin's page after a key
-- **WHEN** a plugin's `listIssues` returns `ACME-10`, `ACME-9` and `ACME-100`, its `compareKeys` puts them in the order `ACME-9`, `ACME-10`, `ACME-100`, and a user runs `lets backlog list --after ACME-9`
-- **THEN** `issues` holds `ACME-10` and `ACME-100`, in that order, and `next` is null
+- **WHEN** a plugin's `listIssues` returns `ACME-9`, `ACME-100` and `ACME-10`, its `compareKeys` compares keys by their characters' code points, and a user runs `lets backlog list --after ACME-100`
+- **THEN** `issues` holds `ACME-9` alone, and `next` is null
 
 #### Scenario: An --after that is not a key
 - **WHEN** the backlog provider is GitHub, and a user runs `lets backlog list --after PROJ-1`
