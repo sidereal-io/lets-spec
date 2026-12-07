@@ -12,7 +12,7 @@
 - Phase 5, before it cuts the stories: `lets backlog list` and `lets backlog list --match <term>`, each read to its last page, to find an open, unassigned story that the work fits.
 - Revision mode: `lets backlog list`, read to its last page, for the shipped and open stories, and for the closed issues: an issue whose `state` field is `CLOSED`. A map's link is stale when its target equals the `url` field of a closed issue.
 
-`lets-shape` SHALL never resume, finish, retarget or edit as a parent an issue that `parents` does not list. It SHALL not run `lets backlog unmarked`, and SHALL not ask whether to mark older parents. The skill SHALL hold no limit on the number of issues for any of these reads.
+`lets-shape` SHALL never resume, finish, retarget or edit as a parent an issue that `parents` does not list, with two exceptions, both writes of Ingest that give an issue the mark: the empty epic's edit with `--discovery-parent`, as *Discovery writes the parent's body with lets backlog edit* says, and the mark of its own earlier try, as *Discovery creates its parent and its stories with lets backlog create* says. It SHALL not run `lets backlog unmarked`, and SHALL not ask whether to mark older parents. The skill SHALL hold no limit on the number of issues for any of these reads.
 
 #### Scenario: No input and one run in progress
 - **WHEN** a user runs `lets-shape` with no input, and the `parents` field of `lets backlog parents` holds #300, whose `body` holds `> Discovery status: in-progress — next phase: moscow`, and #278, whose `body` has no status line

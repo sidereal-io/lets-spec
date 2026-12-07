@@ -15,7 +15,8 @@ ADR review completed for this change. Two decisions in design.md qualify:
 The other decisions do not qualify:
 
 - Decisions 1, 4 and 6 (the command names, one `list` for three reads, read a page at a time after a key, and how `supersede` builds its reason and reads the state) live in the code, the skills and the specs, and cost little to change.
-- Decision 7 (the four methods are required) applies ADR-037: a method is optional only for a feature some backends lack, and every backend can list, label and close issues.
+- Decision 4's key order applies ADR-025: lets never takes a key apart, so the backlog provider orders its own keys with a required `compareKeys`.
+- Decision 7 (the four methods and `compareKeys` are required) applies ADR-037: a method is optional only for a feature some backends lack, and every backend can list, label and close issues and compare its own keys.
 - Decision 8 (the skills' wording) is recoverable from the skill files.
 
 ## In-Force ADRs Reviewed

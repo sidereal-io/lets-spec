@@ -8,7 +8,7 @@ description: Architecture decision record (ADR) for recognising a discovery pare
 
 # ADR-039: A discovery parent carries a mark that its backlog provider stores
 
-> Builds on [ADR-030](ADR-030-an-empty-epic-is-its-own-discovery-parent.md), which lets an empty epic be its own discovery parent, and on [ADR-038](ADR-038-a-discovery-read-walks-every-issue-not-search.md), which reads the parents by walking every open issue.
+> Builds on [ADR-030](ADR-030-an-empty-epic-is-its-own-discovery-parent.md), which lets an empty epic be its own discovery parent, and on [ADR-038](ADR-038-a-discovery-read-walks-every-issue-not-search.md), which reads the parents from the open issues that carry the mark, through the issue list's own label filter.
 
 ## Context
 
