@@ -43,14 +43,28 @@ stdout: one JSON object and a newline.
                      unmarked issue is not a discovery parent until it is
                      marked with edit <i> --discovery-parent. A plugin's
                      unmarked is always empty.
-  list               { issues: [{ key, label, title, url, state: OPEN|CLOSED,
-                       closedAs: completed|not-planned|null, body, assignees,
-                       parent }] }
+  list [--after <key>]
+                     { issues: [{ key, label, title, url, state: OPEN|CLOSED,
+                       closedAs: completed|not-planned|null, assignees,
+                       parent }], next, total }
                      every issue of the repository, open and closed, on the
-                     backlog or not, with no pull request. closedAs is null
-                     for an open issue, and not-planned for one closed as not
-                     planned or as a duplicate. assignees holds logins;
-                     parent is the parent's { key, label }, or null.
+                     backlog or not, with no pull request and no body, a
+                     page of at most 100 at a time, in the backlog
+                     provider's key order. Without --after the page starts
+                     at the first issue; with it, after that key, whether
+                     or not its issue still exists. next is the key to pass
+                     to --after for the next page, or null after the last.
+                     total is how many issues this read found. closedAs is
+                     null for an open issue, and not-planned for one closed
+                     as not planned or as a duplicate. assignees holds
+                     logins; parent is the parent's { key, label }, or null.
+  list --match <term> [--match <term>] [--after <key>]
+                     { issues: [{ key, label, title, state, matches }], next,
+                       total }
+                     the issues whose body holds at least one term, whatever
+                     its case, paged as list is. matches holds the terms the
+                     body holds, in the order given; total counts the
+                     issues that match.
   waves --only <keys>
                      { waves: [{ stories: [{ key, label, waitsFor, reason }] }] }
                      sorts the items named, such as 283,285, into waves: an
@@ -108,8 +122,8 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: posted } | { result: failed, write: comment, message }
                      posts the file's text as one comment. A failed post
                      may have landed; a retry would post it twice.
-parents, unmarked and list read every issue they list, with no limit, or
-are backend-failed and list none.
+parents, unmarked and list read every issue, with no limit, or are
+backend-failed and list none.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
 unknown-backlog-provider or unsupported. unsupported: the backlog provider
@@ -164,6 +178,16 @@ function reasonText(value: string): string {
   if (/[\r\n]/.test(value)) throw new InvalidArgumentError('Give the reason on one line, with no line break.');
   return value;
 }
+
+// A term of list --match: any text but the empty string. Each one given is
+// kept, in order.
+function matchTerm(value: string, terms: string[]): string[] {
+  if (value === '') throw new InvalidArgumentError('Give a term that is not empty.');
+  return [...terms, value];
+}
+
+// How many issues one page of list holds at most.
+const PAGE_SIZE = 100;
 
 // A list of item keys, such as 191,192. No backlog provider's key holds a
 // comma.
@@ -274,11 +298,34 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       answer = ({ plugin }) => (plugin ? { unmarked: [] } : undefined);
       work = async (adapter) => ({ unmarked: adapter.listUnmarked === undefined ? [] : await adapter.listUnmarked() });
     });
-  command('list', 'list every issue of the repository, open and closed')
-    .action(() => {
-      work = async (adapter, _key, _keys, _ref, provider) => {
-        const issues = await adapter.listIssues();
-        return { issues: issues.sort((a, b) => provider.compareKeys(a.key, b.key)) };
+  command('list', 'list every issue of the repository, open and closed, a page at a time')
+    .option('--after <key>', 'start the page after this key, the next of the page before', itemKey)
+    .option('--match <term>', 'keep the issues whose body holds the term, whatever its case; give it again for another term', matchTerm, [] as string[])
+    .action(({ after, match: terms }: { after?: string; match: string[] }) => {
+      refs = after === undefined ? [] : [after];
+      work = async (adapter, _key, _keys, ref, provider) => {
+        const cursor = after === undefined ? undefined : ref(after).key;
+        const read = await adapter.listIssues();
+        const order = (a: string, b: string) => provider.compareKeys(a, b);
+        const sorted = read.sort((a, b) => order(a.key, b.key));
+        // Each neighbour once more: a provider that puts two different keys
+        // level fails here, whatever pairs the sort compared.
+        for (let i = 1; i < sorted.length; i++) order(sorted[i - 1].key, sorted[i].key);
+        // Every key is compared with the cursor, matched or not, so a key
+        // level with it fails whatever the terms.
+        const later = new Set(cursor === undefined ? sorted : sorted.filter((issue) => order(issue.key, cursor) > 0));
+        const kept = terms.length === 0 ? sorted.map((issue) => ({ issue, matches: [] as string[] })) : sorted.flatMap((issue) => {
+          const body = issue.body.toLowerCase();
+          const matches = terms.filter((term) => body.includes(term.toLowerCase()));
+          return matches.length === 0 ? [] : [{ issue, matches }];
+        });
+        const rest = kept.filter(({ issue }) => later.has(issue));
+        const page = rest.slice(0, PAGE_SIZE);
+        const next = rest.length > PAGE_SIZE ? page.at(-1)!.issue.key : null;
+        const issues = page.map(({ issue: { key, label, title, url, state, closedAs, assignees, parent }, matches }) => (
+          terms.length === 0 ? { key, label, title, url, state, closedAs, assignees, parent } : { key, label, title, state, matches }
+        ));
+        return { issues, next, total: kept.length };
       };
     });
   command('key', 'say whether the text is one of the backlog provider\'s keys')

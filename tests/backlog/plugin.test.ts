@@ -615,10 +615,9 @@ test('listIssues passes each entry built anew from its declared fields, in the p
   const p = withPlugin(t, { issues, extra: ['listIssues'] });
   const result = await p.lets('list');
   assert.equal(result.code, 0, result.output);
-  assert.deepEqual(p.json(result), { issues: [
-    listed('ACME-2', { assignees: ['octocat'] }),
-    listed('ACME-3', { state: 'CLOSED', closedAs: 'not-planned', parent: { key: 'ACME-1', label: 'ACME-1' } }),
-  ] });
+  const { body: _2, ...two } = listed('ACME-2', { assignees: ['octocat'] });
+  const { body: _3, ...three } = listed('ACME-3', { state: 'CLOSED', closedAs: 'not-planned', parent: { key: 'ACME-1', label: 'ACME-1' } });
+  assert.deepEqual(p.json(result), { issues: [two, three], next: null, total: 2 });
   assert.ok(p.log().some((entry) => entry.event === 'compareKeys'));
 });
 
@@ -687,4 +686,37 @@ test('ready calls no compareKeys, even one that throws on every call', async (t)
   assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-2', 'ACME-1']);
   assert.ok(p.log().some((entry) => entry.event === 'call' && entry.method === 'listCandidates'));
   assert.ok(!p.log().some((entry) => entry.event === 'compareKeys'), JSON.stringify(p.log()));
+});
+
+test('two issues with one key are backend-failed, naming the module, listIssues and the key', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-4'), listed('ACME-4', { title: 'again' })] });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'listIssues', 'ACME-4']);
+});
+
+test('a plugin\'s keys come in its own key order, not in an order of digit runs', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-9'), listed('ACME-100'), listed('ACME-10')] });
+  const result = await p.lets('list');
+  assert.equal(result.code, 0, result.output);
+  const out = p.json(result);
+  assert.deepEqual(out.issues.map((i: { key: string }) => i.key), ['ACME-10', 'ACME-100', 'ACME-9']);
+  assert.equal(out.next, null);
+});
+
+test('a plugin\'s page after a key holds the keys its compareKeys puts later', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-9'), listed('ACME-100'), listed('ACME-10')] });
+  const result = await p.lets('list', '--after', 'ACME-100');
+  assert.equal(result.code, 0, result.output);
+  const out = p.json(result);
+  assert.deepEqual(out.issues.map((i: { key: string }) => i.key), ['ACME-9']);
+  assert.equal(out.next, null);
+});
+
+test('a compareKeys that puts two listed keys level is backend-failed, naming the module, compareKeys and both keys', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-4'), listed('acme-4')], compare: { ignoreCase: true } });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'compareKeys', 'ACME-4', 'acme-4']);
+});
+
+test('a compareKeys that puts a listed key level with the cursor is backend-failed, naming both keys', async (t) => {
+  const p = withPlugin(t, { issues: [listed('acme-100')], compare: { ignoreCase: true } });
+  await failsWith(p, ['list', '--after', 'ACME-100'], 'backend-failed', ['./jira.mjs', 'compareKeys', 'ACME-100', 'acme-100']);
 });

@@ -132,7 +132,7 @@ test('lets backlog --help lists parents and its result', async (t) => {
   const flat = stdout.replace(/\s+/g, ' ');
   assert.match(stdout, /^ {2}parents +\{ parents: \[\{ key, label, title, url, body \}\] \}$/m);
   assert.match(flat, /the open discovery parents: each open issue that carries the discovery-parent mark/);
-  assert.match(flat, /parents, unmarked and list read every issue they list, with no limit, or are backend-failed and list none\./);
+  assert.match(flat, /parents, unmarked and list read every issue, with no limit, or are backend-failed and list none\./);
 });
 
 test('lets backlog --help lists unmarked and its result, and says an unmarked issue is not a discovery parent', async (t) => {
@@ -142,12 +142,14 @@ test('lets backlog --help lists unmarked and its result, and says an unmarked is
   assert.match(flat, /An unmarked issue is not a discovery parent until it is marked with edit <i> --discovery-parent\./);
 });
 
-test('lets backlog --help lists list and its result', async (t) => {
+test('lets backlog --help lists list --after and list --match and their results', async (t) => {
   const { stdout } = await help(t, ['--help']);
   const flat = stdout.replace(/\s+/g, ' ');
-  assert.match(stdout, /^ {2}list +\{ issues: \[/m);
-  assert.match(flat, /list \{ issues: \[\{ key, label, title, url, state: OPEN\|CLOSED, closedAs: completed\|not-planned\|null, body, assignees, parent \}\] \}/);
+  assert.match(stdout, /^ {2}list \[--after <key>\]$/m);
+  assert.match(flat, /list \[--after <key>\] \{ issues: \[\{ key, label, title, url, state: OPEN\|CLOSED, closedAs: completed\|not-planned\|null, assignees, parent \}\], next, total \}/);
   assert.match(flat, /closedAs is null for an open issue, and not-planned for one closed as not planned or as a duplicate\./);
+  assert.match(stdout, /^ {2}list --match <term> \[--match <term>\] \[--after <key>\]$/m);
+  assert.match(flat, /\{ issues: \[\{ key, label, title, state, matches \}\], next, total \}/);
 });
 
 test('lets backlog --help lists supersede and its results', async (t) => {

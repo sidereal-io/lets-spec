@@ -313,6 +313,18 @@ const LISTED: Check<ListedIssue> = (value, at) => {
   return issue;
 };
 
+// The issues of one listIssues answer, no two with the same key: list's
+// cursor needs each key once.
+const LISTED_ISSUES: Check<ListedIssue[]> = (value, at) => {
+  const issues = list(LISTED)(value, at);
+  const seen = new Set<string>();
+  for (const { key: issueKey } of issues) {
+    if (seen.has(issueKey)) throw new Fault(`two issues have the key ${show(issueKey)}, and each issue's key must be its own`);
+    seen.add(issueKey);
+  }
+  return issues;
+};
+
 // What a plugin's method returned, checked and built anew. Throws
 // backend-failed, naming the module (label), the method and the fault.
 function checkResult<T>(label: string, method: string, value: unknown, check: Check<T>): T {
@@ -451,7 +463,7 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     setParent: (item, parent) => done(write('setParent', [item, parent])),
     addBlockers: (item, keys) => done(write('addBlockers', [item, keys])),
     listParents: () => read('listParents', [], list(PARENT)),
-    listIssues: () => read('listIssues', [], list(LISTED)),
+    listIssues: () => read('listIssues', [], LISTED_ISSUES),
     markDiscoveryParent: (item) => done(write('markDiscoveryParent', [item])),
     closeNotPlanned: (item, reason) => done(write('closeNotPlanned', [item, reason])),
     // No listUnmarked: no plugin has parents written before the mark.
