@@ -32,11 +32,14 @@ input is an idea, or an issue `#<i>`.
      [Backlog errors](../SKILL.md#backlog-errors) says, and name each
      entry you have not marked. Then run `lets backlog parents` again,
      and use that result.
-   - **Anything else:** mark nothing. Write the question and the answer
-     `no`, as one pair, to the answers file of the shape step this run
-     runs next, `.workspace/lets-go/<shape-name>-shape-answers.yaml`, in
-     the form [Relay the questions](../SKILL.md#relay-the-questions)
-     gives, so the step does not ask it again.
+   - **Anything else:** mark nothing, and write nothing yet. Keep the
+     question and the answer `no`. When this run then runs a shape step,
+     write them, as one pair, to that step's answers file,
+     `.workspace/lets-go/<shape-name>-shape-answers.yaml`, in the form
+     [Relay the questions](../SKILL.md#relay-the-questions) gives, before
+     the step starts, so the step does not ask it again. Never write them
+     during this lookup: step 4 compares when answers files changed, and
+     the write would make an older round look like the last one.
 3. Keep each entry of the `parents` field whose `Input:` line, read from
    its `body` field, names this input: the idea word for word, or `#<i>`
    or the issue's URL. When the input is an issue `#<i>` that is itself
