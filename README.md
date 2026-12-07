@@ -328,6 +328,28 @@ A plugin keeps these rules:
   done fails, throw an error with a code: nothing was written. When the
   close fails or times out, throw a plain `Error`: the close may have
   landed. The example above shows both.
+- **The four discovery methods are required.** `listParents`,
+  `listIssues`, `markDiscoveryParent` and `closeNotPlanned` serve
+  `lets-shape` and `lets-go` when they find, resume and revise a
+  discovery.
+  - The discovery-parent mark is what makes an item a discovery parent.
+    Store it in your backend's own way, such as a label or a front-matter
+    tag. `markDiscoveryParent` gives an item the mark, and changes nothing
+    on an item that carries it already.
+  - `listParents` returns every open item that carries the mark, and no
+    other, whatever its body holds. `listIssues` returns every issue of
+    the backlog's repository, open and closed, each with its `closedAs`:
+    null when it is open, and `completed` or `not-planned` when it is
+    closed.
+  - Both lists throw an error with the code `backend-failed` when they
+    cannot show they read every issue, such as after a cached, paged or
+    filtered read.
+  - `closeNotPlanned` closes an item as not planned, and records its
+    reason where your backend keeps the reason for a close. On an item
+    that is closed already, it writes nothing. It fails in the two ways
+    `complete` does: an error with a code when its read of whether the
+    item is closed fails, and a plain `Error` when the close fails or
+    times out.
 - **Say when a write may have happened.** `lets` passes the message on as
   it is, so when a write times out, say in the message that it may have
   happened, as the example does.
