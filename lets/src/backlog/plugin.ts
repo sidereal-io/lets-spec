@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ExecFile, Provider as PluginProvider } from '../../types/backlog-provider.d.ts';
 import type { Io } from '../io.ts';
-import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, Named, Ref, Related, Thread, ThreadComment } from './adapter.ts';
+import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, ListedIssue, Named, Parent, Ref, Related, Thread, ThreadComment } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 import type { Provider } from './providers.ts';
 
@@ -279,6 +279,22 @@ const THREAD = object<Thread>({
   })),
 });
 const CREATED = object<Named & { set: CreatePart[] }>({ key, label: string, url: string, set: list(oneOf(...CREATE_PARTS)) });
+const parentShape = { key, label: string, title: string, url: string, body: string };
+const PARENT = object<Parent>(parentShape);
+// One issue listIssues lists, whose closedAs agrees with its state: null
+// when it is open, completed or not-planned when it is closed.
+const LISTED: Check<ListedIssue> = (value, at) => {
+  const issue = object<ListedIssue>({
+    ...parentShape, state,
+    closedAs: nullable(oneOf('completed', 'not-planned')),
+    assignees: list(string),
+    parent: nullable(object<{ key: string; label: string }>({ key, label: string })),
+  })(value, at);
+  const where = at === '' ? 'closedAs' : `${at}.closedAs`;
+  if (issue.state === 'OPEN' && issue.closedAs !== null) throw fault(where, 'null when state is OPEN', issue.closedAs);
+  if (issue.state === 'CLOSED' && issue.closedAs === null) throw fault(where, 'completed or not-planned when state is CLOSED', issue.closedAs);
+  return issue;
+};
 
 // What a plugin's method returned, checked and built anew. Throws
 // backend-failed, naming the module (label), the method and the fault.
@@ -337,8 +353,11 @@ function readError(error: unknown, label: string, method: string): BacklogError 
 }
 
 // The adapter methods, as the declaration file gives them.
-const READS = ['listCandidates', 'readItem', 'searchTitles', 'assignees', 'signedInLogin', 'claims', 'describe', 'findTitle'] as const;
-const WRITES = ['postClaim', 'deleteClaim', 'assignSelf', 'unassignSelf', 'setStatus', 'complete', 'createIssue', 'editIssue', 'addToBacklog', 'setField', 'setParent', 'addBlockers'] as const;
+const READS = ['listCandidates', 'readItem', 'searchTitles', 'assignees', 'signedInLogin', 'claims', 'describe', 'findTitle', 'listParents', 'listIssues'] as const;
+const WRITES = ['postClaim', 'deleteClaim', 'assignSelf', 'unassignSelf', 'setStatus', 'complete', 'createIssue', 'editIssue', 'addToBacklog', 'setField', 'setParent', 'addBlockers', 'markDiscoveryParent', 'closeNotPlanned'] as const;
+// The writes whose error with a plugin code means their read failed: of
+// whether the item is done, or closed.
+const READ_FIRST: readonly string[] = ['complete', 'closeNotPlanned'];
 // The comment methods, which a plugin gives both of, or neither.
 const COMMENTS = ['readThread', 'postComment'] as const;
 
@@ -382,13 +401,14 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     return checked(method, value, check);
   };
   // A write: whatever it throws, with a code or without, is a failed write,
-  // with the error's message. complete is the one exception: an error with
-  // a plugin code means its read of whether the item is done failed.
+  // with the error's message. complete and closeNotPlanned are the
+  // exceptions: an error with a plugin code means their read of whether the
+  // item is done, or closed, failed.
   const write = async (method: string, args: unknown[]): Promise<unknown> => {
     try {
       return await call(method, args);
     } catch (error) {
-      if (method === 'complete' && codeOf(error) !== null) throw readError(error, label, method);
+      if (READ_FIRST.includes(method) && codeOf(error) !== null) throw readError(error, label, method);
       throw new WriteFailed(messageOf(error));
     }
   };
@@ -413,6 +433,11 @@ export function checkedAdapter(adapter: unknown, label: string): Adapter {
     setField: (item, field, value) => done(write('setField', [item, field, value])),
     setParent: (item, parent) => done(write('setParent', [item, parent])),
     addBlockers: (item, keys) => done(write('addBlockers', [item, keys])),
+    listParents: () => read('listParents', [], list(PARENT)),
+    listIssues: () => read('listIssues', [], list(LISTED)),
+    markDiscoveryParent: (item) => done(write('markDiscoveryParent', [item])),
+    closeNotPlanned: (item, reason) => done(write('closeNotPlanned', [item, reason])),
+    // No listUnmarked: no plugin has parents written before the mark.
     ...(comments.length === 0 ? {} : {
       readThread: (item: string) => read('readThread', [item], THREAD),
       postComment: (item: string, body: string) => done(write('postComment', [item, body])),

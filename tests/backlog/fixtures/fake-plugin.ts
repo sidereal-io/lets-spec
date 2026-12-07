@@ -51,6 +51,14 @@ export interface FakeBacklog {
   threads?: Record<string, unknown>;
   // The bodies postComment posted, by key, in order.
   comments?: Record<string, string[]>;
+  // What listParents and listIssues return, as they are.
+  parents?: unknown[];
+  issues?: unknown[];
+  // The keys markDiscoveryParent marked, each once, in order.
+  marked?: string[];
+  // The reason closeNotPlanned recorded, by key. A key here, or in
+  // completed, is closed, and gets no second write.
+  superseded?: Record<string, string>;
   // The error each method named throws, before it does anything else.
   throws?: Record<string, Fault>;
   // Methods whose result gets a field the declaration file does not give,
@@ -218,6 +226,24 @@ function adapter(execFile: ExecFile): Adapter {
     async postComment(key, body) {
       change((b) => {
         ((b.comments ??= {})[key] ??= []).push(body);
+      });
+    },
+    async listParents() {
+      return answer('listParents', (read().parents ?? []) as never);
+    },
+    async listIssues() {
+      return answer('listIssues', (read().issues ?? []) as never);
+    },
+    async markDiscoveryParent(key) {
+      change((b) => {
+        const marked = (b.marked ??= []);
+        if (!marked.includes(key)) marked.push(key);
+      });
+    },
+    async closeNotPlanned(key, reason) {
+      change((b) => {
+        if (Object.hasOwn(b.superseded ?? {}, key) || (b.completed ?? []).includes(key)) return;
+        (b.superseded ??= {})[key] = reason;
       });
     },
   };

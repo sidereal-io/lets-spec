@@ -2,22 +2,34 @@
 // and no more. Its types, and the comments that explain them, live in the
 // declaration file a backlog provider plugin is written against, so the
 // GitHub adapter and a plugin keep one contract.
+import type { Adapter as PluginAdapter, Parent } from '../../types/backlog-provider.d.ts';
+
 export type {
-  Adapter,
   Backlog,
   Candidate,
   Claim,
   CreatePart,
   Field,
   Item,
+  ListedIssue,
   Named,
   NewIssue,
+  Parent,
   Ref,
   Related,
   Status,
   Thread,
   ThreadComment,
 } from '../../types/backlog-provider.d.ts';
+
+// The adapter inside lets: the plugin contract's, and one method the
+// contract does not declare. listUnmarked lists the open issues that look
+// like discovery parents written before the mark, and lack it. Only the
+// GitHub adapter has it: no plugin has older parents, so plugin.ts never
+// builds it, and lets backlog parents gives a plugin "unmarked": [].
+export type Adapter = PluginAdapter & {
+  listUnmarked?(): Promise<Parent[]>;
+};
 
 // Inside lets, an adapter's read that fails throws BacklogError, and a write
 // that fails throws WriteFailed, so policy.ts tells them apart. The GitHub

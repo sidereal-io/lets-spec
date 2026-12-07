@@ -7,7 +7,7 @@
 //   const t = backlogDeps([], { config: JIRA_CONFIG });
 //   await run(['item', 'PROJ-12'], t.deps, { ...PROVIDERS, jira: jira.provider });
 //   jira.calls()
-import type { Adapter, Candidate, Claim, CreatePart, Item } from '../../../../lets/src/backlog/adapter.ts';
+import type { Adapter, Candidate, Claim, CreatePart, Item, ListedIssue } from '../../../../lets/src/backlog/adapter.ts';
 import { BacklogError, WriteFailed } from '../../../../lets/src/backlog/adapter.ts';
 import type { Provider } from '../../../../lets/src/backlog/providers.ts';
 
@@ -45,6 +45,11 @@ export function fakeProvider({ items = [], candidates = [], failing = {}, madeAt
   };
   const comments = new Map<string, Claim[]>();
   let nextId = 1;
+  // The keys that carry the discovery-parent mark, and how each closed
+  // issue was closed.
+  const marked = new Set<string>();
+  const closedAs = new Map<string, 'completed' | 'not-planned'>();
+  const reasons = new Map<string, string>();
   const find = (key: string) => {
     const item = byKey.get(key);
     if (item === undefined) throw new BacklogError('not-found', `${key} does not exist`);
@@ -62,7 +67,13 @@ export function fakeProvider({ items = [], candidates = [], failing = {}, madeAt
     async assignSelf(key) { calls.push(['assignSelf', key]); const item = find(key); if (!item.assignees.includes(LOGIN)) item.assignees.push(LOGIN); },
     async unassignSelf(key) { calls.push(['unassignSelf', key]); const item = find(key); item.assignees = item.assignees.filter((a) => a !== LOGIN); },
     async setStatus(key, status) { calls.push(['setStatus', key, status]); find(key).status = status; },
-    async complete(key) { calls.push(['complete', key]); find(key).state = 'CLOSED'; },
+    async complete(key) {
+      calls.push(['complete', key]);
+      const item = find(key);
+      if (item.state === 'CLOSED') return;
+      item.state = 'CLOSED';
+      closedAs.set(key, 'completed');
+    },
     async describe() { calls.push(['describe']); return JIRA_BACKLOG; },
     async findTitle(title) {
       calls.push(['findTitle', title]);
@@ -129,11 +140,36 @@ export function fakeProvider({ items = [], candidates = [], failing = {}, madeAt
         item.blockedBy.push({ key: blocker, label, title, url, state });
       }
     },
+    async listParents() {
+      calls.push(['listParents']);
+      return [...byKey.values()].filter((i) => i.state === 'OPEN' && marked.has(i.key)).map(({ key, label, title, url, body }) => ({ key, label, title, url, body }));
+    },
+    async listIssues() {
+      calls.push(['listIssues']);
+      return [...byKey.values()].map((i): ListedIssue => ({
+        key: i.key, label: i.label, title: i.title, url: i.url, body: i.body, state: i.state,
+        closedAs: i.state === 'OPEN' ? null : closedAs.get(i.key) ?? 'completed',
+        assignees: [...i.assignees], parent: i.parent === null ? null : { key: i.parent.key, label: i.parent.label },
+      }));
+    },
+    async markDiscoveryParent(key) { calls.push(['markDiscoveryParent', key]); fails('markDiscoveryParent'); find(key); marked.add(key); },
+    async closeNotPlanned(key, reason) {
+      calls.push(['closeNotPlanned', key, reason]);
+      const item = find(key);
+      if (item.state === 'CLOSED') return;
+      fails('closeNotPlanned');
+      item.state = 'CLOSED';
+      closedAs.set(key, 'not-planned');
+      reasons.set(key, reason);
+    },
   };
   const provider: Provider = {
     description: 'a fake backlog provider with Jira-style keys',
     parseKey: (text) => (JIRA_KEY.test(text) ? { key: text, label: text } : null),
     create: async () => { calls.push(['create']); return adapter; },
   };
-  return { provider, calls: () => calls, item: (key: string) => byKey.get(key), onBacklog: (key: string) => onBacklog.has(key) };
+  return {
+    provider, calls: () => calls, item: (key: string) => byKey.get(key), onBacklog: (key: string) => onBacklog.has(key),
+    marked: (key: string) => marked.has(key), reason: (key: string) => reasons.get(key),
+  };
 }
