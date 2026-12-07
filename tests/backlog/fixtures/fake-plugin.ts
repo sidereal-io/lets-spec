@@ -8,7 +8,12 @@
 // items and the posted comments. Each call reads the file again, and each write saves it under a
 // lock, one write at a time, so two lets processes that load the same copy
 // share one backlog. It logs its load, each parseKey and each adapter call
-// apart, one JSON line each, to fake-plugin.log beside the copy.
+// apart, and each compareKeys, one JSON line each, to fake-plugin.log
+// beside the copy.
+//
+// compareKeys orders keys by their characters' code points, so ACME-10
+// comes before ACME-100, and ACME-100 before ACME-9: an order that a split
+// of keys into runs of digits disagrees with.
 //
 // The signed-in login is the file's login, or LETS_FAKE_LOGIN when set, so
 // two sessions can be two users. claims answers newest first, which the
@@ -77,6 +82,10 @@ export interface FakeBacklog {
   close?: { cmd: string; args: string[]; timeoutMs?: number };
   // Each execFile call create makes, with its options, before it returns.
   exec?: { cmd: string; args: string[]; options?: Record<string, unknown> }[];
+  // How compareKeys answers in place of its code-point order: throws gives
+  // the message it throws, returns the value it returns, and ignoreCase
+  // compares the keys in upper case, so ACME-4 and acme-4 are level.
+  compare?: { throws?: string; returns?: unknown; ignoreCase?: boolean };
 }
 
 const FILE = new URL('./fake-plugin.json', import.meta.url);
@@ -273,6 +282,14 @@ const provider: Provider = {
     const parsed = read().parsed;
     if (parsed !== undefined && Object.hasOwn(parsed, text)) return parsed[text] as never;
     return /^[A-Z]+-[0-9]+$/.test(text) ? { key: text, label: text } : null;
+  },
+  compareKeys(a, b) {
+    log({ event: 'compareKeys', a, b });
+    const { compare = {} } = read();
+    if (compare.throws !== undefined) throw new Error(compare.throws);
+    if (Object.hasOwn(compare, 'returns')) return compare.returns as number;
+    const [x, y] = compare.ignoreCase ? [a.toUpperCase(), b.toUpperCase()] : [a, b];
+    return x < y ? -1 : x > y ? 1 : 0;
   },
   async create({ execFile }) {
     log({ event: 'create' });

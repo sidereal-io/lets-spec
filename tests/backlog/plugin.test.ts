@@ -100,7 +100,7 @@ test('a shipped name wins over a package of that name, which never loads', async
 
 // A plugin's default export with fields replaced, as a module's source. Its
 // create fails the test's command if it ever runs.
-const exporting = (fields: string) => `export default { apiVersion: 1, description: 'a plugin', parseKey: () => null, create: async () => { throw new Error('create ran'); }, ${fields} };\n`;
+const exporting = (fields: string) => `export default { apiVersion: 1, description: 'a plugin', parseKey: () => null, compareKeys: () => 0, create: async () => { throw new Error('create ran'); }, ${fields} };\n`;
 
 const unusable = [
   { name: 'throws while it loads', source: 'throw new Error(\'boom\');\n', named: ['boom'] },
@@ -113,6 +113,8 @@ const unusable = [
   { name: 'has an empty description', source: exporting('description: \'\''), named: ['description'] },
   { name: 'has no parseKey', source: exporting('parseKey: undefined'), named: ['parseKey'] },
   { name: 'has no create', source: exporting('create: undefined'), named: ['create'] },
+  { name: 'has no compareKeys', source: exporting('compareKeys: undefined'), named: ['compareKeys'] },
+  { name: 'has a compareKeys that is not a function', source: exporting('compareKeys: 1'), named: ['compareKeys'] },
 ];
 
 for (const { name, source, named } of unusable) {
@@ -605,7 +607,7 @@ test('supersede through a plugin gives closeNotPlanned the key and the reason wi
   assert.deepEqual(p.methods(), ['closeNotPlanned']);
 });
 
-test('listIssues passes each entry built anew from its declared fields, in the plugin\'s order', async (t) => {
+test('listIssues passes each entry built anew from its declared fields, in the plugin\'s key order', async (t) => {
   const issues = [
     listed('ACME-3', { state: 'CLOSED', closedAs: 'not-planned', parent: { key: 'ACME-1', label: 'ACME-1', title: 'dropped' } }),
     listed('ACME-2', { assignees: ['octocat'] }),
@@ -614,9 +616,10 @@ test('listIssues passes each entry built anew from its declared fields, in the p
   const result = await p.lets('list');
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(p.json(result), { issues: [
-    listed('ACME-3', { state: 'CLOSED', closedAs: 'not-planned', parent: { key: 'ACME-1', label: 'ACME-1' } }),
     listed('ACME-2', { assignees: ['octocat'] }),
+    listed('ACME-3', { state: 'CLOSED', closedAs: 'not-planned', parent: { key: 'ACME-1', label: 'ACME-1' } }),
   ] });
+  assert.ok(p.log().some((entry) => entry.event === 'compareKeys'));
 });
 
 test('an open issue with a closedAs is backend-failed, naming the module, listIssues and closedAs', async (t) => {
@@ -658,4 +661,30 @@ test('closeNotPlanned that cannot close the item is write: close', async (t) => 
   const result = await p.lets('supersede', 'ACME-2', '--by', 'ACME-3', '--reason', 'merged');
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(p.json(result), { result: 'failed', write: 'close', message: 'HTTP 504' });
+});
+
+// compareKeys: the plugin's own key order, which only list calls.
+
+test('a compareKeys that throws is backend-failed on list, naming the module and compareKeys, with its message', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-1'), listed('ACME-2')], compare: { throws: 'bad key' } });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'compareKeys', 'bad key']);
+});
+
+test('a compareKeys that returns a text is backend-failed on list, naming the module and compareKeys', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-1'), listed('ACME-2')], compare: { returns: '-1' } });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'compareKeys']);
+});
+
+test('a compareKeys that returns null is backend-failed on list, naming the module and compareKeys', async (t) => {
+  const p = withPlugin(t, { issues: [listed('ACME-1'), listed('ACME-2')], compare: { returns: null } });
+  await failsWith(p, ['list'], 'backend-failed', ['./jira.mjs', 'compareKeys']);
+});
+
+test('ready calls no compareKeys, even one that throws on every call', async (t) => {
+  const p = withPlugin(t, { ...TWO_STORIES, compare: { throws: 'bad key' } });
+  const result = await p.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-2', 'ACME-1']);
+  assert.ok(p.log().some((entry) => entry.event === 'call' && entry.method === 'listCandidates'));
+  assert.ok(!p.log().some((entry) => entry.event === 'compareKeys'), JSON.stringify(p.log()));
 });

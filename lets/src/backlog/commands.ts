@@ -12,7 +12,7 @@ import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
 import type { KeyLabel, Shaping } from './policy.ts';
 import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue, supersede } from './policy.ts';
-import type { Providers } from './providers.ts';
+import type { Provider, Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
 import { placeWaves, wavePaths } from './waves.ts';
 
@@ -208,7 +208,8 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
   // key is the command's item, once the backlog provider has parsed it.
   // keys parses a list of typed keys, and leaves out text that is not one.
   // ref parses one of the typed keys in refs.
-  let work: ((adapter: Adapter, key: string, keys: (typed: string[]) => string[], ref: (typed: string) => KeyLabel) => Promise<unknown>) | undefined;
+  // provider is the backlog provider, such as for its compareKeys.
+  let work: ((adapter: Adapter, key: string, keys: (typed: string[]) => string[], ref: (typed: string) => KeyLabel, provider: Provider) => Promise<unknown>) | undefined;
   // The item a command names, as typed, when it names one.
   let typed: string | undefined;
   // Other items the command's options name, as typed. Each must be one of
@@ -275,7 +276,10 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     });
   command('list', 'list every issue of the repository, open and closed')
     .action(() => {
-      work = async (adapter) => ({ issues: await adapter.listIssues() });
+      work = async (adapter, _key, _keys, _ref, provider) => {
+        const issues = await adapter.listIssues();
+        return { issues: issues.sort((a, b) => provider.compareKeys(a.key, b.key)) };
+      };
     });
   command('key', 'say whether the text is one of the backlog provider\'s keys')
     .argument('<text>', 'the text, such as 149; put -- before text that starts with -')
@@ -444,7 +448,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       return parsed;
     };
     for (const text of refs) ref(text);
-    print(await work!(await provider.create(deps.io, deps.cwd), key, keys, ref));
+    print(await work!(await provider.create(deps.io, deps.cwd), key, keys, ref, provider));
     return 0;
   } catch (error) {
     if (!(error instanceof BacklogError)) throw error;

@@ -21,8 +21,9 @@
 // of this repository #12, and issue 12 of another other/repo#12.
 //
 // lets loads the module for every lets backlog command, --help included,
-// and calls parseKey for each key typed. So loading the module and calling
-// parseKey must do no backend work, such as a web call or a command, and
+// and calls parseKey for each key typed, and compareKeys to order the keys
+// of lets backlog list. So loading the module and calling parseKey or
+// compareKeys must do no backend work, such as a web call or a command, and
 // must write nothing to stdout, which carries lets backlog's JSON. A plugin
 // writes its diagnostics to stderr.
 //
@@ -30,8 +31,11 @@
 // file can still fail these checks, and a plugin written in JavaScript
 // skips the type check, so lets checks every value too:
 //   - the default export is an object; apiVersion is the number 1;
-//     description is a string that is not empty; parseKey and create are
-//     functions. Otherwise lets backlog says unknown-backlog-provider.
+//     description is a string that is not empty; parseKey, compareKeys and
+//     create are functions. Otherwise lets backlog says
+//     unknown-backlog-provider.
+//   - compareKeys returns a finite number, and zero only for the same key.
+//     Otherwise lets backlog list says backend-failed.
 //   - each value parseKey, create and each adapter method returns has the
 //     shape declared here, and create returns every adapter method that
 //     is not marked optional. lets keeps only the fields declared here,
@@ -387,6 +391,15 @@ export type Provider = {
   // The key and label text names, when it is one of this backlog provider's
   // keys, or null. Decides from the text alone, with no backend call.
   parseKey(text: string): { key: string; label: string } | null;
+  // Orders two of this backlog provider's keys, from the keys alone: a
+  // negative number when a comes before b, a positive number when it comes
+  // after, and zero only when a and b are the same key. The order must be
+  // total and must not change from one call to the next, because lets
+  // backlog list pages the issues by it: a page after a key holds every
+  // issue that comes later. Like parseKey, it does no backend work and
+  // writes nothing to stdout. lets orders keys only through it, and never
+  // takes a key apart; GitHub, for one, compares issue numbers.
+  compareKeys(a: string, b: string): number;
   // The adapter. It may read the backend, such as to find the backlog.
   // cwd is the folder lets backlog runs in.
   create(io: { execFile: ExecFile }, cwd: string): Promise<Adapter>;

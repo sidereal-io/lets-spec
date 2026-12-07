@@ -236,8 +236,8 @@ mean to run.
    It depends on no other file. It declares everything below, with
    comments that say what each method must do.
 2. **Export a `Provider`** as the module's default export, with
-   `apiVersion: 1`, a `description` that is not empty, a `parseKey` and
-   a `create`. `create` returns the adapter: the methods that read and
+   `apiVersion: 1`, a `description` that is not empty, a `parseKey`, a
+   `compareKeys` and a `create`. `create` returns the adapter: the methods that read and
    change your backend.
 3. **Run the plugin as JavaScript.** A path plugin may be a `.ts` file:
    Node 26 runs it directly, with its types stripped. A package plugin
@@ -293,6 +293,8 @@ const provider: Provider = {
   apiVersion: 1,
   description: 'the backlog is the ACME project in Jira',
   parseKey: (text) => (/^ACME-[0-9]+$/.test(text) ? { key: text, label: text } : null),
+  // ACME-9 before ACME-10: by the number after ACME-, which parseKey checked.
+  compareKeys: (a, b) => Number(a.slice(5)) - Number(b.slice(5)),
   create: async ({ execFile }, cwd) => adapterFor(execFile, cwd),
 };
 
@@ -314,11 +316,21 @@ JavaScript, such as `dist/index.js`, and give the package's
 
 A plugin keeps these rules:
 
-- **Loading and `parseKey` do no backend work.** `lets` loads the plugin
-  for every `lets backlog` command, `--help` included, and calls
-  `parseKey` for each key typed. Neither may call the backend, and
-  neither may write to stdout, which carries the JSON that `lets backlog`
+- **Loading, `parseKey` and `compareKeys` do no backend work.** `lets`
+  loads the plugin for every `lets backlog` command, `--help` included,
+  calls `parseKey` for each key typed, and calls `compareKeys` to order
+  the keys of `lets backlog list`. None of them may call the backend, and
+  none may write to stdout, which carries the JSON that `lets backlog`
   prints. Write diagnostics to stderr.
+- **`compareKeys` orders your keys.** It returns a negative number when
+  its first key comes before its second, a positive number when it comes
+  after, and zero only for the same key. The order must be total and must
+  not change between calls, because `lets backlog list` pages the issues
+  by it: a page after a key holds every issue that comes later. `lets`
+  orders keys only through it, and never takes a key apart. A
+  `compareKeys` that throws, returns something other than a finite
+  number, or puts two different keys level makes `lets backlog list` say
+  `backend-failed`.
 - **Report a failure with an error.** A read, and `create`, throws an
   error whose `code` property is `no-backlog`, `several-backlogs`,
   `backend-failed` or `not-found`; `lets backlog` prints that code and the

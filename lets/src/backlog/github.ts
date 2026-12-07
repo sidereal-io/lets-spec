@@ -113,6 +113,11 @@ export function parseGithubKey(text: string): { key: string; label: string } | n
   return number === undefined ? null : { key: number, label: `#${number}` };
 }
 
+// Two GitHub keys in order: by issue number, lowest first.
+export function compareGithubKeys(a: string, b: string): number {
+  return Number(a) - Number(b);
+}
+
 const NOT_FOUND = /could not resolve to an? (issue|issueorpullrequest)/i;
 
 // input, when given, is written to gh's standard input.

@@ -166,6 +166,9 @@ export function fakeProvider({ items = [], candidates = [], failing = {}, madeAt
   const provider: Provider = {
     description: 'a fake backlog provider with Jira-style keys',
     parseKey: (text) => (JIRA_KEY.test(text) ? { key: text, label: text } : null),
+    // By the keys' characters' code points, so PROJ-10 comes before PROJ-9:
+    // an order that a split of keys into runs of digits disagrees with.
+    compareKeys: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
     create: async () => { calls.push(['create']); return adapter; },
   };
   return {

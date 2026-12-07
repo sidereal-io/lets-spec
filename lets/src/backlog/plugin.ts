@@ -80,6 +80,23 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
       }
       return checkResult(value, 'parseKey', parsed, PARSED);
     },
+    // A finite number, and zero only for the same key: the cursor of lets
+    // backlog list would skip a key that compares level with another.
+    compareKeys(a, b) {
+      let order: unknown;
+      try {
+        order = plugin.compareKeys(a, b);
+      } catch (error) {
+        throw new BacklogError('backend-failed', `${value}: compareKeys: ${firstLine(error)}`);
+      }
+      if (typeof order !== 'number' || !Number.isFinite(order)) {
+        throw new BacklogError('backend-failed', `${value}: compareKeys must return a finite number, got ${show(order)} for ${show(a)} and ${show(b)}.`);
+      }
+      if (order === 0 && a !== b) {
+        throw new BacklogError('backend-failed', `${value}: compareKeys puts ${show(a)} and ${show(b)} level, and it must give zero only for the same key.`);
+      }
+      return order;
+    },
     async create(io, cwd) {
       let adapter: unknown;
       try {
@@ -124,7 +141,7 @@ export function pluginExec(io: Pick<Io, 'execFile'>): ExecFile {
 
 // The plugin module's default export, once it is an object with an
 // apiVersion this release supports, a description that is a string that is
-// not empty, and a parseKey and a create that are functions. Throws
+// not empty, and a parseKey, a compareKeys and a create that are functions. Throws
 // unknown-backlog-provider, naming the module (label) and the first fault.
 export function checkPluginExport(module: unknown, label: string): PluginProvider {
   const fail = (fault: string) => new BacklogError('unknown-backlog-provider', `${label}: ${fault}.`);
@@ -136,7 +153,7 @@ export function checkPluginExport(module: unknown, label: string): PluginProvide
       throw fail(`apiVersion is ${show(plugin.apiVersion)}, and this release supports apiVersion ${SUPPORTED_API_VERSIONS.map(show).join(', ')}`);
     }
     if (typeof plugin.description !== 'string' || plugin.description === '') throw fail(`description must be a string that is not empty, got ${show(plugin.description)}`);
-    for (const method of ['parseKey', 'create']) {
+    for (const method of ['parseKey', 'compareKeys', 'create']) {
       if (typeof plugin[method] !== 'function') throw fail(`${method} must be a function, got ${show(plugin[method])}`);
     }
     return plugin as unknown as PluginProvider;
