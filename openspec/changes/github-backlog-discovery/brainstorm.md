@@ -22,4 +22,4 @@ https://github.com/sidereal-io/lets-spec/issues/380
 - Cut: the 500-issue limit on the discovery reads and gh's default limit of 30 on the in-progress search. The reads are complete or fail (D5).
 - Added: the glossary term "Discovery parent" (D6), because the new command and the plugin declaration file expose the idea to plugin authors.
 
-Confirmed by user: no
+Confirmed by user: yes
