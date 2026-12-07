@@ -3,13 +3,13 @@
 ## ADDED Requirements
 
 ### Requirement: create and edit mark a discovery parent
-`lets backlog create` and `lets backlog edit <i>` SHALL take `--discovery-parent`, which gives the issue the discovery-parent mark. An issue that carries the mark already SHALL keep it, and the command SHALL not fail for it. No option and no command SHALL remove the mark, and `edit` without `--discovery-parent` SHALL leave the mark as it is. `--discovery-parent` alone SHALL be enough for `edit`: it is not a usage error with no other option. A `create` that finds its issue SHALL mark that issue too, as it makes every other write but the title and body. The backlog provider SHALL decide how the mark is stored.
+`lets backlog create` and `lets backlog edit <i>` SHALL take `--discovery-parent`, which gives the issue the discovery-parent mark. An issue that carries the mark already SHALL keep it, and the command SHALL not fail for it. No option and no command SHALL remove the mark, and `edit` without `--discovery-parent` SHALL leave the mark as it is. `--discovery-parent` alone SHALL be enough for `edit`: it is not a usage error with no other option. A `create` that finds its issue, as *A retried create finds the issue it made* says, SHALL not mark it, though it makes the other writes its options ask for: an issue with the same title can be an older parent the user declined to mark, or no parent at all. The caller reads the found issue, and marks it with `lets backlog edit <i> --discovery-parent` once it knows the issue is its own parent. For an item that carries the mark already, lets SHALL write nothing for the mark. The backlog provider SHALL decide how the mark is stored.
 
-With the GitHub backlog provider, the mark SHALL be the repository label `discovery`. Before it adds the label to an issue, lets SHALL run `gh label create discovery --force` with a description that says the label marks a discovery parent, so the label exists without any setup step. The mark SHALL not put the issue on the Project.
+With the GitHub backlog provider, the mark SHALL be the repository label `shape-discovery`. lets SHALL first read the issue's labels; when the issue carries `shape-discovery`, it SHALL write nothing for the mark. Otherwise it SHALL read whether the repository has the label, create it only when it is missing, with a description that says the label marks a discovery parent, and then add it to the issue. So the label exists without any setup step. lets SHALL never change the color or the description of a label that exists. When the label's create fails because the label exists, as when another run created it a moment before, lets SHALL go on and add it to the issue. The mark SHALL not put the issue on the Project.
 
 #### Scenario: A new parent
-- **WHEN** the backlog provider is GitHub, the repository has no `discovery` label, and a user runs `lets backlog create --title 'Epic: Plugin backlog' --body-file parent.md --kind Epic --discovery-parent`
-- **THEN** the repository has the `discovery` label, the new issue carries it, it returns `"result": "created"`, and a later `lets backlog parents` lists the issue
+- **WHEN** the backlog provider is GitHub, the repository has no `shape-discovery` label, and a user runs `lets backlog create --title 'Epic: Plugin backlog' --body-file parent.md --kind Epic --discovery-parent`
+- **THEN** the repository has the `shape-discovery` label, the new issue carries it, it returns `"result": "created"`, and a later `lets backlog parents` lists the issue
 
 #### Scenario: An empty epic becomes its own parent
 - **WHEN** #263 is an open epic without the mark, and a user runs `lets backlog edit 263 --body-file parent.md --discovery-parent`
@@ -21,7 +21,19 @@ With the GitHub backlog provider, the mark SHALL be the repository label `discov
 
 #### Scenario: Marked already
 - **WHEN** #300 carries the mark, and a user runs `lets backlog edit 300 --discovery-parent`
-- **THEN** #300 still carries the mark once, and it returns `"result": "edited"`
+- **THEN** #300 still carries the mark once, lets runs no write command, and it returns `"result": "edited"`
+
+#### Scenario: The label exists already
+- **WHEN** the backlog provider is GitHub, the repository has the `shape-discovery` label with a color a maintainer chose, #301 does not carry it, and a user runs `lets backlog edit 301 --discovery-parent`
+- **THEN** #301 carries the label, the label's color and description are unchanged, lets runs no `gh label create`, and it returns `"result": "edited"`
+
+#### Scenario: Another run created the label first
+- **WHEN** the backlog provider is GitHub, lets reads that the repository has no `shape-discovery` label, and its `gh label create` then fails because the label exists
+- **THEN** lets adds the label to the issue, and returns `"result": "edited"`
+
+#### Scenario: A create that finds its issue does not mark it
+- **WHEN** open #250, without the mark, has exactly the title `Epic: Returns`, and a user runs `lets backlog create --title 'Epic: Returns' --body-file parent.md --kind Epic --discovery-parent`
+- **THEN** it returns `"result": "found"` with `"key": "250"`, #250 does not carry the mark, and a later `lets backlog parents` does not list #250 in `parents`
 
 #### Scenario: A parent turned into one story keeps the mark
 - **WHEN** #300 carries the mark, and a user runs `lets backlog edit 300 --title 'one-story — the whole run' --body-file story.md --kind Story --priority Should --size M --status Todo`
@@ -32,26 +44,26 @@ With the GitHub backlog provider, the mark SHALL be the repository label `discov
 - **THEN** the help names `--discovery-parent` for `create` and `edit`, and lists `discovery-parent` among the `write` values of each
 
 ### Requirement: parents lists the open discovery parents
-`lets backlog parents` SHALL return `parents`: every open item of this repository that carries the discovery-parent mark, each with its `key`, `label`, `title`, `url` and `body`. It SHALL list an item by its mark alone, whatever its body holds. A closed item SHALL never be listed. The command SHALL write nothing. It SHALL not read the `Input:` line, the status line or the `Map:` line for the caller: the skills match them in `body`. It SHALL also return `unmarked`, a list of entries with the same five fields. With the GitHub backlog provider, `unmarked` SHALL hold every open issue without the `discovery` label whose opening quote block has an `Input:` line. The opening quote block is the run of lines at the start of the body, after any blank lines, that each begin with `>`; an `Input:` line there is a line that, after its `>` markers and spaces, begins with `Input:`. With a backlog provider plugin, `unmarked` SHALL be `[]`. With the GitHub backlog provider, both lists SHALL hold the issues lowest number first. `lets backlog --help` SHALL list `parents` and its result, and say that an `unmarked` issue is not a discovery parent.
+`lets backlog parents` SHALL return `parents`: every open item of this repository that carries the discovery-parent mark, each with its `key`, `label`, `title`, `url` and `body`. It SHALL list an item by its mark alone, whatever its body holds. A closed item SHALL never be listed. The command SHALL write nothing. It SHALL not read the `Input:` line, the status line or the `Map:` line for the caller: the skills match them in `body`. It SHALL also return `unmarked`, a list of entries with the same five fields. With the GitHub backlog provider, `unmarked` SHALL hold every open issue without the `shape-discovery` label whose opening quote block has an `Input:` line. The opening quote block is the run of lines at the start of the body, after any blank lines, that each begin with `>`; an `Input:` line there is a line that, after its `>` markers and spaces, begins with `Input:`. With a backlog provider plugin, `unmarked` SHALL be `[]`. With the GitHub backlog provider, both lists SHALL hold the issues lowest number first. `lets backlog --help` SHALL list `parents` and its result, and say that an `unmarked` issue is not a discovery parent.
 
 #### Scenario: A parent in progress and a finished epic
-- **WHEN** the backlog provider is GitHub, open #300 carries the `discovery` label and its body starts with `> Discovery status: in-progress — next phase: moscow` and then `> Input: rewrite the backlog around a plugin model`, open #278 carries the label and its body holds `> Input: #180` and no status line, and a user runs `lets backlog parents`
+- **WHEN** the backlog provider is GitHub, open #300 carries the `shape-discovery` label and its body starts with `> Discovery status: in-progress — next phase: moscow` and then `> Input: rewrite the backlog around a plugin model`, open #278 carries the label and its body holds `> Input: #180` and no status line, and a user runs `lets backlog parents`
 - **THEN** `parents` holds #278 and then #300, each with its whole `body`, and the exit code is 0
 
 #### Scenario: An ordinary issue with an Input line
-- **WHEN** the backlog provider is GitHub, and open #310 has no `discovery` label and its body holds a fenced reproduction with the line `Input: empty file`
+- **WHEN** the backlog provider is GitHub, and open #310 has no `shape-discovery` label and its body holds a fenced reproduction with the line `Input: empty file`
 - **THEN** `lets backlog parents` lists #310 in neither `parents` nor `unmarked`
 
 #### Scenario: An older parent without the mark
-- **WHEN** the backlog provider is GitHub, and open #52 has no `discovery` label and its body starts with `> Input: conversation, 2026-10-21`
+- **WHEN** the backlog provider is GitHub, and open #52 has no `shape-discovery` label and its body starts with `> Input: conversation, 2026-10-21`
 - **THEN** `lets backlog parents` lists #52 in `unmarked` and not in `parents`
 
 #### Scenario: A marked parent with no Input line
-- **WHEN** the backlog provider is GitHub, and open #320 carries the `discovery` label and its body has no `Input:` line
+- **WHEN** the backlog provider is GitHub, and open #320 carries the `shape-discovery` label and its body has no `Input:` line
 - **THEN** `lets backlog parents` lists #320 in `parents`
 
 #### Scenario: A closed parent
-- **WHEN** #250 carries the `discovery` label, and #250 is closed
+- **WHEN** #250 carries the `shape-discovery` label, and #250 is closed
 - **THEN** `lets backlog parents` lists #250 in neither list
 
 #### Scenario: No parents
@@ -91,7 +103,7 @@ With the GitHub backlog provider, `list` SHALL list the repository's issues whet
 - **THEN** `issues` holds 620 entries, and the exit code is 0
 
 #### Scenario: A parent past the first page
-- **WHEN** the backlog provider is GitHub, the repository has 250 open issues, which GitHub returns as pages of 100, 100 and 50, and only the last open issue, #390, carries the `discovery` label
+- **WHEN** the backlog provider is GitHub, the repository has 250 open issues, which GitHub returns as pages of 100, 100 and 50, and only the last open issue, #390, carries the `shape-discovery` label
 - **THEN** `lets backlog parents` lists #390 in `parents`
 
 #### Scenario: A page that cannot be read
@@ -153,7 +165,7 @@ When the close of `supersede` fails, the command SHALL return `"result": "failed
 ## MODIFIED Requirements
 
 ### Requirement: create and edit write in a fixed order, with Status last
-`create` and `edit` SHALL make their writes in this order, skipping each write that no option asks for: create the issue (`create` only), or change its title and body (`edit` only); give it the discovery-parent mark; put the issue on the backlog; set Kind, then Priority, then Size; set the parent; add the blockers; assign the signed-in user; and set Status last. So an issue that `create` makes, or that `edit` moves to Todo from another Status or from none, is never Todo before its parent and its blockers are set, and a new discovery parent carries its mark before any other write that may fail. An issue that is already Todo stays Todo while `edit` adds them: the order does not keep it from being picked meanwhile. A backlog provider MAY make any of the writes from putting the issue on the backlog to adding the blockers in the create itself, as Jira sets the issue type when it makes an issue. `create` SHALL then make no separate write for that part, and SHALL make the others in the order above. A retried `create` that finds its issue SHALL make each write as a separate write.
+`create` and `edit` SHALL make their writes in this order, skipping each write that no option asks for: create the issue (`create` only), or change its title and body (`edit` only); give it the discovery-parent mark; put the issue on the backlog; set Kind, then Priority, then Size; set the parent; add the blockers; assign the signed-in user; and set Status last. So an issue that `create` makes, or that `edit` moves to Todo from another Status or from none, is never Todo before its parent and its blockers are set, and a new discovery parent carries its mark before any other write that may fail. A `create` that finds its issue makes no mark write, as *create and edit mark a discovery parent* says. An issue that is already Todo stays Todo while `edit` adds them: the order does not keep it from being picked meanwhile. A backlog provider MAY make any of the writes from putting the issue on the backlog to adding the blockers in the create itself, as Jira sets the issue type when it makes an issue. `create` SHALL then make no separate write for that part, and SHALL make the others in the order above. A retried `create` that finds its issue SHALL make each write as a separate write.
 
 #### Scenario: Status comes after the blockers
 - **WHEN** a user runs `lets backlog create` with `--status Todo` and `--blocked-by 137`
@@ -183,5 +195,5 @@ When a write of `create` or `edit` fails, the command SHALL stop at that write a
 - **THEN** it returns `"result": "failed"`, `"write": "create"` and `"message": "timed out; the write may have happened"`, with no `key`, and the exit code is 0
 
 #### Scenario: The label cannot be added
-- **WHEN** `create --discovery-parent` made #390, and adding the `discovery` label fails with `gh`'s error `Resource not accessible by integration`
+- **WHEN** `create --discovery-parent` made #390, and adding the `shape-discovery` label fails with `gh`'s error `Resource not accessible by integration`
 - **THEN** it returns `"result": "failed"`, `"write": "discovery-parent"`, a `message` that holds that error, and `"key": "390"`, and it does not put #390 on the Project or set its Kind

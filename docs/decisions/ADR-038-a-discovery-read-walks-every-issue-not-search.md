@@ -14,7 +14,7 @@ description: Architecture decision record (ADR) for reading the discovery parent
 
 ## Decision
 
-`lets backlog parents` and `lets backlog list` read by walking every page of the repository's issues, through GraphQL's `repository.issues` connection, ordered by creation date. `parents` walks the open issues and keeps those with the `discovery` label; the same walk finds the older, unmarked parents that ADR-039 proposes to the user. `list` walks every issue, open and closed. Each read fails with `backend-failed` unless every page says whether another follows and the last says that none does. Neither read has a limit on the number of issues. The plugin contract asks the same of every backlog provider: `listParents` and `listIssues` throw `backend-failed` when they cannot show they read every issue.
+`lets backlog parents` and `lets backlog list` read by walking every page of the repository's issues, through GraphQL's `repository.issues` connection, ordered by creation date. `parents` walks the open issues and keeps those with the `shape-discovery` label; the same walk finds the older, unmarked parents that ADR-039 proposes to the user. `list` walks every issue, open and closed. Each read fails with `backend-failed` unless every page says whether another follows and the last says that none does. Neither read has a limit on the number of issues. The plugin contract asks the same of every backlog provider: `listParents` and `listIssues` throw `backend-failed` when they cannot show they read every issue.
 
 ## Consequences
 

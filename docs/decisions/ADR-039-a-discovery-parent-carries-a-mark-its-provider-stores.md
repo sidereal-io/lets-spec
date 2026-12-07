@@ -20,10 +20,10 @@ Until now, a parent was recognised by its body: an issue whose body has a line t
 
 A discovery parent is an item that carries the discovery-parent mark. Nothing in its body makes it one.
 
-- `lets backlog create --discovery-parent` and `lets backlog edit <i> --discovery-parent` set the mark. Setting it on an item that has it changes nothing. No command removes it.
+- `lets backlog create --discovery-parent` and `lets backlog edit <i> --discovery-parent` set the mark. Setting it on an item that has it writes nothing. No command removes it. A `create` that finds an existing issue with the same title does not mark it: that issue may be an older parent the user declined to mark, or no parent at all. `lets-shape` marks a found issue with `edit` only when its `Input:` line names the run's input.
 - `lets-shape` sets the mark on every parent it writes: the parent it creates at Ingest, and an empty epic that becomes its own parent. The mark stays when Phase 5 turns a parent into one story.
 - `lets backlog parents` returns only the open items that carry the mark. The skills still match the `Input:` line to their input, and read the status and `Map:` lines, but only among the marked items.
-- Each backlog provider stores the mark in its backend's own way. The GitHub provider uses a `discovery` label, and creates the label itself the first time it needs it, with `gh label create --force`, so no setup step has to run again. A plugin for Linear, Jira Cloud or Beads would use a label, and a plugin for a backlog kept in files a front-matter tag. The mark is a required part of plugin `apiVersion` 1, which no release has shipped yet.
+- Each backlog provider stores the mark in its backend's own way. The GitHub provider uses a `shape-discovery` label, namespaced so it is unlikely to clash with a repository's own labels. It creates the label itself when the repository lacks it, so no setup step has to run again, and never changes a label that exists. A plugin for Linear, Jira Cloud or Beads would use a label, and a plugin for a backlog kept in files a front-matter tag. The mark is a required part of plugin `apiVersion` 1, which no release has shipped yet.
 
 Parents written before the mark existed carry none. The GitHub provider alone also returns them, read-only, as `unmarked`: the open issues without the label whose opening quote block has a `> Input:` line, the shape the old parent template wrote. They are never treated as parents. When `unmarked` is not empty, `lets-shape`, `lets-go` before a shape step, and `lets-setup-backlog`'s check list them and ask the user once whether to mark them. On a yes, each gets `lets backlog edit <i> --discovery-parent`; on a no, they are left alone and not used. A plugin never returns `unmarked`, because no parent of a plugin's backlog predates the mark.
 
@@ -33,7 +33,7 @@ Parents written before the mark existed carry none. The GitHub provider alone al
 - Easier: a plugin returns its marked items and needs no rule about issue bodies; lets no longer filters bodies.
 - Easier: a person can see and change which issues are parents in the backend's own interface, such as the label on a GitHub issue.
 - Harder: a parent that loses its mark, such as a label removed by hand, is no longer found, and a later run on the same input starts a second discovery. The user then adds the mark back with `lets backlog edit <i> --discovery-parent`.
-- Harder: on GitHub, a repository that already uses a `discovery` label for something else has those issues listed as parents, and `--force` replaces the label's color and description.
+- Harder: on GitHub, a repository that already uses a `shape-discovery` label for something else has those issues listed as parents. The namespaced name makes that unlikely.
 - Harder: each repository with older parents needs a one-time yes from the user before those parents are found again. Until then, a run on an older parent's input does not find it.
 - Harder: the GitHub provider keeps a text rule, the opening quote block, for `unmarked`. It only proposes issues to the user, and never acts on one without a yes.
 
