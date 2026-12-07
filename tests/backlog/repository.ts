@@ -33,6 +33,15 @@ export interface RepoIssue {
   blockedBy: Link[];
   /** Its Project fields when it is on the Project, or null. */
   project: ProjectFields | null;
+  /** The names of its labels. */
+  labels: string[];
+}
+
+/** A label of the repository. */
+export interface Label {
+  name: string;
+  color: string;
+  description: string;
 }
 
 /** The repository, as the stand-in keeps it between calls. */
@@ -42,6 +51,14 @@ export interface RepoState {
   next: number;
   /** Issues the title search does not return yet, as just after their creation. */
   unsearchable: number[];
+  /** The repository's labels. */
+  labels: Label[];
+  /**
+   * Labels another run creates just after this one reads that they are
+   * missing: the read answers HTTP 404, and the label is then there, so
+   * this run's create fails because it exists. Added once, then emptied.
+   */
+  racingLabels: Label[];
 }
 
 /** The row's `data`: the login of the session whose `gh` this is. */
@@ -56,12 +73,12 @@ const urlOf = (number: number) => `https://github.com/${REPO}/issues/${number}`;
 
 /** An open issue numbered `number`, titled `title`, off the Project, with `partial` on top. */
 export function repoIssue(number: number, title: string, partial: Partial<RepoIssue> = {}): RepoIssue {
-  return { number, title, body: '', state: 'OPEN', assignees: [], parent: null, blockedBy: [], project: null, ...partial };
+  return { number, title, body: '', state: 'OPEN', assignees: [], parent: null, blockedBy: [], project: null, labels: [], ...partial };
 }
 
-/** A repository that holds `issues`, whose next issue is `next`, 390 when absent. */
-export function repoState(issues: RepoIssue[] = [], { next = 390, unsearchable = [] }: Partial<Omit<RepoState, 'issues'>> = {}): RepoState {
-  return { issues, next, unsearchable };
+/** A repository that holds `issues`, whose next issue is `next`, 390 when absent, and no label unless `labels` gives some. */
+export function repoState(issues: RepoIssue[] = [], { next = 390, unsearchable = [], labels = [], racingLabels = [] }: Partial<Omit<RepoState, 'issues'>> = {}): RepoState {
+  return { issues, next, unsearchable, labels, racingLabels };
 }
 
 /** A blocker in acme/app, by its number. */
@@ -122,6 +139,9 @@ export const answerRepository: StandInAnswer = ({ args, state, data, stdin }) =>
     }
     if (is('issue', 'view', args[2], '--json', 'number,title,body')) return json({ number: issue.number, title: issue.title, body: issue.body });
     if (is('issue', 'view', args[2], '--json', 'url')) return json({ url: urlOf(issue.number) });
+    if (is('issue', 'view', args[2], '--json', 'labels')) {
+      return json({ labels: issue.labels.map((name) => ({ id: `label-${name}`, name, description: '', color: 'ededed' })) });
+    }
     return fail(`the stand-in cannot view ${fields}`);
   }
 
@@ -134,7 +154,8 @@ export const answerRepository: StandInAnswer = ({ args, state, data, stdin }) =>
       const [option, value] = [options[i], options[i + 1]];
       if (option === '--parent' && byNumber(value) === undefined) return notFound(value);
       if (option === '--add-blocked-by' && value.split(',').some((n) => byNumber(n) === undefined)) return notFound(value);
-      if (!['--title', '--body-file', '--parent', '--add-blocked-by', '--add-assignee'].includes(option)) return fail(`the stand-in cannot edit with ${option}`);
+      if (option === '--add-label' && !repo.labels.some((label) => label.name === value)) return fail(`could not add label: '${value}' not found`);
+      if (!['--title', '--body-file', '--parent', '--add-blocked-by', '--add-assignee', '--add-label'].includes(option)) return fail(`the stand-in cannot edit with ${option}`);
     }
     for (let i = 0; i < options.length; i += 2) {
       const [option, value] = [options[i], options[i + 1]];
@@ -149,8 +170,32 @@ export const answerRepository: StandInAnswer = ({ args, state, data, stdin }) =>
         }
       }
       if (option === '--add-assignee' && value === '@me' && !issue.assignees.includes(login)) issue.assignees.push(login);
+      if (option === '--add-label' && !issue.labels.includes(value)) issue.labels.push(value);
     }
     return { stdout: `${urlOf(issue.number)}\n` };
+  }
+
+  // The repository's labels: read one by name, and create one.
+  const labelRead = /^repos\/acme\/app\/labels\/([^/]+)$/.exec(args[1] ?? '')?.[1];
+  if (labelRead !== undefined && is('api', args[1])) {
+    const found = repo.labels.find((label) => label.name === decodeURIComponent(labelRead));
+    if (found === undefined) {
+      repo.labels.push(...repo.racingLabels);
+      repo.racingLabels = [];
+      return fail('gh: Not Found (HTTP 404)');
+    }
+    return json({ ...found, url: `https://api.github.com/repos/${REPO}/labels/${found.name}` });
+  }
+  if (args[0] === 'label' && args[1] === 'create') {
+    const [name, ...rest] = args.slice(2);
+    const options: Record<string, string> = {};
+    for (let i = 0; i < rest.length; i += 2) {
+      if (!['--description', '--color'].includes(rest[i])) return fail(`the stand-in cannot create a label with ${rest[i]}`);
+      options[rest[i]] = rest[i + 1];
+    }
+    if (repo.labels.some((label) => label.name === name)) return fail(`label with name "${name}" already exists; use \`--force\` to update its color and description`);
+    repo.labels.push({ name, color: options['--color'] ?? 'ededed', description: options['--description'] ?? '' });
+    return { stdout: `✓ Label "${name}" created in ${REPO}\n` };
   }
 
   if (is('project', 'item-list', PROJECT, '--owner', OWNER, '--format', 'json', '--limit', '500')) {

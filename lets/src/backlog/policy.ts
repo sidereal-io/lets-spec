@@ -165,6 +165,9 @@ export type Shaping = {
   parent?: KeyLabel;
   blockedBy?: KeyLabel[];
   assignSelf?: boolean;
+  // Give the issue the discovery-parent mark: an issue create makes, or the
+  // issue edit names. A create that finds its issue never marks it.
+  discoveryParent?: boolean;
 };
 
 // create makes an issue with this title and body, unless exactly one issue
@@ -174,7 +177,7 @@ export type ShapeRequest = Shaping & (
   | { edit: { key: string; title?: string; body?: string } }
 );
 
-export type ShapeWrite = 'create' | 'edit' | 'add' | 'kind' | 'priority' | 'size' | 'parent' | 'blocked-by' | 'assign' | 'status';
+export type ShapeWrite = 'create' | 'edit' | 'discovery-parent' | 'add' | 'kind' | 'priority' | 'size' | 'parent' | 'blocked-by' | 'assign' | 'status';
 
 export type ShapeResult =
   | ({ result: 'created' | 'found' | 'edited' } & Named)
@@ -212,7 +215,7 @@ export async function shapeIssue(adapter: Adapter, request: ShapeRequest): Promi
   const login = request.assignSelf && item !== undefined ? await adapter.signedInLogin() : undefined;
   // The issue's key, once it exists: each write after create runs then.
   const key = () => issue!.key;
-  const { kind, priority, size, status, parent, blockedBy = [], assignSelf } = request;
+  const { kind, priority, size, status, parent, blockedBy = [], assignSelf, discoveryParent } = request;
   const blockers = uniqueIssues(blockedBy).filter((blocker) => !(item?.blockedBy ?? []).some((b) => sameIssue(b, blocker)));
   const parentWanted = parent !== undefined && !(item?.parent != null && sameIssue(item.parent, parent));
   // The parts the create made itself, which get no write of their own.
@@ -235,6 +238,11 @@ export async function shapeIssue(adapter: Adapter, request: ShapeRequest): Promi
       writes.push(['edit', () => adapter.editIssue(key(), { ...(title === undefined ? {} : { title }), ...(body === undefined ? {} : { body }) })]);
     }
   }
+  // The mark comes right after the issue, so a parent whose later write
+  // fails is still found by the next run. A found issue may be an older
+  // parent the user declined to mark, or no parent at all: only the caller
+  // can tell, so it is not marked here.
+  if (discoveryParent && done !== 'found') writes.push(['discovery-parent', () => adapter.markDiscoveryParent(key())]);
   const fieldGiven = [kind, priority, size, status].some((value) => value !== undefined);
   if ('create' in request || fieldGiven) unlessMade('add', () => adapter.addToBacklog(key()));
   if (kind !== undefined) unlessMade('kind', () => adapter.setField(key(), 'Kind', kind));

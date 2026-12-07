@@ -53,20 +53,23 @@ An item's key names it in commands; its label is how the backlog writes it.
   create --title <title> --body-file <file> --kind <kind> [options]
                      { result: created|found, key, label, url }
                      | { result: several, issues: [{ key, label, title, url }] }
-                     | { result: failed, write: create|add|kind|priority|size|parent|blocked-by|assign|status,
+                     | { result: failed, write: create|discovery-parent|add|kind|priority|size|parent|blocked-by|assign|status,
                          message, key?, label?, url? }
                      makes the issue, unless exactly one issue, open or
                      closed, has the title: then it is found, and keeps its
-                     title and body. Several with the title: nothing is written.
+                     title and body, and gets no discovery-parent mark.
+                     Several with the title: nothing is written.
   edit <i> [options] { result: edited, key, label, url }
-                     | { result: failed, write: edit|add|kind|priority|size|parent|blocked-by|assign|status,
+                     | { result: failed, write: edit|discovery-parent|add|kind|priority|size|parent|blocked-by|assign|status,
                          message, key, label, url }
                      --title and --body-file change the title and the body;
                      a field option puts the issue on the backlog first.
-  create and edit set each option given, in this order: the issue, the
-  backlog, --kind, --priority, --size, --parent, --blocked-by, --assign-self,
-  then --status last. A parent, blocker or assignee in place is not written
-  again. A retry runs the same command.
+  create and edit set each option given, in this order: the issue,
+  --discovery-parent, the backlog, --kind, --priority, --size, --parent,
+  --blocked-by, --assign-self, then --status last. A parent, blocker, assignee
+  or mark in place is not written again. A retry runs the same command.
+  --discovery-parent gives the issue the discovery-parent mark, which makes it
+  a discovery parent; it alone is enough for edit, and nothing removes it.
   add <i>            { result: added } | { result: failed, write: add, message }
   where              { title, url, issuesUrl }
                      the backlog in use, and the page that lists the
@@ -151,6 +154,7 @@ type ShapingOptions = {
   parent?: string;
   blockedBy?: string[];
   assignSelf?: boolean;
+  discoveryParent?: boolean;
 };
 
 // The exit code. argv is what follows lets backlog. providers lists the
@@ -286,7 +290,8 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       .addOption(new Option('--status <status>', 'the Status, set last').choices(STATUSES))
       .option('--parent <key>', 'make the issue a sub-issue of this item, such as 52', itemKey)
       .option('--blocked-by <keys>', 'mark the issue as blocked by these items, such as 137,138', keyList)
-      .option('--assign-self', 'assign the issue to you');
+      .option('--assign-self', 'assign the issue to you')
+      .option('--discovery-parent', 'give the issue the discovery-parent mark, right after the issue');
   };
   // The Shaping the options ask for, once each typed key has parsed.
   const shaping = (options: ShapingOptions, ref: (typed: string) => KeyLabel): Shaping => ({
@@ -297,6 +302,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     parent: options.parent === undefined ? undefined : ref(options.parent),
     blockedBy: options.blockedBy?.map(ref),
     assignSelf: options.assignSelf,
+    discoveryParent: options.discoveryParent,
   });
   const typedRefs = (options: ShapingOptions) => [...(options.parent === undefined ? [] : [options.parent]), ...(options.blockedBy ?? [])];
 

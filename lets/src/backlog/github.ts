@@ -58,6 +58,13 @@ export const FREE_LIMIT = '500';
 // delay.
 export const TITLE_LIMIT = 100;
 
+// The discovery-parent mark on GitHub: a repository label, which lets
+// creates when the repository lacks it, with this description and color,
+// and never changes once it exists.
+export const MARK_LABEL = 'shape-discovery';
+export const MARK_DESCRIPTION = 'Discovery parent: lets-shape keeps a discovery run here';
+export const MARK_COLOR = '5319e7';
+
 type Project = { number: number; title: string; url: string; owner: string };
 
 // A GitHub key: a whole number above zero, with or without its #.
@@ -399,6 +406,27 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
     // The body goes on standard input, as in createIssue: its length never
     // meets the limit of one argument, and no shell reads it.
     postComment: async (issue, body) => { await write(gh, ['issue', 'comment', issue, '--body-file', '-'], body); },
+
+    // The mark is one write to the caller: a failed read on the way fails
+    // it too. An issue that carries the label gets no write; a label that
+    // exists keeps its color and description, so it is created without
+    // --force, and a create that loses to another run's goes on.
+    async markDiscoveryParent(issue) {
+      try {
+        const { labels } = await read(gh, ['issue', 'view', issue, '--json', 'labels']) as { labels: unknown };
+        if (nodes(labels).some((label) => label.name === MARK_LABEL)) return;
+        const found = await gh(['api', `repos/${repo}/labels/${MARK_LABEL}`], READ_TIMEOUT_MS);
+        if (!found.ok && !/HTTP 404/.test(found.message)) throw new WriteFailed(found.message);
+        if (!found.ok) {
+          const created = await gh(['label', 'create', MARK_LABEL, '--description', MARK_DESCRIPTION, '--color', MARK_COLOR], WRITE_TIMEOUT_MS);
+          if (!created.ok && (created.timedOut || !/already exists/i.test(created.message))) throw new WriteFailed(created.timedOut ? TIMED_OUT_WRITE : created.message);
+        }
+        await write(gh, ['issue', 'edit', issue, '--add-label', MARK_LABEL]);
+      } catch (error) {
+        if (error instanceof BacklogError) throw new WriteFailed(error.message);
+        throw error;
+      }
+    },
 
     setField: (issue, field, value) => setProjectField(issue, field, value),
     setParent: async (issue, parent) => { await write(gh, ['issue', 'edit', issue, '--parent', parent]); },
