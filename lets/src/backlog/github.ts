@@ -54,7 +54,7 @@ export const THREAD_QUERY = `query($owner: String!, $name: String!, $number: Int
 // The discovery-parent mark on GitHub: a repository label, which lets
 // creates when the repository lacks it, with this description and color,
 // and never changes once it exists.
-export const MARK_LABEL = 'shape-discovery';
+export const MARK_LABEL = 'lets-shape-discovery';
 export const MARK_DESCRIPTION = 'Discovery parent: lets-shape keeps a discovery run here';
 export const MARK_COLOR = '5319e7';
 

@@ -5,7 +5,7 @@ import { type TestContext, test } from 'node:test';
 import type { StandInRow } from '../support/lets.ts';
 import { backlog, fail, issueList, issueNode, issuePages, LOOKUP_ONE } from './github.ts';
 
-const MARK = 'shape-discovery';
+const MARK = 'lets-shape-discovery';
 const IN_PROGRESS = '> Discovery status: in-progress — next phase: moscow\n> Input: rewrite the backlog around a plugin model\n> Map: docs/discovery/backlog.md\n\n## Stories\n';
 const FINISHED = '> Input: #180\n> Map: docs/discovery/plugins.md\n';
 const url = (n: number) => `https://github.com/acme/app/issues/${n}`;

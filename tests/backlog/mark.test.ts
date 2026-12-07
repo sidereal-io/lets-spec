@@ -1,6 +1,6 @@
 // The discovery-parent mark: lets backlog create --discovery-parent and
 // lets backlog edit <i> --discovery-parent, run as a program against the
-// stand-in repository, whose mark is the label shape-discovery.
+// stand-in repository, whose mark is the label lets-shape-discovery.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import type { StandInRow } from '../support/lets.ts';
@@ -9,7 +9,7 @@ import { type Label, type RepoIssue, repoIssue, type RepoState, repoState } from
 
 const PARENT = '> Discovery status: in-progress — next phase: moscow\n> Input: rewrite the backlog around a plugin model\n';
 const URL_390 = 'https://github.com/acme/app/issues/390';
-const MARK = 'shape-discovery';
+const MARK = 'lets-shape-discovery';
 // A label a maintainer made, with a color and description of their own.
 const CHOSEN: Label = { name: MARK, color: '00ff00', description: 'Our own words' };
 
@@ -38,7 +38,7 @@ async function lets(t: TestContext, args: string[], { state = repoState(), rows 
   return { out: b.json(result), calls: b.calls(), repo, issue: (n: number) => repo.issues.find((i) => i.number === n) as RepoIssue, later };
 }
 
-test('a new parent in a repository with no shape-discovery label: the label is created, and the issue carries it', async (t) => {
+test('a new parent in a repository with no lets-shape-discovery label: the label is created, and the issue carries it', async (t) => {
   const { out, repo, issue, later } = await lets(t, ['create', '--title', 'Epic: Plugin backlog', '--body-file', 'parent.md', '--kind', 'Epic', '--discovery-parent']);
   assert.deepEqual(out, { result: 'created', key: '390', label: '#390', url: URL_390 });
   assert.deepEqual((await later()).parents.map((p) => p.key), ['390']);

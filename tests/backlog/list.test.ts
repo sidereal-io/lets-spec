@@ -20,7 +20,7 @@ async function list(t: TestContext, rows: StandInRow[], { args = [] as string[],
 
 test('a shipped story, a superseded one and an open one, under one parent, with no body', async (t) => {
   const { out } = await list(t, [issueList({ issues: [
-    issueNode(300, { title: 'Epic: Search', body: '> Input: #180\n', labels: ['shape-discovery'] }),
+    issueNode(300, { title: 'Epic: Search', body: '> Input: #180\n', labels: ['lets-shape-discovery'] }),
     issueNode(303, { state: 'OPEN', assignees: ['octocat'], parent: 300, body: 'open story' }),
     issueNode(301, { state: 'CLOSED', stateReason: 'COMPLETED', parent: 300, body: 'shipped' }),
     issueNode(302, { state: 'CLOSED', stateReason: 'NOT_PLANNED', parent: 300, body: 'superseded' }),

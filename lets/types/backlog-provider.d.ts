@@ -307,7 +307,8 @@ export type Adapter = {
   //
   // The discovery-parent mark is what makes an item a discovery parent,
   // whatever its body holds. The plugin stores it in its backend's own way,
-  // such as a label or a front-matter tag.
+  // such as a label or a front-matter tag. GitHub, for one, stores it as
+  // the repository label lets-shape-discovery.
   //
   // Every open item that carries the mark, and no other, whatever its body
   // holds. A read that cannot show it read every issue, such as a cached,

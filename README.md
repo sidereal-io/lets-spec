@@ -346,7 +346,8 @@ A plugin keeps these rules:
   discovery.
   - The discovery-parent mark is what makes an item a discovery parent.
     Store it in your backend's own way, such as a label or a front-matter
-    tag. `markDiscoveryParent` gives an item the mark, and changes nothing
+    tag. The GitHub backlog provider stores it as the repository label
+    `lets-shape-discovery`. `markDiscoveryParent` gives an item the mark, and changes nothing
     on an item that carries it already.
   - `listParents` returns every open item that carries the mark, and no
     other, whatever its body holds. `listIssues` returns every issue of

@@ -108,6 +108,8 @@ An item's key names it in commands; its label is how the backlog writes it.
   or mark in place is not written again. A retry runs the same command.
   --discovery-parent gives the issue the discovery-parent mark, which makes it
   a discovery parent; it alone is enough for edit, and nothing removes it.
+  On GitHub the mark is the label lets-shape-discovery, which lets creates
+  when the repository lacks it.
   add <i>            { result: added } | { result: failed, write: add, message }
   where              { title, url, issuesUrl }
                      the backlog in use, and the page that lists the

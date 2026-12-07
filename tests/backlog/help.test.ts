@@ -125,6 +125,7 @@ test('lets backlog --help says --discovery-parent alone is enough for edit, and 
   const flat = stdout.replace(/\s+/g, ' ');
   assert.match(flat, /--discovery-parent gives the issue the discovery-parent mark, which makes it a discovery parent; it alone is enough for edit, and nothing removes it\./);
   assert.match(flat, /then it is found, and keeps its title and body, and gets no discovery-parent mark\./);
+  assert.match(flat, /On GitHub the mark is the label lets-shape-discovery, which lets creates when the repository lacks it\./);
 });
 
 test('lets backlog --help lists parents and its result', async (t) => {

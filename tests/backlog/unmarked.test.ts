@@ -5,7 +5,7 @@ import { type TestContext, test } from 'node:test';
 import type { StandInRow } from '../support/lets.ts';
 import { backlog, fail, issueList, issueNode, issuePages, LOOKUP_ONE } from './github.ts';
 
-const MARK = 'shape-discovery';
+const MARK = 'lets-shape-discovery';
 const url = (n: number) => `https://github.com/acme/app/issues/${n}`;
 const entry = (n: number, body: string, title = `issue ${n}`) => ({ key: String(n), label: `#${n}`, title, url: url(n), body });
 
