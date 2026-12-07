@@ -3,13 +3,13 @@
 ## ADDED Requirements
 
 ### Requirement: create and edit mark a discovery parent
-`lets backlog create` and `lets backlog edit <i>` SHALL take `--discovery-parent`, which gives the issue the discovery-parent mark. An issue that carries the mark already SHALL keep it, and the command SHALL not fail for it. No option and no command SHALL remove the mark, and `edit` without `--discovery-parent` SHALL leave the mark as it is. `--discovery-parent` alone SHALL be enough for `edit`: it is not a usage error with no other option. A `create` that finds its issue, as *A retried create finds the issue it made* says, SHALL not mark it, though it makes the other writes its options ask for: an issue with the same title can be an older parent the user declined to mark, or no parent at all. The caller reads the found issue, and marks it with `lets backlog edit <i> --discovery-parent` once it knows the issue is its own parent. For an item that carries the mark already, lets SHALL write nothing for the mark. The backlog provider SHALL decide how the mark is stored.
+`lets backlog create` and `lets backlog edit <i>` SHALL take `--discovery-parent`, which gives the issue the discovery-parent mark. An issue that carries the mark already SHALL keep it, and the command SHALL not fail for it. No option and no command SHALL remove the mark, and `edit` without `--discovery-parent` SHALL leave the mark as it is. `--discovery-parent` alone SHALL be enough for `edit`: it is not a usage error with no other option. A `create` that finds its issue, as *A retried create finds the issue it made* says, SHALL not mark it, though it makes the other writes its options ask for: an issue with the same title can be another input's parent, an older parent, or no parent at all. The caller reads the found issue, and marks it with `lets backlog edit <i> --discovery-parent` once it knows the issue is its own parent. For an item that carries the mark already, lets SHALL write nothing for the mark. The backlog provider SHALL decide how the mark is stored.
 
-With the GitHub backlog provider, the mark SHALL be the repository label `shape-discovery`. lets SHALL first read the issue's labels; when the issue carries `shape-discovery`, it SHALL write nothing for the mark. Otherwise it SHALL read whether the repository has the label, create it only when it is missing, with a description that says the label marks a discovery parent, and then add it to the issue. So the label exists without any setup step. lets SHALL never change the color or the description of a label that exists. When the label's create fails because the label exists, as when another run created it a moment before, lets SHALL go on and add it to the issue. The mark SHALL not put the issue on the Project.
+With the GitHub backlog provider, the mark SHALL be the repository label `lets-shape-discovery`. lets SHALL first read the issue's labels; when the issue carries `lets-shape-discovery`, it SHALL write nothing for the mark. Otherwise it SHALL read whether the repository has the label, create it only when it is missing, with a description that says the label marks a discovery parent, and then add it to the issue. So the label exists without any setup step. lets SHALL never change the color or the description of a label that exists. When the label's create fails because the label exists, as when another run created it a moment before, lets SHALL go on and add it to the issue. The mark SHALL not put the issue on the Project.
 
 #### Scenario: A new parent
-- **WHEN** the backlog provider is GitHub, the repository has no `shape-discovery` label, and a user runs `lets backlog create --title 'Epic: Plugin backlog' --body-file parent.md --kind Epic --discovery-parent`
-- **THEN** the repository has the `shape-discovery` label, the new issue carries it, it returns `"result": "created"`, and a later `lets backlog parents` lists the issue
+- **WHEN** the backlog provider is GitHub, the repository has no `lets-shape-discovery` label, and a user runs `lets backlog create --title 'Epic: Plugin backlog' --body-file parent.md --kind Epic --discovery-parent`
+- **THEN** the repository has the `lets-shape-discovery` label, the new issue carries it, it returns `"result": "created"`, and a later `lets backlog parents` lists the issue
 
 #### Scenario: An empty epic becomes its own parent
 - **WHEN** #263 is an open epic without the mark, and a user runs `lets backlog edit 263 --body-file parent.md --discovery-parent`
@@ -24,11 +24,11 @@ With the GitHub backlog provider, the mark SHALL be the repository label `shape-
 - **THEN** #300 still carries the mark once, lets runs no write command, and it returns `"result": "edited"`
 
 #### Scenario: The label exists already
-- **WHEN** the backlog provider is GitHub, the repository has the `shape-discovery` label with a color a maintainer chose, #301 does not carry it, and a user runs `lets backlog edit 301 --discovery-parent`
+- **WHEN** the backlog provider is GitHub, the repository has the `lets-shape-discovery` label with a color a maintainer chose, #301 does not carry it, and a user runs `lets backlog edit 301 --discovery-parent`
 - **THEN** #301 carries the label, the label's color and description are unchanged, lets runs no `gh label create`, and it returns `"result": "edited"`
 
 #### Scenario: Another run created the label first
-- **WHEN** the backlog provider is GitHub, lets reads that the repository has no `shape-discovery` label, and its `gh label create` then fails because the label exists
+- **WHEN** the backlog provider is GitHub, lets reads that the repository has no `lets-shape-discovery` label, and its `gh label create` then fails because the label exists
 - **THEN** lets adds the label to the issue, and returns `"result": "edited"`
 
 #### Scenario: A create that finds its issue does not mark it
@@ -44,44 +44,93 @@ With the GitHub backlog provider, the mark SHALL be the repository label `shape-
 - **THEN** the help names `--discovery-parent` for `create` and `edit`, and lists `discovery-parent` among the `write` values of each
 
 ### Requirement: parents lists the open discovery parents
-`lets backlog parents` SHALL return `parents`: every open item of this repository that carries the discovery-parent mark, each with its `key`, `label`, `title`, `url` and `body`. It SHALL list an item by its mark alone, whatever its body holds. A closed item SHALL never be listed. The command SHALL write nothing. It SHALL not read the `Input:` line, the status line or the `Map:` line for the caller: the skills match them in `body`. It SHALL also return `unmarked`, a list of entries with the same five fields. With the GitHub backlog provider, `unmarked` SHALL hold every open issue without the `shape-discovery` label whose opening quote block has an `Input:` line. The opening quote block is the run of lines at the start of the body, after any blank lines, that each begin with `>`; an `Input:` line there is a line that, after its `>` markers and spaces, begins with `Input:`. With a backlog provider plugin, `unmarked` SHALL be `[]`. With the GitHub backlog provider, both lists SHALL hold the issues lowest number first. `lets backlog --help` SHALL list `parents` and its result, and say that an `unmarked` issue is not a discovery parent.
+`lets backlog parents` SHALL return `parents`: every open item of this repository that carries the discovery-parent mark, each with its `key`, `label`, `title`, `url` and `body`. It SHALL list an item by its mark alone, whatever its body holds, and SHALL list no item without the mark. A closed item SHALL never be listed. The command SHALL write nothing. It SHALL not read the `Input:` line, the status line or the `Map:` line for the caller: the skills match them in `body`. `lets backlog --help` SHALL list `parents` and its result.
+
+With the GitHub backlog provider, `parents` SHALL read the repository's open issues that carry the `lets-shape-discovery` label through GraphQL's `repository.issues` connection, filtered by that label and the open state, and not through GitHub's issue search. It SHALL list them lowest number first.
 
 #### Scenario: A parent in progress and a finished epic
-- **WHEN** the backlog provider is GitHub, open #300 carries the `shape-discovery` label and its body starts with `> Discovery status: in-progress — next phase: moscow` and then `> Input: rewrite the backlog around a plugin model`, open #278 carries the label and its body holds `> Input: #180` and no status line, and a user runs `lets backlog parents`
+- **WHEN** the backlog provider is GitHub, open #300 carries the `lets-shape-discovery` label and its body starts with `> Discovery status: in-progress — next phase: moscow` and then `> Input: rewrite the backlog around a plugin model`, open #278 carries the label and its body holds `> Input: #180` and no status line, and a user runs `lets backlog parents`
 - **THEN** `parents` holds #278 and then #300, each with its whole `body`, and the exit code is 0
 
 #### Scenario: An ordinary issue with an Input line
-- **WHEN** the backlog provider is GitHub, and open #310 has no `shape-discovery` label and its body holds a fenced reproduction with the line `Input: empty file`
-- **THEN** `lets backlog parents` lists #310 in neither `parents` nor `unmarked`
+- **WHEN** the backlog provider is GitHub, and open #310 has no `lets-shape-discovery` label and its body holds a fenced reproduction with the line `Input: empty file`
+- **THEN** `lets backlog parents` does not list #310
 
 #### Scenario: An older parent without the mark
-- **WHEN** the backlog provider is GitHub, and open #52 has no `shape-discovery` label and its body starts with `> Input: conversation, 2026-10-21`
-- **THEN** `lets backlog parents` lists #52 in `unmarked` and not in `parents`
+- **WHEN** the backlog provider is GitHub, and open #52 has no `lets-shape-discovery` label and its body starts with `> Input: conversation, 2026-10-21`
+- **THEN** `lets backlog parents` does not list #52
 
 #### Scenario: A marked parent with no Input line
-- **WHEN** the backlog provider is GitHub, and open #320 carries the `shape-discovery` label and its body has no `Input:` line
+- **WHEN** the backlog provider is GitHub, and open #320 carries the `lets-shape-discovery` label and its body has no `Input:` line
 - **THEN** `lets backlog parents` lists #320 in `parents`
 
 #### Scenario: A closed parent
-- **WHEN** #250 carries the `shape-discovery` label, and #250 is closed
-- **THEN** `lets backlog parents` lists #250 in neither list
+- **WHEN** #250 carries the `lets-shape-discovery` label, and #250 is closed
+- **THEN** `lets backlog parents` does not list #250
 
 #### Scenario: No parents
-- **WHEN** no open issue carries the mark, and none is unmarked
-- **THEN** `lets backlog parents` returns `"parents": []` and `"unmarked": []`, and the exit code is 0
+- **WHEN** no open issue carries the mark
+- **THEN** `lets backlog parents` returns `"parents": []`, and the exit code is 0
+
+#### Scenario: The read uses the label filter
+- **WHEN** the backlog provider is GitHub, and a user runs `lets backlog parents`
+- **THEN** lets runs a `gh api graphql` query over `repository.issues` that names the `lets-shape-discovery` label and the open state, and runs no `gh issue list --search` and no GraphQL `search`
 
 #### Scenario: The help lists parents
 - **WHEN** a user runs `lets backlog --help`
-- **THEN** the help lists `parents` with the fields `parents`, `unmarked`, `key`, `label`, `title`, `url` and `body`
+- **THEN** the help lists `parents` with the fields `parents`, `key`, `label`, `title`, `url` and `body`
 
-### Requirement: list lists every issue of the repository
-`lets backlog list` SHALL return `issues`: every issue of this repository, open and closed, each with its `key`, `label`, `title`, `url`, `state`, `closedAs`, `body`, `assignees` and `parent`. `state` SHALL be `OPEN` or `CLOSED`. `closedAs` SHALL be null for an open issue; for a closed issue, `not-planned` when it was closed as not planned, and `completed` otherwise. `assignees` SHALL hold the login of each user assigned to the issue. `parent` SHALL be the `key` and `label` of the issue's parent, or null when it has none. The command SHALL write nothing. `lets backlog --help` SHALL list `list` and its result.
+### Requirement: unmarked lists the older parents that lack the mark
+`lets backlog unmarked` SHALL return `unmarked`: open issues that look like discovery parents written before the mark existed, and lack it, each with its `key`, `label`, `title`, `url` and `body`. An entry of `unmarked` SHALL not be a discovery parent: `parents` does not list it. The command SHALL write nothing. `lets backlog --help` SHALL list `unmarked` and its result, and say that an `unmarked` issue is not a discovery parent until it is marked.
 
-With the GitHub backlog provider, `list` SHALL list the repository's issues whether or not they are on the Project, and SHALL list no pull request. It SHALL list them lowest number first. An issue GitHub closed as not planned or as a duplicate SHALL have `closedAs` `not-planned`.
+With the GitHub backlog provider, `unmarked` SHALL hold every open issue without the `lets-shape-discovery` label whose opening quote block has an `Input:` line. The opening quote block is the run of lines at the start of the body, after any blank lines, that each begin with `>`; an `Input:` line there is a line that matches `^>[ \t>]*Input:`. lets SHALL read every open issue of the repository to find them, and SHALL list them lowest number first. With a backlog provider plugin, `unmarked` SHALL be `[]`, and lets SHALL call no plugin method for it.
+
+#### Scenario: An older parent
+- **WHEN** the backlog provider is GitHub, and open #52 has no `lets-shape-discovery` label and its body starts with `> Input: conversation, 2026-10-21`
+- **THEN** `lets backlog unmarked` lists #52 in `unmarked`, with its whole `body`, and the exit code is 0
+
+#### Scenario: A marked parent
+- **WHEN** the backlog provider is GitHub, and open #300 carries the `lets-shape-discovery` label and its body starts with `> Input: rewrite the backlog around a plugin model`
+- **THEN** `lets backlog unmarked` does not list #300
+
+#### Scenario: An Input line outside the opening quote block
+- **WHEN** the backlog provider is GitHub, and open #310 has no label and its body holds a fenced reproduction with the line `Input: empty file`
+- **THEN** `lets backlog unmarked` does not list #310
+
+#### Scenario: A plugin
+- **WHEN** the backlog provider is a plugin, and a user runs `lets backlog unmarked`
+- **THEN** it returns `"unmarked": []`, and the exit code is 0
+
+#### Scenario: The help lists unmarked
+- **WHEN** a user runs `lets backlog --help`
+- **THEN** the help lists `unmarked` with the fields `unmarked`, `key`, `label`, `title`, `url` and `body`
+
+### Requirement: list lists every issue of the repository, a page at a time
+`lets backlog list --page <n>` SHALL return one page of every issue of this repository, open and closed: `page`, the page's number; `pages`, how many pages there are; `total`, how many issues there are; and `issues`, at most 100 issues, each with its `key`, `label`, `title`, `url`, `state`, `closedAs`, `assignees` and `parent`. `--page` SHALL default to 1. Page 1 holds the first 100 issues, page 2 the next 100, and so on. A repository with no issue SHALL have one page, which holds no issue. A `--page` that is not a whole number of 1 or more, or that is past the last page, SHALL be a usage error, exit 2. `list` SHALL print no issue's body. `state` SHALL be `OPEN` or `CLOSED`. `closedAs` SHALL be null for an open issue; for a closed issue, `not-planned` when it was closed as not planned, and `completed` otherwise. `assignees` SHALL hold the login of each user assigned to the issue. `parent` SHALL be the `key` and `label` of the issue's parent, or null when it has none. The command SHALL write nothing. `lets backlog --help` SHALL list `list` and its results.
+
+`lets backlog list --match <term>` SHALL return `issues`: every issue of this repository, open and closed, whose body holds at least one of the terms, each with its `key`, `label`, `title`, `state` and `matches`, the terms its body holds, in the order the command was given them. A term SHALL match when the body holds it, whatever the case of its letters. `--match` MAY be given more than once. Its result SHALL not be paged. An empty term SHALL be a usage error, exit 2. `--page` and `--match` together SHALL be a usage error, exit 2.
+
+With the GitHub backlog provider, `list` SHALL list the repository's issues whether or not they are on the Project, and SHALL list no pull request. It SHALL order them lowest number first. An issue GitHub closed as not planned or as a duplicate SHALL have `closedAs` `not-planned`.
 
 #### Scenario: A shipped story, a superseded one and an open one
 - **WHEN** the backlog provider is GitHub, #301 was closed as completed, #302 was closed as not planned, #303 is open and assigned to `octocat`, all three are sub-issues of #300, and a user runs `lets backlog list`
-- **THEN** `issues` holds #301 with `"state": "CLOSED"` and `"closedAs": "completed"`, #302 with `"closedAs": "not-planned"`, and #303 with `"state": "OPEN"`, `"closedAs": null` and `"assignees": ["octocat"]`, each with `parent` holding the key `300` and the label `#300`
+- **THEN** `issues` holds #301 with `"state": "CLOSED"` and `"closedAs": "completed"`, #302 with `"closedAs": "not-planned"`, and #303 with `"state": "OPEN"`, `"closedAs": null` and `"assignees": ["octocat"]`, each with `parent` holding the key `300` and the label `#300`, and no entry holds a `body`
+
+#### Scenario: Pages of 100
+- **WHEN** the repository has 250 issues, and a user runs `lets backlog list --page 3`
+- **THEN** it returns `"page": 3`, `"pages": 3`, `"total": 250` and the 50 issues after the first 200, lowest number first
+
+#### Scenario: A page past the last
+- **WHEN** the repository has 250 issues, and a user runs `lets backlog list --page 4`
+- **THEN** the exit code is 2, and stdout is empty
+
+#### Scenario: Bodies that name a term
+- **WHEN** #301's body holds `waves.ts`, #302's body holds `Lets Backlog Waves` and `waves.ts`, #303's body holds neither, and a user runs `lets backlog list --match waves.ts --match 'lets backlog waves'`
+- **THEN** `issues` holds #301 with `"matches": ["waves.ts"]` and #302 with `"matches": ["waves.ts", "lets backlog waves"]`, and not #303
+
+#### Scenario: Page and match together
+- **WHEN** a user runs `lets backlog list --page 2 --match waves.ts`
+- **THEN** the exit code is 2, stdout is empty, and no backend command runs
 
 #### Scenario: A duplicate
 - **WHEN** the backlog provider is GitHub, and GitHub closed #304 as a duplicate
@@ -93,17 +142,17 @@ With the GitHub backlog provider, `list` SHALL list the repository's issues whet
 
 #### Scenario: The help lists list
 - **WHEN** a user runs `lets backlog --help`
-- **THEN** the help lists `list` with the fields `issues`, `state`, `closedAs`, `body`, `assignees` and `parent`
+- **THEN** the help lists `list --page <n>` with the fields `page`, `pages`, `total`, `issues`, `state`, `closedAs`, `assignees` and `parent`, and `list --match <term>` with the field `matches`
 
-### Requirement: parents and list read every issue or fail
-`lets backlog parents` and `lets backlog list` SHALL read every page the backend gives and return every issue they match, however many there are. They SHALL have no limit on the number of issues. When lets cannot show that it read every page, or every label or assignee of an issue it decides on, the command SHALL return the error `backend-failed`, exit 1, and return no partial list.
+### Requirement: parents, unmarked and list read every issue or fail
+`lets backlog parents`, `lets backlog unmarked` and `lets backlog list` SHALL read every page the backend gives and work from every issue they read, however many there are. They SHALL have no limit on the number of issues. When lets cannot show that it read every page, or every label or assignee of an issue it decides on, the command SHALL return the error `backend-failed`, exit 1, and return no partial list.
 
 #### Scenario: More than 500 issues
-- **WHEN** the backlog provider is GitHub, the repository has 620 issues, and a user runs `lets backlog list`
-- **THEN** `issues` holds 620 entries, and the exit code is 0
+- **WHEN** the backlog provider is GitHub, the repository has 620 issues, and a user runs `lets backlog list --page 7`
+- **THEN** it returns `"pages": 7`, `"total": 620` and 20 issues, and the exit code is 0
 
 #### Scenario: A parent past the first page
-- **WHEN** the backlog provider is GitHub, the repository has 250 open issues, which GitHub returns as pages of 100, 100 and 50, and only the last open issue, #390, carries the `shape-discovery` label
+- **WHEN** the backlog provider is GitHub, 250 open issues carry the `lets-shape-discovery` label, which GitHub returns as pages of 100, 100 and 50, and #390 is the last of them
 - **THEN** `lets backlog parents` lists #390 in `parents`
 
 #### Scenario: A page that cannot be read
@@ -112,11 +161,11 @@ With the GitHub backlog provider, `list` SHALL list the repository's issues whet
 
 #### Scenario: A last page that does not say it is the last
 - **WHEN** the backlog provider is GitHub, `gh` exits 0, and the last page of the repository's open issues holds issues but no `hasNextPage`
-- **THEN** `lets backlog parents` returns `"error": "backend-failed"`, and no `parents`
+- **THEN** `lets backlog unmarked` returns `"error": "backend-failed"`, and no `unmarked`
 
 #### Scenario: More labels than were read
 - **WHEN** the backlog provider is GitHub, and an open issue's labels report a `totalCount` larger than the label names read
-- **THEN** `lets backlog parents` returns `"error": "backend-failed"`, and no `parents`
+- **THEN** `lets backlog unmarked` returns `"error": "backend-failed"`, and no `unmarked`
 
 ### Requirement: supersede closes an issue as not planned with its reason
 `lets backlog supersede <i> --by <m> --reason <text>` SHALL close the issue `<i>` as not planned, record the reason `Superseded by <label>: <text>` with it, where `<label>` is the label of `<m>`, and return `"result": "closed"`. The backlog provider SHALL decide where the reason goes. When `<i>` is closed already, however it was closed, the command SHALL write nothing and return `"result": "closed"` too. `--by` and `--reason` SHALL be required. `<m>` SHALL be one of the backlog provider's keys, or the command SHALL return `not-found` before any backend command; lets SHALL not read `<m>`. A `--reason` that is empty, or that holds a line break, SHALL be a usage error, exit 2, with nothing written. A key `<i>` that names no issue SHALL return the error `not-found`, exit 1, with nothing written. Only a state read as open SHALL lead to the close: when lets cannot read whether `<i>` is open or closed, or reads any other value, the command SHALL return `backend-failed`, exit 1, and write nothing. `lets backlog --help` SHALL list `supersede` and its result.
@@ -195,5 +244,5 @@ When a write of `create` or `edit` fails, the command SHALL stop at that write a
 - **THEN** it returns `"result": "failed"`, `"write": "create"` and `"message": "timed out; the write may have happened"`, with no `key`, and the exit code is 0
 
 #### Scenario: The label cannot be added
-- **WHEN** `create --discovery-parent` made #390, and adding the `shape-discovery` label fails with `gh`'s error `Resource not accessible by integration`
+- **WHEN** `create --discovery-parent` made #390, and adding the `lets-shape-discovery` label fails with `gh`'s error `Resource not accessible by integration`
 - **THEN** it returns `"result": "failed"`, `"write": "discovery-parent"`, a `message` that holds that error, and `"key": "390"`, and it does not put #390 on the Project or set its Kind

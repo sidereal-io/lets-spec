@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: A plugin gives the discovery methods
-Under `apiVersion` 1, a plugin's adapter SHALL have four more required methods: `listParents`, which lists the open items that carry the discovery-parent mark; `listIssues`, which lists every issue of the backlog's repository, open and closed; `markDiscoveryParent`, which gives an item the mark; and `closeNotPlanned`, which closes an item as not planned with a reason. The plugin SHALL store the mark in its backend's own way, such as a label or a front-matter tag, and SHALL return from `listParents` every open item that carries it and no other. When the adapter lacks one of these methods, or holds one with a value that is not a function, every command that builds the adapter SHALL return `backend-failed`, with a `message` that names the module and the method, as for any other required method. `lets backlog parents` SHALL run `listParents`, `lets backlog list` SHALL run `listIssues`, `--discovery-parent` SHALL run `markDiscoveryParent`, and `lets backlog supersede` SHALL run `closeNotPlanned`, and each SHALL then apply lets's own rules, as *lets-backlog* says. Lets SHALL keep every entry `listParents` returns, whatever its body holds, and SHALL return `"unmarked": []` for a plugin.
+Under `apiVersion` 1, a plugin's adapter SHALL have four more required methods: `listParents`, which lists the open items that carry the discovery-parent mark; `listIssues`, which lists every issue of the backlog's repository, open and closed; `markDiscoveryParent`, which gives an item the mark; and `closeNotPlanned`, which closes an item as not planned with a reason. The plugin SHALL store the mark in its backend's own way, such as a label or a front-matter tag, and SHALL return from `listParents` every open item that carries it and no other. When the adapter lacks one of these methods, or holds one with a value that is not a function, every command that builds the adapter SHALL return `backend-failed`, with a `message` that names the module and the method, as for any other required method. `lets backlog parents` SHALL run `listParents`, `lets backlog list`, with `--page` or `--match`, SHALL run `listIssues`, `--discovery-parent` SHALL run `markDiscoveryParent`, and `lets backlog supersede` SHALL run `closeNotPlanned`, and each SHALL then apply lets's own rules, as *lets-backlog* says. Lets SHALL keep every entry `listParents` returns, whatever its body holds. For a plugin, `lets backlog unmarked` SHALL return `"unmarked": []` and run no plugin method.
 
 #### Scenario: A plugin without listIssues
 - **WHEN** a plugin's adapter has every other required method and no `listIssues`, and a user runs `lets backlog item ACME-12`
@@ -11,7 +11,7 @@ Under `apiVersion` 1, a plugin's adapter SHALL have four more required methods: 
 
 #### Scenario: lets lists what the plugin marks
 - **WHEN** a plugin's `listParents` returns `ACME-1`, whose body holds the line `> Input: rewrite the backlog`, and `ACME-2`, whose body has no `Input:` line, and a user runs `lets backlog parents`
-- **THEN** `parents` holds `ACME-1` and then `ACME-2`, `unmarked` is `[]`, and the exit code is 0
+- **THEN** `parents` holds `ACME-1` and then `ACME-2`, and the exit code is 0
 
 #### Scenario: A plugin marks a new parent
 - **WHEN** a user runs `lets backlog create --title 'Epic: Plugin backlog' --body-file parent.md --kind Epic --discovery-parent` through a plugin, and its `createIssue` returns the key `ACME-7`

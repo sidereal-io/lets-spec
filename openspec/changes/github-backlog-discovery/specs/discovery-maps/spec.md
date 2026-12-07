@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A second product moves the map with the user's yes
-When a run's idea belongs to a new product, and the repository has one product, `lets-shape` SHALL propose kebab-case names for both products. It SHALL take them from the map's title and the idea. Before it asks, it SHALL find the parents the move retargets: it SHALL run `lets backlog parents`, and keep each entry of its `parents` field whose `body` field has no `Map:` line or says `Map: openspec/discovery.md`. It SHALL retarget no entry of the `unmarked` field. When that command returns an `error` field, `lets-shape` SHALL show its `message` field, stop, ask no move question and move nothing. It SHALL then show the user the move: the existing map's new path, `openspec/discovery/<first-product>.md`, the root's table of contents, and each parent it will retarget, by its label and title, or that there is none. The move question SHALL be a confirmation question, with no recommendation. On a no, the run SHALL keep using `openspec/discovery.md`, and SHALL move nothing.
+When a run's idea belongs to a new product, and the repository has one product, `lets-shape` SHALL propose kebab-case names for both products. It SHALL take them from the map's title and the idea. Before it asks, it SHALL find the parents the move retargets: it SHALL run `lets backlog parents`, and keep each entry of its `parents` field whose `body` field has no `Map:` line or says `Map: openspec/discovery.md`. It SHALL retarget no issue that `parents` does not list. When that command returns an `error` field, `lets-shape` SHALL show its `message` field, stop, ask no move question and move nothing. It SHALL then show the user the move: the existing map's new path, `openspec/discovery/<first-product>.md`, the root's table of contents, and each parent it will retarget, by its label and title, or that there is none. The move question SHALL be a confirmation question, with no recommendation. On a no, the run SHALL keep using `openspec/discovery.md`, and SHALL move nothing.
 
 On a yes, `lets-shape` SHALL run `lets backlog parents` again and keep the parents to retarget as before. When they differ from the ones the question listed, it SHALL write nothing, and ask the move question again with the new list. Otherwise it SHALL write the files first. It SHALL move the map to `openspec/discovery/<first-product>.md`, and write `openspec/discovery.md` from the table-of-contents template. It SHALL create `openspec/discovery/<new-product>.md` from the discovery template. Then it SHALL retarget each listed parent: each gets `Map: openspec/discovery/<first-product>.md`. When an issue update fails, `lets-shape` SHALL stop, and name each parent it has not retargeted.
 
@@ -34,10 +34,6 @@ On a yes, `lets-shape` SHALL run `lets backlog parents` again and keep the paren
 #### Scenario: An ordinary issue with an Input line
 - **WHEN** the user says yes to the move, and the open bug #310 has no mark and its body holds the line `Input: empty file`
 - **THEN** the question does not list #310, and #310's body is unchanged
-
-#### Scenario: An unmarked older parent
-- **WHEN** the user says yes to the move, and `lets backlog parents` lists #52 in its `unmarked` field
-- **THEN** the question does not list #52, and #52's body is unchanged
 
 #### Scenario: The parent list fails
 - **WHEN** `lets backlog parents` returns `"error": "backend-failed"` before the move question
