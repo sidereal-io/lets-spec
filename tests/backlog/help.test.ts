@@ -142,3 +142,9 @@ test('lets backlog --help lists list and its result', async (t) => {
   assert.match(flat, /list \{ issues: \[\{ key, label, title, url, state: OPEN\|CLOSED, closedAs: completed\|not-planned\|null, body, assignees, parent \}\] \}/);
   assert.match(flat, /closedAs is null for an open issue, and not-planned for one closed as not planned or as a duplicate\./);
 });
+
+test('lets backlog --help lists supersede and its results', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  assert.match(stdout, /^ {2}supersede <i> --by <m> --reason <text>\n +\{ result: closed \} \| \{ result: failed, write: close, message \}$/m);
+  assert.match(stdout.replace(/\s+/g, ' '), /Superseded by <label of m>: <text>\. The reason is one line\. A closed issue gets no write, however it was closed\./);
+});

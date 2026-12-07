@@ -460,6 +460,17 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       await write(gh, ['issue', 'close', issue, '--reason', 'completed']);
     },
 
+    // Only a state read as OPEN leads to the close: a closed issue is left
+    // alone however it was closed, so a retry after a timeout writes
+    // nothing, and any other answer, {} included, is a failed read. The
+    // reason is the close's own comment.
+    async closeNotPlanned(issue, reason) {
+      const state = (await read(gh, ['issue', 'view', issue, '--json', 'state']) as { state?: unknown } | null)?.state;
+      if (state === 'CLOSED') return;
+      if (state !== 'OPEN') throw new BacklogError('backend-failed', `gh issue view ${issue} gave the state ${show(state)}, neither OPEN nor CLOSED, so lets closed nothing.`);
+      await write(gh, ['issue', 'close', issue, '--reason', 'not planned', '--comment', reason]);
+    },
+
     // The Project lookup gave the title and URL. The issues page is on the
     // Project's host, github.com or an Enterprise host.
     async describe() {

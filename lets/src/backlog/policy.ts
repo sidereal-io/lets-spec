@@ -151,6 +151,16 @@ export async function complete(adapter: Adapter, key: string): Promise<CompleteR
   return { result: 'completed' };
 }
 
+export type SupersedeResult = WriteResult<'closed', 'close'>;
+
+// Close the item as not planned, with reason, as the caller built it. The
+// adapter writes nothing when the item is closed already, and its failed
+// read of the item's state is an error, not a failed write. There is one
+// write, and it is not retried.
+export async function supersede(adapter: Adapter, key: string, reason: string): Promise<SupersedeResult> {
+  return inOrder('closed', [['close', () => adapter.closeNotPlanned(key, reason)]]);
+}
+
 // An issue an option names, as the backlog provider parsed it. A parent or
 // blocker is the same issue only when its key and its label both match.
 export type KeyLabel = { key: string; label: string };

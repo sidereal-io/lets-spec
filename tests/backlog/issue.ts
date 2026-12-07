@@ -1,6 +1,6 @@
 // A stand-in GitHub issue: it answers the gh calls of lets backlog claim,
-// release, complete and comment on one issue, from state the stand-in gh keeps
-// between calls. The stand-in imports this file for each call, so it
+// release, complete, supersede and comment on one issue, from state the
+// stand-in gh keeps between calls. The stand-in imports this file for each call, so it
 // imports nothing at run time. Not named *.test.ts, so node --test does
 // not run it.
 import type { StandInAnswer, StandInReply } from '../support/lets.ts';
@@ -119,6 +119,13 @@ export const answerIssue: StandInAnswer = ({ args, state, data, stdin }) => {
   const value = args[10] ?? '';
   if (is('project', 'item-edit', PROJECT, '--owner', OWNER, '--url', url, '--field', 'Status', '--value', value)) {
     issue.status.push(value);
+    return {};
+  }
+  // A close as not planned, whose reason gh posts as a comment first.
+  if (is('issue', 'close', n, '--reason', 'not planned', '--comment', args[6] ?? '')) {
+    const comment: Comment = { id: issue.nextId++, body: args[6], user: { login, type: 'User' }, author_association: 'OWNER' };
+    issue.pages.at(-1)!.push(comment);
+    issue.state = 'CLOSED';
     return {};
   }
   if (is('issue', 'close', n, '--reason', 'completed')) {

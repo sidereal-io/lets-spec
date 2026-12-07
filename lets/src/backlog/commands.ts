@@ -11,7 +11,7 @@ import { BacklogError } from './adapter.ts';
 import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
 import type { KeyLabel, Shaping } from './policy.ts';
-import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue } from './policy.ts';
+import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue, supersede } from './policy.ts';
 import type { Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
 import { placeWaves, wavePaths } from './waves.ts';
@@ -68,6 +68,11 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: released } | { result: not-found }
                      | { result: failed, write: delete-claim|unassign|status, message }
   complete <i>       { result: completed } | { result: failed, message }
+  supersede <i> --by <m> --reason <text>
+                     { result: closed } | { result: failed, write: close, message }
+                     closes the issue as not planned, and records the reason
+                     Superseded by <label of m>: <text>. The reason is one
+                     line. A closed issue gets no write, however it was closed.
   create --title <title> --body-file <file> --kind <kind> [options]
                      { result: created|found, key, label, url }
                      | { result: several, issues: [{ key, label, title, url }] }
@@ -148,6 +153,14 @@ type OptionalMethod = 'readThread' | 'postComment';
 // provider decides whether it is one of its keys.
 function itemKey(value: string): string {
   if (value === '') throw new InvalidArgumentError('Give an item key.');
+  return value;
+}
+
+// A reason, the one line of a close's comment: not empty, with no line
+// break.
+function reasonText(value: string): string {
+  if (value === '') throw new InvalidArgumentError('Give a reason.');
+  if (/[\r\n]/.test(value)) throw new InvalidArgumentError('Give the reason on one line, with no line break.');
   return value;
 }
 
@@ -371,6 +384,15 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .action((text: string) => {
       typed = text;
       work = (adapter, key) => complete(adapter, key);
+    });
+  command('supersede', 'close the issue as not planned, superseded by another item')
+    .argument('<i>', 'the item\'s key, such as 302', itemKey)
+    .requiredOption('--by <m>', 'the item that supersedes it, such as 391; lets does not read it', itemKey)
+    .requiredOption('--reason <text>', 'why, on one line', reasonText)
+    .action((text: string, { by, reason }: { by: string; reason: string }) => {
+      typed = text;
+      refs = [by];
+      work = (adapter, key, _keys, ref) => supersede(adapter, key, `Superseded by ${ref(by).label}: ${reason}`);
     });
   command('thread', 'read the issue\'s whole comment thread, oldest first')
     .argument('<i>', 'the item\'s key, such as 136', itemKey)
