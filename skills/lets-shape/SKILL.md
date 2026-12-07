@@ -145,9 +145,11 @@ alone is enough for `edit`, and nothing removes it.
   was written. List the issues in its `issues` field, and ask the user
   which one is this work. Write nothing until they answer.
   - When they name one, run `lets backlog edit <key>` on it with every
-    option of the `create` except `--title` and `--body-file`, so the issue
-    keeps its title and body. Then go on with that key, as after
-    `result: found`.
+    option of the `create` except `--title`, `--body-file` and
+    `--discovery-parent`, so the issue keeps its title and body, and gets
+    no mark before Ingest checks it. Then go on with that key, as after
+    `result: found`: for a discovery parent, Ingest marks it only when it
+    is this run's open parent.
   - When they name none, ask for another title, and run `create` again
     with it.
 - **`result: failed`:** a write failed, and the writes after it did not
