@@ -7,12 +7,16 @@
 
 ## Review Summary
 
-ADR review completed for this change. One decision in design.md qualifies: Decision 4, reading the discovery parents and the whole backlog by walking every page of the repository's issues, not through GitHub's search. A later reader could switch to the cheaper search without seeing that a missed parent starts a second discovery. The other decisions do not qualify:
+ADR review completed for this change. Two decisions in design.md qualify:
 
-- Decisions 1, 3 and 5 (the command names, one `list` for three reads, and how `supersede` builds its reason) live in the code and the specs, and cost little to change.
-- Decision 2 (lets checks only the `Input:` line; the skills match it) keeps a skill rule where ADR-029 puts it.
-- Decision 6 (the three methods are required) applies ADR-037: a method is optional only for a feature some backends lack, and every backend can list and close issues.
-- Decision 7 (the skills' wording) is recoverable from the skill files.
+- Decision 2, with decision 3: a discovery parent is an item that carries a mark its backlog provider stores, not an issue whose body has an `Input:` line, and older parents are marked only with the user's yes. A later reader could go back to a text rule without seeing that it rewrites ordinary issues, or mark old parents without asking.
+- Decision 5: reading the discovery parents and the whole backlog by walking every page of the repository's issues, not through GitHub's search. A later reader could switch to the cheaper search without seeing that a missed parent starts a second discovery.
+
+The other decisions do not qualify:
+
+- Decisions 1, 4 and 6 (the command names, one `list` for three reads read from a saved file, and how `supersede` builds its reason and reads the state) live in the code, the skills and the specs, and cost little to change.
+- Decision 7 (the four methods are required) applies ADR-037: a method is optional only for a feature some backends lack, and every backend can list, label and close issues.
+- Decision 8 (the skills' wording) is recoverable from the skill files.
 
 ## In-Force ADRs Reviewed
 
@@ -52,3 +56,4 @@ ADR review completed for this change. One decision in design.md qualifies: Decis
 ## New Durable ADRs Created
 
 - [ADR-038: A discovery read walks every issue, not the backend's search](../../../docs/decisions/ADR-038-a-discovery-read-walks-every-issue-not-search.md)
+- [ADR-039: A discovery parent carries a mark that its backlog provider stores](../../../docs/decisions/ADR-039-a-discovery-parent-carries-a-mark-its-provider-stores.md)
