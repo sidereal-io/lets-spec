@@ -116,6 +116,14 @@ test('bodies that name a term: each match lists the terms its body holds, whatev
   });
 });
 
+test('a term matches whatever the case of its letters, also where lower case depends on the letter\'s place', async (t) => {
+  const { out } = await list(t, [issueList({ issues: [
+    issueNode(301, { body: 'ΟΣ' }),
+    issueNode(302, { body: 'Straße' }),
+  ] })], { args: ['--match', 'Σ', '--match', 'STRASSE'] });
+  assert.deepEqual(out.issues.map(({ key, matches }: { key: string; matches: string[] }) => [key, matches]), [['301', ['Σ']], ['302', ['STRASSE']]]);
+});
+
 test('matches over two pages follow the same cursor', async (t) => {
   const issues = range(1, 200).map((n) => issueNode(n, { body: n <= 150 ? 'see waves.ts' : 'other' }));
   const first = await list(t, [issueList({ issues })], { args: ['--match', 'waves.ts'] });

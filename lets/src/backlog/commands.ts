@@ -191,6 +191,11 @@ function matchTerm(value: string, terms: string[]): string[] {
 // How many issues one page of list holds at most.
 const PAGE_SIZE = 100;
 
+// Text with its case folded for --match: lower case first, then upper, so
+// a letter whose lower case depends on its place, such as Greek Σ, and one
+// that upper-cases to two letters, such as ß, match whatever their case.
+const foldCase = (text: string) => text.toLowerCase().toUpperCase();
+
 // A list of item keys, such as 191,192. No backlog provider's key holds a
 // comma.
 function keyList(value: string): string[] {
@@ -317,8 +322,8 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
         // level with it fails whatever the terms.
         const later = new Set(cursor === undefined ? sorted : sorted.filter((issue) => order(issue.key, cursor) > 0));
         const kept = terms.length === 0 ? sorted.map((issue) => ({ issue, matches: [] as string[] })) : sorted.flatMap((issue) => {
-          const body = issue.body.toLowerCase();
-          const matches = terms.filter((term) => body.includes(term.toLowerCase()));
+          const body = foldCase(issue.body);
+          const matches = terms.filter((term) => body.includes(foldCase(term)));
           return matches.length === 0 ? [] : [{ issue, matches }];
         });
         const rest = kept.filter(({ issue }) => later.has(issue));
