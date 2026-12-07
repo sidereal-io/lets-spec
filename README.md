@@ -292,8 +292,9 @@ function adapterFor(execFile: ExecFile, cwd: string): Adapter {
 const provider: Provider = {
   apiVersion: 1,
   description: 'the backlog is the ACME project in Jira',
-  parseKey: (text) => (/^ACME-[0-9]+$/.test(text) ? { key: text, label: text } : null),
-  // ACME-9 before ACME-10: by the number after ACME-, which parseKey checked.
+  parseKey: (text) => (/^ACME-[1-9][0-9]*$/.test(text) ? { key: text, label: text } : null),
+  // ACME-9 before ACME-10, by the number after ACME-. parseKey refuses a
+  // leading zero, so two different keys never compare level.
   compareKeys: (a, b) => Number(a.slice(5)) - Number(b.slice(5)),
   create: async ({ execFile }, cwd) => adapterFor(execFile, cwd),
 };
