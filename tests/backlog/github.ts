@@ -50,11 +50,58 @@ export const LOOKUP_ONE: StandInRow[] = [lookup([PROJECT])];
  * The row for the thread query of `lets backlog thread`, answering with
  * `answer`: `threadPages(…)` for the pages gh prints, or `fail(…)`. It
  * matches only `gh api graphql --paginate --slurp …` whose query takes
- * `$endCursor`, so a test fails when lets stops asking gh to read every
- * page. Any other such call exits 127.
+ * `$endCursor` and names one issue by its number, so a test fails when
+ * lets stops asking gh to read every page, and a list query gets no
+ * thread. Any other such call exits 127.
  */
 export function thread(answer: Answer): StandInRow {
   return { args: ['api', 'graphql', '--paginate', '--slurp'], prefix: true, answer: { module: ISSUE_MODULE, name: 'answerThread', data: answer } };
+}
+
+/**
+ * The row for the issue queries of `lets backlog parents` and `lets backlog
+ * list`, `gh api graphql --paginate --slurp …` over `repository.issues`,
+ * answered by `answerIssueList` in `issue.ts`: from `issues`, `issueNode`s
+ * kept by the states the query asks for, on pages of 100, or with `reply`,
+ * such as `issuePages(…)` or `fail(…)`. It tells these queries from the
+ * thread query by the query's text, and answers only a query that takes
+ * `$endCursor`, so a test fails when lets stops asking gh to read every
+ * page. Any other such call exits 127.
+ */
+export function issueList({ issues, reply }: { issues?: Record<string, unknown>[]; reply?: Answer }): StandInRow {
+  return { args: ['api', 'graphql', '--paginate', '--slurp'], prefix: true, answer: { module: ISSUE_MODULE, name: 'answerIssueList', data: { issues, reply } } };
+}
+
+/**
+ * One issue of acme/app as the issue queries' `nodes` hold it: open, titled
+ * `issue <number>`, with an empty body, no label, no assignee and no
+ * parent, unless the options say otherwise. `labels` and `assignees` give
+ * the names, and their `totalCount` is how many there are, unless
+ * `labelCount` or `assigneeCount` says another.
+ */
+export function issueNode(number: number, {
+  title = `issue ${number}`, body = '', state = 'OPEN', stateReason = null, labels = [], assignees = [], parent = null, labelCount, assigneeCount,
+}: { title?: string; body?: string; state?: 'OPEN' | 'CLOSED'; stateReason?: string | null; labels?: string[]; assignees?: string[]; parent?: number | null; labelCount?: number; assigneeCount?: number } = {}): Record<string, unknown> {
+  return {
+    number, title, url: `https://github.com/${REPO}/issues/${number}`, body, state, stateReason,
+    labels: { totalCount: labelCount ?? labels.length, nodes: labels.map((name) => ({ name })) },
+    assignees: { totalCount: assigneeCount ?? assignees.length, nodes: assignees.map((login) => ({ login })) },
+    parent: parent === null ? null : { number: parent, url: `https://github.com/${REPO}/issues/${parent}` },
+  };
+}
+
+/**
+ * The pages `gh api graphql --paginate --slurp` prints for an issue query:
+ * one page for each list of `issueNode`s in `pages`, each saying another
+ * page follows but the last. A page's `hasNextPage` is what `hasNext`
+ * gives for its index, when given; `undefined` leaves it out.
+ */
+export function issuePages(pages: Record<string, unknown>[][], { hasNext }: { hasNext?: (i: number) => boolean | undefined } = {}): Answer {
+  return json(pages.map((nodes, i) => {
+    const hasNextPage = hasNext === undefined ? i < pages.length - 1 : hasNext(i);
+    const pageInfo = { ...(hasNextPage === undefined ? {} : { hasNextPage }), endCursor: `cursor-${i + 1}` };
+    return { data: { repository: { issues: { pageInfo, nodes } } } };
+  }));
 }
 
 /** One comment as the thread query's `nodes` hold it. By the MEMBER `andrewduckett`, never edited, unless `partial` says otherwise. */

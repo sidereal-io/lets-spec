@@ -32,6 +32,16 @@ stdout: one JSON object and a newline.
                        status, assignees, blockedBy, parent, subIssues,
                        closedSubIssues }
   find <words...>    { issues: [{ key, label, title }] }
+  parents            { parents: [{ key, label, title, url, body }],
+                       unmarked: [{ key, label, title, url, body }] }
+                     the open discovery parents: each open issue that
+                     carries the discovery-parent mark, whatever its body
+                     holds, with its whole body. An unmarked issue is not a
+                     discovery parent: it lacks the mark, and its body opens
+                     with a quote block that holds an Input: line, as a
+                     parent written before the mark did. Mark one with
+                     edit <i> --discovery-parent. A plugin's unmarked is
+                     always empty.
   waves --only <keys>
                      { waves: [{ stories: [{ key, label, waitsFor, reason }] }] }
                      sorts the items named, such as 283,285, into waves: an
@@ -84,6 +94,8 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: posted } | { result: failed, write: comment, message }
                      posts the file's text as one comment. A failed post
                      may have landed; a retry would post it twice.
+parents reads every issue it lists, with no limit, or is backend-failed and
+lists none.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
 unknown-backlog-provider or unsupported. unsupported: the backlog provider
@@ -226,6 +238,13 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .allowUnknownOption()
     .action((words: string[]) => {
       work = async (adapter) => ({ issues: await adapter.searchTitles(words.join(' ')) });
+    });
+  command('parents', 'list the open discovery parents, and the open issues that look like parents but lack the mark')
+    .action(() => {
+      work = async (adapter) => ({
+        parents: await adapter.listParents(),
+        unmarked: adapter.listUnmarked === undefined ? [] : await adapter.listUnmarked(),
+      });
     });
   command('key', 'say whether the text is one of the backlog provider\'s keys')
     .argument('<text>', 'the text, such as 149; put -- before text that starts with -')

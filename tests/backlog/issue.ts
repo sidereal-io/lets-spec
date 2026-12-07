@@ -135,8 +135,46 @@ export const answerIssue: StandInAnswer = ({ args, state, data, stdin }) => {
  */
 export const answerThread: StandInAnswer = ({ args, data }) => {
   const query = args.find((arg, i) => args[i - 1] === '-f' && arg.startsWith('query='));
-  if (query === undefined || !query.includes('$endCursor')) {
+  if (query === undefined || !query.includes('$endCursor') || !query.includes('issue(number: $number)')) {
     return { stderr: `gh: the stand-in thread needs a query that takes $endCursor, got gh ${JSON.stringify(args)}\n`, code: 127 };
   }
   return data as StandInReply;
+};
+
+/** The row's `data` for `answerIssueList`. */
+export interface IssueListData {
+  /**
+   * The repository's issues, each as the query's `nodes` hold it, with its
+   * `state`. The answer keeps those whose state the query asks for, in
+   * order, on pages of 100.
+   */
+  issues?: Record<string, unknown>[];
+  /** What gh prints in place of those pages, such as a failure. */
+  reply?: StandInReply;
+}
+
+/**
+ * Answers a query over `repository.issues` of `lets backlog parents` or
+ * `lets backlog list`, when the call's query takes `$endCursor`, which gh
+ * needs to read every page, and asks for issues by their states: with the
+ * row's `reply`, or else with its `issues` in those states, one page of
+ * 100 at a time, each page saying whether another follows. Any other call,
+ * the thread query included, exits 127, naming it.
+ */
+export const answerIssueList: StandInAnswer = ({ args, data }) => {
+  const query = args.find((arg, i) => args[i - 1] === '-f' && arg.startsWith('query='));
+  const states = query === undefined ? undefined : /issues\(first: 100, after: \$endCursor, states: \[([A-Z, ]+)\]/.exec(query)?.[1];
+  if (query === undefined || !query.includes('$endCursor') || states === undefined) {
+    return { stderr: `gh: the stand-in issue list needs a query over repository.issues that takes $endCursor, got gh ${JSON.stringify(args)}\n`, code: 127 };
+  }
+  const { issues = [], reply } = data as IssueListData;
+  if (reply !== undefined) return reply;
+  const wanted = states.split(',').map((state) => state.trim());
+  const kept = issues.filter((issue) => wanted.includes(issue.state as string));
+  const pages: Record<string, unknown>[][] = [];
+  for (let i = 0; i < kept.length; i += 100) pages.push(kept.slice(i, i + 100));
+  if (pages.length === 0) pages.push([]);
+  return json(pages.map((nodes, i) => ({
+    data: { repository: { issues: { pageInfo: { hasNextPage: i < pages.length - 1, endCursor: `cursor-${i + 1}` }, nodes } } },
+  })));
 };

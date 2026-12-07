@@ -2,7 +2,7 @@
 // repository, and lets calls gh for each primitive, with the same commands
 // and limits the skills ran before lets backlog existed.
 import type { Io } from '../io.ts';
-import type { Adapter, Candidate, Claim, Field, Item, Ref, Related, Status, Thread, ThreadComment } from './adapter.ts';
+import type { Adapter, Candidate, Claim, Field, Item, Parent, Ref, Related, Status, Thread, ThreadComment } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
 export const CLAIM_MARKER = 'lets-go claimed this issue.';
@@ -13,6 +13,9 @@ const CLAIM_BODY = /^lets-go claimed this issue\.\n\nToken: ([0-9a-f]{8}-[0-9a-f
 export const READ_TIMEOUT_MS = 60_000;
 export const WRITE_TIMEOUT_MS = 60_000;
 export const TIMED_OUT_WRITE = 'timed out; the write may have happened';
+// The two paged reads of every issue, one gh command each, which reads
+// every page inside it.
+export const LIST_TIMEOUT_MS = 180_000;
 
 // The Project lookup the skills ran. It lists the Projects linked to the
 // repository, and the owner's Projects that link back to it: a user-owned
@@ -44,6 +47,18 @@ export const THREAD_QUERY = `query($owner: String!, $name: String!, $number: Int
         pageInfo { hasNextPage endCursor }
         nodes { url author { __typename login } authorAssociation createdAt lastEditedAt body }
       }
+    }
+  }
+}`;
+
+// The open issues of the repository, one page of 100 at a time, oldest
+// first, with each one's labels, for lets backlog parents. gh pages it
+// through $endCursor.
+export const OPEN_ISSUES_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $endCursor, states: [OPEN], orderBy: { field: CREATED_AT, direction: ASC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title url body labels(first: 100) { totalCount nodes { name } } }
     }
   }
 }`;
@@ -90,8 +105,8 @@ function ghRunner(io: Pick<Io, 'execFile'>, cwd: string): Gh {
 }
 
 // A read: its JSON, or backend-failed. A missing issue is not-found.
-async function read(gh: Gh, args: string[]): Promise<unknown> {
-  const result = await gh(args, READ_TIMEOUT_MS);
+async function read(gh: Gh, args: string[], timeoutMs = READ_TIMEOUT_MS): Promise<unknown> {
+  const result = await gh(args, timeoutMs);
   if (!result.ok) {
     if (NOT_FOUND.test(result.message)) throw new BacklogError('not-found', result.message);
     throw new BacklogError('backend-failed', result.message);
@@ -161,6 +176,55 @@ function threadOf(pages: unknown, issue: string): Thread {
   };
 }
 
+// The issues on the pages `gh api graphql --paginate --slurp` printed for
+// a query over repository.issues, in order. Throws backend-failed, naming
+// what was read, when they cannot show that every issue was read: no page,
+// a page without the issue connection, its list or a boolean hasNextPage,
+// or a last page that does not say hasNextPage: false.
+function issuePages(pages: unknown, what: string): Record<string, unknown>[] {
+  const fail = (why: string) => new BacklogError('backend-failed', `${what} cannot be shown whole: ${why}.`);
+  if (!Array.isArray(pages) || pages.length === 0) throw fail('gh printed no page');
+  const connections = pages.map((page, i) => {
+    const found = (page as { data?: { repository?: { issues?: unknown } } } | null)?.data?.repository?.issues;
+    if (typeof found !== 'object' || found === null) throw fail(`page ${i + 1} holds no issues`);
+    const { pageInfo, nodes: list } = found as { pageInfo?: { hasNextPage?: unknown }; nodes?: unknown };
+    if (typeof pageInfo?.hasNextPage !== 'boolean') throw fail(`page ${i + 1} does not say whether another page follows`);
+    if (!Array.isArray(list)) throw fail(`page ${i + 1} holds no issue list`);
+    return { hasNextPage: pageInfo.hasNextPage, nodes: list as Record<string, unknown>[] };
+  });
+  if (connections.at(-1)!.hasNextPage !== false) throw fail('the last page says another page follows');
+  return connections.flatMap(({ nodes: list }) => list);
+}
+
+// The names of a connection read with its totalCount, such as an issue's
+// labels. Throws backend-failed when it holds more than were read.
+function wholeNames(connection: unknown, field: string, what: string): string[] {
+  const { totalCount, nodes: list } = (connection ?? {}) as { totalCount?: unknown; nodes?: unknown };
+  const names = Array.isArray(list) ? list.map((node) => (node as Record<string, unknown> | null)?.[field]) : [];
+  if (typeof totalCount !== 'number' || !Array.isArray(list) || totalCount > names.length || !names.every((name) => typeof name === 'string')) {
+    throw new BacklogError('backend-failed', `${what} cannot be shown whole: ${show(totalCount)} reported, ${names.length} read.`);
+  }
+  return names as string[];
+}
+
+const show = (value: unknown) => JSON.stringify(value) ?? String(value);
+
+// Whether body opens with a quote block that holds an Input: line, as the
+// parents lets-shape wrote before the mark did. The opening quote block is
+// the run of lines at the start of the body, after any blank lines, that
+// each begin with >. An Input: line there is one that, after its > markers
+// and spaces, begins with Input:. GitHub's own compatibility: no plugin has
+// older parents.
+export function opensWithInput(body: string): boolean {
+  const lines = body.split(/\r?\n/);
+  let i = 0;
+  while (i < lines.length && lines[i].trim() === '') i++;
+  for (; i < lines.length && lines[i].startsWith('>'); i++) {
+    if (/^>[ \t>]*Input:/.test(lines[i])) return true;
+  }
+  return false;
+}
+
 async function findProject(gh: Gh): Promise<{ repo: string; project: Project }> {
   const found = await read(gh, ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${LOOKUP_QUERY}`, '--jq', LOOKUP_JQ]) as { repo: string; projects: Project[] };
   const { repo, projects } = found;
@@ -181,6 +245,7 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
   const gh = ghRunner(io, cwd);
   const { repo, project } = await findProject(gh);
   const urls = new Map<string, string>();
+  const [owner, name] = repo.split('/');
 
   // An issue's label: #<n>, or owner/repo#<n> for an issue in another
   // repository, taken from its URL, on github.com or an Enterprise host.
@@ -221,7 +286,31 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
     await write(gh, ['project', 'item-edit', String(project.number), '--owner', project.owner, '--url', url, '--field', field, '--value', value]);
   };
 
+  // The open issues, read whole once for the adapter's command, with their
+  // label names, lowest number first.
+  type OpenIssue = Parent & { number: number; labels: string[] };
+  let openIssues: Promise<OpenIssue[]> | undefined;
+  const readOpenIssues = () => openIssues ??= (async () => {
+    const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `query=${OPEN_ISSUES_QUERY}`], LIST_TIMEOUT_MS);
+    return issuePages(pages, `The open issues of ${repo}`).map((node): OpenIssue => {
+      const number = node.number as number;
+      return {
+        number, ...named(number, node.url), title: node.title as string, url: node.url as string, body: node.body as string,
+        labels: wholeNames(node.labels, 'name', `The labels of #${number}`),
+      };
+    }).sort((a, b) => a.number - b.number);
+  })();
+  const asParent = ({ key, label, title, url, body }: OpenIssue): Parent => ({ key, label, title, url, body });
+
   return {
+    async listParents() {
+      return (await readOpenIssues()).filter((issue) => issue.labels.includes(MARK_LABEL)).map(asParent);
+    },
+
+    async listUnmarked() {
+      return (await readOpenIssues()).filter((issue) => !issue.labels.includes(MARK_LABEL) && opensWithInput(issue.body)).map(asParent);
+    },
+
     async listCandidates({ blocked = false, started = false } = {}) {
       const items = await projectItems();
       // Only a free issue can be ready, so the search for them gives each
@@ -398,7 +487,6 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
     // The owner and name go with -f, as strings, so gh never reads a name
     // such as 123 or true as another type; the number goes with -F.
     async readThread(issue) {
-      const [owner, name] = repo.split('/');
       const pages = await read(gh, ['api', 'graphql', '--paginate', '--slurp', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${issue}`, '-f', `query=${THREAD_QUERY}`]);
       return threadOf(pages, issue);
     },

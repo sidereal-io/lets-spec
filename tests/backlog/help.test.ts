@@ -126,3 +126,11 @@ test('lets backlog --help says --discovery-parent alone is enough for edit, and 
   assert.match(flat, /--discovery-parent gives the issue the discovery-parent mark, which makes it a discovery parent; it alone is enough for edit, and nothing removes it\./);
   assert.match(flat, /then it is found, and keeps its title and body, and gets no discovery-parent mark\./);
 });
+
+test('lets backlog --help lists parents and its result, and says an unmarked issue is not a discovery parent', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const flat = stdout.replace(/\s+/g, ' ');
+  assert.match(stdout, /^ {2}parents +\{ parents: \[\{ key, label, title, url, body \}\],\n +unmarked: \[\{ key, label, title, url, body \}\] \}$/m);
+  assert.match(flat, /An unmarked issue is not a discovery parent/);
+  assert.match(flat, /parents reads every issue it lists, with no limit, or is backend-failed/);
+});

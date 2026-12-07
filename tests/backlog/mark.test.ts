@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import type { StandInRow } from '../support/lets.ts';
-import { backlog, fail, LOOKUP_ONE, repository } from './github.ts';
+import { backlog, fail, issueList, issueNode, LOOKUP_ONE, repository } from './github.ts';
 import { type Label, type RepoIssue, repoIssue, type RepoState, repoState } from './repository.ts';
 
 const PARENT = '> Discovery status: in-progress — next phase: moscow\n> Input: rewrite the backlog around a plugin model\n';
@@ -26,12 +26,21 @@ async function lets(t: TestContext, args: string[], { state = repoState(), rows 
   const result = await b.lets(...args);
   assert.equal(result.code, code, result.output);
   const repo = b.state() as RepoState;
-  return { out: b.json(result), calls: b.calls(), repo, issue: (n: number) => repo.issues.find((i) => i.number === n) as RepoIssue };
+  // lets backlog parents, run after, in another session whose gh answers
+  // the open-issue query from the repository as this command left it.
+  const later = async () => {
+    const issues = repo.issues.map((i) => issueNode(i.number, { title: i.title, body: i.body, state: i.state, labels: i.labels }));
+    const result = await b.session([...LOOKUP_ONE, issueList({ issues })]).lets('parents');
+    assert.equal(result.code, 0, result.output);
+    return b.json(result) as { parents: { key: string }[]; unmarked: { key: string }[] };
+  };
+  return { out: b.json(result), calls: b.calls(), repo, issue: (n: number) => repo.issues.find((i) => i.number === n) as RepoIssue, later };
 }
 
 test('a new parent in a repository with no shape-discovery label: the label is created, and the issue carries it', async (t) => {
-  const { out, repo, issue } = await lets(t, ['create', '--title', 'Epic: Plugin backlog', '--body-file', 'parent.md', '--kind', 'Epic', '--discovery-parent']);
+  const { out, repo, issue, later } = await lets(t, ['create', '--title', 'Epic: Plugin backlog', '--body-file', 'parent.md', '--kind', 'Epic', '--discovery-parent']);
   assert.deepEqual(out, { result: 'created', key: '390', label: '#390', url: URL_390 });
+  assert.deepEqual((await later()).parents.map((p) => p.key), ['390']);
   assert.deepEqual(repo.labels.map((l) => l.name), [MARK]);
   assert.match(repo.labels[0].description, /discovery parent/i);
   assert.deepEqual(issue(390).labels, [MARK]);
@@ -100,8 +109,9 @@ test('the label is created without --force', async (t) => {
 
 test('a create that finds its issue does not mark it', async (t) => {
   const state = repoState([repoIssue(250, 'Epic: Returns')]);
-  const { out, calls, issue } = await lets(t, ['create', '--title', 'Epic: Returns', '--body-file', 'parent.md', '--kind', 'Epic', '--discovery-parent'], { state });
+  const { out, calls, issue, later } = await lets(t, ['create', '--title', 'Epic: Returns', '--body-file', 'parent.md', '--kind', 'Epic', '--discovery-parent'], { state });
   assert.deepEqual(out, { result: 'found', key: '250', label: '#250', url: 'https://github.com/acme/app/issues/250' });
+  assert.deepEqual((await later()).parents, []);
   assert.deepEqual(issue(250).labels, []);
   assert.equal(indexOf(calls, 'issue', 'edit', '250', '--add-label'), -1);
   assert.equal(issue(250).project?.kind, 'Epic');
