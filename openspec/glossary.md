@@ -142,6 +142,15 @@ chose, and asks the user the rest.
 An epic with no sub-issues, open or closed. An epic run shapes it before
 it builds any story.
 
+## Discovery parent
+
+The open issue where a `lets-shape` discovery run keeps its `Input:`
+line and its `Map:` line, and its status line until the run finalizes.
+The stories the run files are its sub-issues. A later run finds the
+discovery by the parent's `Input:` line. An empty epic can be its own
+discovery parent. A discovery parent is not the discovery map, which is
+a file.
+
 ## Epic run
 
 A `lets-go` run that builds the stories of one epic: the epic it was
