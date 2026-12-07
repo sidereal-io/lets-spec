@@ -61,11 +61,15 @@ When `lets backlog parents`, `lets backlog item <i>` or a `lets backlog list` co
 - **THEN** `lets-shape` shows that message, stops, asks no question and creates no parent
 
 ### Requirement: Older parents are marked only with the user's yes
-`lets-setup-backlog`'s check SHALL run `lets backlog unmarked` after its field check. When the `unmarked` field is not empty, it SHALL ask the user this confirmation question, with no recommendation: `Mark these open issues as discovery parents: <list>?`, where `<list>` holds each entry of the `unmarked` field as its label and title, in the field's order, separated by `; `. On a yes, it SHALL run `lets backlog edit <i> --discovery-parent` for each entry, in order. When an edit returns `result: failed`, it SHALL stop, and name each entry it has not marked. On anything else, it SHALL mark nothing. When `lets backlog unmarked` returns an `error` field, the check SHALL show its `message` field and mark nothing. No other skill SHALL run `lets backlog unmarked` or ask this question.
+`lets-setup-backlog`'s check SHALL run `lets backlog unmarked` after its field check. When the `unmarked` field is not empty, it SHALL ask the user this confirmation question, with no recommendation: `Mark these open issues as discovery parents: <list>?`, where `<list>` holds each entry of the `unmarked` field as its label and title, in the field's order, separated by `; `. On a yes, it SHALL run `lets backlog edit <i> --discovery-parent` for each entry, in order. When an edit returns `result: failed` or an `error` field, it SHALL stop, and name each entry it has not marked, with the `message` field. On anything else, it SHALL mark nothing. When `lets backlog unmarked` returns an `error` field, the check SHALL show its `message` field and mark nothing. No other skill SHALL run `lets backlog unmarked` or ask this question.
 
 #### Scenario: Two older parents, and a yes
 - **WHEN** a user runs `lets-setup-backlog`'s check, `lets backlog unmarked` lists #52 `Epic: support multiple backlog programs through adapters` and #65 `Epic: one guided setup for a repository`, and the user says yes
 - **THEN** the check asks `Mark these open issues as discovery parents: #52 Epic: support multiple backlog programs through adapters; #65 Epic: one guided setup for a repository?`, runs `lets backlog edit 52 --discovery-parent` and `lets backlog edit 65 --discovery-parent`, and a later `lets backlog parents` lists #52 and #65
+
+#### Scenario: An edit stops the marking
+- **WHEN** the user says yes to marking #52 and #65, and `lets backlog edit 52 --discovery-parent` returns `"error": "not-found"`
+- **THEN** the check runs no edit of #65, and names #52 and #65 as not marked, with the `message` field
 
 #### Scenario: A no
 - **WHEN** a user runs `lets-setup-backlog`'s check, `lets backlog unmarked` lists #52, and the user says no

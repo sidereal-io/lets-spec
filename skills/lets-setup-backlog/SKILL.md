@@ -141,8 +141,8 @@ mark. Parents written before the mark existed lack it. Run
   `Mark these open issues as discovery parents: <list>?`
 
   - **Yes:** run `lets backlog edit <i> --discovery-parent` for each entry,
-    in order. When one returns `result: failed`, stop, and name each entry
-    not marked, with the `message` field. Then run `lets backlog unmarked`
+    in order. When one returns `result: failed` or prints an `error`
+    field, stop, and name each entry not marked, with the `message` field. Then run `lets backlog unmarked`
     again, to show the user what is left.
   - **Anything else:** mark nothing.
 
