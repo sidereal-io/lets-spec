@@ -644,6 +644,21 @@ describe('code review fixes', () => {
       '- **Required changes:**', '  1. design.md decision 2', '- **Rebuttals:**', `  1. Fixed in ${fix}: design.md decision 2`))]);
     assert.equal(await reviewPlanDone(r), false);
   });
+
+  test('a code review fix answers no required change: false under APPROVE_WITH_CHANGES with no rebuttal fix item', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    r.answer([pr(167, withCodeReview([`1. CONFIRMED. Fixed in ${fix}: design.md decision 2.`], sha, 'APPROVE_WITH_CHANGES',
+      '- **Required changes:**', '  1. design.md decision 2', '- **Rebuttals:**', '  1. Rebutted: no.'))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('a code review fix beside a rebuttal fix: true when the rebuttal fix answers the required change', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    const code = r.commit('fix: read the section', { 'lets/src/go/records.ts': 'x\n', [`${CHANGE}/design.md`]: 'd3\n' }, '2026-11-05');
+    r.answer([pr(167, withCodeReview([`1. CONFIRMED. Fixed in ${code}: records.ts reads the section.`], sha, 'APPROVE_WITH_CHANGES',
+      '- **Required changes:**', '  1. design.md decision 2', '- **Rebuttals:**', `  1. Fixed in ${fix}: design.md decision 2`))]);
+    assert.equal(await reviewPlanDone(r), true);
+  });
 });
 
 describe('required changes', () => {
