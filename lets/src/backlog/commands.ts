@@ -502,7 +502,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       return parsed;
     };
     for (const text of refs) ref(text);
-    print(await work!(await provider.create(deps.io, deps.cwd), key, keys, ref, provider));
+    print(await work!(await provider.create(deps.io, deps.cwd, {}), key, keys, ref, provider));
     return 0;
   } catch (error) {
     if (!(error instanceof BacklogError)) throw error;

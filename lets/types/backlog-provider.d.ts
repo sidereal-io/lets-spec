@@ -32,7 +32,9 @@
 // skips the type check, so lets checks every value too:
 //   - the default export is an object; apiVersion is the number 1;
 //     description is a string that is not empty; parseKey, compareKeys and
-//     create are functions. Otherwise lets backlog says
+//     create are functions. When the export has a settings field, each
+//     setting's key, type and default, and the name, keep the rules the
+//     comments on Provider give. Otherwise lets backlog says
 //     unknown-backlog-provider.
 //   - compareKeys returns a finite number, and zero only for the same key.
 //     Otherwise lets backlog list says backend-failed.
@@ -382,6 +384,35 @@ export type ExecOptions = {
 // code, and on a timeout; never rejects.
 export type ExecFile = (cmd: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
 
+// The types a setting can have:
+//   string:   a YAML string.
+//   boolean:  true or false, never a string such as 'true'.
+//   integer:  a whole number from -(2^53 - 1) to 2^53 - 1, never a string
+//             such as '20' and never a number with a fraction.
+//   secret:   the name of an environment variable, such as JIRA_TOKEN: a
+//             string of letters, digits and underscores that does not
+//             start with a digit. The lets config holds only that name,
+//             never the secret. lets reads the variable and passes its
+//             value to create.
+export type SettingType = 'string' | 'boolean' | 'integer' | 'secret';
+
+// One setting a plugin declares: its type, and its default, which must
+// have that type. A secret's default is the name of an environment
+// variable. A setting with no default is required: when no lets config
+// file sets it, every command that builds the adapter fails with
+// bad-backlog-settings before it calls create.
+export type SettingDeclaration =
+  | { type: 'string'; default?: string }
+  | { type: 'boolean'; default?: boolean }
+  | { type: 'integer'; default?: number }
+  | { type: 'secret'; default?: string };
+
+// The settings in effect, as create receives them: every setting the
+// plugin declares, by its key, with its value in effect, and no other key.
+// A secret's value is the value of its environment variable, never its
+// name. The object is frozen.
+export type Settings = Record<string, string | boolean | number>;
+
 // The default export of a backlog provider plugin.
 export type Provider = {
   // The version of this contract the plugin keeps. lets checks it before
@@ -389,6 +420,30 @@ export type Provider = {
   apiVersion: 1;
   // What the help text says the backlog is.
   description: string;
+  // The plugin's short name, such as 'jira'. Its settings live under
+  // backlog.<name> in the lets config, such as backlog.jira.project, and
+  // the user's and the repository's lets config merge them one key at a
+  // time. A plugin that declares at least one setting must give a name.
+  // It starts with a lowercase letter and holds only lowercase letters,
+  // digits and '-'. lets refuses the name of a backlog provider it ships,
+  // such as 'github', and 'provider', which backlog.provider uses. lets
+  // reads name only when the export has a settings field.
+  name?: string;
+  // The settings the plugin declares, by key. Each key starts with a
+  // lowercase letter and holds only lowercase letters, digits, '_' and
+  // '-', such as token_env or page-size. lets checks each declaration
+  // before it runs any command, and a declaration it cannot use is
+  // unknown-backlog-provider. A plugin that leaves settings out declares
+  // none, and create receives an empty object.
+  //
+  // A secret setting holds the name of an environment variable, and lets
+  // passes that variable's value to create. lets never prints it, and
+  // removes it from the message of each failure it prints, as written and
+  // as JSON escapes it. A plugin must never print or log that value,
+  // return it in any field of an adapter method's result, or put it in an
+  // error message in any form, encoded included, such as percent-encoded
+  // in a URL: lets cannot find it there.
+  settings?: Record<string, SettingDeclaration>;
   // The key and label text names, when it is one of this backlog provider's
   // keys, or null. Decides from the text alone, with no backend call.
   parseKey(text: string): { key: string; label: string } | null;
@@ -402,6 +457,10 @@ export type Provider = {
   // takes a key apart; GitHub, for one, compares issue numbers.
   compareKeys(a: string, b: string): number;
   // The adapter. It may read the backend, such as to find the backlog.
-  // cwd is the folder lets backlog runs in.
-  create(io: { execFile: ExecFile }, cwd: string): Promise<Adapter>;
+  // cwd is the folder lets backlog runs in. settings holds the settings in
+  // effect. lets always passes it; it is optional here so that a create
+  // written with two parameters, and code that calls create with two
+  // arguments, still type-check. parseKey and compareKeys receive no
+  // settings: they work from the text alone.
+  create(io: { execFile: ExecFile }, cwd: string, settings?: Settings): Promise<Adapter>;
 };

@@ -97,10 +97,11 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
       }
       return order;
     },
-    async create(io, cwd) {
+    settings: {},
+    async create(io, cwd, settings) {
       let adapter: unknown;
       try {
-        adapter = await plugin.create({ execFile: pluginExec(io) }, cwd);
+        adapter = await plugin.create({ execFile: pluginExec(io) }, cwd, settings);
       } catch (error) {
         throw readError(error, value, 'create');
       }

@@ -169,6 +169,7 @@ export function fakeProvider({ items = [], candidates = [], failing = {}, madeAt
     // By the keys' characters' code points, so PROJ-10 comes before PROJ-9:
     // an order that a split of keys into runs of digits disagrees with.
     compareKeys: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+    settings: {},
     create: async () => { calls.push(['create']); return adapter; },
   };
   return {
