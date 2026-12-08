@@ -1,6 +1,7 @@
 // lets go step-prompt, run as a program in a temporary repository. It only
 // prints, so each test reads stdout, stderr and the exit code, and the
-// repository holds just the plain-language reference the prompt names.
+// repository holds just the plain-language reference the prompt names and
+// the openspec/config.yaml the flow's schema comes from.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,15 +10,21 @@ import { delegateRepo, type DelegateRepo } from '../delegate/repo.ts';
 import { agy, claude, codex, git, type LetsResult, standIn } from '../support/lets.ts';
 
 const REFERENCE = '.agents/skills/lets-shape/references/plain-language.md';
+const CONFIG = 'openspec/config.yaml';
 
-/** A repository with the plain-language reference installed, unless `reference` is false. */
-function promptRepo(t: TestContext, { reference = true, notInRepo = false } = {}): DelegateRepo {
+/**
+ * A repository with the plain-language reference installed, unless `reference` is false,
+ * and an `openspec/config.yaml` holding `config`, or none when `config` is null.
+ */
+function promptRepo(t: TestContext, { reference = true, notInRepo = false, config = 'schema: lets-standard\n' as string | null } = {}): DelegateRepo {
   const repo = delegateRepo(t, { notInRepo });
-  if (reference) {
-    const path = join(repo.cwd, REFERENCE);
+  const write = (file: string, text: string) => {
+    const path = join(repo.cwd, file);
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, '# Plain language\n');
-  }
+    writeFileSync(path, text);
+  };
+  if (reference) write(REFERENCE, '# Plain language\n');
+  if (config !== null) write(CONFIG, config);
   return repo;
 }
 
@@ -71,7 +78,7 @@ describe('a walk step\'s prompt', () => {
     const prompt = printed(await repo.run(walk('plan')));
     const [first, second] = prompt.split('\n');
     assert.equal(first, 'You run one step of a lets-go run: plan, for the change lets-go-chore.');
-    assert.equal(second, `Issue: #149, ${ISSUE_URL}. Branch: lets-go-chore. Schema: lets-minimal. Route: lets-minimal, because #149 is a Chore.`);
+    assert.equal(second, `Issue: #149, ${ISSUE_URL}. Branch: lets-go-chore. Change schema: lets-minimal. Flow schema: lets-standard. Route: lets-minimal, because #149 is a Chore.`);
     assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-plan` skill for the change `lets-go-chore`, for issue #149, and stop where it stops.');
   });
 
@@ -80,12 +87,20 @@ describe('a walk step\'s prompt', () => {
     const skills: Record<string, string> = { plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', 'review-build': 'lets-review-build' };
     for (const [step, skill] of Object.entries(skills)) {
       const prompt = printed(await repo.run(walk(step, { name: 'lets-go-story', issue: '152', schema: 'lets-standard' })));
-      assert.equal(prompt.split('\n')[0], `You run one step of a lets-go run: ${step}, for the change lets-go-story.`);
+      const [first, second] = prompt.split('\n');
+      assert.equal(first, `You run one step of a lets-go run: ${step}, for the change lets-go-story.`);
+      assert.equal(second, `Issue: #152, ${ISSUE_URL}. Branch: lets-go-story. Change schema: lets-standard. Flow schema: lets-standard. Route: lets-minimal, because #149 is a Chore.`);
       assert.equal(section(prompt, '## What to run'), `Invoke the \`${skill}\` skill for the change \`lets-go-story\`, for issue #152, and stop where it stops.`);
       for (const other of Object.values(skills).filter((name) => name !== skill)) {
         assert.ok(!prompt.includes(`\`${other}\``), `${step} names ${other}`);
       }
     }
+  });
+
+  test('a lets-minimal change on a lets-standard flow: the second line names both schemas', async (t) => {
+    const repo = promptRepo(t, { config: 'schema: lets-standard\n' });
+    const prompt = printed(await repo.run(walk('review-build', { schema: 'lets-minimal' })));
+    assert.ok(prompt.split('\n')[1].includes('Change schema: lets-minimal. Flow schema: lets-standard.'), prompt);
   });
 
   test('the sections come in order, and the prompt ends in one newline', async (t) => {
