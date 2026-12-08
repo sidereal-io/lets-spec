@@ -24,6 +24,7 @@ Each backlog provider writes the whole work item reference for each item. It is 
 - Easier: one source holds the line, so a later job that looks for the item's key on the pull request finds the form its provider wrote.
 - Easier: the line comes with the item read the skills already make, with no extra backend call.
 - Harder: every plugin must return the field. A plugin written before it fails each command that reads an item, such as `lets backlog item` and `lets backlog waves`, with `backend-failed`, until its author adds it.
+- Condition: the field joins `apiVersion` 1 without a new version only because no release has shipped plugin `apiVersion` 1 yet, as ADR-039 records; the latest release, v0.10.0, has no plugin support. If a release ships `apiVersion` 1 before this change, the field needs a new `apiVersion`, as ADR-035 says of any change that breaks a plugin.
 - Harder: a provider whose line needs data that `readItem` does not otherwise read pays for that read on every item read, including in commands that never print the line.
 - Harder: lets cannot check that the line is right for the backend, only that it is one line. A wrong line reaches the pull request, and the backlog does not link it.
 

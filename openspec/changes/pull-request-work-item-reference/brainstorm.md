@@ -15,11 +15,14 @@ https://github.com/sidereal-io/lets-spec/issues/261
 | D6 | How does the step that opens the draft pull request get the reference? | The schema tells the agent to run `lets backlog item <i>` and copy its `reference` field unchanged into the description. `lets go step-prompt` reads no backlog. | Assumption |
 | D7 | Must a backlog provider plugin supply each item's pull request reference? | Yes. It is required under `apiVersion` 1, as the four discovery methods were. Each provider writes its own line, so lets guesses at no other provider's format. A plugin written before this change fails `lets backlog item` until its author adds the reference. | Assumption |
 | D8 | Does the shared glossary get a term for the line? | Yes. `openspec/glossary.md` gets Work item reference: "The line a pull request's description holds to name its work item, as the backlog provider writes it, such as `Closes #261` on GitHub." It is not the plugin contract's `Ref` type, which holds an issue's key, label and title. | Assumption |
+| D9 | When does the step run `lets backlog item`, and what if the pull request still fails to open? | First, at the start of the brainstorm step, before anything is written or committed; it keeps the `reference` for the pull request. The `brainstorm-without-pull-request` fix in `skills/lets-go/references/records.md`, and the main `lets-go` spec scenario that matches it, say to open the draft pull request with the `reference` of `lets backlog item <i>`, and with the base from the Stack section when there is one. | Assumption (round 1 plan review; lets-go accepted the recommendation, the user did not decide) |
+| D10 | How does the step get the key to pass to `lets backlog item`? | `lets go step-prompt` prints it on its own line, ``Key: `<i>` ``, and both schemas say to run `lets backlog item` with that key. Telling the agent to drop the `#` from `Issue: #<i>` is fragile. One change to the go-step-prompt spec and one step-prompt test. | Assumption (round 1 plan review; lets-go accepted the recommendation, the user did not decide) |
 
 ## Changes from the story
 
 - Added: the `## Stack` section of `lets go step-prompt` and its spec stop naming `Closes #<i>` (D3).
 - Added: the shared glossary term Work item reference (D8).
+- Added: the `Key:` line of `lets go step-prompt` (D10), and the `lets backlog item` fix for `brainstorm-without-pull-request` in `skills/lets-go/references/records.md` and the main `lets-go` spec (D9).
 - Left out: the `lets-shape` docs pull request keeps `Closes #<chore>`, until #137 (D4).
 
 Confirmed by user: yes

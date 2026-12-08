@@ -5,7 +5,7 @@
 
 ## Review Summary
 
-One decision in design.md qualifies: D-1, that each backlog provider writes the whole work item reference as a required field of the item it reads. A maintainer reading only the code could move the closing word into lets or the schemas to save plugins a field, and that would break every provider whose line differs from GitHub's. The other decisions do not qualify. D-2 and D-3 live in code and are cheap to change. D-4 to D-6 follow ADR-021 and the specs.
+One decision in design.md qualifies: D-1, that each backlog provider writes the whole work item reference as a required field of the item it reads. A maintainer reading only the code could move the closing word into lets or the schemas to save plugins a field, and that would break every provider whose line differs from GitHub's. The other decisions do not qualify. D-2 and D-3 live in code and are cheap to change. D-4 to D-8 follow ADR-021 and the specs.
 
 ## In-Force ADRs Reviewed
 
