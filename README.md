@@ -465,8 +465,10 @@ a branch of its own counts when it has no changes outside
 `.workspace/`, its HEAD is the commit of `origin/<default>` after a
 `git fetch`, and no open issue's title starts with its branch's name
 and ` — `.
-A new branch starts from the default branch, as always, and the branch
-you started on stays where it was. One case needs the default branch
+In a checkout on a branch of its own, a new branch starts from the
+default branch's commit that the run checked, even when your local
+default branch is behind it, and the branch you started on stays where
+it was. One case needs the default branch
 itself: a stopped discovery whose map edits are uncommitted resumes
 only from a checkout on the default branch. From any other checkout,
 the edits count as changes, and the run stops.
