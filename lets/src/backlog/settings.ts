@@ -233,3 +233,49 @@ export function settingsError(section: string, faults: SettingFault[]): BacklogE
   const message = `The settings of the ${section} backlog provider have ${count}: ${faults.map((fault) => fault.message).join(' ')}`;
   return new BacklogError('bad-backlog-settings', message, { faults: faults.map(({ key, message }) => ({ key, message })) });
 }
+
+// message, with each secret value replaced by its variable's name in angle
+// brackets, such as <JIRA_TOKEN>. Each secret is found in several forms:
+// as written, and as JSON.stringify escapes it, without the quotes; and,
+// for a value that holds a line break, each line that is not empty, in
+// both forms, since lets keeps only the first line of some errors. Every
+// match of every form is found in message as given; matches that overlap
+// or touch merge into one span, which is replaced once, with the name of
+// each secret matched in it, in the order those matches start. So no part
+// of any secret is left. For the message of a failure only: a key, a
+// cursor or a result field is never redacted.
+export function redact(message: string, secrets: readonly Secret[]): string {
+  type Match = { start: number; end: number; variable: string };
+  const matches: Match[] = [];
+  for (const { value, variable } of secrets) {
+    for (const form of formsOf(value)) {
+      for (let at = message.indexOf(form); at !== -1; at = message.indexOf(form, at + 1)) {
+        matches.push({ start: at, end: at + form.length, variable });
+      }
+    }
+  }
+  if (matches.length === 0) return message;
+  matches.sort((a, b) => a.start - b.start || a.end - b.end);
+  let out = '';
+  let done = 0;
+  for (let i = 0; i < matches.length;) {
+    const { start } = matches[i];
+    let { end } = matches[i];
+    const names: string[] = [];
+    for (; i < matches.length && matches[i].start <= end; i++) {
+      end = Math.max(end, matches[i].end);
+      if (!names.includes(matches[i].variable)) names.push(matches[i].variable);
+    }
+    out += message.slice(done, start) + names.map((name) => `<${name}>`).join('');
+    done = end;
+  }
+  return out + message.slice(done);
+}
+
+// The forms in which a secret value can reach a message, none empty.
+function formsOf(value: string): string[] {
+  const escaped = (text: string) => JSON.stringify(text).slice(1, -1);
+  const parts = [value, ...value.split(/\r\n|\r|\n/).filter((line) => line !== '' && line !== value)];
+  const forms = parts.flatMap((part) => [part, escaped(part)]).filter((form) => form !== '');
+  return [...new Set(forms)];
+}

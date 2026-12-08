@@ -359,7 +359,7 @@ function codeOf(error: unknown): PluginCode | null {
 
 // The message of a thrown value, as it is. Always a string: a value that
 // cannot be read, such as one with no prototype, gives a message that says so.
-function messageOf(error: unknown): string {
+export function messageOf(error: unknown): string {
   try {
     const message = error instanceof Error ? error.message : (error as { message?: unknown } | null)?.message;
     return typeof message === 'string' ? message : String(error);

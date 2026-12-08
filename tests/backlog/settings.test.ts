@@ -4,10 +4,12 @@
 // fake plugin reads its name and settings from its JSON, and logs the
 // settings its create received, so a test sees them without a backend.
 import assert from 'node:assert/strict';
+import { dirname } from 'node:path';
 import { test } from 'node:test';
 import type { LetsResult } from '../support/lets.ts';
+import { runLets } from '../support/lets.ts';
 import { backlog, LOOKUP_ONE, PROJECT } from './github.ts';
-import { candidate, type LogEntry, type PluginRepo, withPlugin, write } from './plugin.ts';
+import { candidate, type LogEntry, type PluginRepo, withModule, withPlugin, write } from './plugin.ts';
 
 const READY = { candidates: [candidate('ACME-1')] };
 
@@ -432,4 +434,105 @@ test('A secret with no default: a fault that says it is required', async (t) => 
   const { faults } = badResult(p, await p.as('octocat', 'ready', { JIRA_TOKEN: 'set-but-unnamed' }));
   assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.token_env']);
   holds(faults[0].message, 'required');
+});
+
+const TOK = 'tok-9f3e2a71';
+
+// Asserts that result printed error, with a message that holds
+// <JIRA_TOKEN>, that neither stdout nor stderr holds any of hidden, and
+// that it exited 1.
+function assertRedacted(p: { json(result: LetsResult): any }, result: LetsResult, error: string, ...hidden: string[]) {
+  assert.equal(result.code, 1, result.output);
+  const out = p.json(result);
+  assert.equal(out.error, error, result.output);
+  holds(out.message, '<JIRA_TOKEN>');
+  for (const text of hidden) assert.ok(!result.output.includes(text), `${text} in ${result.output}`);
+}
+
+test('A plugin\'s error holds the secret: listCandidates\'s backend-failed message prints <JIRA_TOKEN>', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN, throws: { listCandidates: { message: `401 for token ${TOK}`, code: 'backend-failed' } } });
+  assertRedacted(p, await p.as('octocat', 'ready', { JIRA_TOKEN: TOK }), 'backend-failed', TOK);
+});
+
+test('create throws the secret: its backend-failed message prints <JIRA_TOKEN>', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN, throws: { create: { message: `login failed for ${TOK}`, code: 'backend-failed' } } });
+  assertRedacted(p, await p.as('octocat', 'ready', { JIRA_TOKEN: TOK }), 'backend-failed', TOK);
+});
+
+test('create throws the secret in a plain error: it prints as backend-failed with <JIRA_TOKEN>', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN, throws: { create: { message: `login failed for ${TOK}` } } });
+  assertRedacted(p, await p.as('octocat', 'ready', { JIRA_TOKEN: TOK }), 'backend-failed', TOK);
+});
+
+test('Two secrets that overlap: denied xyz123abc prints denied <JIRA_TOKEN><JIRA_USER>', async (t) => {
+  const p = withPlugin(t, {
+    ...READY, name: 'jira',
+    settings: { token_env: { type: 'secret', default: 'JIRA_TOKEN' }, user_env: { type: 'secret', default: 'JIRA_USER' } },
+    throws: { listCandidates: { message: 'denied xyz123abc', code: 'backend-failed' } },
+  });
+  const result = await p.as('octocat', 'ready', { JIRA_TOKEN: 'xyz123', JIRA_USER: '123abc' });
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'backend-failed', message: 'denied <JIRA_TOKEN><JIRA_USER>' });
+  assert.equal(result.stderr, '');
+});
+
+test('A failed write holds the secret: claim\'s failed assign prints <JIRA_TOKEN>', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN, throws: { assignSelf: { message: `403 for token ${TOK}` } } });
+  const result = await p.as('octocat', 'claim', 'ACME-1', { JIRA_TOKEN: TOK });
+  assert.equal(result.code, 0, result.output);
+  const out = p.json(result);
+  assert.equal(out.result, 'failed');
+  assert.equal(out.write, 'assign');
+  holds(out.message, '<JIRA_TOKEN>');
+  assert.ok(!result.output.includes(TOK), result.output);
+});
+
+test('A failed close holds the secret: complete prints { result: failed, message } with <JIRA_TOKEN> and no write', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN, throws: { complete: { message: `500 for token ${TOK}` } } });
+  const result = await p.as('octocat', 'complete', 'ACME-1', { JIRA_TOKEN: TOK });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { result: 'failed', message: '500 for token <JIRA_TOKEN>' });
+  assert.ok(!result.output.includes(TOK), result.output);
+});
+
+// A plugin module named jira that declares token_env, a secret whose
+// default is JIRA_TOKEN, and whose create is body.
+const tokenPlugin = (create: string) => `export default {
+  apiVersion: 1, description: 'a plugin', name: 'jira',
+  settings: { token_env: { type: 'secret', default: 'JIRA_TOKEN' } },
+  parseKey: (text) => (/^ACME-[0-9]+$/.test(text) ? { key: text, label: text } : null),
+  compareKeys: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+  create: ${create},
+};\n`;
+
+// Runs lets backlog args in b's repository with env added.
+const runIn = (b: { repo: string; configFile: string }, env: Record<string, string | undefined>, ...args: string[]) =>
+  runLets(['backlog', ...args], { cwd: b.repo, env: { XDG_CONFIG_HOME: dirname(dirname(b.configFile)), ...env } });
+
+test('A secret with a line break: neither line reaches stdout or stderr when an adapter getter throws it', async (t) => {
+  const b = withModule(t, tokenPlugin('async (io, cwd, settings) => ({ get listCandidates() { throw new Error(settings.token_env); } })'));
+  const result = await runIn(b, { JIRA_TOKEN: 'private-header\nprivate-body' }, 'ready');
+  assertRedacted(b, result, 'backend-failed', 'private-header', 'private-body');
+});
+
+test('An escaped secret: a token holding a quote that create returns is removed as JSON escapes it', async (t) => {
+  const b = withModule(t, tokenPlugin('async (io, cwd, settings) => settings.token_env'));
+  const result = await runIn(b, { JIRA_TOKEN: 'tok"9f3e' }, 'ready');
+  assertRedacted(b, result, 'backend-failed', '9f3e');
+  const { message } = b.json(result);
+  assert.ok(!message.includes('tok"9f3e') && !message.includes('tok\\"9f3e'), message);
+});
+
+test('A short secret leaves a key alone: a secret of 1 beside the ready key ACME-1', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  const result = await p.as('octocat', 'ready', { JIRA_TOKEN: '1' });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).issues.map((i: { key: string }) => i.key), ['ACME-1']);
+});
+
+test('A secret is removed from the message of a not-found error too, and from no other field', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  const result = await p.as('octocat', 'item', 'ACME-1', { JIRA_TOKEN: 'ACME' });
+  assert.equal(result.code, 1, result.output);
+  assert.deepEqual(p.json(result), { error: 'not-found', message: '<JIRA_TOKEN>-1 does not exist' });
 });

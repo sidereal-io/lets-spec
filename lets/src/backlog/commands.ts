@@ -14,7 +14,9 @@ import type { KeyLabel, Shaping } from './policy.ts';
 import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue, supersede } from './policy.ts';
 import type { Provider, Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
-import { resolveSettings, settingsError } from './settings.ts';
+import { messageOf } from './plugin.ts';
+import type { Secret } from './settings.ts';
+import { redact, resolveSettings, settingsError } from './settings.ts';
 import { placeWaves, wavePaths } from './waves.ts';
 
 // The help text, after a first paragraph that says which backlog provider
@@ -162,6 +164,15 @@ lets runs the backlog's commands itself. Run it from the repo.
 ${line}
 ${SETTING}
 ${HELP_BODY}`;
+}
+
+// A command's result, with the secrets removed from its message when it is
+// a failed result, { result: failed, message, … }. No other field changes.
+function redactFailed(result: unknown, secrets: readonly Secret[]): unknown {
+  if (typeof result !== 'object' || result === null) return result;
+  const { result: outcome, message } = result as { result?: unknown; message?: unknown };
+  if (outcome !== 'failed' || typeof message !== 'string') return result;
+  return { ...result, message: redact(message, secrets) };
 }
 
 // The adapter methods a backlog provider may leave out.
@@ -484,6 +495,10 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     return 2;
   }
 
+  // The secrets passed to create, once the settings are resolved for it.
+  // From then on, the message of each failure printed is redacted, and an
+  // error that is not lets backlog's own prints as backend-failed.
+  let secrets: Secret[] | undefined;
   try {
     if (selection instanceof BacklogError) throw selection;
     const answered = answer?.(selection);
@@ -504,13 +519,21 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     };
     for (const text of refs) ref(text);
     const { section, config } = selection;
-    const { values, faults } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
-    if (faults.length > 0) throw settingsError(section!, faults);
-    print(await work!(await provider.create(deps.io, deps.cwd, values), key, keys, ref, provider));
+    const resolved = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
+    if (resolved.faults.length > 0) throw settingsError(section!, resolved.faults);
+    secrets = resolved.secrets;
+    const result = await work!(await provider.create(deps.io, deps.cwd, resolved.values), key, keys, ref, provider);
+    print(redactFailed(result, secrets));
     return 0;
   } catch (error) {
-    if (!(error instanceof BacklogError)) throw error;
-    print({ error: error.code, message: error.message, ...error.extra });
+    if (error instanceof BacklogError) {
+      print({ error: error.code, message: secrets === undefined ? error.message : redact(error.message, secrets), ...error.extra });
+      return 1;
+    }
+    if (secrets === undefined) throw error;
+    const name = selection instanceof BacklogError ? 'in use' : selection.name;
+    const message = redact(`The backlog provider ${name} failed: ${messageOf(error)}`, secrets).split('\n')[0];
+    print({ error: 'backend-failed', message });
     return 1;
   }
 }
