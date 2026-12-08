@@ -25,10 +25,10 @@ issue owns.
    owner's pull request has merged, and that the definitions are on the
    proposed base. A pull request closed without merging is not enough.
    The proposed base is what the change's branch is created from: the
-   default branch; `<start>`, the commit the run checked, in a
-   checkout at the default branch on a branch of its own; or
-   `origin/<blocker-branch>` for a story that
-   [Stack the story](epic-run.md#stack-the-story) stacked.
+   default branch, or `<start>`, the commit the run checked, in a
+   checkout at the default branch on a branch of its own. For a story
+   that [Stack the story](epic-run.md#stack-the-story) stacked, it is
+   `origin/<blocker-branch>` instead, wherever the run started.
 3. Treat each of these as unresolved: an undecided owner, a declined
    blocker link with an unmerged owner, or definitions missing from the
    base.
