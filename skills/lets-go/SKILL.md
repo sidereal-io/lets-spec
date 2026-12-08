@@ -138,6 +138,7 @@ reads as it always has.
 | `<branch>` | The branch the run started on, when the checkout is not at the default branch. In a story run's child, the branch it started on, whatever it is | [Read the settings](#read-the-settings), from `git branch --show-current` |
 | `<default>` | The repository's default branch | [Read the settings](#read-the-settings) |
 | `<start-branch>` | The branch the run started on, whatever it is: `<default>`, or the branch of a checkout at the default branch on a branch of its own, such as `t3/d0dcada9`. The shape step's prompt names it | [Read the settings](#read-the-settings), from `git branch --show-current` |
+| `<start>` | The full commit that HEAD and `origin/<default>` shared when check 3 passed. It is set only in a checkout at the default branch on a branch of its own, and it stays the same for the whole run | [Read the settings](#read-the-settings), from check 3's `git rev-parse` |
 | `<path>` | A story's git worktree in an epic run: `.workspace/lets-go/worktrees/<name>` in the epic run's checkout for a worktree the epic run creates, or the path `git worktree list --porcelain` prints for one it reuses | [Claim](#claim) or [The story's worktree](#the-storys-worktree) |
 | `<shape-name>` | The shape step's name: the `name` that `lets go shape-name` prints for the step's input | [Read the request](#read-the-request) for an idea, [Check the issue](#check-the-issue) for an issue, [Find the input's discovery](references/shape.md#find-the-inputs-discovery) for the input an epic's `Input:` line names, and [Read the report](#read-the-report) for the inputs whose answers it removes |
 | `<claim>` | The unique token of this session's claim | [Claim](#claim), from the command's `claim` field |
@@ -261,9 +262,12 @@ again. The first of these that matches wins:
      ```
 
      The check passes when `git rev-parse` prints the same commit on
-     both lines. When the fetch fails, show Git's error and stop: claim
-     nothing, and run no step. Without the fetch, the run cannot tell
-     where it is.
+     both lines. Keep that full commit as `<start>` for the whole run:
+     [Claim](#claim) creates each new branch from it, so a later fetch
+     that moves `origin/<default>` cannot move where a branch starts.
+     When the fetch fails, show Git's error and stop: claim nothing,
+     and run no step. Without the fetch, the run cannot tell where it
+     is.
 
 Next: [Read the request](#read-the-request).
 
@@ -1124,9 +1128,10 @@ return to the part that ran it, with the result.
    [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
    returns `no-owned-edits`, and you read no file. Otherwise run
    [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
-   against the proposed base, the branch the change's branch is
-   created from below: the default branch. For a stacked story, the
-   proposed base is `origin/<blocker-branch>`. When it returns
+   against the proposed base, what the change's branch is created from
+   below: the default branch, or `<start>` in a checkout at the default
+   branch on a branch of its own. For a stacked story, the proposed
+   base is `origin/<blocker-branch>`. When it returns
    `unresolved` or `checkpoint-failed`, return that result now, before
    you assign the issue.
 3. Claim the issue. On an error, act as
@@ -1151,28 +1156,52 @@ return to the part that ran it, with the result.
      `claim-failed`. Return it now, before you create a branch, and
      undo nothing.
 4. Create a branch with the change's name off the default branch.
-   Outside an epic run, create it off `<default>` and switch this
-   checkout to it:
+   Outside an epic run, on the default branch itself, create it off
+   `<default>` and switch this checkout to it:
 
    ```bash
    git switch -c <name> <default>
    ```
 
-   In a checkout at the default branch on a branch of its own, such as
-   `t3/d0dcada9`, that branch stays at the commit it started on.
+   Outside an epic run, in a checkout at the default branch on a branch
+   of its own, such as `t3/d0dcada9`, create it off `<start>` instead,
+   with no upstream, and switch this checkout to it:
+
+   ```bash
+   git switch --no-track -c <name> <start>
+   ```
+
+   `<start>` is the commit the run checked, so the branch starts there
+   even when the local `<default>` branch is behind, or a later fetch
+   moved `origin/<default>`. With no upstream, a plain `git push` never
+   targets the default branch. The branch the run started on stays at
+   the commit it started on.
 
    In an epic run, create the branch and the story's worktree together,
    so that the epic run's own checkout stays where it is. The worktree
-   is `<path>`:
+   is `<path>`. When the epic run started on the default branch itself,
+   create them off `<default>`:
 
    ```bash
    git worktree add -b <name> .workspace/lets-go/worktrees/<name> <default>
    ```
 
+   When it started in a checkout at the default branch on a branch of
+   its own, create them off `<start>`, with no upstream, for the same
+   reasons as above:
+
+   ```bash
+   git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> <start>
+   ```
+
+   Use the same `<start>` for every story this creates, in every wave,
+   even after a fetch has moved `origin/<default>`.
+
    For a story that
    [Stack the story](references/epic-run.md#stack-the-story) stacked,
-   create them off the blocker's branch instead, with no upstream, so
-   that a later plain `git push` never pushes to the blocker's branch:
+   wherever the epic run started, create them off the blocker's branch
+   instead, with no upstream, so that a later plain `git push` never
+   pushes to the blocker's branch:
 
    ```bash
    git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> origin/<blocker-branch>

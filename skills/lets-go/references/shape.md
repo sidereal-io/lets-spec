@@ -245,8 +245,9 @@ Return to the part that ran it.
 ### Commit the map in an epic run
 
 In an epic run, the story's branch is checked out in its own worktree,
-`<path>`. [Claim](../SKILL.md#claim) created it from the committed
-default branch, so the edits stay behind in the epic run's own
+`<path>`. [Claim](../SKILL.md#claim) created it from a commit:
+`<default>`, or `<start>` in a checkout at the default branch on a
+branch of its own. So the edits stay behind in the epic run's own
 checkout. Carry them into the first story the epic run claims, then
 return the checkout to clean. Run this after
 [The story's worktree](../SKILL.md#the-storys-worktree) has prepared
