@@ -4,10 +4,11 @@
 // fake plugin reads its name and settings from its JSON, and logs the
 // settings its create received, so a test sees them without a backend.
 import assert from 'node:assert/strict';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { LetsResult } from '../support/lets.ts';
-import { runLets } from '../support/lets.ts';
+import { repo, runLets } from '../support/lets.ts';
 import { backlog, LOOKUP_ONE, PROJECT } from './github.ts';
 import { candidate, type LogEntry, type PluginRepo, withModule, withPlugin, write } from './plugin.ts';
 
@@ -747,4 +748,15 @@ test('A number that is not finite for a secret: settings --check says it must na
   const { faults } = badResult(p, await p.as('octocat', 'settings', '--check', {}));
   holds(faults[0].message, p.repoConfigFile, 'must name an environment variable');
   assert.ok(!faults[0].message.includes('.nan') && !faults[0].message.includes('NaN'), faults[0].message);
+});
+
+test('A maintainer looks up a plugin\'s settings: the README\'s lets config section has a backlog.<name> example, settings --check and the secret rule', () => {
+  const readme = readFileSync(join(repo, 'README.md'), 'utf8');
+  const start = readme.indexOf('### Set up delegation');
+  const end = readme.indexOf('### The resolvers');
+  assert.ok(start !== -1 && end > start, 'the lets config section is missing');
+  const section = readme.slice(start, end);
+  holds(section, '`backlog.<name>`', '`lets backlog settings --check`');
+  assert.match(section, /```yaml\nversion: 4\nbacklog:\n(?: {2}provider: [^\n]+\n)? {2}jira:\n {4}[a-z_]+: [^\n]+\n/);
+  assert.match(section.replace(/\s+/g, ' '), /A secret setting, such as `token_env`, holds the name of an environment variable, never the secret\./);
 });

@@ -315,6 +315,63 @@ JavaScript, such as `dist/index.js`, and give the package's
 `package.json` an `exports` entry that Node's `import` finds, such as
 `"exports": { ".": { "import": "./dist/index.js" } }`.
 
+**Declare the settings your plugin needs,** such as a server address, a
+project key or a token, beside a `name`, in the default export. The lets
+config sets them under `backlog.<name>`, and `create` receives the
+settings in effect as its third argument:
+
+```ts
+const provider: Provider = {
+  apiVersion: 1,
+  description: 'the backlog is a project in Jira',
+  name: 'jira',
+  settings: {
+    url: { type: 'string' },
+    project: { type: 'string', default: 'ACME' },
+    page_size: { type: 'integer', default: 50 },
+    token_env: { type: 'secret', default: 'JIRA_TOKEN' },
+  },
+  parseKey: (text) => (/^[A-Z]+-[1-9][0-9]*$/.test(text) ? { key: text, label: text } : null),
+  compareKeys: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+  create: async ({ execFile }, cwd, settings) => adapterFor(execFile, cwd, settings),
+};
+```
+
+- **`name`** says where the settings live: `backlog.jira` here. It starts
+  with a lowercase letter and holds only lowercase letters, digits and
+  `-`. `lets` refuses the name of a backlog provider it ships, such as
+  `github`, and `provider`, which `backlog.provider` uses. A plugin that
+  declares a setting must give a name. `lets` reads `name` only beside
+  `settings`.
+- **Each setting** has a `type`, which is `string`, `boolean`, `integer`
+  or `secret`, and an optional `default` of that type. Its key starts
+  with a lowercase letter and holds only lowercase letters, digits, `_`
+  and `-`. A setting with no default is required: when no lets config
+  file sets it, every command that reads or changes the backlog stops
+  with `error: bad-backlog-settings`, before `create`.
+- **A `secret` setting holds the name of an environment variable,** never
+  the secret. Its default, when it has one, is a variable's name, such as
+  `JIRA_TOKEN`. `lets` reads the variable, and passes its value to
+  `create`. A command stops with `error: bad-backlog-settings` when the
+  variable is unset or empty.
+- **`create` receives the settings in effect:** every setting the plugin
+  declares, by its key, with its value, and a secret's variable's value.
+  A plugin with no settings receives an empty object. `parseKey` and
+  `compareKeys` receive none: they work from the text alone.
+- **Never print or log a secret.** Never return it in a field of a
+  result, and never put it in an error message in any form, such as
+  percent-encoded in a URL. `lets` removes it from the message of each
+  failure it prints, but only as written and as JSON escapes it.
+
+A declaration `lets` cannot use, such as a `type` of `number` or an
+`integer` setting whose default is `"50"`, is
+`error: unknown-backlog-provider`. A plugin written for an earlier
+release keeps working with no change, unless its default export already
+holds a field of its own named `settings`, its typed `name` is not a
+string, its `create` takes a third parameter of its own, or its `create`
+checks that it got exactly two arguments. Rename that field, move that
+parameter into a setting, or drop that check.
+
 A plugin keeps these rules:
 
 - **Loading, `parseKey` and `compareKeys` do no backend work.** `lets`
@@ -838,6 +895,35 @@ how a plugin works and how to write one. A value that names nothing `lets`
 can load stops every `lets backlog` command with
 `error: unknown-backlog-provider`. A repository can set it for every contributor
 in its own lets config, which the next part explains.
+
+`backlog.<name>` holds the settings of the backlog provider named
+`<name>`: the `name` a plugin declares, such as `jira`, or `github`, which
+declares no settings yet. Your lets config and the repository's merge
+them leaf by leaf, one key at a time, as the next part explains. A
+setting that neither file sets takes the plugin's default. For example,
+for a plugin named `jira`:
+
+```yaml
+version: 4
+backlog:
+  provider: ./jira-backlog.ts
+  jira:
+    project: OPS
+    token_env: OPS_JIRA_TOKEN
+```
+
+A secret setting, such as `token_env`, holds the name of an environment
+variable, never the secret. Here `lets` reads `OPS_JIRA_TOKEN` from its
+environment and passes its value to the plugin. Never write a token in a
+lets config.
+
+`lets backlog settings` prints the settings in effect, and the file each
+one came from. Run `lets backlog settings --check` after you edit them:
+it reports every fault, a key the provider does not declare included,
+and runs no backend command. Every other command that reads or changes
+the backlog stops with `error: bad-backlog-settings` on a value of the
+wrong type, a required setting nobody set, or an unset variable, and
+ignores a key the provider does not declare.
 
 Other keys are ignored, so a later `lets` can add settings beside these.
 
