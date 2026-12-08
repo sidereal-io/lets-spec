@@ -76,6 +76,23 @@ test('A malformed setting key, a declaration that is not a mapping, or settings 
   }
 });
 
+test('settings, or a declaration, that is an object but no mapping, such as a Map, is unknown-backlog-provider', async (t) => {
+  const exporting = (settings: string) => `export default { apiVersion: 1, description: 'a plugin', name: 'jira', parseKey: () => null, compareKeys: () => 0, create: async () => { throw new Error('create ran'); }, settings: ${settings} };\n`;
+  for (const [settings, named] of [
+    ['new Map([[\'url\', { type: \'string\' }]])', 'settings'],
+    ['{ url: new Map([[\'type\', \'string\']]) }', 'settings.url'],
+  ] as const) {
+    const b = withModule(t, exporting(settings));
+    const result = await b.lets('ready');
+    assert.equal(result.code, 1, result.output);
+    const out = b.json(result);
+    assert.equal(out.error, 'unknown-backlog-provider', result.output);
+    holds(out.message, b.value, named);
+    assert.ok(!out.message.includes('create ran'), out.message);
+    assert.deepEqual(b.calls(), []);
+  }
+});
+
 test('A secret with no default is accepted', async (t) => {
   const p = withPlugin(t, { name: 'jira', settings: { token_env: { type: 'secret' } } });
   const result = await p.lets('key', 'ACME-1');
@@ -292,6 +309,19 @@ test('The provider\'s section is not a mapping: exactly one fault, for backlog.j
   const { faults } = await badSettings(p, 'ready');
   assert.deepEqual(faults.map((f) => f.key), ['backlog.jira']);
   holds(faults[0].message, p.repoConfigFile);
+});
+
+test('A tagged value YAML builds as an object, such as a !!timestamp, is no mapping: it replaces the user\'s section, and gives the one fault for backlog.jira', async (t) => {
+  for (const value of ['!!timestamp 2026-12-08', '!!set { a: null }', '!!omap [ project: WEB ]']) {
+    const p = withPlugin(t, { ...READY, ...JIRA });
+    userConfig(p, 'backlog:\n  jira:\n    project: OPS\n');
+    repoConfig(p, `  jira: ${value}\n`);
+    const { faults } = await badSettings(p, 'ready');
+    assert.deepEqual(faults.map((f) => f.key), ['backlog.jira'], value);
+    holds(faults[0].message, p.repoConfigFile, 'a value of another kind');
+    const check = await p.as('octocat', 'settings', '--check', {});
+    assert.deepEqual(badResult(p, check).faults.map((f) => f.key), ['backlog.jira'], value);
+  }
 });
 
 test('A required setting nobody set: a fault that says it is required, and create is not called', async (t) => {

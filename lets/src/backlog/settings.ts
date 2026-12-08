@@ -5,6 +5,7 @@
 // so the GitHub provider and a plugin keep one contract.
 import type { SettingDeclaration, Settings, SettingType } from '../../types/backlog-provider.d.ts';
 import type { FileAt } from '../delegate/config.ts';
+import { isMapping } from '../delegate/config.ts';
 import { BacklogError } from './adapter.ts';
 
 export type { SettingDeclaration, Settings, SettingType } from '../../types/backlog-provider.d.ts';
@@ -31,10 +32,6 @@ function quote(value: unknown): string {
   } catch {
     return String(value);
   }
-}
-
-function isMapping(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 // Whether value has the type a setting declares. A secret's value is the

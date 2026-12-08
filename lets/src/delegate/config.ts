@@ -252,7 +252,7 @@ export function mergeDocuments(user: ConfigSource, repo: ConfigSource): LetsConf
       const at = [...prefix, key];
       fromRepo.add(id(at));
       const mine = Object.hasOwn(base, key) ? base[key] : undefined;
-      if (isObject(value) && isObject(mine) && !open.has(value)) {
+      if (isMapping(value) && isMapping(mine) && !open.has(value)) {
         set(key, merge(mine, value, at, new Set(open).add(value)));
       } else {
         set(key, value);
@@ -269,11 +269,11 @@ export function mergeDocuments(user: ConfigSource, repo: ConfigSource): LetsConf
     const at: string[] = [];
     let underRepo = false;
     for (const part of path) {
-      if (!isObject(node) || !Object.hasOwn(node, part)) return user.path;
+      if (!isMapping(node) || !Object.hasOwn(node, part)) return user.path;
       at.push(part);
       node = node[part];
       underRepo ||= wholeFromRepo.has(id(at));
-      if (!isObject(node)) break;
+      if (!isMapping(node)) break;
     }
     return underRepo || fromRepo.has(id(at)) ? repo.path : user.path;
   };
@@ -283,6 +283,16 @@ export function mergeDocuments(user: ConfigSource, repo: ConfigSource): LetsConf
 
 function show(value: unknown): string {
   return JSON.stringify(value) ?? String(value);
+}
+
+// Whether value is a mapping as YAML parses one: a plain object. A value
+// that YAML builds from a tag, such as a Date from !!timestamp, a Map from
+// !!omap or a Set from !!set, is an object but no mapping, so the merge
+// takes it whole and a check that wants a mapping refuses it.
+export function isMapping(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
