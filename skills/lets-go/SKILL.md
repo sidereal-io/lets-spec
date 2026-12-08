@@ -1127,9 +1127,10 @@ return to the part that ran it, with the result.
    [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
    returns `no-owned-edits`, and you read no file. Otherwise run
    [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
-   against the proposed base, the branch the change's branch is
-   created from below: the default branch. For a stacked story, the
-   proposed base is `origin/<blocker-branch>`. When it returns
+   against the proposed base, what the change's branch is created from
+   below: the default branch, or `<start>` in a checkout at the default
+   branch on a branch of its own. For a stacked story, the proposed
+   base is `origin/<blocker-branch>`. When it returns
    `unresolved` or `checkpoint-failed`, return that result now, before
    you assign the issue.
 3. Claim the issue. On an error, act as
