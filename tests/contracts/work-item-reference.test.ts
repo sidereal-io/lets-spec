@@ -3,33 +3,43 @@
 // the texts that write or keep that line from naming GitHub's own line, and
 // keep them reading it from lets backlog item. Each check looks inside the
 // one block that holds the instruction: the source lines between blank
-// lines, so a word elsewhere in the file cannot make it pass.
+// lines, so a word elsewhere in the file cannot make it pass. A line that
+// starts a list item starts a block too, since a list's items need no
+// blank line between them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { repo } from '../support/lets.ts';
 import { readText } from './texts.ts';
 
-/** A run of lines between blank lines, with the number of its first line, from 1. */
+/**
+ * A paragraph or list item: a run of lines between blank lines, cut again
+ * where a list item starts. `line` is the number of its first line, from
+ * 1. `text` is its lines with each run of white space one space, so a
+ * phrase broken across lines still matches.
+ */
 interface Block {
   line: number;
   text: string;
 }
 
-/** The blocks of `source`: each run of lines that are not blank. */
+const LIST_ITEM = /^\s*(?:[0-9]+\.|[-*])\s/;
+
+/** The blocks of `source`. */
 function blocks(source: string): Block[] {
   const found: Block[] = [];
   let lines: string[] = [];
   let start = 0;
+  const end = () => {
+    if (lines.length > 0) found.push({ line: start, text: lines.join(' ').replace(/\s+/g, ' ').trim() });
+    lines = [];
+  };
   source.split('\n').forEach((line, index) => {
-    if (line.trim() === '') {
-      if (lines.length > 0) found.push({ line: start, text: lines.join('\n') });
-      lines = [];
-      return;
-    }
+    if (line.trim() === '' || LIST_ITEM.test(line)) end();
+    if (line.trim() === '') return;
     if (lines.length === 0) start = index + 1;
     lines.push(line);
   });
-  if (lines.length > 0) found.push({ line: start, text: lines.join('\n') });
+  end();
   return found;
 }
 
@@ -62,4 +72,32 @@ test('The README\'s example gives a reference', () => {
   const defines = inSection.filter((piece) => /^\s*(async\s+)?readItem\s*[:(]/.test(piece.text));
   assert.equal(defines.length, 1, 'the example defines readItem on one line');
   assert.match(defines[0].text, /\breference\b/);
+});
+
+const LETS_PLAN = 'skills/lets-plan/SKILL.md';
+
+test('lets-plan reads the reference before propose', () => {
+  const read = blockWith(LETS_PLAN, '`lets backlog item');
+  assert.match(read.text, /`reference` field/);
+  const plan = readText(repo, LETS_PLAN).headings.find((h) => h.level === 2 && h.text === 'Plan');
+  assert.ok(plan, 'lets-plan has a ## Plan heading');
+  assert.ok(read.line < plan.line, `the read, line ${read.line}, comes before ## Plan, line ${plan.line}`);
+});
+
+test('lets-plan takes the key from the Key line', () => {
+  const where = blockWith(LETS_PLAN, '`<i>`', 'lets backlog find');
+  const at = (needle: string) => {
+    const index = where.text.indexOf(needle);
+    assert.ok(index >= 0, `${needle} in ${where.text}`);
+    return index;
+  };
+  assert.ok(at('`Key:`') < at('caller'), 'Key: comes before the caller');
+  assert.ok(at('caller') < at('lets backlog find'), 'the caller comes before lets backlog find');
+});
+
+test('lets-plan stops on an error', () => {
+  const read = blockWith(LETS_PLAN, '`lets backlog item').text;
+  for (const needle of ['`error` field', '`message` field', 'stop', 'nothing is written']) {
+    assert.ok(read.includes(needle), `${needle} in ${read}`);
+  }
 });
