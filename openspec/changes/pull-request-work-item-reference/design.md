@@ -58,7 +58,7 @@ The `ITEM` shape in `plugin.ts` gets `reference` with a new check: a string that
 
 ### D-4: lets-plan reads the reference before it invokes propose
 
-`lets-plan` gets a step after it finds `<i>`: run `lets backlog item <i>` and keep its `reference` field for the pull request. When it prints an `error` field, show the user its `message` field and stop. The step comes before `## Plan` invokes `openspec-propose`, so nothing is written yet and a rerun starts clean. `lets-plan` takes `<i>` from the prompt's `Key:` line (D-7), or, with no such line, finds it with `lets backlog find` as it does today, so a direct run is covered too.
+`lets-plan` gets a step after it finds `<i>`: run `lets backlog item <i>` and keep its `reference` field for the pull request. When it prints an `error` field, show the user its `message` field and stop. The step comes before `## Plan` invokes `openspec-propose`, so nothing is written yet and a rerun starts clean. `lets-plan` takes `<i>` from the prompt's `Key:` line (D-7); with no such line, from a key the caller gives; and otherwise finds it with `lets backlog find`, as it does today. So a direct run is covered too.
 
 Where the brainstorm instruction of both schemas opens the draft pull request, it says to put the kept `reference` field, unchanged, on its own line in the description (D6). `lets-plan` invokes `openspec-propose` in the same session, so the value is still there. When the session kept none, because someone ran `openspec-propose` without `lets-plan`, the instruction says to run `lets backlog item <i>` just before it opens the pull request. The wording uses the two forms `tests/contracts/fields.test.ts` checks, so a rename of the field in lets fails a test.
 
@@ -79,7 +79,7 @@ A new test, `tests/contracts/work-item-reference.test.ts`, reads the texts with 
 
 - The declaration file: the `Item` type declares `reference: string`, and the comment right above it says `unchanged`.
 - The README's plugin example: the line that defines `readItem` names `reference`.
-- `lets-plan`: the item that names `lets backlog item` names the `reference` field, the `error` field, the `message` field, stop and that nothing is written, and it comes before `## Plan`. The item that says where `<i>` comes from names `Key:` and `lets backlog find`.
+- `lets-plan`: the item that names `lets backlog item` names the `reference` field, the `error` field, the `message` field, stop and that nothing is written, and it comes before `## Plan`. The item that says where `<i>` comes from names `Key:`, the caller and `lets backlog find`, with `Key:` first.
 - Each schema: the paragraph that names the draft pull request names the `reference` field, `unchanged` and `lets backlog item`.
 - Each review skill: the paragraph that holds `Keep the rest of the body` names the work item reference.
 - The overlay: the item that names the work item reference names `lets backlog item`.
