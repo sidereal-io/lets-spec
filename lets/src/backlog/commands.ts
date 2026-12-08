@@ -353,11 +353,15 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       answer = ({ provider }) => provider.parseKey(text) ?? { key: null, label: null };
     });
   // The settings in effect, read from the lets config alone: no create,
-  // and no backend command.
+  // and no backend command. --check also fails on every fault, unknown
+  // keys included: the declared settings' first, then the unknown keys.
   command('settings', 'print the backlog provider\'s settings in effect, and where each came from')
-    .action(() => {
+    .option('--check', 'fail with bad-backlog-settings, listing every fault, when any setting is wrong or unknown')
+    .action(({ check }: { check?: boolean }) => {
       answer = ({ name, provider, section, config }) => {
-        const { entries } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
+        const { entries, faults, unknown } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
+        const all = [...faults, ...unknown];
+        if (check && all.length > 0) throw settingsError(section!, all);
         return { provider: name, settings: entries };
       };
     });

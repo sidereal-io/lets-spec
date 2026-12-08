@@ -639,3 +639,112 @@ test('A provider lets cannot use: settings returns unknown-backlog-provider', as
   assert.equal(result.code, 1, result.output);
   assert.equal(b.json(result).error, 'unknown-backlog-provider');
 });
+
+const PROJECT_ONLY = { name: 'jira', settings: { project: { type: 'string', default: 'ACME' } } };
+
+test('A null section in the repository\'s lets config: settings --check prints {"provider":"github","settings":[]}, with or without a backlog mapping in the user\'s', async (t) => {
+  for (const user of [undefined, 'version: 4\nbacklog: {}\n']) {
+    const b = backlog(t, [], { config: user, repoConfig: 'version: 4\nbacklog:\n  github: null\n' });
+    const result = await b.lets('settings', '--check');
+    assert.equal(result.code, 0, result.output);
+    assert.equal(result.stdout, '{"provider":"github","settings":[]}\n');
+    assert.deepEqual(b.calls(), []);
+  }
+});
+
+test('A null unknown key in the repository\'s lets config: settings --check reports no fault, with or without a jira mapping in the user\'s', async (t) => {
+  for (const user of [null, 'backlog:\n  jira: {}\n']) {
+    const p = withPlugin(t, PROJECT_ONLY);
+    if (user !== null) userConfig(p, user);
+    repoConfig(p, '  jira:\n    board: null\n');
+    const { settings } = await shownSettings(p, {}, '--check');
+    assert.deepEqual(settings, [{ key: 'project', type: 'string', value: 'ACME', from: 'default' }]);
+  }
+});
+
+test('Another provider\'s settings are ignored by settings --check, and GitHub still reads its Project', async (t) => {
+  const b = backlog(t, LOOKUP_ONE, { config: 'version: 4\nbacklog:\n  jira:\n    project: 7\n' });
+  const check = await b.lets('settings', '--check');
+  assert.equal(check.code, 0, check.output);
+  assert.equal(check.stdout, '{"provider":"github","settings":[]}\n');
+  const where = await b.lets('where');
+  assert.equal(where.code, 0, where.output);
+  assert.equal(b.json(where).title, PROJECT.title);
+});
+
+test('The check reports an unknown key: backlog.jira.board names .lets/config.yaml, says jira declares no such setting, and never quotes its value', async (t) => {
+  const p = withPlugin(t, PROJECT_ONLY);
+  repoConfig(p, '  jira:\n    board: tok-quiet-77\n');
+  const result = await p.as('octocat', 'settings', '--check', {});
+  const { faults } = badResult(p, result);
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.board']);
+  holds(faults[0].message, p.repoConfigFile, 'jira backlog provider declares no such setting');
+  assert.ok(!result.output.includes('tok-quiet-77'), result.output);
+});
+
+test('Every fault at once: url, token_env and board, in that order, with no backend command', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' }, token_env: { type: 'secret', default: 'JIRA_TOKEN' } } });
+  repoConfig(p, '  jira:\n    board: 12\n');
+  const { faults } = badResult(p, await p.as('octocat', 'settings', '--check', { JIRA_TOKEN: undefined }));
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.url', 'backlog.jira.token_env', 'backlog.jira.board']);
+});
+
+test('An unknown key that holds a dot: the fault for legacy.flag names the user\'s file, and the fault for legacy names .lets/config.yaml', async (t) => {
+  const p = withPlugin(t, PROJECT_ONLY);
+  userConfig(p, 'backlog:\n  jira:\n    "legacy.flag": true\n');
+  repoConfig(p, '  jira:\n    legacy:\n      flag: false\n');
+  const { faults } = badResult(p, await p.as('octocat', 'settings', '--check', {}));
+  assert.equal(faults.length, 2);
+  const flag = faults.find((f) => f.key === 'backlog.jira.legacy.flag')!;
+  const legacy = faults.find((f) => f.key === 'backlog.jira.legacy')!;
+  holds(flag.message, p.configFile);
+  assert.ok(!flag.message.includes(p.repoConfigFile), flag.message);
+  holds(legacy.message, p.repoConfigFile);
+});
+
+test('No fault: settings --check prints the same object settings prints', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' }, page_size: { type: 'integer', default: 50 }, token_env: { type: 'secret', default: 'JIRA_TOKEN' } } });
+  repoConfig(p, '  jira:\n    url: https://jira.example.com\n    page_size: 20\n');
+  const env = { JIRA_TOKEN: 'tok-a' };
+  const plain = await p.as('octocat', 'settings', env);
+  const checked = await p.as('octocat', 'settings', '--check', env);
+  assert.equal(checked.code, 0, checked.output);
+  assert.equal(checked.stdout, plain.stdout);
+  assert.deepEqual(created(p), []);
+});
+
+test('The GitHub check reports a key under backlog.github as its one fault', async (t) => {
+  const b = backlog(t, [], { repoConfig: 'version: 4\nbacklog:\n  github:\n    project: Roadmap\n' });
+  const result = await b.lets('settings', '--check');
+  assert.equal(result.code, 1, result.output);
+  const out = b.json(result);
+  assert.equal(out.error, 'bad-backlog-settings');
+  assert.deepEqual(out.faults.map((f: { key: string }) => f.key), ['backlog.github.project']);
+  assert.deepEqual(b.calls(), []);
+});
+
+test('The GitHub check reports a backlog.github that is not a mapping as one fault, for backlog.github', async (t) => {
+  const b = backlog(t, [], { repoConfig: 'version: 4\nbacklog:\n  github: disabled\n' });
+  const result = await b.lets('settings', '--check');
+  assert.equal(result.code, 1, result.output);
+  const out = b.json(result);
+  assert.deepEqual(out.faults.map((f: { key: string }) => f.key), ['backlog.github']);
+  assert.ok(!out.faults[0].message.includes('disabled'), out.faults[0].message);
+  assert.deepEqual(b.calls(), []);
+});
+
+test('A variable name the environment only inherits: settings --check names constructor and says it is unset', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { token_env: { type: 'secret' } } });
+  repoConfig(p, '  jira:\n    token_env: constructor\n');
+  const { faults } = badResult(p, await p.as('octocat', 'settings', '--check', { constructor: undefined }));
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.token_env']);
+  holds(faults[0].message, 'constructor', 'unset');
+});
+
+test('A number that is not finite for a secret: settings --check says it must name an environment variable, and never names .nan', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { token_env: { type: 'secret' } } });
+  repoConfig(p, '  jira:\n    token_env: .nan\n');
+  const { faults } = badResult(p, await p.as('octocat', 'settings', '--check', {}));
+  holds(faults[0].message, p.repoConfigFile, 'must name an environment variable');
+  assert.ok(!faults[0].message.includes('.nan') && !faults[0].message.includes('NaN'), faults[0].message);
+});

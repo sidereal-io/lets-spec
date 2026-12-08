@@ -133,8 +133,12 @@ export type SettingEntry = { key: string; type: SettingType; value: unknown; fro
 // key that has a value, and no other, frozen. faults lists each wrong
 // type, unset required setting, unset secret variable and section that is
 // not a mapping, in the order the backlog provider declares its settings.
-// secrets pairs each secret value in values with its variable.
-export type Resolved = { entries: SettingEntry[]; values: Settings; faults: SettingFault[]; secrets: Secret[] };
+// secrets pairs each secret value in values with its variable. unknown
+// lists a fault for each key under backlog.<section> the provider does not
+// declare, in the order the lets config holds them, and for a section that
+// is not a mapping when the provider declares no settings: only settings
+// --check reports them.
+export type Resolved = { entries: SettingEntry[]; values: Settings; faults: SettingFault[]; secrets: Secret[]; unknown: SettingFault[] };
 
 // The settings in effect for the backlog provider, from backlog.<section>
 // in the lets config in effect. A value a file sets, that is not null,
@@ -144,14 +148,16 @@ export type Resolved = { entries: SettingEntry[]; values: Settings; faults: Sett
 // the section gives the one fault, in place of any fault of its settings.
 // A secret's value, set or default, names an environment variable, and
 // values holds that variable's value. Keys the backlog provider does not
-// declare, and other providers' sections, are ignored. Pure: it throws
-// nothing.
+// declare go in unknown; other providers' sections are ignored. Pure: it
+// throws nothing.
 export function resolveSettings({ section, declared, document, fileAt, env }: SettingsInput): Resolved {
   const entries: SettingEntry[] = [];
   const values: Settings = {};
   const faults: SettingFault[] = [];
   const secrets: Secret[] = [];
-  if (section === null) return { entries, values: Object.freeze(values), faults, secrets };
+  const unknown: SettingFault[] = [];
+  const done = (): Resolved => ({ entries, values: Object.freeze(values), faults, secrets, unknown });
+  if (section === null) return done();
   const prefix = `backlog.${section}`;
   const raw = sectionOf(document, section);
   const keys = Object.keys(declared);
@@ -159,7 +165,14 @@ export function resolveSettings({ section, declared, document, fileAt, env }: Se
   if (sectionBad) {
     faults.push({ key: prefix, message: `${fileAt(['backlog', section])}: ${prefix} must be a mapping that holds the ${section} backlog provider's settings, got ${describe(raw)}.` });
   }
+  if (raw !== null && !isMapping(raw) && keys.length === 0) {
+    unknown.push({ key: prefix, message: `${fileAt(['backlog', section])}: ${prefix} is not a mapping, and the ${section} backlog provider declares no settings.` });
+  }
   const held = isMapping(raw) ? raw : {};
+  for (const key of Object.keys(held)) {
+    if (Object.hasOwn(declared, key) || !isSet(held, key)) continue;
+    unknown.push({ key: `${prefix}.${key}`, message: `${fileAt(['backlog', section, key])}: ${prefix}.${key} is set, and the ${section} backlog provider declares no such setting.` });
+  }
   const fault = (key: string, message: string) => {
     if (!sectionBad) faults.push({ key, message });
   };
@@ -197,7 +210,7 @@ export function resolveSettings({ section, declared, document, fileAt, env }: Se
     secrets.push({ value: secret, variable });
     keep(key, secret);
   }
-  return { entries, values: Object.freeze(values), faults, secrets };
+  return done();
 }
 
 // A value of the wrong type as lets backlog settings shows it: as the file
