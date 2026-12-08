@@ -97,6 +97,18 @@ describe('a walk step\'s prompt', () => {
     }
   });
 
+  test('the key on its own line: the third line names the key alone', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('plan', { name: 'acme-thing', issue: 'ACME-12' })));
+    assert.equal(prompt.split('\n')[2], 'Key: `ACME-12`');
+  });
+
+  test('a GitHub key: the third line names the number with no #', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('review-plan', { name: 'lets-go-story', issue: '152' })));
+    assert.equal(prompt.split('\n')[2], 'Key: `152`');
+  });
+
   test('a lets-minimal change on a lets-standard flow: the second line names both schemas', async (t) => {
     const repo = promptRepo(t, { config: 'schema: lets-standard\n' });
     const prompt = printed(await repo.run(walk('review-build', { schema: 'lets-minimal' })));
