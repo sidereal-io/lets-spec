@@ -103,6 +103,14 @@ describe('a walk step\'s prompt', () => {
     assert.equal(prompt.split('\n')[2], 'Key: `ACME-12`');
   });
 
+  test('a key with backticks: the third line holds it whole in one code span', async (t) => {
+    const repo = promptRepo(t);
+    const inner = printed(await repo.run(walk('plan', { name: 'acme-thing', issue: 'ACME`12' })));
+    assert.equal(inner.split('\n')[2], 'Key: ``ACME`12``');
+    const edge = printed(await repo.run(walk('plan', { name: 'acme-thing', issue: '`ACME``12' })));
+    assert.equal(edge.split('\n')[2], 'Key: ``` `ACME``12 ```');
+  });
+
   test('a GitHub key: the third line names the number with no #', async (t) => {
     const repo = promptRepo(t);
     const prompt = printed(await repo.run(walk('review-plan', { name: 'lets-go-story', issue: '152' })));

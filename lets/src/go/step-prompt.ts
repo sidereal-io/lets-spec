@@ -150,9 +150,20 @@ function walkHead(step: keyof typeof SKILL, value: (flag: StepPromptFlag) => str
   const issue = value('issue');
   return [
     // The key alone, with no #, so the step can run lets backlog with it.
-    `You run one step of a lets-go run: ${step}, for the change ${name}.\n${changeLine(value, flow)}\nKey: \`${issue}\``,
+    `You run one step of a lets-go run: ${step}, for the change ${name}.\n${changeLine(value, flow)}\nKey: ${codeSpan(issue)}`,
     `## What to run\n\nInvoke the \`${SKILL[step]}\` skill for the change \`${name}\`, for issue #${issue}, and stop where it stops.`,
   ];
+}
+
+// A Markdown code span that holds text whole, as in CommonMark. A key is
+// opaque and may hold backticks, so the fence is one backtick longer than
+// the longest run in it. A space pads a key that starts or ends with a
+// backtick; CommonMark strips that one space from each side.
+function codeSpan(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
 }
 
 // The second line of a walk step's prompt and of the story prompt. It names
