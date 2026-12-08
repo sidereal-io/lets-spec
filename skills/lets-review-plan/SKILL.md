@@ -361,7 +361,10 @@ commits, and does not count a line in any other form.
    change.** Number the fix items from 1, in the order of the **Required
    changes** list. Write each as
    `1. Fixed in <commit>: finding <n>, <what changed>`, with the colon
-   straight after the commit. Name the finding or findings that the
+   straight after the commit. `<commit>` is the commit's hash as git
+   prints it, 4 to 40 lowercase hexadecimal characters, as plain text
+   with no backticks: `Fixed in 704b1a5:`, not ``Fixed in `704b1a5`:``.
+   Name the finding or findings that the
    required change fixes. When one commit makes several required changes,
    write one fix item for each, and name that commit in each.
 2. **After the fix items, one rebuttal line for each finding, or part of
@@ -496,8 +499,10 @@ round.
 Count fix items as `lets go records` does. An item is a line that starts
 with optional spaces, one or more digits, a dot and a space. A fix item is
 an item of the **Rebuttals** list whose text after the number starts
-`Fixed in <commit>:`, with the colon straight after the commit. Any other
-line counts as no fix item: a rebuttal line such as
+`Fixed in <commit>:`, with the colon straight after the commit, and
+`<commit>` 4 to 40 lowercase hexadecimal characters with no backticks.
+Any other line counts as no fix item: a hash in backticks, as in
+``1. Fixed in `704b1a5`: ...``, a rebuttal line such as
 `- Finding 5, rebutted: <the evidence>.`, a numbered rebuttal such as
 `5. Rebutted: <the evidence>.`, and a mixed item such as
 `4. Fixed in <sha> for the claim. Rebutted for the handler: ...`.
