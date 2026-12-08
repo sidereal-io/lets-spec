@@ -241,7 +241,7 @@ describe('the shape prompt', () => {
     assert.equal(first, 'You run one step of a lets-go run: shape, for an idea.');
     assert.equal(second, `Issue: none yet. The idea is: ${IDEA}. Branch: main.`);
     assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-shape` skill for the idea above, and stop where it stops.');
-    assert.ok(!prompt.includes('Schema:') && !prompt.includes('Route:'), prompt);
+    for (const text of ['Change schema:', 'Flow schema:', 'Route:']) assert.ok(!prompt.includes(text), `${text} in ${prompt}`);
   });
 
   test('for an idea whose search ran, the second line says so', async (t) => {
@@ -260,7 +260,7 @@ describe('the shape prompt', () => {
     const repo = promptRepo(t);
     for (const args of [shapeIssue, shapeIdea]) {
       const prompt = printed(await repo.run(args));
-      for (const text of ['Resume mode', 'Shape one issue', 'Discovery status: in-progress', 'Run discovery on it?', 'Schema:', 'Route:']) {
+      for (const text of ['Resume mode', 'Shape one issue', 'Discovery status: in-progress', 'Run discovery on it?', 'Change schema:', 'Flow schema:', 'Route:']) {
         assert.ok(!prompt.includes(text), `${text} in ${prompt}`);
       }
     }
