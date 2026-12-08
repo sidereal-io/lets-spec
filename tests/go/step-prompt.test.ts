@@ -97,6 +97,26 @@ describe('a walk step\'s prompt', () => {
     }
   });
 
+  test('the key on its own line: the third line names the key alone', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('plan', { name: 'acme-thing', issue: 'ACME-12' })));
+    assert.equal(prompt.split('\n')[2], 'Key: `ACME-12`');
+  });
+
+  test('a key with backticks: the third line holds it whole in one code span', async (t) => {
+    const repo = promptRepo(t);
+    const inner = printed(await repo.run(walk('plan', { name: 'acme-thing', issue: 'ACME`12' })));
+    assert.equal(inner.split('\n')[2], 'Key: ``ACME`12``');
+    const edge = printed(await repo.run(walk('plan', { name: 'acme-thing', issue: '`ACME``12' })));
+    assert.equal(edge.split('\n')[2], 'Key: ``` `ACME``12 ```');
+  });
+
+  test('a GitHub key: the third line names the number with no #', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('review-plan', { name: 'lets-go-story', issue: '152' })));
+    assert.equal(prompt.split('\n')[2], 'Key: `152`');
+  });
+
   test('a lets-minimal change on a lets-standard flow: the second line names both schemas', async (t) => {
     const repo = promptRepo(t, { config: 'schema: lets-standard\n' });
     const prompt = printed(await repo.run(walk('review-build', { schema: 'lets-minimal' })));
@@ -325,9 +345,17 @@ describe('a stacked story\'s Stack section', () => {
     const prompt = printed(await repo.run([...walk('plan', { name: 'epic-run-failures', issue: '280' }), ...stacked('279', 'epic-run-skeleton', '290')]));
     assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Writing', '## Questions', '## The report']);
     const stack = section(prompt, '## Stack');
-    for (const text of ['#279', '`--base epic-run-skeleton`', '`Stacked on #290; merge that first.`', '`Closes #280`', '`gh pr edit epic-run-failures --base epic-run-skeleton`']) {
-      assert.ok(stack.includes(text), `${text} in ${stack}`);
+    for (const text of ['#279', '`--base epic-run-skeleton`', '`Stacked on #290; merge that first.`', 'after the work item reference', '`gh pr edit epic-run-failures --base epic-run-skeleton`']) {
+      assert.ok(stack.replace(/\s+/g, ' ').includes(text), `${text} in ${stack}`);
     }
+  });
+
+  test('the section names no reference, and the command reads no backlog', async (t) => {
+    const repo = promptRepo(t);
+    const gh = standIn(repo.standIns, 'gh', []);
+    const prompt = printed(await repo.run([...walk('plan', { name: 'epic-run-failures', issue: '280' }), ...stacked('279', 'epic-run-skeleton', '290')]));
+    assert.ok(!section(prompt, '## Stack').includes('Closes'), prompt);
+    assert.deepEqual(gh.calls(), []);
   });
 
   test('the story prompt: right after ## What to run', async (t) => {

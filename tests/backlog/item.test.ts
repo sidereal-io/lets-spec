@@ -50,6 +50,7 @@ test('item reads a shaped story with its Project fields, parent and blockers', a
     parent: { key: '52', label: '#52', title: 'backlog-providers — epic', url: url(52), body: '## Shared decisions\n- D1' },
     subIssues: [],
     closedSubIssues: [],
+    reference: 'Closes #136',
   });
   assert.deepEqual(calls[1], ['issue', 'view', '136', '--json', 'number,title,body,url,state,assignees,parent,blockedBy,subIssues']);
   assert.deepEqual(calls.at(-1), ['issue', 'view', url(52), '--json', 'number,title,body']);
@@ -197,4 +198,19 @@ test('a blocker in another repository on a GitHub Enterprise host is labelled wi
     }))),
   ], [projectItem(52, { kind: 'Epic' })]), '52');
   assert.deepEqual(out.blockedBy.map((b: { label: string }) => b.label), ['acme/lib#7', '#6']);
+});
+
+test('item returns the work item reference of an issue of this repository', async (t) => {
+  // item checks that the exit code is 0.
+  const { out } = await item(t, rows([view(261, json(issue(261)))], [projectItem(261, { kind: 'Story' })]), '261');
+  assert.equal(out.label, '#261');
+  assert.equal(out.reference, 'Closes #261');
+});
+
+test('item returns the work item reference of an issue whose URL names another repository', async (t) => {
+  const { out } = await item(t, rows([
+    view(12, json(issue(12, { url: 'https://github.com/acme/lib/issues/12' }))),
+  ], [projectItem(12, { kind: 'Story' })]), '12');
+  assert.equal(out.label, 'acme/lib#12');
+  assert.equal(out.reference, 'Closes acme/lib#12');
 });

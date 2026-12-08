@@ -275,7 +275,7 @@ function adapterFor(execFile: ExecFile, cwd: string): Adapter {
     if (result.code !== 0) throw new Error(result.stderr || 'acme-jira failed');
   };
   return {
-    readItem: (key) => read(['issue', 'view', key]),
+    readItem: async (key) => ({ ...(await read(['issue', 'view', key])), reference: `Refs ${key}` }),
     assignSelf: (key) => write(['issue', 'assign', key, '--me']),
     async complete(key) {
       // A failed read of whether the item is done throws with a code, from read.
@@ -430,6 +430,17 @@ A plugin keeps these rules:
     `complete` does: an error with a code when its read of whether the
     item is closed fails, and a plain `Error` when the close fails or
     times out.
+- **`readItem` gives each item's work item reference.** Under
+  `apiVersion` 1, the item `readItem` returns holds `reference`: the
+  whole line a pull request's description holds to name the item,
+  written as your backend expects to find it there, with the closing
+  word when your backend uses one, such as `Refs ACME-12`. It is
+  required. `lets backlog item` prints it, and the skills copy it
+  unchanged into the pull request; `lets` writes no reference of its
+  own. It must not be empty, have white space at either end, or hold a
+  line break. A plugin written before this field fails every command
+  that reads an item with `error: backend-failed`, and the message names
+  `readItem` and `reference`.
 - **Say when a write may have happened.** `lets` passes the message on as
   it is, so when a write times out, say in the message that it may have
   happened, as the example does.
@@ -483,7 +494,9 @@ export fails the checks, such as one with an empty `description`, is
 `error: unknown-backlog-provider`. `lets` then checks every value the
 plugin returns against the declaration file. Every key must not be
 empty, have no white space at either end, and hold no comma and no NUL
-character, so it can be passed back. Each claim ID is a safe integer that
+character, so it can be passed back. Every item's `reference` must not
+be empty, have no white space at either end, and hold no line break, so
+it can be copied as one line. Each claim ID is a safe integer that
 no other claim in the answer shares. Each candidate keeps the meaning that
 the declaration file gives `free`, `mine` and `blockers`. Each time in a
 thread is an ISO 8601 date and time with a time zone. A value that

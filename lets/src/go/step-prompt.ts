@@ -53,7 +53,7 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     const step = checkedStep(options);
     const value = (flag: StepPromptFlag) => options[flag] as string;
     const stack = STACK.every((flag) => options[flag] !== undefined)
-      ? stackSection(value('name'), value('issue'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
+      ? stackSection(value('name'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
       : null;
     const root = await repoRoot(deps);
     let prompt: string;
@@ -149,9 +149,21 @@ function walkHead(step: keyof typeof SKILL, value: (flag: StepPromptFlag) => str
   const name = value('name');
   const issue = value('issue');
   return [
-    `You run one step of a lets-go run: ${step}, for the change ${name}.\n${changeLine(value, flow)}`,
+    // The key alone, with no #, so the step can run lets backlog with it.
+    `You run one step of a lets-go run: ${step}, for the change ${name}.\n${changeLine(value, flow)}\nKey: ${codeSpan(issue)}`,
     `## What to run\n\nInvoke the \`${SKILL[step]}\` skill for the change \`${name}\`, for issue #${issue}, and stop where it stops.`,
   ];
+}
+
+// A Markdown code span that holds text whole, as in CommonMark. A key is
+// opaque and may hold backticks, so the fence is one backtick longer than
+// the longest run in it. A space pads a key that starts or ends with a
+// backtick; CommonMark strips that one space from each side.
+function codeSpan(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
 }
 
 // The second line of a walk step's prompt and of the story prompt. It names
@@ -207,15 +219,17 @@ this session: nobody here can answer.`, STORY_REPORT);
 }
 
 // The one copy of ## Stack, for every step of a stacked story and its
-// story prompt, so a step resumed after needs-input still sees it.
-function stackSection(name: string, issue: string, blocker: string, branch: string, pr: string): string {
+// story prompt, so a step resumed after needs-input still sees it. It names
+// no work item reference: the backlog provider writes that line, and this
+// command reads no backlog.
+function stackSection(name: string, blocker: string, branch: string, pr: string): string {
   return `## Stack
 
 This change is stacked on #${blocker}: its branch starts from
 \`${branch}\`, the branch of pull request #${pr}. Open the
 draft pull request with \`--base ${branch}\`, and put the line
 \`Stacked on #${pr}; merge that first.\` on its own line after
-\`Closes #${issue}\` in its description. If the pull request exists with
+the work item reference in its description. If the pull request exists with
 another base, fix it with \`gh pr edit ${name} --base ${branch}\`.`;
 }
 

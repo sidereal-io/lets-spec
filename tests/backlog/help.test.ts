@@ -171,3 +171,10 @@ test('lets backlog --help lists supersede and its results', async (t) => {
   assert.match(stdout, /^ {2}supersede <i> --by <m> --reason <text>\n +\{ result: closed \} \| \{ result: failed, write: close, message \}$/m);
   assert.match(stdout.replace(/\s+/g, ' '), /Superseded by <label of m>: <text>\. The reason is one line\. A closed issue gets no write, however it was closed\./);
 });
+
+test('lets backlog --help names reference on the item <i> line', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const line = /^ {2}item <i> +\{[^}]*\}/m.exec(stdout);
+  assert.ok(line, stdout);
+  assert.match(line[0], /\breference\b/);
+});

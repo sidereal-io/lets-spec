@@ -124,6 +124,14 @@ export type Item = {
   blockedBy: (Related & { state: 'OPEN' | 'CLOSED' })[];
   parent: (Related & { body: string }) | null;
   subIssues: (Related & { state: 'OPEN' | 'CLOSED' })[];
+  // The item's work item reference: the whole line a pull request's
+  // description holds to name the item, written as the backend expects to
+  // find it there, with the closing word when the backend uses one, such
+  // as 'Closes #261' on GitHub or 'Refs ACME-12'. lets copies it unchanged
+  // into the pull request and writes no reference of its own. lets checks
+  // that it is not empty, has no white space at either end and holds no
+  // line break.
+  reference: string;
 };
 
 // A discovery parent: an open item that carries the discovery-parent mark,

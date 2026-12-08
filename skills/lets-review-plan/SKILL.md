@@ -432,8 +432,8 @@ to the end of the body.
 
 Replace only that span. When there is no section, add it at the end.
 
-Keep the rest of the body, such as `Closes #<n>` and a **Code review**
-section. Write the body back with `gh pr edit --body-file`.
+Keep the rest of the body, such as the work item reference and a **Code
+review** section. Write the body back with `gh pr edit --body-file`.
 
 The section has this shape. `<sha>` is the commit you reviewed. The verdict
 line starts `- **Verdict:** `, so a later check can read it.

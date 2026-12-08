@@ -76,6 +76,12 @@ product's map is `openspec/discovery/<product>.md`, and the root map,
 
 An epic, story, bug or chore stored in a backlog.
 
+## Work item reference
+
+The line a pull request's description holds to name its work item, as the
+backlog provider writes it, such as `Closes #261` on GitHub. It is not the
+plugin contract's `Ref` type, which holds an issue's key, label and title.
+
 ## Packet
 
 The body of a work item, written to the `lets-shape` template for its Kind.

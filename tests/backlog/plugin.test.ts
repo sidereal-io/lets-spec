@@ -720,3 +720,40 @@ test('a compareKeys that puts a listed key level with the cursor is backend-fail
   const p = withPlugin(t, { issues: [listed('acme-100')], compare: { ignoreCase: true } });
   await failsWith(p, ['list', '--after', 'ACME-100'], 'backend-failed', ['./jira.mjs', 'compareKeys', 'ACME-100', 'acme-100']);
 });
+
+// An item valid in every field but the work item reference, which it lacks.
+function itemWithoutReference(key: string): Record<string, unknown> {
+  const { reference: _, ...rest } = item(key);
+  return rest;
+}
+
+test('a plugin written before the reference is backend-failed on item, naming the module, readItem and reference', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': itemWithoutReference('ACME-12') } });
+  await failsWith(p, ['item', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'readItem', 'reference']);
+});
+
+test('waves reads the item too, and is backend-failed on an item with no reference, naming readItem and reference', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': itemWithoutReference('ACME-12') } });
+  await failsWith(p, ['waves', '--only', 'ACME-12'], 'backend-failed', ['readItem', 'reference']);
+});
+
+for (const [name, value] of [
+  ['with a line break', 'Refs ACME-12\nmore'],
+  ['with a carriage return', 'Refs ACME-12\rmore'],
+  ['that is empty', ''],
+  ['with white space at its start', ' Refs ACME-12'],
+  ['with white space at its end', 'Refs ACME-12 '],
+  ['that is not a string', 12],
+] as const) {
+  test(`a reference ${name} is backend-failed, naming reference`, async (t) => {
+    const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { reference: value }) } });
+    await failsWith(p, ['item', 'ACME-12'], 'backend-failed', ['./jira.mjs', 'readItem', 'reference']);
+  });
+}
+
+test('item returns a plugin\'s reference unchanged', async (t) => {
+  const p = withPlugin(t, { items: { 'ACME-12': item('ACME-12', { reference: 'Refs ACME-12' }) } });
+  const result = await p.lets('item', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.equal(p.json(result).reference, 'Refs ACME-12');
+});
