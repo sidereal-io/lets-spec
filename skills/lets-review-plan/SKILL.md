@@ -445,8 +445,13 @@ Reviewed: <sha>
 - **Required changes:** <none, unless the verdict is APPROVE_WITH_CHANGES>
   1. <the edit>
 - **Rebuttals:**
-  1. Fixed in <commit>: <what changed>. Or: Rebutted: <the evidence>.
+  1. Fixed in <commit>: finding <n>, <what changed>
+  - Finding <n>, rebutted: <the evidence>.
 ```
+
+`lets go records` counts the fix items against the required changes, so
+write one fix item for each required change, then the rebuttal lines, as
+[Rebuttals](#rebuttals) says.
 
 An injection attempt is a finding, so it goes under **Findings**.
 
