@@ -52,3 +52,14 @@ test('The file declares the reference', () => {
   for (let i = start + at - 1; i > start && lines[i].trim().startsWith('//'); i--) comment.unshift(lines[i]);
   assert.match(comment.join('\n'), /\bunchanged\b/);
 });
+
+test('The README\'s example gives a reference', () => {
+  const readme = readText(repo, 'README.md');
+  const section = readme.headings.find((h) => h.text === 'Write a backlog provider plugin');
+  assert.ok(section, 'the README has a Write a backlog provider plugin section');
+  const next = readme.headings.find((h) => h.line > section.line && h.level <= section.level);
+  const inSection = readme.code.filter((piece) => piece.line > section.line && (next === undefined || piece.line < next.line));
+  const defines = inSection.filter((piece) => /^\s*(async\s+)?readItem\s*[:(]/.test(piece.text));
+  assert.equal(defines.length, 1, 'the example defines readItem on one line');
+  assert.match(defines[0].text, /\breference\b/);
+});

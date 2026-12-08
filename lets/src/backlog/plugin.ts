@@ -215,6 +215,16 @@ const key: Check<string> = (value, at) => {
   return text;
 };
 const state = oneOf('OPEN', 'CLOSED');
+// A work item reference lets can copy into a pull request's description as
+// one line: not empty, with no white space at either end, and with no line
+// break.
+const reference: Check<string> = (value, at) => {
+  const text = string(value, at);
+  if (text === '') throw fault(at, 'a reference that is not empty', value);
+  if (text !== text.trim()) throw fault(at, 'a reference with no white space at either end', value);
+  if (/[\n\r]/.test(text)) throw fault(at, 'a reference that holds no line break', value);
+  return text;
+};
 const CREATE_PARTS: CreatePart[] = ['add', 'kind', 'priority', 'size', 'parent', 'blocked-by'];
 
 const refShape = { key, label: string, title: string };
@@ -252,7 +262,7 @@ const ITEM = object<Item>({
   blockedBy: list(object<Related & { state: 'OPEN' | 'CLOSED' }>({ ...relatedShape, state })),
   parent: nullable(object<Related & { body: string }>({ ...relatedShape, body: string })),
   subIssues: list(object<Related & { state: 'OPEN' | 'CLOSED' }>({ ...relatedShape, state })),
-  reference: string,
+  reference,
 });
 const CLAIM = object<Claim>({ id: safeInteger, login: string, token: string });
 // The claims of one answer, no two with the same id.
