@@ -418,7 +418,8 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
       const itself = named(raw.number as number, raw.url);
       return {
         ...itself,
-        // GitHub closes the issue when the pull request that holds this line merges.
+        // GitHub closes the issue when the pull request that holds this line
+        // merges into the default branch.
         reference: `Closes ${itself.label}`,
         title: raw.title as string,
         body: raw.body as string,

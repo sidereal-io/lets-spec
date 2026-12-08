@@ -12,7 +12,7 @@ description: Architecture decision record (ADR) for having each backlog provider
 
 ## Context
 
-Every pull request that a lets-go run opens holds one line that names its work item, so the backlog can link the two and later close the item. On GitHub that line is `Closes #<n>`, and GitHub closes the issue when the pull request merges. Other backlog providers expect other lines: a closing word that differs, such as `Fixes`, the key with no word at all, or a key form like `AB#123`, and some need data from the backend to write it. The skills reach the backlog only through `lets backlog`, and an adapter there holds only what differs between backends. The project calls this line the work item reference. Lets cannot know every provider's form, and the skills must not guess it.
+Every pull request that a lets-go run opens holds one line that names its work item, so the backlog can link the two and later close the item. On GitHub that line is `Closes #<n>`, and GitHub closes the issue when the pull request merges into the default branch. Other backlog providers expect other lines: a closing word that differs, such as `Fixes`, the key with no word at all, or a key form like `AB#123`, and some need data from the backend to write it. The skills reach the backlog only through `lets backlog`, and an adapter there holds only what differs between backends. The project calls this line the work item reference. Lets cannot know every provider's form, and the skills must not guess it.
 
 ## Decision
 
