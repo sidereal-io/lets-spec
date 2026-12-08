@@ -107,7 +107,7 @@ When `backlog.<section>` exists, is not null and is not a mapping, what happens 
 
 D5 says the check fails when the variable is unset. D6 lists only a wrong type and an unset required setting as failures for every command. This design reads them together:
 
-- an absent or empty variable is a fault in `faults`, not only in `unknown`;
+- an absent or empty variable is a fault in `faults`, not only in `unknown`. A variable is set only when `Object.hasOwn(deps.env, name)` and its value is a string that is not empty, because `deps.env` is `process.env`, which answers an inherited name such as `constructor` with a function;
 - so `ready`, `claim` and the other commands fail with `bad-backlog-settings` before `create`, as `--check` does.
 
 The reason: the check says whether the commands will work. A plugin that gets an empty token would otherwise fail later, with a backend error that does not name the variable. A plugin whose backend works without a token can declare the setting as a `string` and read the environment itself. This reading is recorded here for the plan review, because the ledger does not state it outright.
@@ -151,7 +151,7 @@ The `projects` of a `several-backlogs` error, and every field of a success, are 
 
 `settings` is a new subcommand whose action sets `answer`, so it runs no adapter, and no `gh` command for GitHub. The *lets-backlog* delta adds it beside `key` to the commands that read no Project.
 
-The adapter build in `run` calls `resolveSettings` right before `provider.create`, after the keys parse. So a typed key that is not the provider's still returns `not-found` first, and a usage error still exits 2.
+The adapter build in `run` calls `resolveSettings` right before `provider.create`, after `typed` and `refs` parse. So a key that a command takes as its argument, or in an option such as `--parent` or `--after`, still returns `not-found` first when it is not the provider's, and a usage error still exits 2. `waves --only` parses its keys inside `work`, after the build, so there a settings fault comes first, as an error from `create` does today.
 
 `key`, `--help` and a plugin's `unmarked` never reach that line, so a bad setting does not stop them (D6).
 
