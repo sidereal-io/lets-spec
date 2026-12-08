@@ -14,7 +14,7 @@
 
 ## 3. Integration [depends-on: 1, 2]
 
-- [ ] 3.1 [medium] Every requirement in this change's specs has a black-box test in `tests/go/records.test.ts`, a string in `tests/contracts/review-plan-rule.test.ts`, or skill text a reviewer can find; the strings the code reads match the words of both skills; ADR-038 matches what was built; and the project's three checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 3.1 [medium] Every requirement in this change's specs has a black-box test in `tests/go/records.test.ts`, a string in `tests/contracts/review-plan-rule.test.ts`, or skill text a reviewer can find; the strings the code reads match the words of both skills; ADR-038 matches what was built; and the project's three checks pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test passed, 1300 tests; nix flake check passed; mise run check passed, 26 items; each go-records scenario has a test in tests/go/records.test.ts, each delegate-review requirement has skill text and contract strings; ADR-038 matches)
 
 ## Deviations Ledger
 
