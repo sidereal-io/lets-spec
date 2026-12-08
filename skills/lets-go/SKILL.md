@@ -1177,16 +1177,29 @@ return to the part that ran it, with the result.
 
    In an epic run, create the branch and the story's worktree together,
    so that the epic run's own checkout stays where it is. The worktree
-   is `<path>`:
+   is `<path>`. When the epic run started on the default branch itself,
+   create them off `<default>`:
 
    ```bash
    git worktree add -b <name> .workspace/lets-go/worktrees/<name> <default>
    ```
 
+   When it started in a checkout at the default branch on a branch of
+   its own, create them off `<start>`, with no upstream, for the same
+   reasons as above:
+
+   ```bash
+   git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> <start>
+   ```
+
+   Use the same `<start>` for every story this creates, in every wave,
+   even after a fetch has moved `origin/<default>`.
+
    For a story that
    [Stack the story](references/epic-run.md#stack-the-story) stacked,
-   create them off the blocker's branch instead, with no upstream, so
-   that a later plain `git push` never pushes to the blocker's branch:
+   wherever the epic run started, create them off the blocker's branch
+   instead, with no upstream, so that a later plain `git push` never
+   pushes to the blocker's branch:
 
    ```bash
    git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> origin/<blocker-branch>
