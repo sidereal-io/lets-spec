@@ -296,10 +296,22 @@ Review again when any of these is true:
    - this change's archive commit, which moves the change folder into
      `openspec/changes/archive/` and whose only changes outside
      `openspec/changes/` are merges into `openspec/specs/` that match its
-     delta specs as they stood at `<head-sha>`.
+     delta specs as the archive commit's parent holds them.
 
    `git log --oneline <head-sha>..HEAD -- . ':(exclude)openspec/changes/'`
    lists the commits to check.
+
+   The delta specs in the archive commit's parent count only when each
+   commit after `<head-sha>` that changed a delta spec is a fix that an
+   item of the **Code review** section names in the form
+   `CONFIRMED. Fixed in <commit>:`, and `git show` shows that it touches
+   nothing but what its finding names. Otherwise review again. With no
+   such commit, the parent holds the delta specs as they stood at
+   `<head-sha>`. This command lists those commits:
+
+   ```bash
+   git log --oneline <head-sha>..<archive-sha>^ -- 'openspec/changes/<name>/specs/'
+   ```
 4. The pull request's base no longer contains the reviewed base. Find the
    current base with `gh pr view --json baseRefName`, run `git fetch origin <current-base>`, then `git merge-base --is-ancestor <base-sha> origin/<current-base>`. When it fails, commits the reviewer saw as merged
    are now in the pull request, unreviewed.
