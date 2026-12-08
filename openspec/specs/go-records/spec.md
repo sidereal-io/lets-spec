@@ -233,7 +233,7 @@ A fix is a commit that a fix item names and that changes only paths under `opens
 - An item of a list is a line that starts with optional spaces, one or more digits, a dot and a space. The **Required changes** list holds the items after the line that starts `- **Required changes:**`, up to the next line that starts `- **`, or the end of the section. The **Rebuttals** list holds the items after the line that starts `- **Rebuttals:**`, in the same way.
 - A fix item is an item of the **Rebuttals** list whose text after the number starts `Fixed in `, then 4 to 40 hexadecimal characters, then `:`. It names the commit that git finds by those characters.
 
-The command SHALL not judge whether a fix's diff makes the required change. The review plan step judged that when it wrote the rebuttal. Nor SHALL it match a fix item to a required change by number: the template numbers rebuttals by finding.
+The command SHALL not judge whether a fix's diff makes the required change. The review plan step judged that when it wrote the rebuttal. Nor SHALL it match a fix item to a required change by number. The `lets-review-plan` skill numbers fix items by required change, but a **Plan review** section written before it did may number rebuttals by finding, and the count reads both the same way. A line of the **Rebuttals** list that is not an item, such as `- Finding 5, rebutted: out of scope for the story.`, SHALL count as no item and SHALL not end the list.
 
 #### Scenario: A lets-minimal change
 - **WHEN** `openspec/changes/lets-go-chore/.openspec.yaml` says `schema: lets-minimal`, and the branch has no pull request
@@ -282,6 +282,14 @@ The command SHALL not judge whether a fix's diff makes the required change. The 
 #### Scenario: A fix from before the review
 - **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, and its one fix item names a commit that is an ancestor of `1e0c374`
 - **THEN** `done` maps `review-plan` to `false`, because rule 4's `git log` does not list it
+
+#### Scenario: One commit makes every required change
+- **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, its **Required changes** list holds three items, its **Rebuttals** list holds `1. Fixed in cfd377e8: finding 1, ...`, `2. Fixed in cfd377e8: finding 2, ...`, `3. Fixed in cfd377e8: finding 4, ...` and then the line `- Finding 3, rebutted: out of scope for the story.`, and commit `cfd377e8`, after `1e0c374`, changes only `openspec/changes/lets-go-chore/design.md`
+- **THEN** `done` maps `review-plan` to `true`
+
+#### Scenario: A mixed item is not a fix item
+- **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, its **Required changes** list holds two items, its **Rebuttals** list holds `1. Fixed in cfd377e8: finding 1, ...` and `2. Fixed in cfd377e8 for the claim. Rebutted for the handler: ...`, and commit `cfd377e8`, after `1e0c374`, changes only `openspec/changes/lets-go-chore/design.md`
+- **THEN** `done` maps `review-plan` to `false`, because the second item has no `:` straight after the commit and is not a fix item
 
 ### Requirement: The disagreements key lists the records that disagree
 The `disagreements` key SHALL hold a list with one entry for each row below that matches, in this order, and SHALL be `[]` when none matches. Each entry SHALL be an object with two keys, in this order: `row`, the row's name, and `found`, a string that says what the command found. Where `found` names several things, it SHALL join them with `, `.
