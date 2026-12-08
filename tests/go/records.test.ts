@@ -442,6 +442,10 @@ describe('review-plan record', () => {
 const reviewBody = (sha: string, verdict: string, ...lines: string[]) => ['Closes #268', '', '## Plan review', '', `Reviewed: ${sha}`, '',
   '- **Reviewer:** codex/gpt-5, fresh session, independent: yes', `- **Verdict:** ${verdict}`, ...lines, '', '## Code review', '', 'Pending.', ''].join('\n');
 
+/** Like `reviewBody`, but the `## Code review` section holds `codeReview` in place of `Pending.`. */
+const withCodeReview = (codeReview: string[], sha: string, verdict: string, ...lines: string[]) =>
+  reviewBody(sha, verdict, ...lines).replace('## Code review\n\nPending.\n', ['## Code review', '', ...codeReview, ''].join('\n'));
+
 /**
  * A repository whose change, on `schema`, was planned in one commit that
  * added its .openspec.yaml, design.md and tasks.md, with the change state
@@ -576,6 +580,23 @@ describe('review plan answer', () => {
     r.commit('docs: rework the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-11-04');
     r.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
     r.answer([pr(167, reviewBody(sha, 'REVISE'))]);
+    assert.equal(await reviewPlanDone(r), true);
+  });
+});
+
+describe('code review fixes', () => {
+  test('a code review fix to a delta spec: true when the item names the only later plan commit', async (t) => {
+    const { r, sha } = reviewed(t);
+    r.commit('feat: a', { 'lets/src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-04');
+    const fix = r.commit('fix: assert the exit code', { [`${CHANGE}/specs/go-records/spec.md`]: 's2\n' }, '2026-11-05');
+    r.answer([pr(167, withCodeReview([`1. CONFIRMED. Fixed in ${fix}: the scenario asserts the exit code.`], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), true);
+  });
+
+  test('a code review fix that changes code and the plan: true, whatever paths it changes', async (t) => {
+    const { r, sha } = reviewed(t);
+    const fix = r.commit('fix: read the section', { 'lets/src/go/records.ts': 'x\n', [`${CHANGE}/design.md`]: 'd2\n' }, '2026-11-04');
+    r.answer([pr(167, withCodeReview(['1. REFUTED. Not a defect.', `2. CONFIRMED. Fixed in ${fix}: records.ts reads the section.`], sha, 'APPROVE'))]);
     assert.equal(await reviewPlanDone(r), true);
   });
 });
