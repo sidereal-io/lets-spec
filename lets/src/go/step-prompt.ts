@@ -11,6 +11,7 @@ import { guarded } from '../delegate/guarded.ts';
 import { INTENTS, type Intent } from '../delegate/intents.ts';
 import type { Deps } from '../io.ts';
 import { EXIT, UsageError } from '../resolvers/kit/errors.ts';
+import { schemaOf } from '../sync/config.ts';
 import { SKILLS_DST } from '../sync/release.ts';
 
 export const PLAIN_LANGUAGE = join(SKILLS_DST, 'lets-shape', 'references', 'plain-language.md');
@@ -112,14 +113,15 @@ async function repoRoot(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string> {
 }
 
 // The flow's schema: the value of the first schema: line of openspec/config.yaml.
-// Read as lets-go and lets go records read it, not as YAML, so they agree on it.
+// Read line by line, as lets sync reads it, so an empty schema: line never
+// takes the next line's text as the schema.
 function flowSchema(root: string, deps: Pick<Deps, 'io'>): string {
   const path = join(root, FLOW_CONFIG);
   if (!deps.io.exists(path)) throw new UsageError(`${path} is missing, so the flow's schema is unknown. Run lets go step-prompt in a repository that uses OpenSpec.`);
   const text = deps.io.readFile(path);
   if (text === null) throw new UsageError(`could not read ${path}, so the flow's schema is unknown.`);
-  const schema = /^schema:\s*(\S+)/m.exec(text)?.[1];
-  if (schema === undefined) throw new UsageError(`${path} holds no schema: line, so the flow's schema is unknown. Add one, such as schema: lets-standard.`);
+  const schema = schemaOf(text);
+  if (schema === null) throw new UsageError(`${path} holds no schema: line with a value, so the flow's schema is unknown. Add one, such as schema: lets-standard.`);
   return schema;
 }
 

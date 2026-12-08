@@ -168,6 +168,13 @@ describe('the flow\'s schema', () => {
     const repo = promptRepo(t, { config: 'context: |\n  schema: indented, so not a schema line\n' });
     rejected(await repo.run(walk('plan')), CONFIG);
   });
+
+  test('an empty schema: line, or one with only a comment, names no schema: it exits 2 and names the file', async (t) => {
+    for (const config of ['schema:\ncontext: |\n  x\n', 'schema: # todo\n']) {
+      const repo = promptRepo(t, { config });
+      rejected(await repo.run(walk('plan')), CONFIG);
+    }
+  });
 });
 
 describe('how the step asks and reports', () => {
