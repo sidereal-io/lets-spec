@@ -25,3 +25,113 @@ Design.md's Decisions 1 to 8 give the approach, and brainstorm.md's D9 to D16 th
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
+
+### 2026-12-08: small departures
+
+- `checkDeclared` takes a third argument, the names of the backlog providers this release ships, so it can refuse them; design Decision 1 gives it two. `checkPluginExport` takes the same list.
+- `loadPlugin` returns `{ provider, section }`, so `selectProvider` learns the plugin's `name` without a `name` field on lets's own `Provider` type.
+- When `backlog.<name>` is neither null nor a mapping and the provider declares settings, the section's one fault stands in for every fault of its settings, an unset secret variable included, not only for a required setting's. The spec's scenario asks for exactly one fault; this keeps that true when a secret's default variable is also unset.
+- An error that is not lets backlog's own, once settings are resolved, prints its message as `The backlog provider <value of backlog.provider> failed: <first line>`.
+- `tests/backlog/declaration.test.ts` is new. No test read the declaration file's comments before, so the scenarios in which a reader reads the file had none.
+
+### Coverage: each scenario and its test
+
+Files: `settings` is `tests/backlog/settings.test.ts`, `run settings` is `tests/lets/backlog/settings.test.ts`, `declaration` is `tests/backlog/declaration.test.ts`, `plugin` is `tests/backlog/plugin.test.ts`, `help` is `tests/backlog/help.test.ts`, `shared` is `tests/backlog/shared.test.ts`.
+
+*backlog-provider-plugins*
+
+| Scenario | Test |
+|---|---|
+| A plugin that throws while it loads | plugin: "a plugin that throws while it loads is unknown-backlog-provider, …" |
+| No default export | plugin: "a plugin that has no default export is unknown-backlog-provider, …" |
+| An unsupported apiVersion | plugin: "a plugin's unsupported apiVersion names the value found and the one this release supports" |
+| A missing or wrong field | plugin: "a plugin that has no create / has apiVersion "1" / has an empty description is unknown-backlog-provider, …" |
+| No compareKeys | plugin: "a plugin that has no compareKeys is unknown-backlog-provider, …" |
+| Settings without a name | settings: "Settings without a name: …" |
+| A shipped provider's name | settings: "A shipped provider's name: github or provider beside settings …" |
+| A bad setting declaration | settings: "A bad setting declaration: a type of number, or an integer default of "50", …" |
+| A name without settings | settings: "A name without settings: "Jira Server" or github, …" |
+| A plugin with neither field | settings: "A plugin with neither field serves ready" |
+| A plugin finds several backlogs | plugin: "a plugin that finds several backlogs keeps the projects, …" |
+| A several-backlogs error with no projects | plugin: "a several-backlogs error with no projects is backend-failed, …" |
+| A read reports not-found | plugin: "a read that throws not-found keeps its code and message" |
+| A read throws a plain error | plugin: "a read that throws a plain error is backend-failed, …" |
+| A write throws a plain error | plugin: "a write that throws a plain error is a failed write" |
+| A write throws an error with a code after the claim is posted | plugin: "a write that throws an error with a code after the claim is posted …" |
+| complete cannot read whether the item is done | plugin: "complete that cannot read whether the item is done is that error" |
+| complete cannot close the item | plugin: "complete that cannot close the item is a failed write" |
+| complete's close times out | plugin: "complete whose close times out through lets's execFile …" |
+| The tarball holds the file | `nix flake check`, the release folder check in `flake.nix`; declaration: "The file has no import and no reference line, …" |
+| A plugin written against the file | plugin: "a plugin path in the repository's lets config is found from .lets/, …", with the fake plugin typed against the file |
+| The file marks the comment methods optional | declaration: "The file marks the comment methods optional, …" |
+| The file declares the discovery methods | declaration: "The file declares the discovery methods, with no ?" |
+| The file declares compareKeys | declaration: "The file declares compareKeys, …" |
+| The file says which association to give | declaration: "The file says which association to give" |
+| The file declares settings | declaration: "The file declares settings: name?, settings?, …" |
+| An existing plugin still type-checks | `tsc --noEmit` over `tests/backlog/fixtures/two-parameter-plugin.ts` |
+
+*backlog-provider-settings*
+
+| Scenario | Test |
+|---|---|
+| The repository overrides one setting | settings: "The repository overrides one setting: …"; the `from` of each in "Defaults and overrides: …" |
+| The repository's value wins | settings: "The repository's value wins" |
+| A null in the repository's lets config keeps the user's value | settings: "A null in the repository's lets config keeps the user's value" |
+| No file sets a setting | settings: "No file sets a setting: create receives the default" |
+| A null section in the repository's lets config | settings: "A null section in the repository's lets config: settings --check prints …"; "A null section, or a null key, counts as unset, …" |
+| A null unknown key in the repository's lets config | settings: "A null unknown key in the repository's lets config: settings --check reports no fault, …" |
+| Another provider's settings are ignored | settings: "Another provider's settings are ignored"; "Another provider's settings are ignored by settings --check, and GitHub still reads its Project" |
+| A string for an integer | settings: "A string for an integer: …" |
+| A string for a boolean | settings: "A string for a boolean: …" |
+| A secret that is not a variable name | settings: "A secret that is not a variable name: …" |
+| A list that holds itself | settings: "A list that holds itself: one fault …" |
+| A number that is not finite | settings: "A number that is not finite: a fault naming integer and .nan, …" |
+| A number that is not finite for a secret | settings: "A number that is not finite for a secret: settings --check …" |
+| The provider's section is not a mapping | settings: "The provider's section is not a mapping: exactly one fault, …" |
+| A required setting nobody set | settings: "A required setting nobody set: …" |
+| A required setting that is set | settings: "A required setting that is set: ready calls create with its url" |
+| The default variable is set | settings: "The default variable is set: …" |
+| The config names another variable | settings: "The config names another variable: …" |
+| The variable is unset | settings: "The variable is unset: claim fails with a fault naming JIRA_TOKEN, …" |
+| A variable name the environment only inherits | settings: "A variable name the environment only inherits: settings --check names constructor …" |
+| A plugin's error holds the secret | settings: "A plugin's error holds the secret: …" |
+| create throws the secret | settings: "create throws the secret: …" |
+| Two secrets that overlap | settings: "Two secrets that overlap: …"; run settings: "redact replaces every form of every secret, …" and "redact leaves no form of any secret in what it returns" |
+| A failed write holds the secret | settings: "A failed write holds the secret: …" |
+| A failed close holds the secret | settings: "A failed close holds the secret: …" |
+| A secret with a line break | settings: "A secret with a line break: …" |
+| An escaped secret | settings: "An escaped secret: …" |
+| An error that is not lets backlog's own | run settings: "An error that is not lets backlog's own: …" |
+| A short secret leaves a key alone | settings: "A short secret leaves a key alone: …" |
+| A secret with no default | settings: "A secret with no default: a fault that says it is required" |
+| create receives every declared setting | settings: "create receives every declared setting, as a frozen object" |
+| A plugin without settings | settings: "A plugin without settings: create receives an empty object, …" |
+| Several faults | settings: "Several faults: url, then page_size, …" |
+| key still answers | settings: "key still answers" |
+| The help still answers | settings: "The help still answers" |
+| A usage error stays a usage error | settings: "A usage error stays a usage error" |
+| An unknown key does not stop a command | settings: "An unknown key does not stop a command: …" |
+| The check reports an unknown key | settings: "The check reports an unknown key: …" |
+| Defaults and overrides | settings: "Defaults and overrides: …" |
+| A bad value is shown, not refused | settings: "A bad value is shown, not refused: …" |
+| A list is shown as null | settings: "A list is shown as null: …" |
+| A number that is not finite is shown as null | settings: "A number that is not finite is shown as null, …" |
+| A pasted token is not shown | settings: "A pasted token is not shown: …" |
+| GitHub | settings: "GitHub: settings prints {"provider":"github","settings":[]} …" |
+| A provider lets cannot use | settings: "A provider lets cannot use: …" |
+| Every fault at once | settings: "Every fault at once: …" |
+| An unknown key that holds a dot | settings: "An unknown key that holds a dot: …" |
+| No fault | settings: "No fault: settings --check prints the same object settings prints" |
+| A key under backlog.github | settings: "A key under backlog.github, or a backlog.github that is not a mapping, stops no GitHub command"; run settings: "The GitHub provider declares no settings: …" |
+| The check reports it | settings: "The GitHub check reports a key under backlog.github as its one fault" |
+| A section that is not a mapping | settings: "A key under backlog.github, or a backlog.github that is not a mapping, …"; "The GitHub check reports a backlog.github that is not a mapping …" |
+| A maintainer looks up a plugin's settings | settings: "A maintainer looks up a plugin's settings: …"; help: "lets backlog --help lists settings and settings --check and their output" |
+
+*lets-backlog*
+
+| Scenario | Test |
+|---|---|
+| A user-owned Project that links back | shared: "the Project lookup runs first, as the skills ran it" |
+| No Project | shared: "no Project is no-backlog, names lets-setup-backlog, and exits 1" |
+| Two Projects | shared: "two Projects are several-backlogs, with each title and URL, and nothing else runs" |
+| settings reads no Project | settings: "GitHub: settings prints … and runs no gh command, with no linked Project"; "A null section in the repository's lets config: settings --check …" |
