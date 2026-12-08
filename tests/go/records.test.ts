@@ -661,6 +661,26 @@ describe('required changes', () => {
     r.answer([pr(167, reviewBody(sha, AWC, ...lists(['**a** x.'], ['tasks.md task 1.2'], [`Fixed in ${fix}: task 1.2`])))]);
     assert.equal(await reviewPlanDone(r), true);
   });
+
+  // lists() numbers every rebuttal, so the unnumbered rebuttal line the
+  // skill writes after the fix items is added by hand.
+  test('one commit makes every required change: true with one fix item for each, then an unnumbered rebuttal line', async (t) => {
+    const { r, sha } = reviewed(t);
+    const fix = r.commit('docs: fix the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-11-04');
+    r.answer([pr(167, reviewBody(sha, AWC,
+      ...lists(['**a** w.', '**b** x.', '**c** y.', '**d** z.'], ['design.md decision 1', 'design.md decision 2', 'design.md decision 4'],
+        [`Fixed in ${fix}: finding 1, design.md decision 1`, `Fixed in ${fix}: finding 2, design.md decision 2`, `Fixed in ${fix}: finding 4, design.md decision 4`]),
+      '  - Finding 3, rebutted: out of scope for the story.'))]);
+    assert.equal(await reviewPlanDone(r), true);
+  });
+
+  test('a mixed item is not a fix item: false when the second item has no colon straight after the commit', async (t) => {
+    const { r, sha } = reviewed(t);
+    const fix = r.commit('docs: fix the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-11-04');
+    r.answer([pr(167, reviewBody(sha, AWC, ...lists(['**a** x.', '**b** y.'], ['design.md decision 1', 'design.md decision 2'],
+      [`Fixed in ${fix}: finding 1, design.md decision 1`, `Fixed in ${fix} for the claim. Rebutted for the handler: the spec says so.`])))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
 });
 
 describe('disagreements', () => {

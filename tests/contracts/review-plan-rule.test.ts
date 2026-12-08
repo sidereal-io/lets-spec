@@ -11,14 +11,16 @@ import { repo } from '../support/lets.ts';
 const SKILL = 'skills/lets-review-plan/SKILL.md';
 
 // Each string the code reads or applies: the section's lines and lists,
-// the fix item's form, and the two commands of rules 3 and 4.
+// the fix item's form with its colon, the unnumbered rebuttal line the
+// count skips, and the two commands of rules 3 and 4.
 const RULE = [
   '## Plan review',
   'Reviewed: ',
   '- **Verdict:** ',
   '- **Required changes:**',
   '- **Rebuttals:**',
-  'Fixed in <commit>',
+  'Fixed in <commit>:',
+  '- Finding <n>, rebutted: ',
   'git merge-base --is-ancestor <sha> HEAD',
   'git log --oneline <sha>..HEAD -- openspec/changes/<name>/ docs/decisions/',
   "':(exclude)openspec/changes/<name>/tasks.md'",
