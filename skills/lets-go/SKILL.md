@@ -1154,15 +1154,26 @@ return to the part that ran it, with the result.
      `claim-failed`. Return it now, before you create a branch, and
      undo nothing.
 4. Create a branch with the change's name off the default branch.
-   Outside an epic run, create it off `<default>` and switch this
-   checkout to it:
+   Outside an epic run, on the default branch itself, create it off
+   `<default>` and switch this checkout to it:
 
    ```bash
    git switch -c <name> <default>
    ```
 
    In a checkout at the default branch on a branch of its own, such as
-   `t3/d0dcada9`, that branch stays at the commit it started on.
+   `t3/d0dcada9`, create it off `<start>` instead, with no upstream,
+   and switch this checkout to it:
+
+   ```bash
+   git switch --no-track -c <name> <start>
+   ```
+
+   `<start>` is the commit the run checked, so the branch starts there
+   even when the local `<default>` branch is behind, or a later fetch
+   moved `origin/<default>`. With no upstream, a plain `git push` never
+   targets the default branch. The branch the run started on stays at
+   the commit it started on.
 
    In an epic run, create the branch and the story's worktree together,
    so that the epic run's own checkout stays where it is. The worktree
