@@ -20,4 +20,4 @@ The status of every record in `docs/decisions/` was checked. These in-force reco
 
 ## New Durable ADRs Created
 
-- [ADR-040: The backlog provider writes the line that names a work item in a pull request](../../../docs/decisions/ADR-040-the-backlog-provider-writes-the-work-item-reference.md)
+- [ADR-042: The backlog provider writes the line that names a work item in a pull request](../../../docs/decisions/ADR-042-the-backlog-provider-writes-the-work-item-reference.md)

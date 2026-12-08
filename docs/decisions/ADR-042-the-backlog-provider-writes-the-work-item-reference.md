@@ -1,12 +1,12 @@
 ---
-id: adr-040
+id: adr-042
 date: 2026-12-08
 status: accepted
-title: 'ADR-040: The backlog provider writes the line that names a work item in a pull request'
+title: 'ADR-042: The backlog provider writes the line that names a work item in a pull request'
 description: Architecture decision record (ADR) for having each backlog provider write the whole work item reference, the line a pull request's description holds to name its item, as a required field of the item it reads, which lets and the skills copy unchanged
 ---
 
-# ADR-040: The backlog provider writes the line that names a work item in a pull request
+# ADR-042: The backlog provider writes the line that names a work item in a pull request
 
 > Builds on [ADR-025](ADR-025-an-item-key-is-opaque.md): an item is named by an opaque key that only its backlog provider reads, and shown to people by a label the backlog provider writes.
 
