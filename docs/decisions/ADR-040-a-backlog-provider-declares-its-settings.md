@@ -16,14 +16,14 @@ A backlog provider needs settings to reach its backend: a server address, a proj
 
 ## Decision
 
-A backlog provider declares its settings in code: for each key, a type (`string`, `boolean`, `integer` or `secret`) and an optional default. A setting with no default is required. A plugin declares them in an optional `settings` field of its `apiVersion` 1 export, beside a short `name` such as `jira`. A plugin must give the `name` when it declares any setting, and lets refuses `provider` and any shipped provider's name. The lets config overrides a setting at `backlog.<name>.<key>`, in either file, layered as every other key is. lets checks the values against the declared types, and passes the settings in effect to the provider's `create` only. It checks them, and can print them, without calling the backend.
+A backlog provider declares its settings in code: for each key, a type (`string`, `boolean`, `integer` or `secret`) and an optional default. A setting with no default is required. A plugin declares them in an optional `settings` field of its `apiVersion` 1 export, beside a short `name` such as `jira`. A plugin must give the `name` when it declares any setting, and lets refuses `provider` and any shipped provider's name. lets reads `name` only when the export has a `settings` field, so a plugin written before this decision keeps working whatever its `name` holds. The lets config overrides a setting at `backlog.<name>.<key>`, in either file, layered as every other key is. lets checks the values against the declared types, and passes the settings in effect to the provider's `create` only. It checks them, and can print them, without calling the backend.
 
 ## Consequences
 
 - Easier: a plugin author writes no config code. lets reads, layers, checks and reports the settings, and names the file behind each bad value.
 - Easier: a team commits the shared settings in `.lets/config.yaml`, and a person overrides one key in their own file, as they already do for other settings.
 - Easier: `lets backlog settings` shows each setting in effect and where it came from, for every provider alike, so a maintainer can debug a setup without the backend.
-- Easier: an existing plugin keeps working, because both fields are optional and `create`'s new third argument is extra.
+- Easier: an existing plugin keeps working, because both fields are optional, `name` is read only beside `settings`, and `create`'s new third parameter is optional in the declaration file, though lets always passes it.
 - Harder: the plugin's `name` becomes a key in committed config files. A plugin that renames itself breaks every config that sets its settings.
 - Harder: lets owns the type system for settings. A provider that needs a list, an enum or a range must take a `string` and check it in `create`, until lets adds a type.
 - Harder: a later lets setting directly under `backlog` must avoid every name a plugin could take. Only `provider` is reserved today.

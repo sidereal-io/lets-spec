@@ -37,8 +37,8 @@ to the lets config file that names it, or by an npm package.
 
 ## Backlog provider setting
 
-A value a backlog provider declares, with its type and its default, that
-the lets config can override under `backlog.<name>`, one key at a time.
+A value a backlog provider declares, with its type and its default, if
+it has one, that the lets config can override under `backlog.<name>`, one key at a time.
 A secret setting holds the name of an environment variable, never the
 secret.
 

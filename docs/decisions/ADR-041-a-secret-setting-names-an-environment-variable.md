@@ -16,15 +16,17 @@ A backlog outside GitHub usually needs a credential, such as a Jira personal acc
 
 ## Decision
 
-A setting of type `secret` holds only the name of an environment variable, such as `token_env: JIRA_TOKEN`, and the provider declares a default name. lets reads the variable from its own environment and passes the variable's value to `create`, and to nothing else. lets never prints the value. `lets backlog settings` shows the variable's name and whether it is set, and a variable that is absent or empty is a fault: every command that builds the adapter stops with `bad-backlog-settings` before any backend call, and `lets backlog settings --check` reports it.
+A setting of type `secret` holds only the name of an environment variable, such as `token_env: JIRA_TOKEN`. The provider may declare a default name; a secret with no default is required, as any setting with no default is. lets reads the variable from its own environment and passes the variable's value to `create`, and to nothing else. lets never prints the value. Before a command that passed secrets prints anything, errors included, lets replaces each secret value with the variable's name in angle brackets, such as `<JIRA_TOKEN>`, so a plugin's error message that quotes the token does not leak it through lets. `lets backlog settings` shows the variable's name and whether it is set. A value in the config that is not a variable's name, such as a pasted token, is a fault that names the key and the file and never quotes the value; `settings` shows it as null. A variable that is absent or empty is a fault too: every command that builds the adapter stops with `bad-backlog-settings` before any backend call, and `lets backlog settings --check` reports it.
 
 ## Consequences
 
 - Easier: a committed `.lets/config.yaml` can name the variable for the whole team, and each person sets their own token in their shell, their secret manager or their CI.
-- Easier: the settings output and every error are safe to paste into an issue or an agent's transcript.
+- Easier: the settings output and every error are safe to paste into an issue or an agent's transcript, a plugin's error messages included.
+- Harder: a pasted token that looks like a variable's name, such as `ghp_abc123`, cannot be told apart from one, so `lets backlog settings` shows it. The variable it names is then unset, so the check fails and points at the key.
 - Easier: an unset token is reported before the backend is called, with the variable's name, not as a backend's authentication error.
 - Harder: a person must export the variable in every environment that runs `lets`, agent sessions included. A missing variable stops every backlog command for that provider.
-- Harder: lets cannot stop a plugin from printing or logging the value it receives. The declaration file and the README must say a plugin never does.
+- Harder: lets cannot stop a plugin from printing or logging the value it receives on its own stdout, stderr or log files; it can only remove the value from what lets prints. The declaration file and the README must say a plugin never does.
+- Harder: a very short secret would be replaced wherever its text appears in the output. Real tokens are long enough that this does not happen.
 - Harder: a backend that can run without the secret cannot use a `secret` setting for an optional token. It declares a `string` setting and reads the environment itself.
 
 ## Alternatives Considered

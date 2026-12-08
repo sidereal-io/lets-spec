@@ -30,7 +30,7 @@ A backlog provider setting is a value a backlog provider declares, with its type
 - **THEN** `lets backlog ready` reads the GitHub Project, and `lets backlog settings --check` reports no fault
 
 ### Requirement: A setting's value has the type its provider declares
-Each setting SHALL have one of four types, and lets SHALL check the value in effect against it. A `string` setting SHALL take a YAML string. A `boolean` setting SHALL take `true` or `false`, and not a string such as `"true"`. An `integer` setting SHALL take a whole number from -(2^53 - 1) to 2^53 - 1, and not a string such as `"20"` or a number with a fraction. A `secret` setting SHALL take the name of an environment variable: a string of letters, digits and underscores that does not start with a digit. A default SHALL count as set and never fails this check. When `backlog.<name>` in effect is not a mapping, each of its settings SHALL count as unset, and the fault SHALL name `backlog.<name>`.
+Each setting SHALL have one of four types, and lets SHALL check the value in effect against it. A `string` setting SHALL take a YAML string. A `boolean` setting SHALL take `true` or `false`, and not a string such as `"true"`. An `integer` setting SHALL take a whole number from -(2^53 - 1) to 2^53 - 1, and not a string such as `"20"` or a number with a fraction. A `secret` setting SHALL take the name of an environment variable: a string of letters, digits and underscores that does not start with a digit. A default SHALL count as set and never fails this check. A fault for a value a file set SHALL quote that value, except for a `secret` setting, whose fault SHALL name the key and the file and never quote the value, which may be a pasted secret. When `backlog.<name>` in effect is not a mapping and the provider declares at least one setting, each of its settings SHALL count as unset, and the fault SHALL name `backlog.<name>`. When the provider declares no settings, such a section SHALL be an unknown key, as the requirement on unknown keys says.
 
 #### Scenario: A string for an integer
 - **WHEN** the plugin `jira` declares `page_size` as an `integer`, `.lets/config.yaml` sets `backlog.jira.page_size` to `"20"`, and a user runs `lets backlog ready`
@@ -42,7 +42,7 @@ Each setting SHALL have one of four types, and lets SHALL check the value in eff
 
 #### Scenario: A secret that is not a variable name
 - **WHEN** the plugin `jira` declares `token_env` as a `secret`, `.lets/config.yaml` sets `backlog.jira.token_env` to `abc 123`, and a user runs `lets backlog ready`
-- **THEN** stdout holds `"error": "bad-backlog-settings"` with a fault for `backlog.jira.token_env` that says the value must name an environment variable, and the exit code is 1
+- **THEN** stdout holds `"error": "bad-backlog-settings"` with a fault for `backlog.jira.token_env` that names `.lets/config.yaml` and says the value must name an environment variable, stdout does not hold `abc 123`, and the exit code is 1
 
 #### Scenario: The provider's section is not a mapping
 - **WHEN** the plugin `jira` declares a required `url`, `.lets/config.yaml` sets `backlog.jira` to `https://jira.example.com`, and a user runs `lets backlog ready`
@@ -60,7 +60,7 @@ A setting that its provider declares with no default SHALL be required. When no 
 - **THEN** `lets backlog ready` calls the plugin's `create` with `url` `https://jira.example.com`
 
 ### Requirement: A secret setting names an environment variable, and lets never shows the secret
-The value of a `secret` setting SHALL be the name of an environment variable, never the secret itself. Lets SHALL read that variable from its own environment and pass the variable's value to `create`. A variable that is absent or empty SHALL be unset, and every command that builds the adapter SHALL then return `bad-backlog-settings` with a fault that names the key and the variable, and SHALL run no backend command. Lets SHALL never print a variable's value: not on stdout, not on stderr, and not in a `message`.
+The value of a `secret` setting SHALL be the name of an environment variable, never the secret itself. Lets SHALL read that variable from its own environment and pass the variable's value to `create`. A variable that is absent or empty SHALL be unset, and every command that builds the adapter SHALL then return `bad-backlog-settings` with a fault that names the key and the variable, and SHALL run no backend command. Lets SHALL never print a variable's value: not on stdout, not on stderr, and not in a `message`. So that a plugin cannot leak one through lets either, before a command that passed secrets to `create` prints anything, errors included, lets SHALL replace each secret value it passed with the variable's name in angle brackets, such as `<JIRA_TOKEN>`, in every string it prints. A secret's default variable name is optional: a `secret` setting with no default is required, as any setting with no default is.
 
 #### Scenario: The default variable is set
 - **WHEN** the plugin `jira` declares `token_env` as a `secret` with default `JIRA_TOKEN`, no lets config file sets `backlog.jira.token_env`, `JIRA_TOKEN` is `s3cr3t`, and a user runs `lets backlog ready`
@@ -73,6 +73,14 @@ The value of a `secret` setting SHALL be the name of an environment variable, ne
 #### Scenario: The variable is unset
 - **WHEN** the plugin `jira` declares `token_env` as a `secret` with default `JIRA_TOKEN`, `JIRA_TOKEN` is absent from the environment, and a user runs `lets backlog claim ACME-1`
 - **THEN** stdout holds `"error": "bad-backlog-settings"` with a fault for `backlog.jira.token_env` that names `JIRA_TOKEN` and says it is unset, the plugin's `create` is not called, and the exit code is 1
+
+#### Scenario: A plugin's error holds the secret
+- **WHEN** the plugin `jira` declares `token_env` as a `secret` with default `JIRA_TOKEN`, `JIRA_TOKEN` is `tok-9f3e2a71`, and the plugin's `listCandidates` throws an error with the code `backend-failed` whose message is `401 for token tok-9f3e2a71`, and a user runs `lets backlog ready`
+- **THEN** stdout holds `"error": "backend-failed"` with a `message` that holds `<JIRA_TOKEN>`, neither stdout nor stderr holds `tok-9f3e2a71`, and the exit code is 1
+
+#### Scenario: A secret with no default
+- **WHEN** the plugin `jira` declares `token_env` as a `secret` with no default, no lets config file sets `backlog.jira.token_env`, and a user runs `lets backlog ready`
+- **THEN** stdout holds `"error": "bad-backlog-settings"` with a fault for `backlog.jira.token_env` that says it is required, and the exit code is 1
 
 ### Requirement: Lets passes the settings in effect to create only
 Lets SHALL pass the settings in effect to the backlog provider's `create`, as an object that holds every setting the provider declares, by its key, with its value in effect: a string, `true` or `false`, a number, or for a `secret`, the variable's value. Lets SHALL pass no settings to `parseKey` or `compareKeys`, which SHALL keep working from the text alone. A provider that declares no settings SHALL receive an empty object.
@@ -116,7 +124,7 @@ A key under `backlog.<name>` that the backlog provider in effect does not declar
 - **THEN** stdout holds `"error": "bad-backlog-settings"` with a fault for `backlog.jira.board` that names `.lets/config.yaml` and says the `jira` backlog provider declares no such setting, and the exit code is 1
 
 ### Requirement: settings prints the settings in effect and where each came from
-`lets backlog settings` SHALL print `{ provider, settings: [{ key, type, value, from }] }` and exit 0, and SHALL call neither `create` nor any adapter method, so it runs no backend command. `provider` SHALL be the value of `backlog.provider` in effect, or `github` when it is unset. `settings` SHALL hold one entry for each setting the backlog provider declares, in the order it declares them. `key` SHALL be the setting's key, without `backlog.<name>.` before it. `type` SHALL be `string`, `boolean`, `integer` or `secret`. `value` SHALL be the value in effect as the file holds it, even when it has the wrong type, or the default, or null for a required setting nobody set. `from` SHALL be `default` when no file sets the value, and otherwise the path of the lets config file that set it. For a `secret` setting, `value` SHALL be the variable's name, and the entry SHALL also hold `set`, `true` when the variable is present and not empty and `false` otherwise; it SHALL never hold the variable's value. When the backlog provider cannot be used, `settings` SHALL return `unknown-backlog-provider`, as every other command does. The help SHALL list the command, its output and `bad-backlog-settings` among the error values.
+`lets backlog settings` SHALL print `{ provider, settings: [{ key, type, value, from }] }` and exit 0, and SHALL call neither `create` nor any adapter method, so it runs no backend command. `provider` SHALL be the value of `backlog.provider` in effect, or `github` when it is unset. `settings` SHALL hold one entry for each setting the backlog provider declares, in the order it declares them. `key` SHALL be the setting's key, without `backlog.<name>.` before it. `type` SHALL be `string`, `boolean`, `integer` or `secret`. `value` SHALL be the value in effect as the file holds it, even when it has the wrong type, or the default, or null for a required setting nobody set. `from` SHALL be `default` when no file sets the value, and otherwise the path of the lets config file that set it. For a `secret` setting, `value` SHALL be the variable's name, and the entry SHALL also hold `set`, `true` when the variable is present and not empty and `false` otherwise; it SHALL never hold the variable's value. When a file sets a `secret` setting to a value that is not a variable's name, such as a pasted token, `value` SHALL be null and `set` SHALL be `false`, so the output never quotes it. When the backlog provider cannot be used, `settings` SHALL return `unknown-backlog-provider`, as every other command does. The help SHALL list the command, its output and `bad-backlog-settings` among the error values.
 
 #### Scenario: Defaults and overrides
 - **WHEN** the plugin `jira` declares `url` with no default, `project` with default `ACME` and `token_env` as a `secret` with default `JIRA_TOKEN`, `.lets/config.yaml` sets `backlog.provider` to `./jira.mjs` and `backlog.jira.url` to `https://jira.example.com`, `JIRA_TOKEN` is `s3cr3t`, and a user runs `lets backlog settings`
@@ -125,6 +133,10 @@ A key under `backlog.<name>` that the backlog provider in effect does not declar
 #### Scenario: A bad value is shown, not refused
 - **WHEN** `.lets/config.yaml` sets `backlog.jira.page_size`, an `integer` setting, to `"20"`, and a user runs `lets backlog settings`
 - **THEN** the entry for `page_size` holds `value` `"20"` and `from` the path of `.lets/config.yaml`, and the exit code is 0
+
+#### Scenario: A pasted token is not shown
+- **WHEN** the plugin `jira` declares `token_env` as a `secret`, the user's lets config sets `backlog.jira.token_env` to `abc 123`, and a user runs `lets backlog settings`
+- **THEN** the entry for `token_env` holds `value` null, `set` `false` and `from` the path of the user's lets config, stdout does not hold `abc 123`, and the exit code is 0
 
 #### Scenario: GitHub
 - **WHEN** the lets config sets no `backlog.provider`, and a user runs `lets backlog settings`
@@ -141,12 +153,16 @@ A key under `backlog.<name>` that the backlog provider in effect does not declar
 - **WHEN** the plugin `jira` declares a required `url` and a `secret` `token_env` with default `JIRA_TOKEN`, no file sets `url`, `JIRA_TOKEN` is absent, `.lets/config.yaml` sets `backlog.jira.board` to `12`, and a user runs `lets backlog settings --check`
 - **THEN** stdout holds `"error": "bad-backlog-settings"` with three `faults`, for `backlog.jira.url`, `backlog.jira.token_env` and `backlog.jira.board`, in that order, no backend command runs, and the exit code is 1
 
+#### Scenario: An unknown key that holds a dot
+- **WHEN** the plugin `jira` declares `project` only, the user's lets config sets `backlog.jira.project` to `OPS`, `.lets/config.yaml` sets the key `"legacy.flag"` under `backlog.jira` to `true`, and a user runs `lets backlog settings --check`
+- **THEN** stdout holds `"error": "bad-backlog-settings"` with one fault, whose `message` names `.lets/config.yaml` and `legacy.flag`, and the exit code is 1
+
 #### Scenario: No fault
 - **WHEN** every required setting is set, every value has its type, every secret's variable is set, no key is unknown, and a user runs `lets backlog settings --check`
 - **THEN** stdout holds the same object `lets backlog settings` prints, and the exit code is 0
 
 ### Requirement: The GitHub provider declares no settings
-The GitHub backlog provider SHALL use the same mechanism and SHALL declare no settings, so its `create` SHALL receive an empty object, and every key under `backlog.github` SHALL be an unknown key: ignored by every command but `lets backlog settings --check`, which SHALL report it.
+The GitHub backlog provider SHALL use the same mechanism and SHALL declare no settings, so its `create` SHALL receive an empty object, and every key under `backlog.github` SHALL be an unknown key: ignored by every command but `lets backlog settings --check`, which SHALL report it. A `backlog.github` that is not a mapping SHALL be an unknown key too.
 
 #### Scenario: A key under backlog.github
 - **WHEN** the lets config sets no `backlog.provider`, `.lets/config.yaml` sets `backlog.github.project` to `Roadmap`, and a user runs `lets backlog ready`
@@ -155,6 +171,10 @@ The GitHub backlog provider SHALL use the same mechanism and SHALL declare no se
 #### Scenario: The check reports it
 - **WHEN** `.lets/config.yaml` sets `backlog.github.project` to `Roadmap`, and a user runs `lets backlog settings --check`
 - **THEN** stdout holds `"error": "bad-backlog-settings"` with one fault, for `backlog.github.project`, and the exit code is 1
+
+#### Scenario: A section that is not a mapping
+- **WHEN** the lets config sets no `backlog.provider`, and `.lets/config.yaml` sets `backlog.github` to `disabled`
+- **THEN** `lets backlog ready` reads the GitHub Project as before and returns no error, and `lets backlog settings --check` returns `"error": "bad-backlog-settings"` with one fault, for `backlog.github`, and exits 1
 
 ### Requirement: The README says how to set a backlog provider's settings
 The README's section on the lets config SHALL say that `backlog.<name>` holds the settings of the backlog provider named `<name>`, that the two lets config files merge them leaf by leaf, that a `secret` setting holds the name of an environment variable and never the secret, and that `lets backlog settings` prints the settings in effect and `lets backlog settings --check` checks them. Its *Write a backlog provider plugin* section SHALL say how a plugin declares its `name` and its `settings`, which names lets refuses, and that `create` receives the settings in effect.
