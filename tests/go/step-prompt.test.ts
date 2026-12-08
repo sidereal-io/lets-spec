@@ -237,6 +237,12 @@ describe('the shape prompt', () => {
     assert.equal(prompt.split('\n')[1], `Issue: none yet. The idea is: ${IDEA}. Branch: main. Open issues were searched, and none is the same work.`);
   });
 
+  test('it reads no openspec/config.yaml and names no flow schema', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    const prompt = printed(await repo.run(['go', 'step-prompt', '--for', 'shape', '--idea', 'x', '--branch', 'main', '--questions', 'ask']));
+    assert.ok(!prompt.includes('Flow schema:'), prompt);
+  });
+
   test('neither form names a part of lets-shape', async (t) => {
     const repo = promptRepo(t);
     for (const args of [shapeIssue, shapeIdea]) {

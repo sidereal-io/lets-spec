@@ -2,8 +2,9 @@
 // for an epic run's story run, from the values lets-go passes as flags. The
 // text is the frame the lets-go skill used to copy by hand, so a slip in a
 // copy can no longer change what a step does. It only prints: it runs no
-// command but git rev-parse, and reads only whether the plain-language
-// reference exists. No process access here; everything comes through deps.
+// command but git rev-parse, and reads only openspec/config.yaml, for the
+// flow's schema, and whether the plain-language reference exists. No
+// process access here; everything comes through deps.
 import { join } from 'node:path';
 import { findRepoRoot } from '../delegate/git.ts';
 import { guarded } from '../delegate/guarded.ts';

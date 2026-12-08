@@ -387,6 +387,10 @@ writes no file: lets-go sends stdout to the prompt file it gives lets
 delegate step run. It reads neither the backlog nor the lets config, and
 runs no command but git rev-parse --show-toplevel.
 
+Every prompt but shape's names the change's schema, from --schema, and
+the flow's schema, from the first schema: line of openspec/config.yaml
+under the repository root.
+
 The steps, the story run, and what each one takes:
   shape                  --branch, --questions, and --issue with --issue-url,
                          or --idea, with --searched when the search ran
@@ -406,8 +410,9 @@ Exit codes:
   0  the prompt is on stdout
   2  usage error: a missing or unknown step, a flag the step needs or does
      not take, a line break in any value but --idea, or the folder is not
-     in a git repository or has no plain-language reference. stderr names
-     the flag, the value or the path, and stdout is empty.`;
+     in a git repository, has no plain-language reference, or has no
+     schema: line in openspec/config.yaml. stderr names the flag, the
+     value or the path, and stdout is empty.`;
 
 // --timeout-minutes: a whole number of minutes.
 function wholeMinutes(value: string): number {
