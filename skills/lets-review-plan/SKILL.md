@@ -40,8 +40,12 @@ For an OpenSpec change on its branch, read the pull request's body with `gh pr v
   - When none does and the review is finished, say so, and stop.
   - When none does, but a required change has no fix commit that holds up,
     apply the change as [Severity and verdict](#severity-and-verdict) says.
-    Name its commit in the rebuttals, and stop. The reviewer does not run
-    again.
+    Name its commit in a fix item, as [Rebuttals](#rebuttals) says, and
+    stop. The reviewer does not run again.
+  - When none does, and each required change has a fix commit that holds
+    up, but the **Rebuttals** list holds fewer fix items than required
+    changes, rewrite the list in the form [Rebuttals](#rebuttals) gives,
+    and stop. The reviewer does not run again.
 
 For any other plan, [find the author](#find-the-author).
 
@@ -473,8 +477,8 @@ line too. Run this skill again when any of these is true:
 3. The reviewed commit is no longer in the branch's history: `git merge-base --is-ancestor <sha> HEAD` fails. The branch was rebased or squashed after
    the review.
 4. A commit after `<sha>` changes the plan and is not a fix. `git log --oneline <sha>..HEAD -- openspec/changes/<name>/ docs/decisions/` lists
-   the commits that change the plan. A fix is a commit that the section's
-   rebuttals name.
+   the commits that change the plan. A fix is a commit that a fix item of
+   the section's **Rebuttals** list names.
 
    Before you treat one as a fix, read its diff with `git show <fix-sha>`.
    It must touch only `openspec/changes/<name>/` and `docs/decisions/`.
@@ -486,11 +490,30 @@ rule 4's pathspec. Each task's commit ticks tasks.md, and a tick does not
 change the plan. A later edit to any other plan file still calls for a new
 round.
 
+Count fix items as `lets go records` does. An item is a line that starts
+with optional spaces, one or more digits, a dot and a space. A fix item is
+an item of the **Rebuttals** list whose text after the number starts
+`Fixed in <commit>:`, with the colon straight after the commit. Any other
+line counts as no fix item: a rebuttal line such as
+`- Finding 5, rebutted: <the evidence>.`, a numbered rebuttal such as
+`5. Rebutted: <the evidence>.`, and a mixed item such as
+`4. Fixed in <sha> for the claim. Rebutted for the handler: ...`.
+
 The review is finished, and build may start, when the verdict is `APPROVE`.
-It is finished under `APPROVE_WITH_CHANGES` when the rebuttal of each
-required change names its fix commit, and each fix commit holds up.
+It is finished under `APPROVE_WITH_CHANGES` only when both hold:
+
+- the **Rebuttals** list holds at least as many fix items as the
+  **Required changes** list holds items;
+- each fix commit holds up.
 
 A fix commit holds up when rule 4's `git log`, without the exclude, lists
 it, and `git show <fix-sha>` shows that it makes the listed change. A
 `REVISE` verdict, or a required change whose fix commit is missing or does
 not hold up, means it is not finished.
+
+When the list holds too few fix items, but each required change has a fix
+commit that holds up, the review is not finished either. Rewrite the list
+in the form [Rebuttals](#rebuttals) gives: one fix item for each required
+change, then a rebuttal line for each finding, or part of one, that no
+required change covers. Write the section back as [Report](#report) says.
+Do not run the reviewer again.
