@@ -53,7 +53,7 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     const step = checkedStep(options);
     const value = (flag: StepPromptFlag) => options[flag] as string;
     const stack = STACK.every((flag) => options[flag] !== undefined)
-      ? stackSection(value('name'), value('issue'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
+      ? stackSection(value('name'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
       : null;
     const root = await repoRoot(deps);
     let prompt: string;
@@ -208,15 +208,17 @@ this session: nobody here can answer.`, STORY_REPORT);
 }
 
 // The one copy of ## Stack, for every step of a stacked story and its
-// story prompt, so a step resumed after needs-input still sees it.
-function stackSection(name: string, issue: string, blocker: string, branch: string, pr: string): string {
+// story prompt, so a step resumed after needs-input still sees it. It names
+// no work item reference: the backlog provider writes that line, and this
+// command reads no backlog.
+function stackSection(name: string, blocker: string, branch: string, pr: string): string {
   return `## Stack
 
 This change is stacked on #${blocker}: its branch starts from
 \`${branch}\`, the branch of pull request #${pr}. Open the
 draft pull request with \`--base ${branch}\`, and put the line
 \`Stacked on #${pr}; merge that first.\` on its own line after
-\`Closes #${issue}\` in its description. If the pull request exists with
+the work item reference in its description. If the pull request exists with
 another base, fix it with \`gh pr edit ${name} --base ${branch}\`.`;
 }
 

@@ -337,9 +337,17 @@ describe('a stacked story\'s Stack section', () => {
     const prompt = printed(await repo.run([...walk('plan', { name: 'epic-run-failures', issue: '280' }), ...stacked('279', 'epic-run-skeleton', '290')]));
     assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Writing', '## Questions', '## The report']);
     const stack = section(prompt, '## Stack');
-    for (const text of ['#279', '`--base epic-run-skeleton`', '`Stacked on #290; merge that first.`', '`Closes #280`', '`gh pr edit epic-run-failures --base epic-run-skeleton`']) {
-      assert.ok(stack.includes(text), `${text} in ${stack}`);
+    for (const text of ['#279', '`--base epic-run-skeleton`', '`Stacked on #290; merge that first.`', 'after the work item reference', '`gh pr edit epic-run-failures --base epic-run-skeleton`']) {
+      assert.ok(stack.replace(/\s+/g, ' ').includes(text), `${text} in ${stack}`);
     }
+  });
+
+  test('the section names no reference, and the command reads no backlog', async (t) => {
+    const repo = promptRepo(t);
+    const gh = standIn(repo.standIns, 'gh', []);
+    const prompt = printed(await repo.run([...walk('plan', { name: 'epic-run-failures', issue: '280' }), ...stacked('279', 'epic-run-skeleton', '290')]));
+    assert.ok(!section(prompt, '## Stack').includes('Closes'), prompt);
+    assert.deepEqual(gh.calls(), []);
   });
 
   test('the story prompt: right after ## What to run', async (t) => {

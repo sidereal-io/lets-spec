@@ -8,7 +8,7 @@ Run every test command through `deli`, with a long timeout, as the user's instru
 ## 2. The step prompt
 
 - [x] 2.1 [easy] A walk step's prompt from `lets go step-prompt` has the third line ``Key: `<i>` ``: ``Key: `ACME-12` `` for `--for plan --issue ACME-12`, and ``Key: `152` `` for `--for review-plan --issue 152`. Add the line to `walkHead` in `lets/src/go/step-prompt.ts` (D-7), and the scenarios *The key on its own line* and *A GitHub key* to `tests/go/step-prompt.test.ts`. (verify: deli -- node --test tests/go/step-prompt.test.ts) (✓ deli -- node --test tests/go/step-prompt.test.ts passed, 45 tests)
-- [ ] 2.2 [easy] The `## Stack` section that `lets go step-prompt` writes tells the step to put `Stacked on #<blocker-pr>; merge that first.` on its own line after the work item reference, and holds no `Closes`. Change `stackSection` in `lets/src/go/step-prompt.ts`, and make `tests/go/step-prompt.test.ts` check for `after the work item reference` and for no `Closes` in place of `` `Closes #280` `` (D3 of the brainstorm). (verify: deli -- node --test tests/go/step-prompt.test.ts)
+- [x] 2.2 [easy] The `## Stack` section that `lets go step-prompt` writes tells the step to put `Stacked on #<blocker-pr>; merge that first.` on its own line after the work item reference, and holds no `Closes`. Change `stackSection` in `lets/src/go/step-prompt.ts`, and make `tests/go/step-prompt.test.ts` check for `after the work item reference` and for no `Closes` in place of `` `Closes #280` `` (D3 of the brainstorm). (verify: deli -- node --test tests/go/step-prompt.test.ts) (✓ deli -- node --test tests/go/step-prompt.test.ts passed, 46 tests)
 
 ## 3. The texts that write the pull request [depends-on: 1, 2]
 
