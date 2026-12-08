@@ -1,6 +1,7 @@
 // lets go step-prompt, run as a program in a temporary repository. It only
 // prints, so each test reads stdout, stderr and the exit code, and the
-// repository holds just the plain-language reference the prompt names.
+// repository holds just the plain-language reference the prompt names and
+// the openspec/config.yaml the flow's schema comes from.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,15 +10,21 @@ import { delegateRepo, type DelegateRepo } from '../delegate/repo.ts';
 import { agy, claude, codex, git, type LetsResult, standIn } from '../support/lets.ts';
 
 const REFERENCE = '.agents/skills/lets-shape/references/plain-language.md';
+const CONFIG = 'openspec/config.yaml';
 
-/** A repository with the plain-language reference installed, unless `reference` is false. */
-function promptRepo(t: TestContext, { reference = true, notInRepo = false } = {}): DelegateRepo {
+/**
+ * A repository with the plain-language reference installed, unless `reference` is false,
+ * and an `openspec/config.yaml` holding `config`, or none when `config` is null.
+ */
+function promptRepo(t: TestContext, { reference = true, notInRepo = false, config = 'schema: lets-standard\n' as string | null } = {}): DelegateRepo {
   const repo = delegateRepo(t, { notInRepo });
-  if (reference) {
-    const path = join(repo.cwd, REFERENCE);
+  const write = (file: string, text: string) => {
+    const path = join(repo.cwd, file);
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, '# Plain language\n');
-  }
+    writeFileSync(path, text);
+  };
+  if (reference) write(REFERENCE, '# Plain language\n');
+  if (config !== null) write(CONFIG, config);
   return repo;
 }
 
@@ -71,7 +78,7 @@ describe('a walk step\'s prompt', () => {
     const prompt = printed(await repo.run(walk('plan')));
     const [first, second] = prompt.split('\n');
     assert.equal(first, 'You run one step of a lets-go run: plan, for the change lets-go-chore.');
-    assert.equal(second, `Issue: #149, ${ISSUE_URL}. Branch: lets-go-chore. Schema: lets-minimal. Route: lets-minimal, because #149 is a Chore.`);
+    assert.equal(second, `Issue: #149, ${ISSUE_URL}. Branch: lets-go-chore. Change schema: lets-minimal. Flow schema: lets-standard. Route: lets-minimal, because #149 is a Chore.`);
     assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-plan` skill for the change `lets-go-chore`, for issue #149, and stop where it stops.');
   });
 
@@ -80,12 +87,20 @@ describe('a walk step\'s prompt', () => {
     const skills: Record<string, string> = { plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', 'review-build': 'lets-review-build' };
     for (const [step, skill] of Object.entries(skills)) {
       const prompt = printed(await repo.run(walk(step, { name: 'lets-go-story', issue: '152', schema: 'lets-standard' })));
-      assert.equal(prompt.split('\n')[0], `You run one step of a lets-go run: ${step}, for the change lets-go-story.`);
+      const [first, second] = prompt.split('\n');
+      assert.equal(first, `You run one step of a lets-go run: ${step}, for the change lets-go-story.`);
+      assert.equal(second, `Issue: #152, ${ISSUE_URL}. Branch: lets-go-story. Change schema: lets-standard. Flow schema: lets-standard. Route: lets-minimal, because #149 is a Chore.`);
       assert.equal(section(prompt, '## What to run'), `Invoke the \`${skill}\` skill for the change \`lets-go-story\`, for issue #152, and stop where it stops.`);
       for (const other of Object.values(skills).filter((name) => name !== skill)) {
         assert.ok(!prompt.includes(`\`${other}\``), `${step} names ${other}`);
       }
     }
+  });
+
+  test('a lets-minimal change on a lets-standard flow: the second line names both schemas', async (t) => {
+    const repo = promptRepo(t, { config: 'schema: lets-standard\n' });
+    const prompt = printed(await repo.run(walk('review-build', { schema: 'lets-minimal' })));
+    assert.ok(prompt.split('\n')[1].includes('Change schema: lets-minimal. Flow schema: lets-standard.'), prompt);
   });
 
   test('the sections come in order, and the prompt ends in one newline', async (t) => {
@@ -135,6 +150,36 @@ describe('the plain-language reference', () => {
   test('outside a git repository, it exits 2 and says so', async (t) => {
     const repo = promptRepo(t, { notInRepo: true });
     rejected(await repo.run(walk('plan')), 'is not in a git repository');
+  });
+});
+
+describe('the flow\'s schema', () => {
+  test('only the first schema: line counts', async (t) => {
+    const repo = promptRepo(t, { config: 'schema: lets-standard\ncontext: |\n  x\nschema: lets-minimal\n' });
+    assert.ok(printed(await repo.run(walk('plan'))).split('\n')[1].includes('Flow schema: lets-standard.'));
+  });
+
+  test('with no openspec/config.yaml, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    rejected(await repo.run(walk('build')), CONFIG);
+  });
+
+  test('with no schema: line in openspec/config.yaml, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: 'context: |\n  schema: indented, so not a schema line\n' });
+    rejected(await repo.run(walk('plan')), CONFIG);
+  });
+
+  test('when openspec/config.yaml is a folder, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    mkdirSync(join(repo.cwd, CONFIG), { recursive: true });
+    rejected(await repo.run(walk('plan')), CONFIG);
+  });
+
+  test('an empty schema: line, or one with only a comment, names no schema: it exits 2 and names the file', async (t) => {
+    for (const config of ['schema:\ncontext: |\n  x\n', 'schema: # todo\n']) {
+      const repo = promptRepo(t, { config });
+      rejected(await repo.run(walk('plan')), CONFIG);
+    }
   });
 });
 
@@ -196,7 +241,7 @@ describe('the shape prompt', () => {
     assert.equal(first, 'You run one step of a lets-go run: shape, for an idea.');
     assert.equal(second, `Issue: none yet. The idea is: ${IDEA}. Branch: main.`);
     assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-shape` skill for the idea above, and stop where it stops.');
-    assert.ok(!prompt.includes('Schema:') && !prompt.includes('Route:'), prompt);
+    for (const text of ['Change schema:', 'Flow schema:', 'Route:']) assert.ok(!prompt.includes(text), `${text} in ${prompt}`);
   });
 
   test('for an idea whose search ran, the second line says so', async (t) => {
@@ -205,11 +250,17 @@ describe('the shape prompt', () => {
     assert.equal(prompt.split('\n')[1], `Issue: none yet. The idea is: ${IDEA}. Branch: main. Open issues were searched, and none is the same work.`);
   });
 
+  test('it reads no openspec/config.yaml and names no flow schema', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    const prompt = printed(await repo.run(['go', 'step-prompt', '--for', 'shape', '--idea', 'x', '--branch', 'main', '--questions', 'ask']));
+    assert.ok(!prompt.includes('Flow schema:'), prompt);
+  });
+
   test('neither form names a part of lets-shape', async (t) => {
     const repo = promptRepo(t);
     for (const args of [shapeIssue, shapeIdea]) {
       const prompt = printed(await repo.run(args));
-      for (const text of ['Resume mode', 'Shape one issue', 'Discovery status: in-progress', 'Run discovery on it?', 'Schema:', 'Route:']) {
+      for (const text of ['Resume mode', 'Shape one issue', 'Discovery status: in-progress', 'Run discovery on it?', 'Change schema:', 'Flow schema:', 'Route:']) {
         assert.ok(!prompt.includes(text), `${text} in ${prompt}`);
       }
     }
@@ -222,7 +273,7 @@ const WORKTREE = '.workspace/lets-go/worktrees/story-run-child-sessions';
 function story(overrides: Record<string, string> = {}): string[] {
   const values: Record<string, string> = {
     name: 'story-run-child-sessions', issue: '284', 'issue-url': 'https://github.com/o/r/issues/284', parent: '278',
-    checkout: WORKTREE, schema: 'lets-standard', route: 'Route: lets-standard, because #284 is a Size M Story.', questions: 'auto', ...overrides,
+    checkout: WORKTREE, schema: 'lets-minimal', route: 'Route: lets-minimal, because #284 is a Size S Story.', questions: 'auto', ...overrides,
   };
   return ['go', 'step-prompt', '--for', 'story', ...Object.entries(values).flatMap(([flag, value]) => [`--${flag}`, value])];
 }
@@ -233,7 +284,7 @@ describe('the story prompt', () => {
     const prompt = printed(await repo.run(story()));
     const [first, second] = prompt.split('\n');
     assert.equal(first, 'You run a story run of a lets-go epic run: #284, for the change story-run-child-sessions, under #278.');
-    assert.equal(second, 'Issue: #284, https://github.com/o/r/issues/284. Branch: story-run-child-sessions. Schema: lets-standard. Route: lets-standard, because #284 is a Size M Story.');
+    assert.equal(second, 'Issue: #284, https://github.com/o/r/issues/284. Branch: story-run-child-sessions. Change schema: lets-minimal. Flow schema: lets-standard. Route: lets-minimal, because #284 is a Size S Story.');
     const what = section(prompt, '## What to run');
     for (const text of ['`lets-go`', 'already claimed #284', `\`${WORKTREE}\``, 'Claim nothing, route nothing']) {
       assert.ok(what.includes(text), `${text} in ${what}`);
@@ -253,6 +304,16 @@ describe('the story prompt', () => {
   test('it needs no plain-language reference', async (t) => {
     const repo = promptRepo(t, { reference: false });
     printed(await repo.run(story()));
+  });
+
+  test('it needs openspec/config.yaml: with none, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    rejected(await repo.run(story()), CONFIG);
+  });
+
+  test('outside a git repository, it exits 2 and says so', async (t) => {
+    const repo = promptRepo(t, { notInRepo: true });
+    rejected(await repo.run(story()), 'is not in a git repository');
   });
 });
 

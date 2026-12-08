@@ -26,6 +26,9 @@ For a full collaborator review of an existing PR, use the `lets-review-pr`
 skill and stop here.
 
 Read the flow's schema: the `schema:` line of `openspec/config.yaml`.
+Only the flow's schema decides the code review. Neither the change's
+schema nor the route line in a `lets-go` step prompt does, so a
+`lets-minimal` change on a `lets-standard` flow is still reviewed.
 
 On `lets-standard`, read the pull request's body with `gh pr view --json body`. With no **Code review** section, [run the review](#run-the-review).
 With one, follow [Check an earlier review](#check-an-earlier-review), and

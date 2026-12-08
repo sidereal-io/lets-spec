@@ -2,17 +2,22 @@
 // for an epic run's story run, from the values lets-go passes as flags. The
 // text is the frame the lets-go skill used to copy by hand, so a slip in a
 // copy can no longer change what a step does. It only prints: it runs no
-// command but git rev-parse, and reads only whether the plain-language
-// reference exists. No process access here; everything comes through deps.
+// command but git rev-parse, and reads only openspec/config.yaml, for the
+// flow's schema, and whether the plain-language reference exists. No
+// process access here; everything comes through deps.
 import { join } from 'node:path';
 import { findRepoRoot } from '../delegate/git.ts';
 import { guarded } from '../delegate/guarded.ts';
 import { INTENTS, type Intent } from '../delegate/intents.ts';
 import type { Deps } from '../io.ts';
 import { EXIT, UsageError } from '../resolvers/kit/errors.ts';
+import { schemaOf } from '../sync/config.ts';
 import { SKILLS_DST } from '../sync/release.ts';
 
 export const PLAIN_LANGUAGE = join(SKILLS_DST, 'lets-shape', 'references', 'plain-language.md');
+
+// The flow's schema is on the first schema: line of this file, under the repository root.
+export const FLOW_CONFIG = join('openspec', 'config.yaml');
 
 // Every flag but --for, in the order help and errors list them.
 export const STEP_PROMPT_FLAGS = [
@@ -50,9 +55,16 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     const stack = STACK.every((flag) => options[flag] !== undefined)
       ? stackSection(value('name'), value('issue'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
       : null;
-    const prompt = step === 'story'
-      ? storyPrompt(value, stack)
-      : stepPrompt(step, value, stack, await plainLanguagePath(deps));
+    const root = await repoRoot(deps);
+    let prompt: string;
+    if (step === 'story') {
+      // The child writes each step's prompt itself, so it needs no plain-language reference here.
+      prompt = storyPrompt(value, stack, flowSchema(root, deps));
+    } else {
+      // Shape has no change yet, so it names no schema and reads no config.
+      const head = step === 'shape' ? shapeHead(value) : walkHead(step, value, flowSchema(root, deps));
+      prompt = stepPrompt(head, stack, plainLanguagePath(root, deps), value('questions'));
+    }
     deps.stdout(`${prompt}\n`);
     return EXIT.ok;
   }, 'lets go: ');
@@ -94,31 +106,60 @@ function checkedStep(options: StepPromptOptions): Intent {
   return step;
 }
 
-// The absolute path of the installed plain-language reference.
-async function plainLanguagePath(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string> {
+async function repoRoot(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string> {
   const root = await findRepoRoot(deps.cwd, deps.io);
   if (root === null) throw new UsageError(`${deps.cwd} is not in a git repository. Run lets go step-prompt from the repository.`);
+  return root;
+}
+
+// The flow's schema: the value of the first schema: line of openspec/config.yaml.
+// Read line by line, as lets sync reads it, so an empty schema: line never
+// takes the next line's text as the schema.
+function flowSchema(root: string, deps: Pick<Deps, 'io'>): string {
+  const path = join(root, FLOW_CONFIG);
+  if (!deps.io.exists(path)) throw new UsageError(`${path} is missing, so the flow's schema is unknown. Run lets go step-prompt in a repository that uses OpenSpec.`);
+  let text: string | null;
+  try {
+    text = deps.io.readFile(path);
+  } catch (error) {
+    throw new UsageError(`could not read ${path}, so the flow's schema is unknown: ${(error as Error).message}`);
+  }
+  if (text === null) throw new UsageError(`could not read ${path}, so the flow's schema is unknown.`);
+  const schema = schemaOf(text);
+  if (schema === null) throw new UsageError(`${path} holds no schema: line with a value, so the flow's schema is unknown. Add one, such as schema: lets-standard.`);
+  return schema;
+}
+
+// The absolute path of the installed plain-language reference.
+function plainLanguagePath(root: string, deps: Pick<Deps, 'io'>): string {
   const path = join(root, PLAIN_LANGUAGE);
   if (!deps.io.exists(path)) throw new UsageError(`${path} is missing. Run lets sync to install the skills.`);
   return path;
 }
 
-function stepPrompt(step: Exclude<Intent, 'story'>, value: (flag: StepPromptFlag) => string, stack: string | null, plainLanguage: string): string {
-  const parts = step === 'shape' ? shapeHead(value) : walkHead(step, value);
+function stepPrompt(head: string[], stack: string | null, plainLanguage: string, mode: string): string {
+  const parts = [...head];
   if (stack !== null) parts.push(stack);
-  parts.push(writing(plainLanguage), questions(value('questions')), REPORT);
+  parts.push(writing(plainLanguage), questions(mode), REPORT);
   return parts.join('\n\n');
 }
 
 // The header lines and ## What to run of a walk step.
-function walkHead(step: keyof typeof SKILL, value: (flag: StepPromptFlag) => string): string[] {
+function walkHead(step: keyof typeof SKILL, value: (flag: StepPromptFlag) => string, flow: string): string[] {
   const name = value('name');
   const issue = value('issue');
   return [
-    `You run one step of a lets-go run: ${step}, for the change ${name}.\n` +
-      `Issue: #${issue}, ${value('issue-url')}. Branch: ${name}. Schema: ${value('schema')}. ${value('route')}`,
+    `You run one step of a lets-go run: ${step}, for the change ${name}.\n${changeLine(value, flow)}`,
     `## What to run\n\nInvoke the \`${SKILL[step]}\` skill for the change \`${name}\`, for issue #${issue}, and stop where it stops.`,
   ];
+}
+
+// The second line of a walk step's prompt and of the story prompt. It names
+// both schemas under their own labels, since review build's code review
+// follows the flow's schema and never the change's.
+function changeLine(value: (flag: StepPromptFlag) => string, flow: string): string {
+  return `Issue: #${value('issue')}, ${value('issue-url')}. Branch: ${value('name')}. ` +
+    `Change schema: ${value('schema')}. Flow schema: ${flow}. ${value('route')}`;
 }
 
 // The header lines and ## What to run of the shape step, for an issue or an
@@ -140,13 +181,12 @@ function shapeHead(value: (flag: StepPromptFlag) => string): string[] {
   ];
 }
 
-function storyPrompt(value: (flag: StepPromptFlag) => string, stack: string | null): string {
+function storyPrompt(value: (flag: StepPromptFlag) => string, stack: string | null, flow: string): string {
   const name = value('name');
   const issue = value('issue');
   const path = value('checkout');
   const parts = [
-    `You run a story run of a lets-go epic run: #${issue}, for the change ${name}, under #${value('parent')}.\n` +
-      `Issue: #${issue}, ${value('issue-url')}. Branch: ${name}. Schema: ${value('schema')}. ${value('route')}`,
+    `You run a story run of a lets-go epic run: #${issue}, for the change ${name}, under #${value('parent')}.\n${changeLine(value, flow)}`,
     `## What to run
 
 Invoke the \`lets-go\` skill for this story run, and stop where it
