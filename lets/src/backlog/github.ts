@@ -415,8 +415,11 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promi
         parent = { ...named(found.number, url), title: found.title, url, body: found.body };
       }
       urls.set(issue, raw.url as string);
+      const itself = named(raw.number as number, raw.url);
       return {
-        ...named(raw.number as number, raw.url),
+        ...itself,
+        // GitHub closes the issue when the pull request that holds this line merges.
+        reference: `Closes ${itself.label}`,
         title: raw.title as string,
         body: raw.body as string,
         url: raw.url as string,

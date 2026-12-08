@@ -18,7 +18,7 @@ export const LOGIN = 'octocat';
 export const jiraItem = (key: string, extra: Partial<Item> = {}): Item => ({
   key, label: key, title: `${key.toLowerCase()} — outcome`, body: `body of ${key}`, url: `https://acme.atlassian.net/browse/${key}`, state: 'OPEN',
   kind: 'Story', priority: 'Must', size: 'S', status: 'Todo',
-  assignees: [], blockedBy: [], parent: null, subIssues: [], ...extra,
+  assignees: [], blockedBy: [], parent: null, subIssues: [], reference: `Refs ${key}`, ...extra,
 });
 
 export const jiraCandidate = (key: string, created: string, extra: Partial<Candidate> = {}): Candidate => ({

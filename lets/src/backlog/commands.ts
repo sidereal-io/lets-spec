@@ -30,7 +30,7 @@ stdout: one JSON object and a newline.
                      needs every other filter, its blockers included.
   item <i>           { key, label, title, body, url, state, kind, priority, size,
                        status, assignees, blockedBy, parent, subIssues,
-                       closedSubIssues }
+                       closedSubIssues, reference }
   find <words...>    { issues: [{ key, label, title }] }
   parents            { parents: [{ key, label, title, url, body }] }
                      the open discovery parents: each open issue that

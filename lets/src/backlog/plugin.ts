@@ -252,6 +252,7 @@ const ITEM = object<Item>({
   blockedBy: list(object<Related & { state: 'OPEN' | 'CLOSED' }>({ ...relatedShape, state })),
   parent: nullable(object<Related & { body: string }>({ ...relatedShape, body: string })),
   subIssues: list(object<Related & { state: 'OPEN' | 'CLOSED' }>({ ...relatedShape, state })),
+  reference: string,
 });
 const CLAIM = object<Claim>({ id: safeInteger, login: string, token: string });
 // The claims of one answer, no two with the same id.

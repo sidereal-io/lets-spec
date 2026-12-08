@@ -150,7 +150,7 @@ export function item(key: string, partial: Record<string, unknown> = {}): Record
   return {
     key, label: key, title: `issue ${key}`, body: '', url: `https://jira.example/${key}`, state: 'OPEN',
     kind: null, priority: null, size: null, status: null,
-    assignees: [], blockedBy: [], parent: null, subIssues: [],
+    assignees: [], blockedBy: [], parent: null, subIssues: [], reference: `Refs ${key}`,
     ...partial,
   };
 }
