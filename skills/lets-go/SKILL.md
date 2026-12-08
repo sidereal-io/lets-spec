@@ -1162,9 +1162,9 @@ return to the part that ran it, with the result.
    git switch -c <name> <default>
    ```
 
-   In a checkout at the default branch on a branch of its own, such as
-   `t3/d0dcada9`, create it off `<start>` instead, with no upstream,
-   and switch this checkout to it:
+   Outside an epic run, in a checkout at the default branch on a branch
+   of its own, such as `t3/d0dcada9`, create it off `<start>` instead,
+   with no upstream, and switch this checkout to it:
 
    ```bash
    git switch --no-track -c <name> <start>
