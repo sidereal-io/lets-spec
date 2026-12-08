@@ -62,8 +62,9 @@ its next reader enough context to decide or act.
 
 The backlog is the GitHub Project linked to this repository. `lets backlog`
 reads and writes it: run its commands to create or edit an issue, put it on
-the backlog, and set its fields, parent, blockers and assignee. Never run
-`gh` for these writes.
+the backlog, set its fields, parent, blockers and assignee, mark a discovery
+parent, read the discovery parents and the whole backlog, and close a
+superseded story. Never run `gh` for any of these.
 
 Kind, Priority, Size and Status are fields on the backlog. `lets backlog`
 accepts only these values:
@@ -109,8 +110,10 @@ holds a space, such as `--status 'In Progress'`.
 - **A new issue:** `lets backlog create --title '<title>' --body-file <file> --kind <kind>`,
   with `--priority <priority>`, `--size <size>`, `--status <status>`,
   `--parent <key>`, `--blocked-by <key>,<key>` and `--assign-self` as the
-  issue needs them. Before it creates anything, it looks for an issue in
-  this repository with exactly that title, open or closed.
+  issue needs them, and `--discovery-parent` for a discovery parent only,
+  as [Phase 1: Ingest](#phase-1-ingest) says. Before it creates anything,
+  it looks for an issue in this repository with exactly that title, open
+  or closed.
 - **An existing issue:** `lets backlog edit <key>`, with `--title '<title>'`,
   `--body-file <file>` and the same options as `create`. It writes only
   what its options name, so a body change alone leaves the title and every
@@ -119,6 +122,11 @@ holds a space, such as `--status 'In Progress'`.
   It sets no field.
 
 `--parent` and `--blocked-by` take issue keys, such as `52` for `#52`.
+
+`--discovery-parent` gives the issue the discovery-parent mark, right after
+the issue's create or edit. The mark is what makes an issue a discovery
+parent: `lets backlog parents` lists every open issue that carries it. It
+alone is enough for `edit`, and nothing removes it.
 
 ### Read the result
 
@@ -130,15 +138,18 @@ holds a space, such as `--status 'In Progress'`.
   `#390`.
 - **`result: found`:** `create` found one issue with exactly that title,
   and reused it. It kept that issue's title and body, and made the other
-  writes. Tell the user the issue already existed and that lets reused it,
-  naming its `label` field.
+  writes, but gave it no discovery-parent mark. Tell the user the issue
+  already existed and that lets reused it, naming its `label` field. For a
+  discovery parent, go on as [Phase 1: Ingest](#phase-1-ingest) says.
 - **`result: several`:** two or more issues have that title, and nothing
   was written. List the issues in its `issues` field, and ask the user
   which one is this work. Write nothing until they answer.
   - When they name one, run `lets backlog edit <key>` on it with every
-    option of the `create` except `--title` and `--body-file`, so the issue
-    keeps its title and body. Then go on with that key, as after
-    `result: found`.
+    option of the `create` except `--title`, `--body-file` and
+    `--discovery-parent`, so the issue keeps its title and body, and gets
+    no mark before Ingest checks it. Then go on with that key, as after
+    `result: found`: for a discovery parent, Ingest marks it only when it
+    is this run's open parent.
   - When they name none, ask for another title, and run `create` again
     with it.
 - **`result: failed`:** a write failed, and the writes after it did not
@@ -150,6 +161,56 @@ holds a space, such as `--status 'In Progress'`.
 - **An `error` field:** `lets backlog` could not answer, and wrote nothing,
   such as `error: not-found` for a key that names no issue. Show its
   `message` field, and stop.
+
+### Read the discovery parents
+
+A discovery parent is an open issue that carries the discovery-parent mark.
+Its body keeps the run's status line, its `Input:` line and its `Map:` line.
+Read the parents with `lets backlog parents`. It prints one JSON object:
+
+- **An `error` field:** stop, and write nothing more. On
+  `error: no-backlog`, say to run the `lets-setup-backlog` skill. On any
+  other error, show its `message` field. Never go on as if the read found
+  no parent: a run that cannot list the parents could start a second
+  discovery for an input that has one.
+- **A result:** the `parents` field lists the discovery parents. Read each
+  entry's `body` field, its `label` field and its `title` field.
+
+An issue that `parents` does not list is not a discovery parent, whatever
+its body holds: never resume, finish, retarget or edit it as one. The only
+exceptions are Ingest's two writes that give an issue the mark, as
+[Phase 1: Ingest](#phase-1-ingest) says. Older parents, written before the
+mark existed, lack it. Ask nothing about them here: the `lets-setup-backlog`
+skill's check offers to mark them.
+
+### Read the backlog list
+
+`lets backlog list` prints the issues of the repository, open and closed, a
+page of at most 100 at a time, with no bodies. Each entry has a `key`
+field, a `label` field, a `title` field, a `url` field, a `state` field, a
+`closedAs` field, an `assignees` field and a `parent` field. Read every
+page before you act on the list:
+
+1. Run `lets backlog list`.
+2. While the page's `next` field is not null, run
+   `lets backlog list --after <key>`, with the `next` field of the page
+   before as `<key>`.
+3. Stop at the first page whose `next` field is null. That page is the
+   last.
+
+To find the issues whose body names a term, run
+`lets backlog list --match <term>`, with one `--match` for each term, such
+as `lets backlog list --match 'lets backlog waves' --match waves.ts`. Each
+entry's `matches` field names the terms its body holds. Read every page of
+it the same way: run the same command with `--after <key>` added, until a
+page's `next` field is null. Read each issue it returns in full with
+`lets backlog item <key>`.
+
+When any of these commands exits with a code other than 0, stop, and cut
+no story. Show its `message` field when it printed one, and what it wrote
+to stderr when it printed nothing. Never go on as if the backlog were
+empty or the page were the last. Save no list to a file, run no script
+over it, and pipe no output into `jq`.
 
 ## The stance
 
@@ -221,17 +282,20 @@ At the start:
    terms.
 3. Check the backlog, as [Check the backlog first](#check-the-backlog-first)
    says. The map's links need its `issuesUrl` field.
-4. Pick the path. The input is what the user, or the skill that runs this
-   one, brings: an idea in words, a file, or an issue `#<i>`. The answers
-   are those this run already has: the ones the user gave in this session,
-   or the `## Answers` section of a resumed step. The first of these that
-   matches wins:
+4. Read the discovery parents, as
+   [Read the discovery parents](#read-the-discovery-parents) says. The
+   input is what the user, or the skill that runs this one, brings: an
+   idea in words, a file, or an issue `#<i>`. The answers are those this
+   run already has: the ones the user gave in this session, or the
+   `## Answers` section of a resumed step.
+5. Pick the path. The first of these that matches wins:
    1. **An open parent issue is this input, or its `Input:` line names it.**
-      List the parents with `gh issue list --state open --limit 500 --search '"Input:" in:body' --json number,title,body`,
-      and keep each whose `Input:` line names this input: `#<i>` or the
-      issue's URL for an issue, the path for a file, or the idea word for
-      word. When the input is an issue `#<i>` that is itself in that list,
-      it is a parent: keep it too. Then look at each one's status line:
+      From `lets backlog parents`, keep each entry of its `parents` field
+      whose `Input:` line, read from its `body` field, names this input:
+      `#<i>` or the issue's URL for an issue, the path for a file, or the
+      idea word for word. When the input is an issue `#<i>` that is itself
+      an entry of the `parents` field, it is a parent: keep it too. Then
+      look at each one's status line:
       - It says `Discovery status: in-progress`: run
         [Resume mode](#resume-mode) on it.
       - It has no status line, and the answers confirmed its Phase 5 story
@@ -265,9 +329,10 @@ At the start:
    5. **Any other input**, such as one bug, chore or small story, or an
       issue to shape: [Shape one issue](#shape-one-issue). Its sizing
       decides whether the work is too large for one issue.
-   6. **No input.** When an open parent issue says
-      `Discovery status: in-progress` (`gh issue list --state open --search '"Discovery status: in-progress" in:body' --json number,title,body`),
-      run [Resume mode](#resume-mode) on it. If more than one does, list
+   6. **No input.** From `lets backlog parents`, keep each entry of its
+      `parents` field whose `body` field says
+      `Discovery status: in-progress`, and run
+      [Resume mode](#resume-mode) on it. If more than one is kept, list
       them and ask the user which to resume, or whether to start a new
       run. Never pick one yourself. When none does, run every phase if
       `<root.path>/openspec/discovery.md` does not exist, and
@@ -275,6 +340,8 @@ At the start:
 
    When the user brings an input, never resume or finish a parent whose
    `Input:` line names another input, unless the input is that parent.
+   Never resume or finish an issue that `lets backlog parents` does not
+   list in its `parents` field.
 
 If any of these fails, stop and show the error. Never write the map anywhere
 but the resolved root.
@@ -333,12 +400,23 @@ When the idea belongs to a new product, and the repository has one product:
 1. Propose kebab-case names for both products, from the map's title and
    the idea, such as `web-shop` for `Discovery: Web shop` and `warehouse`
    for a warehouse app.
-2. Show the user the move: the existing map's new path,
-   `openspec/discovery/<first-product>.md`, and the root's table of
-   contents with a row for each product. Ask whether to make it, as a
-   confirmation question with no recommendation. On a no, keep
-   `openspec/discovery.md` as the run's map, and move nothing.
-3. On a yes, write the files before you touch any issue:
+2. Find the parents the move retargets. Read the parents as
+   [Read the discovery parents](#read-the-discovery-parents) says, and keep
+   each entry of the `parents` field whose `body` field has no `Map:` line
+   or says `Map: openspec/discovery.md`. Retarget no issue that the
+   `parents` field does not list. When the read returns an `error` field,
+   show its `message` field and stop: ask no move question, and move
+   nothing.
+3. Show the user the move: the existing map's new path,
+   `openspec/discovery/<first-product>.md`, the root's table of contents
+   with a row for each product, and each parent the move retargets, by its
+   `label` field and its `title` field, or that there is none. Ask whether
+   to make it, as a confirmation question with no recommendation. On a no,
+   keep `openspec/discovery.md` as the run's map, and move nothing.
+4. On a yes, run `lets backlog parents` again, and keep the parents to
+   retarget as in step 2. When they differ from the ones the question
+   listed, write nothing, and ask the move question again with the new
+   list. Otherwise write the files before you touch any issue:
    1. Move the map to `openspec/discovery/<first-product>.md`, with a plain
       file move, not `git mv`, so nothing is staged.
    2. Write `openspec/discovery.md` from
@@ -347,10 +425,7 @@ When the idea belongs to a new product, and the repository has one product:
    3. Create `openspec/discovery/<new-product>.md` from
       [templates/discovery-template.md](templates/discovery-template.md).
       It is the run's map.
-4. Retarget each open parent issue whose map is the root. Find the parents
-   with `gh issue list --state open --search '"Input:" in:body' --json number,title,body`,
-   and keep each whose body has no `Map:` line or says
-   `Map: openspec/discovery.md`. Give each one
+5. Retarget each parent the question listed. Give each one
    `Map: openspec/discovery/<first-product>.md`, beside its `Input:` line,
    with `lets backlog edit <parent> --body-file <file>`. When an update fails,
    stop, and name each parent you have not retargeted. A later Resume or
@@ -502,8 +577,11 @@ one stopped.
 
 ### Phase 1: Ingest
 
-Take in the input — a file path, an issue (`gh issue view <n>`), pasted
-text, or just conversation. Then:
+Take in the input — a file path, an issue (`lets backlog item <i>`, for
+its `title` field and its `body` field), pasted text, or just conversation.
+When that read returns an `error` field, stop as
+[Read the discovery parents](#read-the-discovery-parents) says for its
+read. Then:
 
 - Restate the scope in your own words; have the user confirm
 - Pick the run's map, as [Pick the map](#pick-the-map) says, before the
@@ -524,29 +602,44 @@ the `Input:` line, which names the input so a later run can match it: `#<i>`
 for an issue, the path for a file, or the idea word for word for an idea in
 words; the `Map:` line with the run's map; the confirmed scope; and any open
 questions so far. A long conversation with no short statement of the idea
-keeps `conversation, YYYY-MM-DD`, which no later run matches. Title the
-parent issue `Epic: <capability>`, and create it with
-`lets backlog create --title 'Epic: <capability>' --body-file <file> --kind Epic`.
-Phase 5 may turn it into a single story. In the same step, create the run's
-map from [templates/discovery-template.md](templates/discovery-template.md)
-when the file is missing, so a resumed run always finds it.
+keeps `conversation, YYYY-MM-DD`, which no later run matches. First create
+the run's map from
+[templates/discovery-template.md](templates/discovery-template.md) when the
+file is missing, so a later run that resumes the parent finds the map its
+`Map:` line names. Then title the parent issue `Epic: <capability>`, and
+create it with the discovery-parent mark:
+`lets backlog create --title 'Epic: <capability>' --body-file <file> --kind Epic --discovery-parent`.
+Phase 5 may turn it into a single story.
 
-When `create` prints `result: found`, an issue already has that title. Read
-it with `lets backlog item <key>`, using its `key` field. When the `Input:`
-line of its `body` field names this run's input, it is this run's parent,
-made by an earlier try: go on with it. `create` kept the earlier try's
-body, so when that body differs from the text the user just confirmed,
-write the confirmed text with `lets backlog edit <key> --body-file <file>`
-before anything else, so no point the user took in is lost. When the
-`Input:` line names anything else, the issue is another run's parent.
-Name it to the user, write nothing more to it, and ask for another
-capability name for the title.
+When `create` prints `result: found`, an issue already has that title, and
+`create` did not mark it. Read it with `lets backlog item <key>`, using its
+`key` field. It is this run's parent, made by an earlier try of this
+Ingest, only when all three hold: its `state` field is `OPEN`, the
+`Input:` line of its `body` field names this run's input, and its status
+line says `next phase: personas`, the line Ingest writes. Then mark it with
+one command, and go on with it:
+
+- **Its body is the text the user just confirmed:**
+  `lets backlog edit <key> --discovery-parent`.
+- **Its body differs:** `create` kept the earlier try's body, so write the
+  confirmed text and the mark together, with
+  `lets backlog edit <key> --body-file <file> --discovery-parent`. The
+  body is written before the mark, so the issue carries the mark only once
+  its body is right, and no point the user took in is lost.
+
+In every other case it is not this run's open parent: it is closed, its
+`Input:` line names another input or it has none, or its status line is
+missing or names another phase, as in an older discovery of the same input
+that went past Ingest or finished. Name it to the user, and say that
+`create` gave it the Kind Epic. Mark nothing, write nothing more to it, and
+ask for another capability name for the title.
 
 When the input is an empty epic, as
 [Locate the discovery](#locate-the-discovery) found, the epic is the
-parent. Write the parent template into the epic's own body with
-`lets backlog edit <epic> --body-file <file>`, once the user confirms the
-text. Create no issue, keep the title, and set no Kind: the epic has
+parent. Write the parent template into the epic's own body, and give it
+the mark in the same command, with
+`lets backlog edit <epic> --body-file <file> --discovery-parent`, once the
+user confirms the text. Create no issue, keep the title, and set no Kind: the epic has
 one. The `Input:` line is `Input: #<epic>`, naming the epic itself. End the body with `## Original description`, holding the epic's old body word for word, so the input loses none of its text. When the old body was empty, leave the section out. **Scope** still restates the input in your
 own words. Every later phase treats the epic as it treats any parent.
 
@@ -637,8 +730,14 @@ Cut the Must (then Should) work into stories:
   through the whole journey.
 - **Order by dependency first, then value.**
 - **Size each story XS, S, M, L or XL.** L and XL are too big: split them.
-- **Read the backlog before you cut:** `gh issue list --state all --limit 500 --json number,title,state,body,assignees`. Work that fits an open,
-  unassigned story updates that issue instead of duplicating it.
+- **Read the backlog before you cut**, as
+  [Read the backlog list](#read-the-backlog-list) says: every page of
+  `lets backlog list`, then every page of `lets backlog list --match <term>`
+  with the new work's key terms, such as paths, command names and nouns
+  from its scope, one `--match` for each. Read in full, with
+  `lets backlog item <key>`, each issue it returns. Work that fits an open
+  story, one whose `state` field is `OPEN` and whose `assignees` field is
+  empty, updates that issue instead of duplicating it.
 
 Each story gets a **story packet**: the story template in
 [templates/issue-template.md](templates/issue-template.md). Every field is
@@ -660,9 +759,9 @@ splitting), and resolve with the user before finalizing.
   Retitle it `<kebab-story-name> — <one-line outcome>` and replace its body
   with the story template, in one command:
   `lets backlog edit <parent> --title '<title>' --body-file <file> --kind Story --priority <priority> --size <size> --status Todo`.
-  Create no issue. Keep the status line, input
-  reference, `Map:` line and complete **Glossary handoff** recovery record
-  when replacing the body. Keep an `## Original description` section too,
+  Create no issue. The parent keeps its discovery-parent mark. Keep the
+  status line, input reference, `Map:` line and complete **Glossary
+  handoff** recovery record when replacing the body. Keep an `## Original description` section too,
   as the last section of the body. Won't calls go in its Scope `out`.
 - **More than one story.** The stories are sub-issues of the parent.
 
@@ -684,7 +783,8 @@ For each story:
    `--size` is its size.
 2. `--blocked-by` names the key of each issue that blocks it. A blocker
    this table creates comes first, so take its key from the `key` field
-   its `create` printed.
+   its `create` printed. Pass no `--discovery-parent`: a story is no
+   discovery parent.
 3. Read the result as [Read the result](#read-the-result) says. On
    `result: failed`, stop, and create no later story.
 4. To retry, run the same command again. It finds the issue it made, and
@@ -695,7 +795,8 @@ When every story issue exists, set the status line to `next phase: finalize`.
 
 ### Phase 6: Finalize
 
-Take the run's map from the parent's `Map:` line, as [Read the parent's
+First [finish the parent's setup](#finish-the-parents-setup). Take the
+run's map from the parent's `Map:` line, as [Read the parent's
 map](#read-the-parents-map) says. Remove the status line from the parent
 issue. Keep the `Input:` and `Map:` lines, so the run always names what it
 started from and where its map is. Resolve every open question, or move it
@@ -801,8 +902,10 @@ next issue, or the user can name this one.
 When an open parent issue says `Discovery status: in-progress` (or the user
 picked one of several):
 
-1. **Read it and its map.** Take the run's map from the parent's `Map:`
-   line, as [Read the parent's map](#read-the-parents-map) says. Recover any
+1. **Read it and its map.** First
+   [finish the parent's setup](#finish-the-parents-setup). Take the run's
+   map from the parent's `Map:` line, as
+   [Read the parent's map](#read-the-parents-map) says. Recover any
    recorded glossary checkpoint as above first. The status line records the next phase; the sections
    already present are confirmed work.
 2. **Restate where discovery stopped** — a one-paragraph summary of what the
@@ -816,6 +919,25 @@ picked one of several):
    them. When it says `finalize`, go straight to
    [Phase 6: Finalize](#phase-6-finalize).
 
+### Finish the parent's setup
+
+A parent whose Ingest stopped after the mark, such as on a failed Project
+add, is found and resumed by a later run, which makes no `create` again. So
+before Resume mode continues a parent, and before Finalize writes to one,
+read it with `lets backlog item <parent>`.
+
+- When its `kind` field is not `Epic`, which is also the case for an issue
+  that is not on the backlog, run `lets backlog edit <parent> --kind Epic`
+  before you go on. That edit puts the issue on the backlog too. Read the
+  result as [Read the result](#read-the-result) says: on `result: failed`,
+  stop, and tell the user the `write` field and the `message` field.
+- The one exception is a parent that Phase 5 turned into one story: its
+  `kind` field is `Story`, and its `title` field no longer starts with
+  `Epic: `. Its Kind stays.
+- When the read or the edit returns an `error` field, stop as
+  [Read the discovery parents](#read-the-discovery-parents) says for its
+  read.
+
 ## Revision mode
 
 Use this when `openspec/discovery.md` exists and no run is in progress.
@@ -825,16 +947,19 @@ map](#pick-the-map) says, so you read no thread and change no stage first.
 1. **Read the run's map**, then reconcile the map against reality. The
    stale-link check covers every map. The thread reads, the re-annotation
    and the freshness line below cover the run's map only.
-   - `gh issue list --state all --limit 500 --json number,title,state,stateReason,parent` lists shipped and open stories
-   - Find the links to closed issues in the root map and every product's
-     map. This prints the number of each closed issue a map still links:
-
-     ```bash
-     grep -rhoE 'issues/[0-9]+' <root.path>/openspec/discovery.md <root.path>/openspec/discovery 2>/dev/null | cut -d/ -f2 | sort -u \
-       | grep -xFf <(gh issue list --state closed --limit 500 --json number --jq '.[].number')
-     ```
-
-     No output means no link is stale. Re-check each one's stage against the
+   - Read the backlog list, as
+     [Read the backlog list](#read-the-backlog-list) says, every page of
+     it. Its pages show the shipped and open stories: a story is shipped
+     when its `state` field is `CLOSED` and its `closedAs` field is
+     `completed`, and dropped when its `closedAs` field is `not-planned`.
+     Its `parent` field names the parent it sits under.
+   - Find the links to closed issues in the root map,
+     `<root.path>/openspec/discovery.md`, and in every product's map under
+     `<root.path>/openspec/discovery/`. A link is stale when its target
+     equals the `url` field of an issue whose `state` field is `CLOSED`, on
+     any page of the list. Compare each link target in those files with
+     those `url` fields, with no other filter.
+     When none is stale, go on. Re-check each stale link's stage against the
      code, in the map that links it, and change nothing else in another
      product's map. Set its status by the [Journey map](#phase-3-journey-map)
      definitions; open issues do not decide it. Then do one of:
@@ -842,9 +967,10 @@ map](#pick-the-map) says, so you read no thread and change no stage first.
      - an open issue now closes the gap: link that one instead;
      - nothing open does: drop the link and keep that status.
    - **Read the thread of each open issue the map links**, one issue at a
-     time, in ascending number. Take the numbers from the map's `issues/<n>`
-     links, and keep those the issue list shows as open. Finish each issue
-     before you fetch the next:
+     time, in the order the backlog list gives them. Keep each link whose
+     target equals the `url` field of an issue whose `state` field is
+     `OPEN`, and use that issue's `key` field. Finish each issue before you
+     fetch the next:
      1. Fetch the thread and show the list, as [Issue
         comments](references/issue-comments.md) says.
      2. Ask about each comment not labelled `read`, in list order, one at a
@@ -878,8 +1004,20 @@ map](#pick-the-map) says, so you read no thread and change no stage first.
    one command: `lets backlog edit <i> --priority <priority> --body-file <file>`.
    Pass no `--status` and no other field option: the story may be In
    Progress.
-4. **Never silently delete a story.** Close a superseded story as not
-   planned with a one-line reason, so the plan's history stays legible: `gh issue close <n> --reason "not planned" --comment "Superseded by #<m>: <reason>"`.
+4. **Never silently delete a story.** When the user agrees that a story is
+   superseded, close it as not planned with a one-line reason, so the
+   plan's history stays legible:
+   `lets backlog supersede <i> --by <m> --reason <reason>`, where `<m>` is
+   the story that supersedes it. The backlog records the reason
+   `Superseded by <label of m>: <reason>`. Quote a reason that holds a
+   space.
+   - **`result: closed`:** the story is closed, or was closed already.
+   - **`result: failed`:** stop. Tell the user which write failed, from its
+     `write` field, and the backend's error, from its `message` field. To
+     retry, run the same command again: it writes nothing when the first
+     close landed.
+   - **An `error` field:** nothing was written. Show its `message` field,
+     and stop.
 
 ## Glossary handoff
 

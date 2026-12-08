@@ -21,8 +21,9 @@
 // of this repository #12, and issue 12 of another other/repo#12.
 //
 // lets loads the module for every lets backlog command, --help included,
-// and calls parseKey for each key typed. So loading the module and calling
-// parseKey must do no backend work, such as a web call or a command, and
+// and calls parseKey for each key typed, and compareKeys to order the keys
+// of lets backlog list. So loading the module and calling parseKey or
+// compareKeys must do no backend work, such as a web call or a command, and
 // must write nothing to stdout, which carries lets backlog's JSON. A plugin
 // writes its diagnostics to stderr.
 //
@@ -30,8 +31,11 @@
 // file can still fail these checks, and a plugin written in JavaScript
 // skips the type check, so lets checks every value too:
 //   - the default export is an object; apiVersion is the number 1;
-//     description is a string that is not empty; parseKey and create are
-//     functions. Otherwise lets backlog says unknown-backlog-provider.
+//     description is a string that is not empty; parseKey, compareKeys and
+//     create are functions. Otherwise lets backlog says
+//     unknown-backlog-provider.
+//   - compareKeys returns a finite number, and zero only for the same key.
+//     Otherwise lets backlog list says backend-failed.
 //   - each value parseKey, create and each adapter method returns has the
 //     shape declared here, and create returns every adapter method that
 //     is not marked optional. lets keeps only the fields declared here,
@@ -41,6 +45,8 @@
 //     list of keys, such as --only, at each comma, and a process argument
 //     cannot hold a NUL character, so such a key could not be passed back.
 //   - every state is 'OPEN' or 'CLOSED'.
+//   - a ListedIssue's closedAs is null when its state is 'OPEN', and
+//     'completed' or 'not-planned' when it is 'CLOSED'.
 //   - claim IDs are safe integers, and no two in one answer are the same.
 //   - each candidate keeps the meaning of free, mine and blockers that the
 //     comments on Candidate and listCandidates give, for the options of
@@ -116,6 +122,24 @@ export type Item = {
   blockedBy: (Related & { state: 'OPEN' | 'CLOSED' })[];
   parent: (Related & { body: string }) | null;
   subIssues: (Related & { state: 'OPEN' | 'CLOSED' })[];
+};
+
+// A discovery parent: an open item that carries the discovery-parent mark,
+// where a discovery run keeps its status line, its Input: line and its Map:
+// line in body. body is the item's whole body, as it is: lets reads no line
+// of it for the caller.
+export type Parent = { key: string; label: string; title: string; url: string; body: string };
+
+// One issue of the backlog's repository, open or closed, as listIssues lists
+// it. closedAs is null for an open issue; for a closed one, 'not-planned'
+// when it was closed as not planned, or as a duplicate, and 'completed'
+// otherwise. assignees holds the login of each user assigned to it. parent
+// names its parent by key and label, or is null when it has none.
+export type ListedIssue = Parent & {
+  state: 'OPEN' | 'CLOSED';
+  closedAs: 'completed' | 'not-planned' | null;
+  assignees: string[];
+  parent: { key: string; label: string } | null;
 };
 
 // The Status values the claim writes.
@@ -204,8 +228,8 @@ export type SeveralBacklogsError = Error & { code: 'several-backlogs'; projects:
 // one of the PluginErrorCode codes; any other error it throws counts as
 // backend-failed. Every error a write throws, with a code or without, is a
 // failed write: lets reports the write as failed, with the error's message,
-// and carries on as its rules say. complete is the one exception: its
-// comments below give its two cases.
+// and carries on as its rules say. complete and closeNotPlanned are the
+// exceptions: their comments below give their two cases.
 //
 // A write that timed out may still have happened. lets passes the
 // message on as it is, so the error a plugin throws then must say so in
@@ -279,6 +303,38 @@ export type Adapter = {
   // Mark the issue as blocked by each issue named.
   addBlockers(key: string, keys: string[]): Promise<void>;
 
+  // The discovery methods. All four are required.
+  //
+  // The discovery-parent mark is what makes an item a discovery parent,
+  // whatever its body holds. The plugin stores it in its backend's own way,
+  // such as a label or a front-matter tag. GitHub, for one, stores it as
+  // the repository label lets-shape-discovery.
+  //
+  // Every open item that carries the mark, and no other, whatever its body
+  // holds. A read that cannot show it read every issue, such as a cached,
+  // paged or filtered read, throws an error with code 'backend-failed'.
+  listParents(): Promise<Parent[]>;
+  // Every issue of the backlog's repository, open and closed, whether or
+  // not it is on the backlog. A read that cannot show it read every issue
+  // throws an error with code 'backend-failed', as listParents does.
+  listIssues(): Promise<ListedIssue[]>;
+  // A write: give the item the discovery-parent mark. On an item that
+  // carries the mark already, change nothing. It throws an error when the
+  // write fails or times out, as the writes above do.
+  markDiscoveryParent(key: string): Promise<void>;
+  // Close the item as not planned, and record reason where the backend
+  // keeps the reason for a close, such as the close's own comment. When the
+  // item is closed already, however it was closed, write nothing. It fails
+  // in the two ways complete does, which lets tells apart by the error's
+  // code:
+  //   - the read of whether the item is closed fails: throw an error with
+  //     a code, such as Object.assign(new Error('HTTP 503'), { code:
+  //     'backend-failed' }), or code 'not-found' for a key that names no
+  //     item. Nothing was written, and lets backlog says that error.
+  //   - the close fails, or times out: throw a plain Error, with no code.
+  //     The close may have landed, and lets backlog reports a failed write.
+  closeNotPlanned(key: string, reason: string): Promise<void>;
+
   // The comment methods. Both are optional: a plugin gives both or
   // neither, and lets refuses an adapter with only one of them. Leave both
   // out only when the backend keeps no comments. Without them, lets backlog
@@ -336,6 +392,15 @@ export type Provider = {
   // The key and label text names, when it is one of this backlog provider's
   // keys, or null. Decides from the text alone, with no backend call.
   parseKey(text: string): { key: string; label: string } | null;
+  // Orders two of this backlog provider's keys, from the keys alone: a
+  // negative number when a comes before b, a positive number when it comes
+  // after, and zero only when a and b are the same key. The order must be
+  // total and must not change from one call to the next, because lets
+  // backlog list pages the issues by it: a page after a key holds every
+  // issue that comes later. Like parseKey, it does no backend work and
+  // writes nothing to stdout. lets orders keys only through it, and never
+  // takes a key apart; GitHub, for one, compares issue numbers.
+  compareKeys(a: string, b: string): number;
   // The adapter. It may read the backend, such as to find the backlog.
   // cwd is the folder lets backlog runs in.
   create(io: { execFile: ExecFile }, cwd: string): Promise<Adapter>;

@@ -23,6 +23,7 @@ async function optionsGiven(given: unknown[]): Promise<LetsExecOptions[]> {
     apiVersion: 1,
     description: 'a plugin that runs commands',
     parseKey: () => null,
+    compareKeys: () => 0,
     async create({ execFile }: { execFile: ExecFile }) {
       for (const options of given) await execFile('sleep', ['1'], options as ExecOptions);
       throw Object.assign(new Error('ran them'), { code: 'not-found' });

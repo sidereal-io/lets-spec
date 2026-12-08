@@ -1,6 +1,6 @@
 // A stand-in GitHub issue: it answers the gh calls of lets backlog claim,
-// release, complete and comment on one issue, from state the stand-in gh keeps
-// between calls. The stand-in imports this file for each call, so it
+// release, complete, supersede and comment on one issue, from state the
+// stand-in gh keeps between calls. The stand-in imports this file for each call, so it
 // imports nothing at run time. Not named *.test.ts, so node --test does
 // not run it.
 import type { StandInAnswer, StandInReply } from '../support/lets.ts';
@@ -121,6 +121,13 @@ export const answerIssue: StandInAnswer = ({ args, state, data, stdin }) => {
     issue.status.push(value);
     return {};
   }
+  // A close as not planned, whose reason gh posts as a comment first.
+  if (is('issue', 'close', n, '--reason', 'not planned', '--comment', args[6] ?? '')) {
+    const comment: Comment = { id: issue.nextId++, body: args[6], user: { login, type: 'User' }, author_association: 'OWNER' };
+    issue.pages.at(-1)!.push(comment);
+    issue.state = 'CLOSED';
+    return {};
+  }
   if (is('issue', 'close', n, '--reason', 'completed')) {
     issue.state = 'CLOSED';
     return {};
@@ -135,8 +142,52 @@ export const answerIssue: StandInAnswer = ({ args, state, data, stdin }) => {
  */
 export const answerThread: StandInAnswer = ({ args, data }) => {
   const query = args.find((arg, i) => args[i - 1] === '-f' && arg.startsWith('query='));
-  if (query === undefined || !query.includes('$endCursor')) {
+  if (query === undefined || !query.includes('$endCursor') || !query.includes('issue(number: $number)')) {
     return { stderr: `gh: the stand-in thread needs a query that takes $endCursor, got gh ${JSON.stringify(args)}\n`, code: 127 };
   }
   return data as StandInReply;
+};
+
+/** The row's `data` for `answerIssueList`. */
+export interface IssueListData {
+  /**
+   * The repository's issues, each as the query's `nodes` hold it, with its
+   * `state`. The answer keeps those whose state the query asks for, in
+   * order, on pages of 100.
+   */
+  issues?: Record<string, unknown>[];
+  /** What gh prints in place of those pages, such as a failure. */
+  reply?: StandInReply;
+}
+
+/**
+ * Answers a query over `repository.issues` of `lets backlog parents`,
+ * `unmarked` or `list`, when the call's query takes `$endCursor`, which gh
+ * needs to read every page, and asks for issues by their states: with the
+ * row's `reply`, or else with its `issues` in those states, and with one of
+ * the labels its `labels: [...]` filter names, when it has one, one page of
+ * 100 at a time, each page saying whether another follows. Any other call,
+ * the thread query included, exits 127, naming it.
+ */
+export const answerIssueList: StandInAnswer = ({ args, data }) => {
+  const query = args.find((arg, i) => args[i - 1] === '-f' && arg.startsWith('query='));
+  const filter = query === undefined ? undefined : /issues\(first: 100, after: \$endCursor, states: \[([A-Z, ]+)\](?:, labels: \[([^\]]*)\])?/.exec(query);
+  if (query === undefined || !query.includes('$endCursor') || filter === undefined || filter === null) {
+    return { stderr: `gh: the stand-in issue list needs a query over repository.issues that takes $endCursor, got gh ${JSON.stringify(args)}\n`, code: 127 };
+  }
+  const { issues = [], reply } = data as IssueListData;
+  if (reply !== undefined) return reply;
+  const wanted = filter[1].split(',').map((state) => state.trim());
+  const labels = filter[2] === undefined ? undefined : JSON.parse(`[${filter[2]}]`) as string[];
+  const labelled = (issue: Record<string, unknown>) => {
+    const names = ((issue.labels as { nodes?: { name: string }[] } | undefined)?.nodes ?? []).map(({ name }) => name);
+    return labels === undefined || names.some((name) => labels.includes(name));
+  };
+  const kept = issues.filter((issue) => wanted.includes(issue.state as string) && labelled(issue));
+  const pages: Record<string, unknown>[][] = [];
+  for (let i = 0; i < kept.length; i += 100) pages.push(kept.slice(i, i + 100));
+  if (pages.length === 0) pages.push([]);
+  return json(pages.map((nodes, i) => ({
+    data: { repository: { issues: { pageInfo: { hasNextPage: i < pages.length - 1, endCursor: `cursor-${i + 1}` }, nodes } } },
+  })));
 };

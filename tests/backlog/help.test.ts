@@ -72,19 +72,19 @@ test('lets backlog --help says both files set the backlog provider, and the repo
 
 test('lets backlog --help lists create and its results', async (t) => {
   const { stdout } = await help(t, ['--help']);
-  assert.match(stdout, /^ {2}create --title <title> --body-file <file> --kind <kind> \[options\]\n +\{ result: created\|found, key, label, url \}\n +\| \{ result: several, issues: \[\{ key, label, title, url \}\] \}\n +\| \{ result: failed, write: create\|add\|kind\|priority\|size\|parent\|blocked-by\|assign\|status,\n +message, key\?, label\?, url\? \}$/m);
+  assert.match(stdout, /^ {2}create --title <title> --body-file <file> --kind <kind> \[options\]\n +\{ result: created\|found, key, label, url \}\n +\| \{ result: several, issues: \[\{ key, label, title, url \}\] \}\n +\| \{ result: failed, write: create\|discovery-parent\|add\|kind\|priority\|size\|parent\|blocked-by\|assign\|status,\n +message, key\?, label\?, url\? \}$/m);
 });
 
 test('lets backlog --help lists edit, add and where and their results', async (t) => {
   const { stdout } = await help(t, ['--help']);
-  assert.match(stdout, /^ {2}edit <i> \[options\] \{ result: edited, key, label, url \}\n +\| \{ result: failed, write: edit\|add\|kind\|priority\|size\|parent\|blocked-by\|assign\|status,\n +message, key, label, url \}$/m);
+  assert.match(stdout, /^ {2}edit <i> \[options\] \{ result: edited, key, label, url \}\n +\| \{ result: failed, write: edit\|discovery-parent\|add\|kind\|priority\|size\|parent\|blocked-by\|assign\|status,\n +message, key, label, url \}$/m);
   assert.match(stdout, /^ {2}add <i> +\{ result: added \} \| \{ result: failed, write: add, message \}$/m);
   assert.match(stdout, /^ {2}where +\{ title, url, issuesUrl \}$/m);
 });
 
 test('lets backlog --help gives the order create and edit write in, with Status last', async (t) => {
   const { stdout } = await help(t, ['--help']);
-  assert.match(stdout.replace(/\s+/g, ' '), /in this order: the issue, the backlog, --kind, --priority, --size, --parent, --blocked-by, --assign-self, then --status last\./);
+  assert.match(stdout.replace(/\s+/g, ' '), /in this order: the issue, --discovery-parent, the backlog, --kind, --priority, --size, --parent, --blocked-by, --assign-self, then --status last\./);
 });
 
 test('lets backlog create --help lists the values each field option takes', async (t) => {
@@ -111,4 +111,50 @@ test('lets backlog --help names unsupported among the error values', async (t) =
 test('lets backlog --help lists comment and its results', async (t) => {
   const { stdout } = await help(t, ['--help']);
   assert.match(stdout, /^ {2}comment <i> --body-file <file>\n +\{ result: posted \} \| \{ result: failed, write: comment, message \}$/m);
+});
+
+test('lets backlog create --help and edit --help name --discovery-parent', async (t) => {
+  for (const command of ['create', 'edit']) {
+    const { stdout } = await help(t, [command, '--help']);
+    assert.match(stdout.replace(/\s+/g, ' '), /--discovery-parent give the issue the discovery-parent mark/, command);
+  }
+});
+
+test('lets backlog --help says --discovery-parent alone is enough for edit, and a found issue gets no mark', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const flat = stdout.replace(/\s+/g, ' ');
+  assert.match(flat, /--discovery-parent gives the issue the discovery-parent mark, which makes it a discovery parent; it alone is enough for edit, and nothing removes it\./);
+  assert.match(flat, /then it is found, and keeps its title and body, and gets no discovery-parent mark\./);
+  assert.match(flat, /On GitHub the mark is the label lets-shape-discovery, which lets creates when the repository lacks it\./);
+});
+
+test('lets backlog --help lists parents and its result', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const flat = stdout.replace(/\s+/g, ' ');
+  assert.match(stdout, /^ {2}parents +\{ parents: \[\{ key, label, title, url, body \}\] \}$/m);
+  assert.match(flat, /the open discovery parents: each open issue that carries the discovery-parent mark/);
+  assert.match(flat, /parents, unmarked and list read every issue, with no limit, or are backend-failed and list none\./);
+});
+
+test('lets backlog --help lists unmarked and its result, and says an unmarked issue is not a discovery parent', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const flat = stdout.replace(/\s+/g, ' ');
+  assert.match(stdout, /^ {2}unmarked +\{ unmarked: \[\{ key, label, title, url, body \}\] \}$/m);
+  assert.match(flat, /An unmarked issue is not a discovery parent until it is marked with edit <i> --discovery-parent\./);
+});
+
+test('lets backlog --help lists list --after and list --match and their results', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const flat = stdout.replace(/\s+/g, ' ');
+  assert.match(stdout, /^ {2}list \[--after <key>\]$/m);
+  assert.match(flat, /list \[--after <key>\] \{ issues: \[\{ key, label, title, url, state: OPEN\|CLOSED, closedAs: completed\|not-planned\|null, assignees, parent \}\], next, total \}/);
+  assert.match(flat, /closedAs is null for an open issue, and not-planned for one closed as not planned or as a duplicate\./);
+  assert.match(stdout, /^ {2}list --match <term> \[--match <term>\] \[--after <key>\]$/m);
+  assert.match(flat, /\{ issues: \[\{ key, label, title, state, matches \}\], next, total \}/);
+});
+
+test('lets backlog --help lists supersede and its results', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  assert.match(stdout, /^ {2}supersede <i> --by <m> --reason <text>\n +\{ result: closed \} \| \{ result: failed, write: close, message \}$/m);
+  assert.match(stdout.replace(/\s+/g, ' '), /Superseded by <label of m>: <text>\. The reason is one line\. A closed issue gets no write, however it was closed\./);
 });

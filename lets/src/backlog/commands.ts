@@ -11,8 +11,8 @@ import { BacklogError } from './adapter.ts';
 import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
 import type { KeyLabel, Shaping } from './policy.ts';
-import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue } from './policy.ts';
-import type { Providers } from './providers.ts';
+import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue, supersede } from './policy.ts';
+import type { Provider, Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
 import { placeWaves, wavePaths } from './waves.ts';
 
@@ -32,6 +32,39 @@ stdout: one JSON object and a newline.
                        status, assignees, blockedBy, parent, subIssues,
                        closedSubIssues }
   find <words...>    { issues: [{ key, label, title }] }
+  parents            { parents: [{ key, label, title, url, body }] }
+                     the open discovery parents: each open issue that
+                     carries the discovery-parent mark, whatever its body
+                     holds, with its whole body.
+  unmarked           { unmarked: [{ key, label, title, url, body }] }
+                     the open issues that look like discovery parents
+                     written before the mark, and lack it: each body opens
+                     with a quote block that holds an Input: line. An
+                     unmarked issue is not a discovery parent until it is
+                     marked with edit <i> --discovery-parent. A plugin's
+                     unmarked is always empty.
+  list [--after <key>]
+                     { issues: [{ key, label, title, url, state: OPEN|CLOSED,
+                       closedAs: completed|not-planned|null, assignees,
+                       parent }], next, total }
+                     every issue of the repository, open and closed, on the
+                     backlog or not, with no pull request and no body, a
+                     page of at most 100 at a time, in the backlog
+                     provider's key order. Without --after the page starts
+                     at the first issue; with it, after that key, whether
+                     or not its issue still exists. next is the key to pass
+                     to --after for the next page, or null after the last.
+                     total is how many issues this read found. closedAs is
+                     null for an open issue, and not-planned for one closed
+                     as not planned or as a duplicate. assignees holds
+                     logins; parent is the parent's { key, label }, or null.
+  list --match <term> [--match <term>] [--after <key>]
+                     { issues: [{ key, label, title, state, matches }], next,
+                       total }
+                     the issues whose body holds at least one term, whatever
+                     its case, paged as list is. matches holds the terms the
+                     body holds, in the order given; total counts the
+                     issues that match.
   waves --only <keys>
                      { waves: [{ stories: [{ key, label, waitsFor, reason }] }] }
                      sorts the items named, such as 283,285, into waves: an
@@ -50,23 +83,33 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: released } | { result: not-found }
                      | { result: failed, write: delete-claim|unassign|status, message }
   complete <i>       { result: completed } | { result: failed, message }
+  supersede <i> --by <m> --reason <text>
+                     { result: closed } | { result: failed, write: close, message }
+                     closes the issue as not planned, and records the reason
+                     Superseded by <label of m>: <text>. The reason is one
+                     line. A closed issue gets no write, however it was closed.
   create --title <title> --body-file <file> --kind <kind> [options]
                      { result: created|found, key, label, url }
                      | { result: several, issues: [{ key, label, title, url }] }
-                     | { result: failed, write: create|add|kind|priority|size|parent|blocked-by|assign|status,
+                     | { result: failed, write: create|discovery-parent|add|kind|priority|size|parent|blocked-by|assign|status,
                          message, key?, label?, url? }
                      makes the issue, unless exactly one issue, open or
                      closed, has the title: then it is found, and keeps its
-                     title and body. Several with the title: nothing is written.
+                     title and body, and gets no discovery-parent mark.
+                     Several with the title: nothing is written.
   edit <i> [options] { result: edited, key, label, url }
-                     | { result: failed, write: edit|add|kind|priority|size|parent|blocked-by|assign|status,
+                     | { result: failed, write: edit|discovery-parent|add|kind|priority|size|parent|blocked-by|assign|status,
                          message, key, label, url }
                      --title and --body-file change the title and the body;
                      a field option puts the issue on the backlog first.
-  create and edit set each option given, in this order: the issue, the
-  backlog, --kind, --priority, --size, --parent, --blocked-by, --assign-self,
-  then --status last. A parent, blocker or assignee in place is not written
-  again. A retry runs the same command.
+  create and edit set each option given, in this order: the issue,
+  --discovery-parent, the backlog, --kind, --priority, --size, --parent,
+  --blocked-by, --assign-self, then --status last. A parent, blocker, assignee
+  or mark in place is not written again. A retry runs the same command.
+  --discovery-parent gives the issue the discovery-parent mark, which makes it
+  a discovery parent; it alone is enough for edit, and nothing removes it.
+  On GitHub the mark is the label lets-shape-discovery, which lets creates
+  when the repository lacks it.
   add <i>            { result: added } | { result: failed, write: add, message }
   where              { title, url, issuesUrl }
                      the backlog in use, and the page that lists the
@@ -81,6 +124,8 @@ An item's key names it in commands; its label is how the backlog writes it.
                      { result: posted } | { result: failed, write: comment, message }
                      posts the file's text as one comment. A failed post
                      may have landed; a retry would post it twice.
+parents, unmarked and list read every issue, with no limit, or are
+backend-failed and list none.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
 unknown-backlog-provider or unsupported. unsupported: the backlog provider
@@ -128,6 +173,29 @@ function itemKey(value: string): string {
   return value;
 }
 
+// A reason, the one line of a close's comment: not empty, with no line
+// break.
+function reasonText(value: string): string {
+  if (value === '') throw new InvalidArgumentError('Give a reason.');
+  if (/[\r\n]/.test(value)) throw new InvalidArgumentError('Give the reason on one line, with no line break.');
+  return value;
+}
+
+// A term of list --match: any text but the empty string. Each one given is
+// kept, in order.
+function matchTerm(value: string, terms: string[]): string[] {
+  if (value === '') throw new InvalidArgumentError('Give a term that is not empty.');
+  return [...terms, value];
+}
+
+// How many issues one page of list holds at most.
+const PAGE_SIZE = 100;
+
+// Text with its case folded for --match: lower case first, then upper, so
+// a letter whose lower case depends on its place, such as Greek Σ, and one
+// that upper-cases to two letters, such as ß, match whatever their case.
+const foldCase = (text: string) => text.toLowerCase().toUpperCase();
+
 // A list of item keys, such as 191,192. No backlog provider's key holds a
 // comma.
 function keyList(value: string): string[] {
@@ -151,6 +219,7 @@ type ShapingOptions = {
   parent?: string;
   blockedBy?: string[];
   assignSelf?: boolean;
+  discoveryParent?: boolean;
 };
 
 // The exit code. argv is what follows lets backlog. providers lists the
@@ -170,14 +239,16 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
   // key is the command's item, once the backlog provider has parsed it.
   // keys parses a list of typed keys, and leaves out text that is not one.
   // ref parses one of the typed keys in refs.
-  let work: ((adapter: Adapter, key: string, keys: (typed: string[]) => string[], ref: (typed: string) => KeyLabel) => Promise<unknown>) | undefined;
+  // provider is the backlog provider, such as for its compareKeys.
+  let work: ((adapter: Adapter, key: string, keys: (typed: string[]) => string[], ref: (typed: string) => KeyLabel, provider: Provider) => Promise<unknown>) | undefined;
   // The item a command names, as typed, when it names one.
   let typed: string | undefined;
   // Other items the command's options name, as typed. Each must be one of
   // the backlog provider's keys, or the command is not-found, before any
   // backend command runs.
   let refs: string[] = [];
-  // A command that needs only the backlog provider, not its adapter.
+  // A command that needs only the backlog provider, not its adapter. When
+  // it answers undefined, the command builds the adapter and does its work.
   let answer: ((selection: Selection) => unknown) | undefined;
   // An optional adapter method the command named needs, bound to its
   // adapter. unsupported, naming the backlog provider by the value of
@@ -222,6 +293,47 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .allowUnknownOption()
     .action((words: string[]) => {
       work = async (adapter) => ({ issues: await adapter.searchTitles(words.join(' ')) });
+    });
+  command('parents', 'list the open discovery parents')
+    .action(() => {
+      work = async (adapter) => ({ parents: await adapter.listParents() });
+    });
+  // A plugin has no older parents: its answer needs no adapter, so a plugin
+  // whose create would fail still answers.
+  command('unmarked', 'list the open issues that look like discovery parents but lack the mark')
+    .action(() => {
+      answer = ({ plugin }) => (plugin ? { unmarked: [] } : undefined);
+      work = async (adapter) => ({ unmarked: adapter.listUnmarked === undefined ? [] : await adapter.listUnmarked() });
+    });
+  command('list', 'list every issue of the repository, open and closed, a page at a time')
+    .option('--after <key>', 'start the page after this key, the next of the page before', itemKey)
+    .option('--match <term>', 'keep the issues whose body holds the term, whatever its case; give it again for another term', matchTerm, [] as string[])
+    .action(({ after, match: terms }: { after?: string; match: string[] }) => {
+      refs = after === undefined ? [] : [after];
+      work = async (adapter, _key, _keys, ref, provider) => {
+        const cursor = after === undefined ? undefined : ref(after).key;
+        const read = await adapter.listIssues();
+        const order = (a: string, b: string) => provider.compareKeys(a, b);
+        const sorted = read.sort((a, b) => order(a.key, b.key));
+        // Each neighbour once more: a provider that puts two different keys
+        // level fails here, whatever pairs the sort compared.
+        for (let i = 1; i < sorted.length; i++) order(sorted[i - 1].key, sorted[i].key);
+        // Every key is compared with the cursor, matched or not, so a key
+        // level with it fails whatever the terms.
+        const later = new Set(cursor === undefined ? sorted : sorted.filter((issue) => order(issue.key, cursor) > 0));
+        const kept = terms.length === 0 ? sorted.map((issue) => ({ issue, matches: [] as string[] })) : sorted.flatMap((issue) => {
+          const body = foldCase(issue.body);
+          const matches = terms.filter((term) => body.includes(foldCase(term)));
+          return matches.length === 0 ? [] : [{ issue, matches }];
+        });
+        const rest = kept.filter(({ issue }) => later.has(issue));
+        const page = rest.slice(0, PAGE_SIZE);
+        const next = rest.length > PAGE_SIZE ? page.at(-1)!.issue.key : null;
+        const issues = page.map(({ issue: { key, label, title, url, state, closedAs, assignees, parent }, matches }) => (
+          terms.length === 0 ? { key, label, title, url, state, closedAs, assignees, parent } : { key, label, title, state, matches }
+        ));
+        return { issues, next, total: kept.length };
+      };
     });
   command('key', 'say whether the text is one of the backlog provider\'s keys')
     .argument('<text>', 'the text, such as 149; put -- before text that starts with -')
@@ -286,7 +398,8 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       .addOption(new Option('--status <status>', 'the Status, set last').choices(STATUSES))
       .option('--parent <key>', 'make the issue a sub-issue of this item, such as 52', itemKey)
       .option('--blocked-by <keys>', 'mark the issue as blocked by these items, such as 137,138', keyList)
-      .option('--assign-self', 'assign the issue to you');
+      .option('--assign-self', 'assign the issue to you')
+      .option('--discovery-parent', 'give the issue the discovery-parent mark, right after the issue');
   };
   // The Shaping the options ask for, once each typed key has parsed.
   const shaping = (options: ShapingOptions, ref: (typed: string) => KeyLabel): Shaping => ({
@@ -297,6 +410,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     parent: options.parent === undefined ? undefined : ref(options.parent),
     blockedBy: options.blockedBy?.map(ref),
     assignSelf: options.assignSelf,
+    discoveryParent: options.discoveryParent,
   });
   const typedRefs = (options: ShapingOptions) => [...(options.parent === undefined ? [] : [options.parent]), ...(options.blockedBy ?? [])];
 
@@ -335,6 +449,15 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       typed = text;
       work = (adapter, key) => complete(adapter, key);
     });
+  command('supersede', 'close the issue as not planned, superseded by another item')
+    .argument('<i>', 'the item\'s key, such as 302', itemKey)
+    .requiredOption('--by <m>', 'the item that supersedes it, such as 391; lets does not read it', itemKey)
+    .requiredOption('--reason <text>', 'why, on one line', reasonText)
+    .action((text: string, { by, reason }: { by: string; reason: string }) => {
+      typed = text;
+      refs = [by];
+      work = (adapter, key, _keys, ref) => supersede(adapter, key, `Superseded by ${ref(by).label}: ${reason}`);
+    });
   command('thread', 'read the issue\'s whole comment thread, oldest first')
     .argument('<i>', 'the item\'s key, such as 136', itemKey)
     .action((text: string) => {
@@ -362,8 +485,9 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
 
   try {
     if (selection instanceof BacklogError) throw selection;
-    if (answer !== undefined) {
-      print(answer(selection));
+    const answered = answer?.(selection);
+    if (answered !== undefined) {
+      print(answered);
       return 0;
     }
     // A key the backlog provider does not use names no item: not-found,
@@ -378,7 +502,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       return parsed;
     };
     for (const text of refs) ref(text);
-    print(await work!(await provider.create(deps.io, deps.cwd), key, keys, ref));
+    print(await work!(await provider.create(deps.io, deps.cwd), key, keys, ref, provider));
     return 0;
   } catch (error) {
     if (!(error instanceof BacklogError)) throw error;

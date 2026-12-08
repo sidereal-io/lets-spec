@@ -236,8 +236,8 @@ mean to run.
    It depends on no other file. It declares everything below, with
    comments that say what each method must do.
 2. **Export a `Provider`** as the module's default export, with
-   `apiVersion: 1`, a `description` that is not empty, a `parseKey` and
-   a `create`. `create` returns the adapter: the methods that read and
+   `apiVersion: 1`, a `description` that is not empty, a `parseKey`, a
+   `compareKeys` and a `create`. `create` returns the adapter: the methods that read and
    change your backend.
 3. **Run the plugin as JavaScript.** A path plugin may be a `.ts` file:
    Node 26 runs it directly, with its types stripped. A package plugin
@@ -292,7 +292,10 @@ function adapterFor(execFile: ExecFile, cwd: string): Adapter {
 const provider: Provider = {
   apiVersion: 1,
   description: 'the backlog is the ACME project in Jira',
-  parseKey: (text) => (/^ACME-[0-9]+$/.test(text) ? { key: text, label: text } : null),
+  parseKey: (text) => (/^ACME-[1-9][0-9]*$/.test(text) ? { key: text, label: text } : null),
+  // ACME-9 before ACME-10, by the number after ACME-. parseKey refuses a
+  // leading zero, so two different keys never compare level.
+  compareKeys: (a, b) => Number(a.slice(5)) - Number(b.slice(5)),
   create: async ({ execFile }, cwd) => adapterFor(execFile, cwd),
 };
 
@@ -314,11 +317,21 @@ JavaScript, such as `dist/index.js`, and give the package's
 
 A plugin keeps these rules:
 
-- **Loading and `parseKey` do no backend work.** `lets` loads the plugin
-  for every `lets backlog` command, `--help` included, and calls
-  `parseKey` for each key typed. Neither may call the backend, and
-  neither may write to stdout, which carries the JSON that `lets backlog`
+- **Loading, `parseKey` and `compareKeys` do no backend work.** `lets`
+  loads the plugin for every `lets backlog` command, `--help` included,
+  calls `parseKey` for each key typed, and calls `compareKeys` to order
+  the keys of `lets backlog list`. None of them may call the backend, and
+  none may write to stdout, which carries the JSON that `lets backlog`
   prints. Write diagnostics to stderr.
+- **`compareKeys` orders your keys.** It returns a negative number when
+  its first key comes before its second, a positive number when it comes
+  after, and zero only for the same key. The order must be total and must
+  not change between calls, because `lets backlog list` pages the issues
+  by it: a page after a key holds every issue that comes later. `lets`
+  orders keys only through it, and never takes a key apart. A
+  `compareKeys` that throws, returns something other than a finite
+  number, or puts two different keys level makes `lets backlog list` say
+  `backend-failed`.
 - **Report a failure with an error.** A read, and `create`, throws an
   error whose `code` property is `no-backlog`, `several-backlogs`,
   `backend-failed` or `not-found`; `lets backlog` prints that code and the
@@ -328,6 +341,29 @@ A plugin keeps these rules:
   done fails, throw an error with a code: nothing was written. When the
   close fails or times out, throw a plain `Error`: the close may have
   landed. The example above shows both.
+- **The four discovery methods are required.** `listParents`,
+  `listIssues`, `markDiscoveryParent` and `closeNotPlanned` serve
+  `lets-shape` and `lets-go` when they find, resume and revise a
+  discovery.
+  - The discovery-parent mark is what makes an item a discovery parent.
+    Store it in your backend's own way, such as a label or a front-matter
+    tag. The GitHub backlog provider stores it as the repository label
+    `lets-shape-discovery`. `markDiscoveryParent` gives an item the mark, and changes nothing
+    on an item that carries it already.
+  - `listParents` returns every open item that carries the mark, and no
+    other, whatever its body holds. `listIssues` returns every issue of
+    the backlog's repository, open and closed, each with its `closedAs`:
+    null when it is open, and `completed` or `not-planned` when it is
+    closed.
+  - Both lists throw an error with the code `backend-failed` when they
+    cannot show they read every issue, such as after a cached, paged or
+    filtered read.
+  - `closeNotPlanned` closes an item as not planned, and records its
+    reason where your backend keeps the reason for a close. On an item
+    that is closed already, it writes nothing. It fails in the two ways
+    `complete` does: an error with a code when its read of whether the
+    item is closed fails, and a plain `Error` when the close fails or
+    times out.
 - **Say when a write may have happened.** `lets` passes the message on as
   it is, so when a write times out, say in the message that it may have
   happened, as the example does.

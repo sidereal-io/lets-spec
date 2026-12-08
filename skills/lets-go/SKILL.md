@@ -161,10 +161,11 @@ reads as it always has.
 
 ## Backlog errors
 
-The run reads and claims the backlog through `lets backlog`. One read
-stays as a `gh` command for now: the parent query of
-[Find the input's discovery](references/shape.md#find-the-inputs-discovery).
-Each `lets backlog` command prints one JSON object. When the object
+The run reads and claims the backlog through `lets backlog`, and lists
+the discovery parents of
+[Find the input's discovery](references/shape.md#find-the-inputs-discovery)
+with `lets backlog parents`. Each `lets backlog` command prints one JSON
+object. When the object
 holds the `error` field, the backlog cannot answer.
 
 The one exception is `error: unsupported` from `lets backlog thread <i>`:
