@@ -7,7 +7,7 @@
 
 ## 2. The skills read the right schema
 
-- [ ] 2.1 [easy] *Start* in `skills/lets-review-build/SKILL.md` says that only the flow's schema, the `schema:` line of `openspec/config.yaml`, decides the code review, and that neither the change's schema nor the route line in a `lets-go` step prompt does, as *Review build ends the run* says (verify: pnpm test)
+- [x] 2.1 [easy] *Start* in `skills/lets-review-build/SKILL.md` says that only the flow's schema, the `schema:` line of `openspec/config.yaml`, decides the code review, and that neither the change's schema nor the route line in a `lets-go` step prompt does, as *Review build ends the run* says (verify: pnpm test) (✓ pnpm test passed, 1294 tests)
 - [ ] 2.2 [easy] Step 1 of *Take up the story run* in `skills/lets-go/references/story-run.md` says to take `<schema>` from the `Change schema:` label on the story prompt's second line, as *A story run's child walks only the step table* says (verify: pnpm test)
 
 ## 3. Integration
