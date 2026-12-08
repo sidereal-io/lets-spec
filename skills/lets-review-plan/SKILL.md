@@ -521,7 +521,8 @@ It is finished under `APPROVE_WITH_CHANGES` only when all three hold:
 
 - the **Rebuttals** list holds at least as many fix items as the
   **Required changes** list holds items;
-- each commit that rule 4's `git log` lists is a fix;
+- a fix item or a code review fix names each commit that rule 4's
+  `git log` lists;
 - each fix commit that a fix item names holds up.
 
 A fix commit holds up when rule 4's `git log`, without the exclude, lists
