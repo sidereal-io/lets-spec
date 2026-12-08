@@ -7,17 +7,23 @@ A backlog provider plugin, such as one for Jira Data Center, needs settings: a s
 ## What Changes
 
 - A backlog provider declares its settings: for each key, a type (`string`, `boolean`, `integer` or `secret`) and an optional default. A setting with no default is required (D4).
-- A plugin declares them in an optional `settings` field of its apiVersion 1 export, beside a short `name`, such as `jira`, that it must declare when it has settings. lets refuses `github`, any other shipped name, and `provider` as a name (D2, D3). lets reads `name` only when `settings` is present, so a plugin without `settings` keeps working as it does today, whatever its `name` holds (D11).
+- A plugin declares them in an optional `settings` field of its apiVersion 1 export, beside a short `name`, such as `jira`, that it must declare when it has settings. lets refuses `github`, any other shipped name, and `provider` as a name (D2, D3). lets reads `name` only when `settings` is present, so a plugin without `settings` keeps working as it does today, whatever its `name` holds (D11). A plugin that already exports a field of its own named `settings` must rename it (D14).
 - The lets config overrides a setting under `backlog.<name>.<key>`. The user's and the repository's lets config merge leaf by leaf, the repository's value winning, as they do for every other key (D2).
-- A `secret` setting holds the name of an environment variable, never the secret. lets reads the variable, passes its value on, and never prints it (D5). Before it prints anything, a plugin's error messages included, lets replaces each secret value with the variable's name, such as `<JIRA_TOKEN>` (D9). A value in the config that is not a variable's name is a fault that never quotes it (D10).
+- A `secret` setting holds the name of an environment variable, never the secret. lets reads the variable, passes its value on, and never prints it (D5). In the `message` of each failure it prints, a plugin's error messages included, lets replaces each secret value with the variable's name, such as `<JIRA_TOKEN>`. It changes no other field, so a key, a cursor or a result that a caller reads stays as the plugin gave it (D9, D13). A value in the config that is not a variable's name is a fault that never quotes it (D10).
 - lets passes the settings in effect to the provider's `create`, and to nothing else: `parseKey` and `compareKeys` still work from the text alone (D3).
 - A command that builds the adapter fails before any backend call, with the new error value `bad-backlog-settings`, when a setting has the wrong type, a required setting is unset, or a secret's variable is unset. `--help` and `key` do not fail. Other commands ignore a key the provider does not declare, and a provider's section that is not a mapping when the provider declares no settings (D6, D12).
+- Once lets has built the adapter, an error that is not one of lets backlog's own, which Node prints today with its stack, prints as `backend-failed`, with the secrets removed from its message (D13).
 - New command `lets backlog settings` prints the provider and each setting in effect, with its type, its value and where the value came from. With `--check`, it also fails with `bad-backlog-settings` and lists every fault, unknown keys included. Neither form calls the backend (D7).
-- The GitHub provider uses the same mechanism and declares no settings yet, so any key under `backlog.github` is an unknown key (D1).
+- The GitHub provider uses the same mechanism and declares no settings yet, so any key under `backlog.github` is an unknown key (D1). `lets backlog settings` reads no Project, as `key` reads none.
 - The declaration file `types/backlog-provider.d.ts`, the help text and the README describe the new fields, the command and the error value.
 - The glossary term "Backlog provider setting" is already committed (D8).
 
-No change is breaking: a plugin or a lets config written for the current release works unchanged.
+A lets config written for the current release works unchanged, and so does almost every plugin. Two kinds of plugin break, and each must rename a field (D14):
+
+- one whose default export already holds a field of its own named `settings`: lets now reads it as a settings declaration, and refuses it when it is not one;
+- one written in TypeScript whose export holds a `name` that is not a string: the declaration file now types `name` as a string, so the plugin no longer type-checks, though it still runs.
+
+`create` now always receives a third argument, which a plugin written for the current release ignores. `apiVersion` stays `1`.
 
 ## Capabilities
 
@@ -26,11 +32,12 @@ No change is breaking: a plugin or a lets config written for the current release
 
 ### Modified Capabilities
 - `backlog-provider-plugins`: the check of a plugin's default export also covers the optional `name` and `settings` fields, and the declaration file declares them and the settings `create` receives.
+- `lets-backlog`: `lets backlog settings`, like `key`, reads no GitHub Project.
 
 ## Impact
 
 - Code: `lets/src/backlog/providers.ts` (a provider's `name` and `settings`; `create` takes the settings), `lets/src/backlog/config.ts` (reading and checking `backlog.<name>`), `lets/src/backlog/plugin.ts` (checking the new export fields and passing settings to the plugin's `create`), `lets/src/backlog/commands.ts` (the `settings` command, the help text, and building the adapter with the settings), `lets/src/backlog/github.ts` (its `create` signature only), `lets/src/delegate/config.ts` (a `fileAt` that traces a key by its literal path).
-- Public interface: `lets/types/backlog-provider.d.ts` gains optional fields on the apiVersion 1 `Provider` and an optional third parameter to `create`, which lets always passes. Existing plugins type-check and run unchanged (D11).
+- Public interface: `lets/types/backlog-provider.d.ts` gains optional fields on the apiVersion 1 `Provider` and an optional third parameter to `create`, which lets always passes. Existing plugins type-check and run unchanged, except the two kinds above (D11, D14).
 - Output: one new `lets backlog` error value, `bad-backlog-settings`, and one new command. `tests/contracts/fields.test.ts` reads the new fields from the help.
 - Docs: the README's sections on the lets config and on writing a plugin.
 - Tests: `tests/lets/backlog/` and `tests/backlog/` gain settings tests; the fake plugin fixture gains a settings variant; a new fixture written for the previous release shows that it still type-checks.

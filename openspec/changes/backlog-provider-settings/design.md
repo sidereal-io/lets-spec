@@ -2,13 +2,16 @@
 
 ## Context
 
-- `selectProvider` in `lets/src/backlog/config.ts` reads the lets config once per command, with `readLetsConfig` from `lets/src/delegate/config.ts`. That returns the merged `document` and a `fileOf(key)` that names the file behind any dotted key. `fileOf` answers the user's path for a key neither file sets, so it alone cannot tell "set in the user's file" from "unset". It also splits the key on `.`, so it cannot trace a YAML key that itself holds a dot, such as `"legacy.flag"`.
+- `selectProvider` in `lets/src/backlog/config.ts` reads the lets config once per command, with `readLetsConfig` from `lets/src/delegate/config.ts`. That returns the merged `document` and a `fileOf(key)` that names the file behind any dotted key. `fileOf` answers the user's path for a key neither file sets, so it alone cannot tell "set in the user's file" from "unset". It also splits the key on `.`, so it cannot trace a YAML key that itself holds a dot, such as `"legacy.flag"`. `mergeDocuments` records the keys the repository set as dotted strings too, so `"legacy.flag"` and `legacy: { flag }` share one record.
 - `mergeDocuments` already merges `backlog.<name>.<key>` leaf by leaf and drops a repository null. The settings code needs no merge of its own.
 - `run` in `lets/src/backlog/commands.ts` builds the adapter in one place: `provider.create(deps.io, deps.cwd)`, after key parsing and before `work`. `key` and a plugin's `unmarked` answer through `answer`, without `create`.
 - `loadPlugin` in `lets/src/backlog/plugin.ts` checks the default export with `checkPluginExport`, then wraps the plugin as a `Provider`. Every export fault is `unknown-backlog-provider`.
 - `Provider.create` takes `(io, cwd)` today, in `providers.ts` and in `types/backlog-provider.d.ts`. `createGithub` has that signature.
 - `deps.env` holds the process environment. lets passes no environment variable to a plugin today.
-- `readError` in `plugin.ts` keeps a plugin's error message as the plugin wrote it, and `run` prints it. So a plugin's error can carry any text the plugin holds, a token included.
+- `readError` in `plugin.ts` keeps a plugin's error message as the plugin wrote it, and `run` prints it. A write the plugin fails becomes `WriteFailed` with the plugin's message, which `policy.ts` returns as `{ result: failed, write, message }`, exit 0. So a plugin's error can carry any text the plugin holds, a token included, in either shape.
+- `show` in `plugin.ts` writes a value as JSON, so a token inside a value that `checkedAdapter` quotes, such as what `create` returned, reaches the message escaped: `tok"9f` becomes `tok\"9f`.
+- `run` prints a `BacklogError` and rethrows any other error, which Node then prints with its stack on stderr.
+- YAML lets a value hold itself through an alias, such as `&loop [*loop]`; `JSON.stringify` throws on such a value.
 - `tests/contracts/fields.test.ts` reads every field and value from `lets backlog --help`, so the help must print the new output shapes in its `{ … }` form.
 
 ## Goals / Non-Goals
@@ -17,7 +20,7 @@
 
 - One pure function computes the settings in effect and every fault. The adapter build, `settings` and `settings --check` all call it, so they cannot disagree.
 - A plugin written for the current release keeps type-checking and running, with no change.
-- A secret's value never leaves the `create` call. It appears in no output, message or log that lets writes, even when a plugin puts it in an error message (D9).
+- A secret's value never leaves the `create` call through text lets writes, and never through the message of a failure lets prints, even when a plugin puts it in its error message (D9, D13). A value a plugin returns in another field, such as an item's title, is the plugin's to keep clean.
 
 **Non-Goals:**
 
@@ -29,7 +32,8 @@
 ## Test Seams
 
 - **Primary test seam:** the black-box `runLets(['backlog', …])` suite in `tests/backlog/`. A plugin module written with `withModule`, or the fake plugin with settings read from its JSON, declares the settings. The fake plugin's log records the settings `create` received, so a test sees them without a backend. A test's secrets are made-up values, so the log holds nothing real.
-- **Existing seams reused:** `tests/backlog/plugin.ts` (`withPlugin`, `withModule`) and `tests/backlog/fixtures/fake-plugin.ts`; `tests/contracts/fields.test.ts` for the help's new fields; `tsc --noEmit`, the type check `pnpm test` runs, which type-checks every file under `tests/` against `lets/types/backlog-provider.d.ts`. The release-folder check in `nix flake check` only strips a plugin's types and runs it; it does not type-check. A new fixture, `tests/backlog/fixtures/two-parameter-plugin.ts`, is a plugin written for the previous release: its `create` takes two parameters, it calls `create` with two arguments, and it has no `name` or `settings`. `tsc --noEmit` shows it still type-checks.
+- **Second seam, for what no plugin can reach:** `run` in `tests/lets/backlog/`, with a `providers` argument that replaces a shipped provider, as `claim.test.ts` does. A test there wraps `PROVIDERS.github` with a `create` that records its third argument, to show GitHub's `create` gets `{}`, and gives a provider whose adapter throws a plain `Error`, which a plugin's wrapper would have turned into `backend-failed`.
+- **Existing seams reused:** `tests/backlog/plugin.ts` (`withPlugin`, `withModule`) and `tests/backlog/fixtures/fake-plugin.ts`; `tests/lets/backlog/fixtures/fake-provider.ts`, the typed fake that `run`'s tests use; `tests/contracts/fields.test.ts` for the help's new fields; `tsc --noEmit`, the type check `pnpm test` runs, which type-checks every file under `tests/` against `lets/types/backlog-provider.d.ts`. The release-folder check in `nix flake check` only strips a plugin's types and runs it; it does not type-check. A new fixture, `tests/backlog/fixtures/two-parameter-plugin.ts`, is a plugin written for the previous release: its `create` takes two parameters, it calls `create` with two arguments, and it has no `name` or `settings`. `tsc --noEmit` shows it still type-checks.
 
 ## Scrutiny Tier & Blast Radius
 
@@ -45,7 +49,7 @@ It exports:
 - the types `SettingType` (`'string' | 'boolean' | 'integer' | 'secret'`), `SettingDeclaration` (`{ type, default? }`) and `Declared` (a record of declarations by key);
 - `checkDeclared(value, label)`: checks a plugin's `name` and `settings` export fields and throws `unknown-backlog-provider`. When the export has no `settings` field, it reads nothing, `name` included (D11);
 - `resolveSettings({ section, declared, document, fileAt, env })`: returns `{ entries, faults, unknown, values, secrets }`;
-- `redact(value, secrets)`: returns `value` with each secret replaced in every string it holds (Decision 5).
+- `redact(message, secrets)`: returns the string `message` with each secret replaced (Decision 5).
 
 `entries` is what `settings` prints. `faults` lists the wrong types, unset required settings and unset secrets, in the order the provider declares them. `unknown` lists the faults for undeclared keys. `values` is the object `create` receives. `secrets` pairs each secret value in `values` with its variable's name, for `redact`.
 
@@ -63,6 +67,8 @@ In `providers.ts`, `Provider` gains `settings: Declared`. `PROVIDERS.github` dec
 
 In `types/backlog-provider.d.ts`, `Provider` gains `name?: string` and `settings?: Record<string, SettingDeclaration>`. `create` becomes `create(io, cwd, settings?: Settings)`, where `Settings` is `Record<string, string | boolean | number>`. The parameter is optional in the declaration file only, and lets always passes it. So a plugin whose `create` takes two parameters still type-checks, because a function with fewer parameters is assignable, and so does a plugin's own code that calls `create(io, cwd)` (D11). Inside lets, `Provider.create` in `providers.ts` takes the settings as a required third parameter, so no lets call can forget them. `apiVersion` stays `1` (D3).
 
+Two kinds of plugin break, and the proposal and ADR-040 say so (D14): one whose export already holds a field of its own named `settings`, which lets now checks as a declaration, and one typed against the declaration file whose `name` is not a string. Each renames its field. A plugin's `create` also now receives a third argument; one written for the current release ignores it.
+
 The plugin wrapper in `plugin.ts` passes a frozen copy of `values` to the plugin's `create`. A plugin cannot change the object lets holds, and an extra key never reaches the plugin.
 
 ### 3. Name and key rules
@@ -77,7 +83,7 @@ A default is optional for every type, a secret included: a setting with no defau
 
 A setting counts as set when `document.backlog[section][key]` exists and is not null. `from` is then the file that set it, and `default` otherwise. A path always holds a `/`, so the word `default` can never be a path.
 
-The file is found by the key's literal path, never by splitting a dotted string. `mergeDocuments` in `lets/src/delegate/config.ts` gains `fileAt(path: string[])`, which walks the given parts, and `fileOf(key)` becomes `fileAt(key.split('.'))`, so every current caller is unchanged. `resolveSettings` calls `fileAt(['backlog', section, key])`. A declared key cannot hold a dot, but an unknown key can, such as `"legacy.flag"`, and its fault must name the file that set it.
+The file is found by the key's literal path, never by splitting a dotted string. `mergeDocuments` in `lets/src/delegate/config.ts` records each path the repository set as its list of parts, encoded with `JSON.stringify`, instead of a dotted string, so `["legacy.flag"]` and `["legacy", "flag"]` stay apart. It gains `fileAt(path: string[])`, which walks the given parts, and `fileOf(key)` becomes `fileAt(key.split('.'))`, so every current caller is unchanged. `resolveSettings` calls `fileAt(['backlog', section, key])`. A declared key cannot hold a dot, but an unknown key can, such as `"legacy.flag"`, and its fault must name the file that set it.
 
 A user-file null counts as unset too. That matches how `mergeDocuments` treats a repository null, and how `backlogProviderFor` treats a null `provider`.
 
@@ -99,21 +105,32 @@ The value goes only into `values` and `secrets`. `entries` holds the variable's 
 
 A value in the config that is not a variable's name, such as a pasted token, is a wrong-type fault. Its message names the key and the file, and never quotes the value. Its entry shows `value: null` and `set: false` (D10). A pasted token that looks like a variable's name, such as `ghp_abc123`, cannot be told apart from one, so it is shown; ADR-041 says so.
 
-**Redaction (D9).** A plugin's own error message can hold the token, and `readError` keeps that message. So `run` passes everything it prints through `redact(value, secrets)` once settings are resolved: a success, a `BacklogError`, and the message of an error it rethrows. `redact` replaces each secret value with `<VARIABLE>`, such as `<JIRA_TOKEN>`, inside each string of the object, before it becomes JSON, so the JSON stays valid. Longer values are replaced first, so a value that holds another is not half replaced. An empty value is never a secret here, because an empty variable is unset.
+**Redaction (D9, D13).** A plugin's own error message can hold the token, and lets keeps that message. So, once `run` has resolved the settings for the adapter build, it removes each secret from the message of each failure it prints, and from nothing else:
+
+- the `message` of an error, `{ error, message, … }`;
+- the `message` of a failed write, `{ result: failed, write, message, … }`, which `policy.ts` builds from the plugin's error.
+
+`redact(message, secrets)` replaces two forms of each secret value with `<VARIABLE>`, such as `<JIRA_TOKEN>`: the value as written, and the value as `JSON.stringify` escapes it, without the quotes, which is how `show` quotes it in a message such as `checkedAdapter`'s. Longer forms are replaced first, so a value that holds another is not half replaced. An empty value is never a secret here, because an empty variable is unset.
+
+`redact` never touches `error`, `result`, `write`, `claim`, a key, a cursor or any other field. So a short secret, such as `1`, can garble a message, but never a value a caller reads and passes back, such as `ACME-100`, and never the outcome of a claim.
+
+Once settings are resolved, `run` also catches every error, not only a `BacklogError`. One that is not a `BacklogError` prints as `{ error: backend-failed, message }`, where `message` names the backlog provider and holds the error's first line, redacted, and `run` returns 1. So Node never prints that error's stack, which could hold a secret, on stderr. This applies to every provider, GitHub included, since an unexpected error after the adapter build is a backend failure either way. Before settings are resolved, `run` rethrows as today: no secret has been read.
+
+The `projects` of a `several-backlogs` error, and every field of a success, are printed as the plugin gave them. A plugin must not put a secret there; the declaration file and the README say so.
 
 ### 6. Output shapes
 
 - `lets backlog settings` prints `{ provider, settings: [{ key, type, value, from, set? }] }`. `set` appears only on a `secret` entry. `value` is the value as the file holds it, even with the wrong type, or the default, or null for a required setting nobody set, or null for a `secret` whose value is not a variable's name (D10).
 - A failure, from `--check` or from any adapter build, prints `{ error: bad-backlog-settings, message, faults: [{ key, message }] }`. `message` says how many faults there are and joins their messages, so a reader who reads only `message` still sees each one. `faults` lets a skill or a test read them one by one. It rides on `BacklogError`'s `extra`, as `projects` does for `several-backlogs`.
 - `ErrorCode` in `adapter.ts` gains `bad-backlog-settings`.
-- A fault message quotes the bad value, so a reader sees what to fix, except for a `secret`, whose value it never quotes.
+- A fault message quotes the bad value, so a reader sees what to fix, when it is a string, a number or a boolean. It never quotes a `secret`'s value. For a mapping or a list it says which it is, and `settings` shows `value: null` with `from` the file, since YAML lets such a value hold itself and `JSON.stringify` would throw. A fault for an unknown key names the key and the file, and never quotes the value.
 - `--check` with no fault prints exactly what `settings` prints.
 
 *Alternative:* faults only in `message`. Rejected: D7 says the check lists every fault, and a list a program can read is that list.
 
 ### 7. Where the check runs in `run`
 
-`settings` is a new subcommand whose action sets `answer`, so it runs no adapter.
+`settings` is a new subcommand whose action sets `answer`, so it runs no adapter, and no `gh` command for GitHub. The *lets-backlog* delta adds it beside `key` to the commands that read no Project.
 
 The adapter build in `run` calls `resolveSettings` right before `provider.create`, after the keys parse. So a typed key that is not the provider's still returns `not-found` first, and a usage error still exits 2.
 
@@ -133,13 +150,16 @@ The public contract — a `name` and `settings` on the apiVersion 1 export, sett
 
 - [A plugin's `name` can match a key some other tool already keeps under `backlog`] → lets refuses only `provider` and the shipped names. A later lets key under `backlog` must avoid the names plugins can take; the ADR states that rule.
 - [A plugin can still print a secret it received, on its own stdout or stderr or in a log file] → lets cannot stop that. It removes the value only from what lets prints (Decision 5). The declaration file and the README say a plugin must never print or log a setting of type `secret`.
-- [A very short secret, such as `1`, makes `redact` replace that text wherever it appears, in keys and titles too] → the output stays valid JSON, because only strings change. Real tokens are long, and a garbled output is safer than a leaked one.
+- [A very short secret, such as `1`, makes `redact` replace that text wherever it appears in a failure's message] → only messages change, never a key, cursor, result or code that a caller reads. Real tokens are long, and a garbled message is safer than a leaked one.
+- [A plugin can return a secret in a field lets does not redact, such as an item's title or a `several-backlogs` project] → ADR-041 states that limit. Removing it there would change values a caller reads (D13).
+- [Catching every error after the adapter build hides the stack of a lets bug] → the message keeps the error's first line and names the provider; a developer reproduces with a test, where `run` is called directly.
 - [A pasted token that looks like a variable's name is shown by `settings`] → ADR-041 records it. The fault says the variable is unset, which points the person at the mistake.
 - [An unknown key is silent outside `--check`, so a typo such as `projet` takes the default without a word] → `settings` shows `from: default` for that setting, and the README says to run `settings --check` after you edit a provider's settings. This is D6's trade for configs that move ahead of a plugin's version.
 - [Treating an unset secret as a fault for every command may block a plugin that could run without it] → such a plugin declares a `string` setting instead and reads the environment itself (Decision 5).
 - [Adding a third parameter to `create` changes the interface a plugin author types against] → the parameter is optional in the declaration file, so a two-parameter `create`, and code that calls it with two arguments, still type-check. `tsc --noEmit` type-checks `tests/backlog/fixtures/two-parameter-plugin.ts` to show it.
 - [An existing plugin's `name` field may fail the new rule, such as `"Jira Server"`] → lets reads `name` only beside `settings`, so such a plugin keeps working until it adds settings (D11).
+- [A plugin that already exports a `settings` field of its own, or a typed `name` that is not a string, breaks] → accepted (D14). The proposal and ADR-040 tell its author to rename the field.
 
 ## Migration & Rollback
 
-N/A. No config or plugin changes shape: a lets config with no `backlog.<name>` and a plugin with no `name` or `settings` work as before. Rolling back removes the command and the fields; a config that set `backlog.<name>` keys is then ignored, as any unknown key is today.
+N/A. No config changes shape: a lets config with no `backlog.<name>` works as before, and so does a plugin with no `name` or `settings`. The two kinds of plugin in D14 rename a field. Rolling back removes the command and the fields; a config that set `backlog.<name>` keys is then ignored, as any unknown key is today.

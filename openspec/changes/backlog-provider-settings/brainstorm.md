@@ -21,12 +21,14 @@ https://github.com/sidereal-io/lets-spec/issues/384
 | D10 | What do `settings` and the fault show when a secret's value in the config is not a variable's name, such as a pasted token? | The entry shows `value: null`, and the fault names the key and the file but never quotes the value. A token that looks like a variable's name, such as `ghp_abc123`, cannot be told apart and is still shown. | Assumption |
 | D11 | Does every current plugin keep working? | Yes. lets checks `name` only when the export has a `settings` field, and the declaration file marks `create`'s third parameter optional, though lets always passes it. | Assumption |
 | D12 | What happens to a provider's section that is not a mapping, such as `backlog.github: disabled`, when the provider declares no settings? | It counts as an unknown key: only `settings --check` reports it, and every other command ignores it, as today. | Assumption |
+| D13 | Where does lets remove a secret's value, given that removing it from all output can change a short key or cursor, such as `ACME-100`, and can miss a value that lets has already escaped? | Only in the `message` of a failure lets prints, never in success output or in the `error` field. lets replaces each secret both as written and in the form JSON escapes it. Once it builds the adapter, `run` catches every error and prints one that is not lets backlog's own as `backend-failed`, with the secrets removed, so Node never prints a raw stack. This narrows D9. | Assumption |
+| D14 | A plugin that already exports its own field named `settings`, or a typed export whose `name` is not a string, breaks. Does the plan accept that? | Yes. The proposal and ADR-040 say that such a plugin must rename that field. `apiVersion` stays `1`. | Assumption |
 
 ## Changes from the story
 
 - Narrowed: the packet's `backlog.<provider>.*` uses, for a plugin, the short name the plugin declares (D2), since a path or package name makes a poor YAML key.
 - Added: a new error value, `bad-backlog-settings` (D6), so a bad setting is told apart from a provider lets cannot find or load.
-- Added: lets removes each secret value it passed to `create` from what it prints, a plugin's error messages included (D9).
+- Added: lets removes each secret value it passed to `create` from the message of each failure it prints, a plugin's error messages included (D9, D13).
 - Added: the glossary term "Backlog provider setting" (D8).
 - Left for later: any real setting of the GitHub provider (D1).
 
