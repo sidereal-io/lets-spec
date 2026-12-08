@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { Settings } from '../../lets/types/backlog-provider.d.ts';
 import { repo } from '../support/lets.ts';
 
 const source = readFileSync(join(repo, 'lets', 'types', 'backlog-provider.d.ts'), 'utf8');
@@ -62,4 +63,11 @@ test('The file declares settings: name?, settings?, create\'s optional third par
   assert.match(text, /A setting with no default is required/);
   assert.match(text, /must never print or log that value, return it in any field of an adapter method's result, or put it in an error message in any form/);
   assert.match(text, /parseKey and compareKeys receive no settings/);
+});
+
+test('Settings is read-only: the type check refuses a write, which throws on the frozen object create receives', () => {
+  const settings: Settings = Object.freeze({ project: 'ACME' });
+  // @ts-expect-error: the settings create receives are read-only.
+  const write = () => { settings.project = 'OPS'; };
+  assert.throws(write, TypeError);
 });

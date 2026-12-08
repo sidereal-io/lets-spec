@@ -410,8 +410,9 @@ export type SettingDeclaration =
 // The settings in effect, as create receives them: every setting the
 // plugin declares, by its key, with its value in effect, and no other key.
 // A secret's value is the value of its environment variable, never its
-// name. The object is frozen.
-export type Settings = Record<string, string | boolean | number>;
+// name. The object is frozen, so the type is read-only: a write to it
+// throws.
+export type Settings = Readonly<Record<string, string | boolean | number>>;
 
 // The default export of a backlog provider plugin.
 export type Provider = {
