@@ -101,3 +101,15 @@ test('lets-plan stops on an error', () => {
     assert.ok(read.includes(needle), `${needle} in ${read}`);
   }
 });
+
+const SCHEMAS = ['schemas/lets-standard/schema.yaml', 'schemas/lets-minimal/schema.yaml'];
+
+test('The schemas copy the reference unchanged', () => {
+  for (const schema of SCHEMAS) {
+    const opens = blockWith(schema, 'draft pull request').text;
+    for (const needle of ['`reference` field', 'unchanged', 'lets backlog item']) {
+      assert.ok(opens.includes(needle), `${schema}: ${needle} in ${opens}`);
+    }
+    assert.ok(!readText(repo, schema).source.includes('Closes #'), `${schema} holds Closes #`);
+  }
+});
