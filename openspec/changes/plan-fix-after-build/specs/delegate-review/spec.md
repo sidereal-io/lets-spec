@@ -7,7 +7,9 @@ stale for this change's archive commit when it moves the change folder into
 `openspec/changes/archive/` and its only changes outside `openspec/changes/`
 are merges into `openspec/specs/` that match its delta specs as the archive
 commit's parent holds them, and each commit after `<head-sha>` that changed
-a delta spec is a fix that the **Code review** section names. With no such
+a delta spec is a fix that an item of the **Code review** section names with
+`CONFIRMED. Fixed in <commit>:` straight after the item's number, and that
+`git show` shows touches nothing but what its finding names. With no such
 commit, the delta specs in the parent are the delta specs as they stood at
 `<head-sha>`.
 
@@ -32,12 +34,12 @@ commit, the delta specs in the parent are the delta specs as they stood at
 - **THEN** a new review is required
 
 #### Scenario: A delta spec changed by a commit the section does not name
-- **WHEN** a commit after `<head-sha>` changes a delta spec, the **Code review** section names it in no item that holds `CONFIRMED. Fixed in <commit>:`, and the archive commit merges the delta spec as that commit left it
+- **WHEN** a commit after `<head-sha>` changes a delta spec, the **Code review** section names it in no item that starts `CONFIRMED. Fixed in <commit>:`, and the archive commit merges the delta spec as that commit left it
 - **THEN** a new review is required
 
 ### Requirement: Check an earlier review counts fix items as lets go records does
 
-The *Check an earlier review* section of the `lets-review-plan` skill SHALL say that a review under `APPROVE_WITH_CHANGES` is finished only when the **Rebuttals** list holds at least as many fix items as the **Required changes** list holds items, each commit after the review that changes the plan is a fix, and each fix commit that a fix item names holds up. A fix item SHALL be a numbered item whose text after the number starts `Fixed in <commit>:`. A commit after the review that changes the plan and is named by any line of the **Rebuttals** list, a fix item or not, SHALL not call for a new round. The section SHALL also say that a commit after the review that changes the plan is a fix, and calls for no new round, when a numbered item of the pull request's **Code review** section holds `CONFIRMED. Fixed in <commit>:` for it, whatever paths the commit changes. Such a commit SHALL not count as a fix item of the **Rebuttals** list, and SHALL answer no required change. When the list holds too few fix items, or names such a commit only in a line that is not a fix item, but each required change has a fix commit that holds up, the step SHALL rewrite the list in the form of *Plan review's Rebuttals list holds one fix item for each required change*, and SHALL not run the reviewer again.
+The *Check an earlier review* section of the `lets-review-plan` skill SHALL say that a review under `APPROVE_WITH_CHANGES` is finished only when the **Rebuttals** list holds at least as many fix items as the **Required changes** list holds items, each commit after the review that changes the plan is a fix, and each fix commit that a fix item names holds up. A fix item SHALL be a numbered item whose text after the number starts `Fixed in <commit>:`. A commit after the review that changes the plan and is named by any line of the **Rebuttals** list, a fix item or not, SHALL not call for a new round. The section SHALL also say that a commit after the review that changes the plan is a fix, and calls for no new round, when the text after the number of an item of the pull request's **Code review** section starts `CONFIRMED. Fixed in <commit>:` for it, whatever paths the commit changes. No other form names such a fix. Such a commit SHALL not count as a fix item of the **Rebuttals** list, and SHALL answer no required change. When the list holds too few fix items, or names such a commit only in a line that is not a fix item, but each required change has a fix commit that holds up, the step SHALL rewrite the list in the form of *Plan review's Rebuttals list holds one fix item for each required change*, and SHALL not run the reviewer again.
 
 #### Scenario: A list of mixed items
 - **WHEN** a **Plan review** section says `- **Verdict:** APPROVE_WITH_CHANGES` with 6 required changes, and its **Rebuttals** list holds 3 items that start `Fixed in 704b1a5:`, 3 mixed items such as `4. Fixed in 704b1a5 for the claim. Rebutted for the handler: ...` and one item `5. Rebutted: ...`
@@ -63,7 +65,7 @@ The *Check an earlier review* section of the `lets-review-plan` skill SHALL say 
 
 ### Requirement: Code review names each fix in the form lets go records reads
 
-The *Report* section of the `lets-review-build` skill SHALL say that each finding in the **Code review** section is a numbered item, and that the item of a CONFIRMED finding fixed in a commit holds, on its first line, the text `CONFIRMED. Fixed in <commit>:`. `<commit>` SHALL be the fix commit's hash in 4 to 40 lowercase hexadecimal characters, with no backticks, and the colon SHALL follow it straight away. The section SHALL say why: `lets go records` reads only this form, and a fix to the plan named in any other way makes review plan run a new round.
+The *Report* section of the `lets-review-build` skill SHALL say that each finding in the **Code review** section is a numbered item, and that the item of a CONFIRMED finding fixed in a commit starts, straight after its number, with the text `CONFIRMED. Fixed in <commit>:`. `<commit>` SHALL be the fix commit's hash in 4 to 40 lowercase hexadecimal characters, with no backticks, and the colon SHALL follow it straight away. The section SHALL say why: `lets go records` reads only this form, and a fix to the plan named in any other way makes review plan run a new round.
 
 #### Scenario: The template shows the form
 - **WHEN** an agent reads the *Report* section of `skills/lets-review-build/SKILL.md`

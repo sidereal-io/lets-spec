@@ -16,7 +16,7 @@ Review plan is done only while every commit after the reviewed commit that chang
 
 ## Decision
 
-A commit that the pull request's **Code review** section names as the fix for a CONFIRMED finding counts as a fix under review plan's done rule, whatever paths it changes. The section names it in one exact form, `CONFIRMED. Fixed in <commit>:` in a numbered item, and `lets go records` reads no other. A fix that the rebuttals name keeps the old rule: it changes only the plan.
+A commit that the pull request's **Code review** section names as the fix for a CONFIRMED finding counts as a fix under review plan's done rule, whatever paths it changes. The section names it in one exact form, `CONFIRMED. Fixed in <commit>:` straight after the number of a numbered item, and `lets go records` reads no other. A fix that the rebuttals name keeps the old rule: it changes only the plan.
 
 ## Consequences
 

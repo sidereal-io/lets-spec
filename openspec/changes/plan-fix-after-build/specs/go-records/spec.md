@@ -22,7 +22,7 @@ These words name parts of the **Plan review** section:
 These words name parts of the **Code review** section:
 
 - The **Code review** section runs from the first line of the body that is `## Code review` to the next line that starts `## `, or to the end of the body.
-- A code review fix item is an item of the **Code review** section whose line holds the text `CONFIRMED. Fixed in `, then 4 to 40 lowercase hexadecimal characters, then `:`. It names the commit that git finds by those characters. A line that holds that text twice names both commits. No other form names a fix: not `CONFIRMED, fixed in c1c75ea9.`, not a hash in backticks, and not a line of the section that is not an item.
+- A code review fix item is an item of the **Code review** section whose text after the number starts `CONFIRMED. Fixed in `, then 4 to 40 lowercase hexadecimal characters, then `:`. It names the commit that git finds by those characters. No other form names a fix: not `CONFIRMED, fixed in c1c75ea9.`, not a hash in backticks, not that text after other words of the item, and not a line of the section that is not an item.
 
 A code review fix item SHALL not count toward rule 5. It answers no item of the **Required changes** list, so rule 5 counts only the fix items of the **Rebuttals** list.
 
@@ -100,10 +100,18 @@ The command SHALL not judge whether a fix's diff makes the required change or fi
 - **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the **Code review** section names it only in the line `- CONFIRMED. Fixed in c0de0001: design.md decision 2.`
 - **THEN** `done` maps `review-plan` to `false`
 
-#### Scenario: A fix item outside the Code review section
+#### Scenario: A code review fix item outside the Code review section
 - **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the item `1. CONFIRMED. Fixed in c0de0001: design.md decision 2.` is in a `## Notes` section that follows the `## Code review` section
 - **THEN** `done` maps `review-plan` to `false`
 
 #### Scenario: A code review fix answers no required change
 - **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, its **Required changes** list holds one item, its **Rebuttals** list holds no fix item, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the **Code review** section holds the item `1. CONFIRMED. Fixed in c0de0001: design.md decision 2.`
 - **THEN** `done` maps `review-plan` to `false`, because rule 5 counts no fix item for the required change
+
+#### Scenario: A code review fix beside a rebuttal fix
+- **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, its **Required changes** list holds one item, its **Rebuttals** list holds `1. Fixed in cfd377e8: design.md decision 2`, commit `cfd377e8`, after `1e0c374`, changes only `openspec/changes/lets-go-chore/design.md`, a later commit `c0de0001` changes `lets/src/go/records.ts` and `openspec/changes/lets-go-chore/design.md`, and the **Code review** section holds the item `1. CONFIRMED. Fixed in c0de0001: records.ts reads the section.`
+- **THEN** `done` maps `review-plan` to `true`
+
+#### Scenario: The code review fix form after other words of an item
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the **Code review** section names it only in the item `1. REFUTED. The finding wanted CONFIRMED. Fixed in c0de0001: design.md decision 2.`
+- **THEN** `done` maps `review-plan` to `false`, because the item's text after the number does not start `CONFIRMED. Fixed in `
