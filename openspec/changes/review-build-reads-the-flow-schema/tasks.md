@@ -12,4 +12,4 @@
 
 ## 3. Integration
 
-- [ ] 3.1 [easy] Every requirement in the change's specs has a test in `tests/go/step-prompt.test.ts` or a matching line in the skill text; the full suite, the flake check and OpenSpec validation pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 3.1 [easy] Every requirement in the change's specs has a test in `tests/go/step-prompt.test.ts` or a matching line in the skill text; the full suite, the flake check and OpenSpec validation pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test passed, 1294 tests; nix flake check passed; mise run check passed, 26 of 26)
