@@ -199,7 +199,11 @@ test('Another provider\'s settings are ignored', async (t) => {
 // Runs args, and returns the bad-backlog-settings error it printed, once
 // it checked that the command exited 1 and the plugin's create never ran.
 async function badSettings(p: PluginRepo, ...args: string[]): Promise<{ message: string; faults: { key: string; message: string }[] }> {
-  const result = await p.lets(...args);
+  return badResult(p, await p.lets(...args));
+}
+
+// What badSettings checks, for a result the test ran itself.
+function badResult(p: PluginRepo, result: LetsResult): { message: string; faults: { key: string; message: string }[] } {
   assert.equal(result.code, 1, result.output);
   const out = p.json(result);
   assert.equal(out.error, 'bad-backlog-settings', result.output);
@@ -360,4 +364,72 @@ test('A key under backlog.github, or a backlog.github that is not a mapping, sto
     assert.equal(result.code, 0, result.output);
     assert.equal(b.json(result).title, PROJECT.title);
   }
+});
+
+const TOKEN = { name: 'jira', settings: { token_env: { type: 'secret', default: 'JIRA_TOKEN' } } };
+
+test('The default variable is set: create receives its value, and neither stdout nor stderr holds it', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  const result = await p.as('octocat', 'ready', { JIRA_TOKEN: 's3cr3t' });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(created(p), [{ token_env: 's3cr3t' }]);
+  assert.ok(!result.output.includes('s3cr3t'), result.output);
+});
+
+test('The config names another variable: create receives that variable\'s value', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  repoConfig(p, '  jira:\n    token_env: OPS_JIRA_TOKEN\n');
+  const result = await p.as('octocat', 'ready', { JIRA_TOKEN: undefined, OPS_JIRA_TOKEN: 't0k3n' });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(created(p), [{ token_env: 't0k3n' }]);
+  assert.ok(!result.output.includes('t0k3n'), result.output);
+});
+
+test('The variable is unset: claim fails with a fault naming JIRA_TOKEN, and create is not called', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  const { faults } = badResult(p, await p.as('octocat', 'claim', 'ACME-1', { JIRA_TOKEN: undefined }));
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.token_env']);
+  holds(faults[0].message, 'JIRA_TOKEN', 'unset');
+});
+
+test('An empty variable is unset too', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  const { faults } = badResult(p, await p.as('octocat', 'ready', { JIRA_TOKEN: '' }));
+  holds(faults[0].message, 'JIRA_TOKEN', 'unset');
+});
+
+test('A variable name the environment only inherits, such as constructor, is unset', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  repoConfig(p, '  jira:\n    token_env: constructor\n');
+  const { faults } = badResult(p, await p.as('octocat', 'ready', { JIRA_TOKEN: 'unused', constructor: undefined }));
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.token_env']);
+  holds(faults[0].message, 'constructor', 'unset', p.repoConfigFile);
+});
+
+test('A secret that is not a variable name: a fault naming .lets/config.yaml that never quotes the value', async (t) => {
+  const p = withPlugin(t, { ...READY, ...TOKEN });
+  repoConfig(p, '  jira:\n    token_env: abc 123\n');
+  const result = await p.as('octocat', 'ready', { JIRA_TOKEN: 'unused' });
+  const { faults } = badResult(p, result);
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.token_env']);
+  holds(faults[0].message, p.repoConfigFile, 'must name an environment variable');
+  assert.ok(!result.output.includes('abc 123'), result.output);
+});
+
+test('A secret\'s value of another type, .nan included, is a fault that quotes nothing', async (t) => {
+  for (const [yaml, hidden] of [['.nan', ['.nan', 'NaN']], ['12345', ['12345']], ['true', ['true']], ['[tok-a1]', ['tok-a1', 'a list']]] as const) {
+    const p = withPlugin(t, { ...READY, ...TOKEN });
+    repoConfig(p, `  jira:\n    token_env: ${yaml}\n`);
+    const result = await p.as('octocat', 'ready', { JIRA_TOKEN: 'unused' });
+    const { faults } = badResult(p, result);
+    holds(faults[0].message, p.repoConfigFile, 'must name an environment variable');
+    for (const text of hidden) assert.ok(!faults[0].message.includes(text), `${text} in ${faults[0].message}`);
+  }
+});
+
+test('A secret with no default: a fault that says it is required', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { token_env: { type: 'secret' } } });
+  const { faults } = badResult(p, await p.as('octocat', 'ready', { JIRA_TOKEN: 'set-but-unnamed' }));
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.token_env']);
+  holds(faults[0].message, 'required');
 });

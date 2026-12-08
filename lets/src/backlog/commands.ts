@@ -504,7 +504,7 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     };
     for (const text of refs) ref(text);
     const { section, config } = selection;
-    const { values, faults } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt });
+    const { values, faults } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
     if (faults.length > 0) throw settingsError(section!, faults);
     print(await work!(await provider.create(deps.io, deps.cwd, values), key, keys, ref, provider));
     return 0;

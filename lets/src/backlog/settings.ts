@@ -101,14 +101,20 @@ export function checkDeclared(plugin: Record<string, unknown>, label: string, sh
 
 // What resolveSettings reads: section, the name under backlog that holds
 // the backlog provider's settings, or null when it has none; declared,
-// what it declares; and the lets config in effect, its merged document and
-// the file behind each key.
+// what it declares; the lets config in effect, its merged document and
+// the file behind each key; and lets's environment, where each secret's
+// variable is read.
 export type SettingsInput = {
   section: string | null;
   declared: Declared;
   document: Record<string, unknown> | null;
   fileAt: FileAt;
+  env: Record<string, string | undefined>;
 };
+
+// A secret value lets passed to create, and the name of the environment
+// variable that held it, for redact.
+export type Secret = { value: string; variable: string };
 
 // A fault in the settings: the dotted key, such as backlog.jira.url, and
 // a message that names the key, the rule it breaks, and the file that set
@@ -117,22 +123,37 @@ export type SettingFault = { key: string; message: string };
 
 // The settings in effect. values is the object create receives: every
 // declared key that has a value, and no other, frozen. faults lists each
-// wrong type, unset required setting and section that is not a mapping, in
-// the order the backlog provider declares its settings.
-export type Resolved = { values: Settings; faults: SettingFault[] };
+// wrong type, unset required setting, unset secret variable and section
+// that is not a mapping, in the order the backlog provider declares its
+// settings. secrets pairs each secret value in values with its variable.
+export type Resolved = { values: Settings; faults: SettingFault[]; secrets: Secret[] };
 
 // The settings in effect for the backlog provider, from backlog.<section>
 // in the lets config in effect. A value a file sets, that is not null,
 // wins over the default. A null backlog.<section>, or a null key under it,
 // counts as unset. When backlog.<section> is neither null nor a mapping,
 // and the provider declares a setting, every setting counts as unset, and
-// the section gives the one fault. Keys the backlog provider does not
-// declare, and other providers' sections, are ignored. Pure: it throws
-// nothing.
-export function resolveSettings({ section, declared, document, fileAt }: SettingsInput): Resolved {
+// the section gives the one fault. A secret's value, set or default, names
+// an environment variable, and values holds that variable's value. Keys
+// the backlog provider does not declare, and other providers' sections,
+// are ignored. Pure: it throws nothing.
+export function resolveSettings({ section, declared, document, fileAt, env }: SettingsInput): Resolved {
   const values: Settings = {};
   const faults: SettingFault[] = [];
-  const done = (): Resolved => ({ values: Object.freeze(values), faults });
+  const secrets: Secret[] = [];
+  const done = (): Resolved => ({ values: Object.freeze(values), faults, secrets });
+  // A secret's variable, named by the value in effect, from file or the
+  // default: its value goes to create, or an unset one is a fault.
+  const secret = (key: string, at: string, variable: string, file: string | null) => {
+    const value = variableValue(env, variable);
+    if (value === null) {
+      const where = file === null ? `${at}, by its default,` : `${file}: ${at}`;
+      faults.push({ key: at, message: `${where} names the environment variable ${variable}, which is unset or empty.` });
+      return;
+    }
+    secrets.push({ value, variable });
+    Object.defineProperty(values, key, { value, enumerable: true });
+  };
   if (section === null) return done();
   const prefix = `backlog.${section}`;
   const raw = sectionOf(document, section);
@@ -149,15 +170,18 @@ export function resolveSettings({ section, declared, document, fileAt }: Setting
     const at = `${prefix}.${key}`;
     if (!isSet(held, key)) {
       if (fallback === undefined) faults.push({ key: at, message: `${at} is required: the ${section} backlog provider declares no default for it, and no lets config file sets it.` });
+      else if (type === 'secret') secret(key, at, fallback as string, null);
       else Object.defineProperty(values, key, { value: fallback, enumerable: true });
       continue;
     }
     const value = held[key];
+    const file = fileAt(['backlog', section, key]);
     if (!hasType(type, value)) {
-      faults.push({ key: at, message: wrongType(fileAt(['backlog', section, key]), at, section, type, value) });
+      faults.push({ key: at, message: wrongType(file, at, section, type, value) });
       continue;
     }
-    Object.defineProperty(values, key, { value, enumerable: true });
+    if (type === 'secret') secret(key, at, value as string, file);
+    else Object.defineProperty(values, key, { value, enumerable: true });
   }
   return done();
 }
@@ -186,6 +210,15 @@ function sectionOf(document: Record<string, unknown> | null, section: string): u
   const backlog = document?.backlog;
   if (!isMapping(backlog) || !Object.hasOwn(backlog, section)) return null;
   return backlog[section] ?? null;
+}
+
+// The value of the environment variable named, or null when it is unset:
+// absent, empty, or answered only through inheritance, as process.env
+// answers constructor with a function.
+function variableValue(env: Record<string, string | undefined>, variable: string): string | null {
+  if (!Object.hasOwn(env, variable)) return null;
+  const value = env[variable];
+  return typeof value === 'string' && value !== '' ? value : null;
 }
 
 // Whether a file sets key in held, to a value that is not null.
