@@ -135,3 +135,14 @@ test('Only lets-shape names Closes', () => {
     .sort();
   assert.deepEqual(holding, ['skills/lets-shape/SKILL.md']);
 });
+
+test('The fix for a brainstorm with no pull request', () => {
+  const rows = readText(repo, 'skills/lets-go/references/records.md').source.split('\n')
+    .filter((line) => line.startsWith('| `brainstorm-without-pull-request` |'));
+  assert.equal(rows.length, 1, 'one table row for brainstorm-without-pull-request');
+  const [row] = rows;
+  for (const needle of ['`lets backlog item', '`reference` field', '`Stacked on #<blocker-pr>; merge that first.`', 'blocker\'s pull request']) {
+    assert.ok(row.includes(needle), `${needle} in ${row}`);
+  }
+  assert.ok(!row.includes('Closes #'), row);
+});
