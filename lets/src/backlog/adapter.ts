@@ -39,7 +39,10 @@ export type Adapter = PluginAdapter & {
 // The backlog cannot answer. code is what lets backlog prints as error.
 // unsupported: the backlog provider lacks a method the command needs. lets
 // alone decides it, from a missing method; a plugin cannot throw it.
-export type ErrorCode = 'no-backlog' | 'several-backlogs' | 'backend-failed' | 'not-found' | 'unknown-backlog-provider' | 'unsupported';
+// bad-backlog-settings: a setting of the backlog provider in effect has the
+// wrong type or is unset, and the error carries faults: [{ key, message }].
+// lets alone decides it too.
+export type ErrorCode = 'no-backlog' | 'several-backlogs' | 'backend-failed' | 'not-found' | 'unknown-backlog-provider' | 'unsupported' | 'bad-backlog-settings';
 
 export class BacklogError extends Error {
   readonly code: ErrorCode;

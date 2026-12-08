@@ -35,6 +35,13 @@ A module outside the lets release whose default export describes one
 backlog provider. `backlog.provider` names it by a file path, relative
 to the lets config file that names it, or by an npm package.
 
+## Backlog provider setting
+
+A value a backlog provider declares, with its type and its default, if
+it has one, that the lets config can override under `backlog.<name>`, one key at a time.
+A secret setting holds the name of an environment variable, never the
+secret.
+
 ## User's lets config
 
 The file of lets settings each person writes by hand on each machine:

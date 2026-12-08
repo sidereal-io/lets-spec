@@ -9,7 +9,7 @@
 // lock, one write at a time, so two lets processes that load the same copy
 // share one backlog. It logs its load, each parseKey and each adapter call
 // apart, and each compareKeys, one JSON line each, to fake-plugin.log
-// beside the copy.
+// beside the copy. Its create logs the settings it received.
 //
 // compareKeys orders keys by their characters' code points, so ACME-10
 // comes before ACME-100, and ACME-100 before ACME-9: an order that a split
@@ -86,6 +86,10 @@ export interface FakeBacklog {
   // the message it throws, returns the value it returns, and ignoreCase
   // compares the keys in upper case, so ACME-4 and acme-4 are level.
   compare?: { throws?: string; returns?: unknown; ignoreCase?: boolean };
+  // The default export's name and settings fields, as they are, read once
+  // when the module loads. The export has neither field when absent.
+  name?: unknown;
+  settings?: unknown;
 }
 
 const FILE = new URL('./fake-plugin.json', import.meta.url);
@@ -274,7 +278,11 @@ function adapter(execFile: ExecFile): Adapter {
 
 log({ event: 'load' });
 
+const loaded = read();
+
 const provider: Provider = {
+  ...(Object.hasOwn(loaded, 'name') ? { name: loaded.name as string } : {}),
+  ...(Object.hasOwn(loaded, 'settings') ? { settings: loaded.settings as never } : {}),
   apiVersion: 1,
   description: 'the backlog is a fake Jira project',
   parseKey(text) {
@@ -291,8 +299,8 @@ const provider: Provider = {
     const [x, y] = compare.ignoreCase ? [a.toUpperCase(), b.toUpperCase()] : [a, b];
     return x < y ? -1 : x > y ? 1 : 0;
   },
-  async create({ execFile }) {
-    log({ event: 'create' });
+  async create({ execFile }, _cwd, settings) {
+    log({ event: 'create', settings, frozen: Object.isFrozen(settings) });
     const backlog = read();
     if (backlog.throws?.create !== undefined) throw fail(backlog.throws.create);
     for (const { cmd, args, options } of backlog.exec ?? []) {

@@ -4,6 +4,7 @@
 import type { Io } from '../io.ts';
 import type { Adapter, Candidate, Claim, Field, Item, ListedIssue, Parent, Ref, Related, Status, Thread, ThreadComment } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
+import type { Settings } from './settings.ts';
 
 export const CLAIM_MARKER = 'lets-go claimed this issue.';
 const CLAIM_BODY = /^lets-go claimed this issue\.\n\nToken: ([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\n?$/;
@@ -270,8 +271,9 @@ async function findProject(gh: Gh): Promise<{ repo: string; project: Project }> 
 }
 
 // The GitHub adapter for the repository in cwd. Finds the Project first:
-// none or several throw before any other call.
-export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string): Promise<Adapter> {
+// none or several throw before any other call. The GitHub provider
+// declares no settings, so the third argument is always {} and unused.
+export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string, _settings: Settings): Promise<Adapter> {
   const gh = ghRunner(io, cwd);
   const { repo, project } = await findProject(gh);
   const urls = new Map<string, string>();
