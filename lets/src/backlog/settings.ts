@@ -121,69 +121,92 @@ export type Secret = { value: string; variable: string };
 // the value, when a file did.
 export type SettingFault = { key: string; message: string };
 
-// The settings in effect. values is the object create receives: every
-// declared key that has a value, and no other, frozen. faults lists each
-// wrong type, unset required setting, unset secret variable and section
-// that is not a mapping, in the order the backlog provider declares its
-// settings. secrets pairs each secret value in values with its variable.
-export type Resolved = { values: Settings; faults: SettingFault[]; secrets: Secret[] };
+// One setting as lets backlog settings shows it: its key, without
+// backlog.<name>. before it; its type; its value in effect, as the file
+// holds it, or the default, or null; and from, default or the path of the
+// file that set it. A secret's value is its variable's name, and set says
+// whether that variable is set; its value is never shown.
+export type SettingEntry = { key: string; type: SettingType; value: unknown; from: string; set?: boolean };
+
+// The settings in effect. entries is what lets backlog settings prints, in
+// declaration order. values is the object create receives: every declared
+// key that has a value, and no other, frozen. faults lists each wrong
+// type, unset required setting, unset secret variable and section that is
+// not a mapping, in the order the backlog provider declares its settings.
+// secrets pairs each secret value in values with its variable.
+export type Resolved = { entries: SettingEntry[]; values: Settings; faults: SettingFault[]; secrets: Secret[] };
 
 // The settings in effect for the backlog provider, from backlog.<section>
 // in the lets config in effect. A value a file sets, that is not null,
 // wins over the default. A null backlog.<section>, or a null key under it,
 // counts as unset. When backlog.<section> is neither null nor a mapping,
 // and the provider declares a setting, every setting counts as unset, and
-// the section gives the one fault. A secret's value, set or default, names
-// an environment variable, and values holds that variable's value. Keys
-// the backlog provider does not declare, and other providers' sections,
-// are ignored. Pure: it throws nothing.
+// the section gives the one fault, in place of any fault of its settings.
+// A secret's value, set or default, names an environment variable, and
+// values holds that variable's value. Keys the backlog provider does not
+// declare, and other providers' sections, are ignored. Pure: it throws
+// nothing.
 export function resolveSettings({ section, declared, document, fileAt, env }: SettingsInput): Resolved {
+  const entries: SettingEntry[] = [];
   const values: Settings = {};
   const faults: SettingFault[] = [];
   const secrets: Secret[] = [];
-  const done = (): Resolved => ({ values: Object.freeze(values), faults, secrets });
-  // A secret's variable, named by the value in effect, from file or the
-  // default: its value goes to create, or an unset one is a fault.
-  const secret = (key: string, at: string, variable: string, file: string | null) => {
-    const value = variableValue(env, variable);
-    if (value === null) {
-      const where = file === null ? `${at}, by its default,` : `${file}: ${at}`;
-      faults.push({ key: at, message: `${where} names the environment variable ${variable}, which is unset or empty.` });
-      return;
-    }
-    secrets.push({ value, variable });
-    Object.defineProperty(values, key, { value, enumerable: true });
-  };
-  if (section === null) return done();
+  if (section === null) return { entries, values: Object.freeze(values), faults, secrets };
   const prefix = `backlog.${section}`;
   const raw = sectionOf(document, section);
   const keys = Object.keys(declared);
-  if (raw !== null && !isMapping(raw)) {
-    if (keys.length > 0) {
-      faults.push({ key: prefix, message: `${fileAt(['backlog', section])}: ${prefix} must be a mapping that holds the ${section} backlog provider's settings, got ${describe(raw)}.` });
-    }
-    return done();
+  const sectionBad = raw !== null && !isMapping(raw) && keys.length > 0;
+  if (sectionBad) {
+    faults.push({ key: prefix, message: `${fileAt(['backlog', section])}: ${prefix} must be a mapping that holds the ${section} backlog provider's settings, got ${describe(raw)}.` });
   }
-  const held = raw ?? {};
+  const held = isMapping(raw) ? raw : {};
+  const fault = (key: string, message: string) => {
+    if (!sectionBad) faults.push({ key, message });
+  };
+  const keep = (key: string, value: string | boolean | number) => Object.defineProperty(values, key, { value, enumerable: true });
   for (const key of keys) {
     const { type, default: fallback } = declared[key];
     const at = `${prefix}.${key}`;
-    if (!isSet(held, key)) {
-      if (fallback === undefined) faults.push({ key: at, message: `${at} is required: the ${section} backlog provider declares no default for it, and no lets config file sets it.` });
-      else if (type === 'secret') secret(key, at, fallback as string, null);
-      else Object.defineProperty(values, key, { value: fallback, enumerable: true });
+    const set = isSet(held, key);
+    const value = set ? held[key] : fallback;
+    const file = set ? fileAt(['backlog', section, key]) : null;
+    const from = file ?? 'default';
+    if (value === undefined) {
+      fault(at, `${at} is required: the ${section} backlog provider declares no default for it, and no lets config file sets it.`);
+      entries.push({ key, type, value: null, from, ...(type === 'secret' ? { set: false } : {}) });
       continue;
     }
-    const value = held[key];
-    const file = fileAt(['backlog', section, key]);
     if (!hasType(type, value)) {
-      faults.push({ key: at, message: wrongType(file, at, section, type, value) });
+      fault(at, wrongType(from, at, section, type, value));
+      entries.push({ key, type, value: type === 'secret' ? null : shown(value), from, ...(type === 'secret' ? { set: false } : {}) });
       continue;
     }
-    if (type === 'secret') secret(key, at, value as string, file);
-    else Object.defineProperty(values, key, { value, enumerable: true });
+    if (type !== 'secret') {
+      keep(key, value as string | boolean | number);
+      entries.push({ key, type, value, from });
+      continue;
+    }
+    const variable = value as string;
+    const secret = variableValue(env, variable);
+    entries.push({ key, type, value: variable, from, set: secret !== null });
+    if (secret === null) {
+      const where = file === null ? `${at}, by its default,` : `${file}: ${at}`;
+      fault(at, `${where} names the environment variable ${variable}, which is unset or empty.`);
+      continue;
+    }
+    secrets.push({ value: secret, variable });
+    keep(key, secret);
   }
-  return done();
+  return { entries, values: Object.freeze(values), faults, secrets };
+}
+
+// A value of the wrong type as lets backlog settings shows it: as the file
+// holds it, or null for a mapping, a list or a number that is not finite,
+// which JSON cannot always write.
+function shown(value: unknown): unknown {
+  if (typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return null;
 }
 
 // The fault message for a value of the wrong type, set in file. A secret's

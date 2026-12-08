@@ -536,3 +536,106 @@ test('A secret is removed from the message of a not-found error too, and from no
   assert.equal(result.code, 1, result.output);
   assert.deepEqual(p.json(result), { error: 'not-found', message: '<JIRA_TOKEN>-1 does not exist' });
 });
+
+// Runs lets backlog settings with env, and returns what it printed, once
+// it checked that it exited 0 and ran no create, adapter method or gh.
+async function shownSettings(p: PluginRepo, env: Record<string, string | undefined> = {}, ...args: string[]): Promise<{ provider: string; settings: Record<string, unknown>[] }> {
+  const result = await p.as('octocat', 'settings', ...args, env);
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(created(p), []);
+  assert.deepEqual(p.methods(), []);
+  assert.deepEqual(p.calls(), []);
+  return p.json(result);
+}
+
+test('Defaults and overrides: settings shows each setting in order, with its type, value and where it came from', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { url: { type: 'string' }, project: { type: 'string', default: 'ACME' }, token_env: { type: 'secret', default: 'JIRA_TOKEN' } } });
+  repoConfig(p, '  jira:\n    url: https://jira.example.com\n');
+  const result = await p.as('octocat', 'settings', { JIRA_TOKEN: 's3cr3t' });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), {
+    provider: './jira.mjs',
+    settings: [
+      { key: 'url', type: 'string', value: 'https://jira.example.com', from: p.repoConfigFile },
+      { key: 'project', type: 'string', value: 'ACME', from: 'default' },
+      { key: 'token_env', type: 'secret', value: 'JIRA_TOKEN', from: 'default', set: true },
+    ],
+  });
+  assert.ok(!result.output.includes('s3cr3t'), result.output);
+  assert.deepEqual(created(p), []);
+  assert.deepEqual(p.methods(), []);
+});
+
+test('settings shows a required setting nobody set as null, and an unset secret variable as set false', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' }, token_env: { type: 'secret', default: 'JIRA_TOKEN' }, user_env: { type: 'secret' }, verify_tls: { type: 'boolean', default: true } } });
+  userConfig(p, 'backlog:\n  jira:\n    verify_tls: false\n');
+  const { settings } = await shownSettings(p, { JIRA_TOKEN: undefined });
+  assert.deepEqual(settings, [
+    { key: 'url', type: 'string', value: null, from: 'default' },
+    { key: 'token_env', type: 'secret', value: 'JIRA_TOKEN', from: 'default', set: false },
+    { key: 'user_env', type: 'secret', value: null, from: 'default', set: false },
+    { key: 'verify_tls', type: 'boolean', value: false, from: p.configFile },
+  ]);
+});
+
+test('A bad value is shown, not refused: page_size "20" from .lets/config.yaml', async (t) => {
+  const p = withPlugin(t, PAGE_SIZE);
+  repoConfig(p, '  jira:\n    page_size: "20"\n');
+  const { settings } = await shownSettings(p);
+  assert.deepEqual(settings, [{ key: 'page_size', type: 'integer', value: '20', from: p.repoConfigFile }]);
+});
+
+test('A list is shown as null: a list that holds itself prints one JSON object', async (t) => {
+  const p = withPlugin(t, PAGE_SIZE);
+  repoConfig(p, '  jira:\n    page_size: &loop [*loop]\n');
+  const { settings } = await shownSettings(p);
+  assert.deepEqual(settings, [{ key: 'page_size', type: 'integer', value: null, from: p.repoConfigFile }]);
+});
+
+test('A number that is not finite is shown as null, from the file, not default', async (t) => {
+  const p = withPlugin(t, PAGE_SIZE);
+  repoConfig(p, '  jira:\n    page_size: .inf\n');
+  const { settings } = await shownSettings(p);
+  assert.deepEqual(settings, [{ key: 'page_size', type: 'integer', value: null, from: p.repoConfigFile }]);
+});
+
+test('A pasted token is not shown: value null, set false, from the user\'s lets config', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { token_env: { type: 'secret' } } });
+  userConfig(p, 'backlog:\n  jira:\n    token_env: abc 123\n');
+  const result = await p.as('octocat', 'settings', { JIRA_TOKEN: undefined });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result).settings, [{ key: 'token_env', type: 'secret', value: null, from: p.configFile, set: false }]);
+  assert.ok(!result.output.includes('abc 123'), result.output);
+});
+
+test('settings with a section that is not a mapping shows every setting as unset', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' }, project: { type: 'string', default: 'ACME' } } });
+  repoConfig(p, '  jira: https://jira.example.com\n');
+  const { settings } = await shownSettings(p);
+  assert.deepEqual(settings, [
+    { key: 'url', type: 'string', value: null, from: 'default' },
+    { key: 'project', type: 'string', value: 'ACME', from: 'default' },
+  ]);
+});
+
+test('A plugin with no settings field shows no settings', async (t) => {
+  const p = withPlugin(t, { name: 'Jira Server' });
+  assert.deepEqual(await shownSettings(p), { provider: './jira.mjs', settings: [] });
+});
+
+test('GitHub: settings prints {"provider":"github","settings":[]} and runs no gh command, with no linked Project', async (t) => {
+  for (const config of [undefined, 'version: 4\nbacklog:\n  github:\n    project: Roadmap\n']) {
+    const b = backlog(t, [], { repoConfig: config });
+    const result = await b.lets('settings');
+    assert.equal(result.code, 0, result.output);
+    assert.equal(result.stdout, '{"provider":"github","settings":[]}\n');
+    assert.deepEqual(b.calls(), []);
+  }
+});
+
+test('A provider lets cannot use: settings returns unknown-backlog-provider', async (t) => {
+  const b = backlog(t, [], { repoConfig: 'version: 4\nbacklog:\n  provider: ./missing.mjs\n' });
+  const result = await b.lets('settings');
+  assert.equal(result.code, 1, result.output);
+  assert.equal(b.json(result).error, 'unknown-backlog-provider');
+});

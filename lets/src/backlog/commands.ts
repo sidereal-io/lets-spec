@@ -352,6 +352,15 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .action((text: string) => {
       answer = ({ provider }) => provider.parseKey(text) ?? { key: null, label: null };
     });
+  // The settings in effect, read from the lets config alone: no create,
+  // and no backend command.
+  command('settings', 'print the backlog provider\'s settings in effect, and where each came from')
+    .action(() => {
+      answer = ({ name, provider, section, config }) => {
+        const { entries } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
+        return { provider: name, settings: entries };
+      };
+    });
   command('waves', 'sort the named items into waves, after their blockers and overlapping paths')
     .requiredOption('--only <keys>', 'the items to sort, in order, such as 283,285', keyList)
     .action(({ only }: { only: string[] }) => {
