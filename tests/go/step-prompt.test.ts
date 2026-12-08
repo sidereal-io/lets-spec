@@ -153,6 +153,23 @@ describe('the plain-language reference', () => {
   });
 });
 
+describe('the flow\'s schema', () => {
+  test('only the first schema: line counts', async (t) => {
+    const repo = promptRepo(t, { config: 'schema: lets-standard\ncontext: |\n  x\nschema: lets-minimal\n' });
+    assert.ok(printed(await repo.run(walk('plan'))).split('\n')[1].includes('Flow schema: lets-standard.'));
+  });
+
+  test('with no openspec/config.yaml, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    rejected(await repo.run(walk('build')), CONFIG);
+  });
+
+  test('with no schema: line in openspec/config.yaml, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: 'context: |\n  schema: indented, so not a schema line\n' });
+    rejected(await repo.run(walk('plan')), CONFIG);
+  });
+});
+
 describe('how the step asks and reports', () => {
   test('at auto, ## Questions names the mode and the rules for needs-input and ## Answers', async (t) => {
     const repo = promptRepo(t);
