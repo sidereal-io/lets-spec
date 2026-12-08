@@ -17,31 +17,48 @@ export type PlanReview = {
 
 const ITEM = /^\s*\d+\.\s/;
 const FIX_ITEM = /^\s*\d+\.\s+Fixed in ([0-9a-f]{4,40}):/;
+// Anchored after the item's number, so a REFUTED or OUT-OF-SCOPE item that
+// quotes the form names no fix: a code review fix skips the path check.
+const CODE_FIX_ITEM = /^\s*\d+\.\s+CONFIRMED\. Fixed in ([0-9a-f]{4,40}):/;
+
+// The lines after the body's first line that is heading, up to the next ##
+// line, or null when no line is heading.
+function section(body: string, heading: string): string[] | null {
+  const lines = body.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trimEnd() === heading);
+  if (start === -1) return null;
+  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  return lines.slice(start + 1, end === -1 ? undefined : end);
+}
 
 // The body's ## Plan review section, up to the next ## line, or null when
 // its Reviewed: or - **Verdict:** line is missing or empty. A Reviewed:
 // line in any other section, such as Code review, is never read.
 export function planReview(body: string): PlanReview | null {
-  const lines = body.split(/\r?\n/);
-  const start = lines.findIndex((line) => line.trimEnd() === '## Plan review');
-  if (start === -1) return null;
-  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
-  const section = lines.slice(start + 1, end === -1 ? undefined : end);
-  const value = (prefix: string) => section.find((line) => line.startsWith(prefix))?.slice(prefix.length).trim() || null;
+  const lines = section(body, '## Plan review');
+  if (lines === null) return null;
+  const value = (prefix: string) => lines.find((line) => line.startsWith(prefix))?.slice(prefix.length).trim() || null;
   const sha = value('Reviewed: ');
   const verdict = value('- **Verdict:** ');
   if (sha === null || verdict === null) return null;
-  const required = items(section, '- **Required changes:**').length;
-  const fixes = items(section, '- **Rebuttals:**').flatMap((line) => FIX_ITEM.exec(line)?.[1] ?? []);
+  const required = items(lines, '- **Required changes:**').length;
+  const fixes = items(lines, '- **Rebuttals:**').flatMap((line) => FIX_ITEM.exec(line)?.[1] ?? []);
   return { sha, verdict, required, fixes };
+}
+
+// The hash each code review fix item of the body's ## Code review section
+// names, as written: an item that starts CONFIRMED. Fixed in <commit>:,
+// the form lets-review-build writes. No other form names a fix.
+export function codeReviewFixes(body: string): string[] {
+  return (section(body, '## Code review') ?? []).flatMap((line) => CODE_FIX_ITEM.exec(line)?.[1] ?? []);
 }
 
 // The items of the list that follows the line that starts heading, up to
 // the next - ** line or the end of the section.
-function items(section: string[], heading: string): string[] {
-  const start = section.findIndex((line) => line.startsWith(heading));
+function items(lines: string[], heading: string): string[] {
+  const start = lines.findIndex((line) => line.startsWith(heading));
   if (start === -1) return [];
-  const rest = section.slice(start + 1);
+  const rest = lines.slice(start + 1);
   const end = rest.findIndex((line) => line.startsWith('- **'));
   return rest.slice(0, end === -1 ? undefined : end).filter((line) => ITEM.test(line));
 }
@@ -65,6 +82,9 @@ export type ReviewPlanInput = {
   oid: string | null;
   // HEAD's tree holds openspec/changes/<name>/tasks.md.
   tasksInHead: boolean;
+  // The hash each code review fix item names, as written. Rule 4 counts
+  // them whatever paths they change; rule 5 never does (ADR-038).
+  codeFixes: string[];
 };
 
 // Whether review plan is done, for a change folder with no archive folder
@@ -93,7 +113,10 @@ export async function reviewPlanDone(git: Exec, run: Run, input: ReviewPlanInput
     const fix = await resolveCommit(git, hex);
     return fix !== null && await onlyPlan(git, run, fix, plan) ? fix : null;
   }));
-  const named = new Set(fixes.filter((fix) => fix !== null));
+  // lets-review-build limits a code review fix to what its finding names,
+  // which can be code and the plan in one commit, so no path check.
+  const codeFixes = await Promise.all(input.codeFixes.map((hex) => resolveCommit(git, hex)));
+  const named = new Set([...fixes, ...codeFixes].filter((fix) => fix !== null));
   if (!changed.every((commit) => named.has(commit))) return false;
   if (review.verdict === 'APPROVE') return true;
   // Rule 5: each required change has a fix that holds up. Matched by count,

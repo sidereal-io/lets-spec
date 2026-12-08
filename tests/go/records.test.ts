@@ -442,6 +442,10 @@ describe('review-plan record', () => {
 const reviewBody = (sha: string, verdict: string, ...lines: string[]) => ['Closes #268', '', '## Plan review', '', `Reviewed: ${sha}`, '',
   '- **Reviewer:** codex/gpt-5, fresh session, independent: yes', `- **Verdict:** ${verdict}`, ...lines, '', '## Code review', '', 'Pending.', ''].join('\n');
 
+/** Like `reviewBody`, but the `## Code review` section holds `codeReview` in place of `Pending.`. */
+const withCodeReview = (codeReview: string[], sha: string, verdict: string, ...lines: string[]) =>
+  reviewBody(sha, verdict, ...lines).replace('## Code review\n\nPending.\n', ['## Code review', '', ...codeReview, ''].join('\n'));
+
 /**
  * A repository whose change, on `schema`, was planned in one commit that
  * added its .openspec.yaml, design.md and tasks.md, with the change state
@@ -576,6 +580,83 @@ describe('review plan answer', () => {
     r.commit('docs: rework the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-11-04');
     r.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
     r.answer([pr(167, reviewBody(sha, 'REVISE'))]);
+    assert.equal(await reviewPlanDone(r), true);
+  });
+});
+
+describe('code review fixes', () => {
+  test('a code review fix to a delta spec: true when the item names the only later plan commit', async (t) => {
+    const { r, sha } = reviewed(t);
+    r.commit('feat: a', { 'lets/src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-04');
+    const fix = r.commit('fix: assert the exit code', { [`${CHANGE}/specs/go-records/spec.md`]: 's2\n' }, '2026-11-05');
+    r.answer([pr(167, withCodeReview([`1. CONFIRMED. Fixed in ${fix}: the scenario asserts the exit code.`], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), true);
+  });
+
+  test('a code review fix that changes code and the plan: true, whatever paths it changes', async (t) => {
+    const { r, sha } = reviewed(t);
+    const fix = r.commit('fix: read the section', { 'lets/src/go/records.ts': 'x\n', [`${CHANGE}/design.md`]: 'd2\n' }, '2026-11-04');
+    r.answer([pr(167, withCodeReview(['1. REFUTED. Not a defect.', `2. CONFIRMED. Fixed in ${fix}: records.ts reads the section.`], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), true);
+  });
+
+  /** A repository reviewed with APPROVE, then a commit that changes only design.md; returns that commit too. */
+  const designChanged = (t: TestContext) => {
+    const { r, sha } = reviewed(t);
+    const fix = r.commit('docs: fix the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-11-04');
+    return { r, sha, fix };
+  };
+
+  test('a code review fix in another form: false for a comma form and for a hash in backticks', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    r.answer([pr(167, withCodeReview([`1. CONFIRMED, fixed in ${fix}.`, `2. CONFIRMED. Fixed in \`${fix}\`: design.md decision 2.`], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('a code review fix line that is not an item: false for a bullet line', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    r.answer([pr(167, withCodeReview([`- CONFIRMED. Fixed in ${fix}: design.md decision 2.`], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('a code review fix item outside the Code review section: false for an item in a later Notes section', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    r.answer([pr(167, withCodeReview(['1. REFUTED. Not a defect.', '', '## Notes', '', `1. CONFIRMED. Fixed in ${fix}: design.md decision 2.`], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('the code review fix form after other words of an item: false', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    r.answer([pr(167, withCodeReview([`1. REFUTED. The finding wanted CONFIRMED. Fixed in ${fix}: design.md decision 2.`], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('a plan change after the review: false when the Code review section names no fix', async (t) => {
+    const { r, sha } = designChanged(t);
+    r.answer([pr(167, withCodeReview(['1. REFUTED. Not a defect.', '2. OUT-OF-SCOPE. Another story.'], sha, 'APPROVE'))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('a fix that changes code: false when a rebuttal names it and the Code review section names no fix', async (t) => {
+    const { r, sha } = reviewed(t);
+    const fix = r.commit('docs: fix the design', { [`${CHANGE}/design.md`]: 'd2\n', 'lets/src/go/records.ts': 'x\n' }, '2026-11-04');
+    r.answer([pr(167, withCodeReview(['1. REFUTED. Not a defect.'], sha, 'APPROVE_WITH_CHANGES',
+      '- **Required changes:**', '  1. design.md decision 2', '- **Rebuttals:**', `  1. Fixed in ${fix}: design.md decision 2`))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('a code review fix answers no required change: false under APPROVE_WITH_CHANGES with no rebuttal fix item', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    r.answer([pr(167, withCodeReview([`1. CONFIRMED. Fixed in ${fix}: design.md decision 2.`], sha, 'APPROVE_WITH_CHANGES',
+      '- **Required changes:**', '  1. design.md decision 2', '- **Rebuttals:**', '  1. Rebutted: no.'))]);
+    assert.equal(await reviewPlanDone(r), false);
+  });
+
+  test('a code review fix beside a rebuttal fix: true when the rebuttal fix answers the required change', async (t) => {
+    const { r, sha, fix } = designChanged(t);
+    const code = r.commit('fix: read the section', { 'lets/src/go/records.ts': 'x\n', [`${CHANGE}/design.md`]: 'd3\n' }, '2026-11-05');
+    r.answer([pr(167, withCodeReview([`1. CONFIRMED. Fixed in ${code}: records.ts reads the section.`], sha, 'APPROVE_WITH_CHANGES',
+      '- **Required changes:**', '  1. design.md decision 2', '- **Rebuttals:**', `  1. Fixed in ${fix}: design.md decision 2`))]);
     assert.equal(await reviewPlanDone(r), true);
   });
 });

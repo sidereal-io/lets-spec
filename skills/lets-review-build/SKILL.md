@@ -232,6 +232,23 @@ review. Then run the project's checks.
 ## Report
 
 List every finding, most severe first, with its verdict and any fix commit.
+Write each finding as a numbered item. When a commit fixed a CONFIRMED
+finding, start its item, straight after the number, with
+`CONFIRMED. Fixed in <commit>:`. `<commit>` is the fix commit's hash in 4
+to 40 lowercase hexadecimal characters, with no backticks, and the colon
+comes straight after it. For example:
+
+```text
+1. CONFIRMED. Fixed in <commit>: <file>:<line>, <the defect>.
+2. REFUTED. <file>:<line>, <the defect>. <the evidence against it>.
+3. OUT-OF-SCOPE. <file>:<line>, <the defect>. <why, and any issue filed>.
+```
+
+`lets go records` reads only this form. It counts a commit named this way
+as a fix to the plan, whatever paths the commit changes. A fix to the plan
+named in any other way, such as `CONFIRMED, fixed in <sha>.` or a hash in
+backticks, makes review plan run a new round.
+
 Name the family and model that reviewed, and how it ran (`fresh context` or
 `subagent`). Name the author families and any reviewer overlap (or none).
 Report the CLI's `independent` value as its own line. Call the review
@@ -279,10 +296,23 @@ Review again when any of these is true:
    - this change's archive commit, which moves the change folder into
      `openspec/changes/archive/` and whose only changes outside
      `openspec/changes/` are merges into `openspec/specs/` that match its
-     delta specs as they stood at `<head-sha>`.
+     delta specs as the archive commit's parent holds them.
 
    `git log --oneline <head-sha>..HEAD -- . ':(exclude)openspec/changes/'`
    lists the commits to check.
+
+   The delta specs in the archive commit's parent count only when each
+   commit after `<head-sha>` that changed a delta spec is a fix that a
+   numbered item of the **Code review** section names, starting straight
+   after its number with `CONFIRMED. Fixed in <commit>:` in the form
+   [Report](#report) gives, and `git show` shows that it touches
+   nothing but what its finding names. Otherwise review again. With no
+   such commit, the parent holds the delta specs as they stood at
+   `<head-sha>`. This command lists those commits:
+
+   ```bash
+   git log --oneline <head-sha>..<archive-sha>^ -- 'openspec/changes/<name>/specs/'
+   ```
 4. The pull request's base no longer contains the reviewed base. Find the
    current base with `gh pr view --json baseRefName`, run `git fetch origin <current-base>`, then `git merge-base --is-ancestor <base-sha> origin/<current-base>`. When it fails, commits the reviewer saw as merged
    are now in the pull request, unreviewed.

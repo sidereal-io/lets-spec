@@ -12,7 +12,8 @@ const SKILL = 'skills/lets-review-plan/SKILL.md';
 
 // Each string the code reads or applies: the section's lines and lists,
 // the fix item's form with its colon, the unnumbered rebuttal line the
-// count skips, and the two commands of rules 3 and 4.
+// count skips, the two commands of rules 3 and 4, and the Code review
+// section with the form of its fix item.
 const RULE = [
   '## Plan review',
   'Reviewed: ',
@@ -24,22 +25,38 @@ const RULE = [
   'git merge-base --is-ancestor <sha> HEAD',
   'git log --oneline <sha>..HEAD -- openspec/changes/<name>/ docs/decisions/',
   "':(exclude)openspec/changes/<name>/tasks.md'",
+  '## Code review',
+  'CONFIRMED. Fixed in <commit>:',
 ];
 
-// The strings of RULE that text does not hold, with its whitespace
+const BUILD_SKILL = 'skills/lets-review-build/SKILL.md';
+
+// The strings the code reads in the section lets-review-build writes: its
+// heading and the form of a code review fix item.
+const BUILD = [
+  '## Code review',
+  'CONFIRMED. Fixed in <commit>:',
+];
+
+// Each of strings that text does not hold, with its whitespace
 // collapsed, so a line wrap in the skill fails nothing.
-function missing(text: string): string[] {
+function missing(text: string, strings: string[]): string[] {
   const flat = text.replace(/\s+/g, ' ');
-  return RULE.filter((want) => !flat.includes(want.replace(/\s+/g, ' ')));
+  return strings.filter((want) => !flat.includes(want.replace(/\s+/g, ' ')));
 }
 
 test(`${SKILL} holds each string of Check an earlier review that lets go records depends on`, () => {
-  const gone = missing(readFileSync(join(repo, SKILL), 'utf8'));
+  const gone = missing(readFileSync(join(repo, SKILL), 'utf8'), RULE);
   assert.deepEqual(gone, [], `${SKILL} no longer holds: ${gone.join(' | ')}. Change lets/src/go/plan-review.ts with the rule, then this list.`);
+});
+
+test(`${BUILD_SKILL} holds each string of the Code review section that lets go records depends on`, () => {
+  const gone = missing(readFileSync(join(repo, BUILD_SKILL), 'utf8'), BUILD);
+  assert.deepEqual(gone, [], `${BUILD_SKILL} no longer holds: ${gone.join(' | ')}. Change lets/src/go/plan-review.ts with the form, then this list.`);
 });
 
 test('the check names each missing string, and reads a string wrapped across lines', () => {
   const wrapped = RULE.join('\n').replace('git merge-base --is-ancestor', 'git merge-base\n  --is-ancestor');
-  assert.deepEqual(missing(wrapped), []);
-  assert.deepEqual(missing(RULE.filter((want) => want !== '- **Rebuttals:**' && want !== 'Reviewed: ').join('\n')), ['Reviewed: ', '- **Rebuttals:**']);
+  assert.deepEqual(missing(wrapped, RULE), []);
+  assert.deepEqual(missing(RULE.filter((want) => want !== '- **Rebuttals:**' && want !== 'Reviewed: ').join('\n'), RULE), ['Reviewed: ', '- **Rebuttals:**']);
 });

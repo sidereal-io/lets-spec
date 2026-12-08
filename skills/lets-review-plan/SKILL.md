@@ -481,15 +481,24 @@ line too. Run this skill again when any of these is true:
 3. The reviewed commit is no longer in the branch's history: `git merge-base --is-ancestor <sha> HEAD` fails. The branch was rebased or squashed after
    the review.
 4. A commit after `<sha>` changes the plan and is not a fix. `git log --oneline <sha>..HEAD -- openspec/changes/<name>/ docs/decisions/` lists
-   the commits that change the plan. A fix is a commit that a line of the
-   section's **Rebuttals** list names, a fix item or a line in any other
-   form. A fix named only in a line of another form calls for no new
-   round: the list is rewritten, as the end of this section says.
+   the commits that change the plan. A fix is either of these:
 
-   Before you treat one as a fix, read its diff with `git show <fix-sha>`.
-   It must touch only `openspec/changes/<name>/` and `docs/decisions/`.
-
-   If it touches anything else, it is not a fix.
+   - A commit that a line of the section's **Rebuttals** list names, a fix
+     item or a line in any other form. A fix named only in a line of
+     another form calls for no new round: the list is rewritten, as the
+     end of this section says. Before you treat one as a fix, read its
+     diff with `git show <fix-sha>`. It must touch only
+     `openspec/changes/<name>/` and `docs/decisions/`. If it touches
+     anything else, it is not a fix.
+   - A commit that a code review fix names. A code review fix is a
+     numbered item of the pull request's `## Code review` section whose
+     text after the number starts `CONFIRMED. Fixed in <commit>:`, with
+     the colon straight after the commit, and `<commit>` 4 to 40
+     lowercase hexadecimal characters with no backticks. No other form
+     names one, such as `1. CONFIRMED, fixed in <sha>.`. Such a commit is
+     a fix whatever paths it changes, so skip the `git show` check:
+     `lets-review-build` already limits it to what its finding names. It
+     counts as no fix item, and answers no required change.
 
 Once a task is ticked, add `':(exclude)openspec/changes/<name>/tasks.md'` to
 rule 4's pathspec. Each task's commit ticks tasks.md, and a tick does not
@@ -508,12 +517,13 @@ Any other line counts as no fix item: a hash in backticks, as in
 `4. Fixed in <sha> for the claim. Rebutted for the handler: ...`.
 
 The review is finished, and build may start, when the verdict is `APPROVE`.
-It is finished under `APPROVE_WITH_CHANGES` only when both hold:
+It is finished under `APPROVE_WITH_CHANGES` only when all three hold:
 
 - the **Rebuttals** list holds at least as many fix items as the
   **Required changes** list holds items;
-- a fix item names each commit that rule 4's `git log` lists;
-- each fix commit holds up.
+- a fix item or a code review fix names each commit that rule 4's
+  `git log` lists;
+- each fix commit that a fix item names holds up.
 
 A fix commit holds up when rule 4's `git log`, without the exclude, lists
 it, and `git show <fix-sha>` shows that it makes the listed change. A

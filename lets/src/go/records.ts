@@ -5,7 +5,7 @@
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { type PlanReview, planReview, resolveCommit, reviewPlanDone } from './plan-review.ts';
+import { codeReviewFixes, type PlanReview, planReview, resolveCommit, reviewPlanDone } from './plan-review.ts';
 import { type Exec, exec, failed, oneLine, type Run, runner } from './read.ts';
 import { disagreements, done, type Facts } from './walk.ts';
 
@@ -176,7 +176,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     // Only a change folder with no archive folder, on a schema other than
     // lets-minimal, needs the rules; the walk decides every other case.
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
-      && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`) });
+      && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
     const records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
