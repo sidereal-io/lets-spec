@@ -118,7 +118,12 @@ async function repoRoot(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string> {
 function flowSchema(root: string, deps: Pick<Deps, 'io'>): string {
   const path = join(root, FLOW_CONFIG);
   if (!deps.io.exists(path)) throw new UsageError(`${path} is missing, so the flow's schema is unknown. Run lets go step-prompt in a repository that uses OpenSpec.`);
-  const text = deps.io.readFile(path);
+  let text: string | null;
+  try {
+    text = deps.io.readFile(path);
+  } catch (error) {
+    throw new UsageError(`could not read ${path}, so the flow's schema is unknown: ${(error as Error).message}`);
+  }
   if (text === null) throw new UsageError(`could not read ${path}, so the flow's schema is unknown.`);
   const schema = schemaOf(text);
   if (schema === null) throw new UsageError(`${path} holds no schema: line with a value, so the flow's schema is unknown. Add one, such as schema: lets-standard.`);

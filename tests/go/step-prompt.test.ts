@@ -169,6 +169,12 @@ describe('the flow\'s schema', () => {
     rejected(await repo.run(walk('plan')), CONFIG);
   });
 
+  test('when openspec/config.yaml is a folder, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    mkdirSync(join(repo.cwd, CONFIG), { recursive: true });
+    rejected(await repo.run(walk('plan')), CONFIG);
+  });
+
   test('an empty schema: line, or one with only a comment, names no schema: it exits 2 and names the file', async (t) => {
     for (const config of ['schema:\ncontext: |\n  x\n', 'schema: # todo\n']) {
       const repo = promptRepo(t, { config });
