@@ -27,4 +27,4 @@ The **flow's schema** is the `schema:` line of `openspec/config.yaml`. The **cha
 
 - Added: `skills/lets-go/references/story-run.md`, which is not among the packet's **Changed paths**. The story prompt's second line now names two schemas, so step 1 of *Take up the story run* names the `Change schema:` label (D7).
 
-Confirmed by user: no
+Confirmed by user: yes
