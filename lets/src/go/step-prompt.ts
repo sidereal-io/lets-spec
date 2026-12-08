@@ -53,11 +53,12 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     const stack = STACK.every((flag) => options[flag] !== undefined)
       ? stackSection(value('name'), value('issue'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
       : null;
+    const root = await repoRoot(deps);
     let prompt: string;
     if (step === 'story') {
-      prompt = storyPrompt(value, stack);
+      // The child writes each step's prompt itself, so it needs no plain-language reference here.
+      prompt = storyPrompt(value, stack, flowSchema(root, deps));
     } else {
-      const root = await repoRoot(deps);
       // Shape has no change yet, so it names no schema and reads no config.
       const head = step === 'shape' ? shapeHead(value) : walkHead(step, value, flowSchema(root, deps));
       prompt = stepPrompt(head, stack, plainLanguagePath(root, deps), value('questions'));
@@ -172,13 +173,12 @@ function shapeHead(value: (flag: StepPromptFlag) => string): string[] {
   ];
 }
 
-function storyPrompt(value: (flag: StepPromptFlag) => string, stack: string | null): string {
+function storyPrompt(value: (flag: StepPromptFlag) => string, stack: string | null, flow: string): string {
   const name = value('name');
   const issue = value('issue');
   const path = value('checkout');
   const parts = [
-    `You run a story run of a lets-go epic run: #${issue}, for the change ${name}, under #${value('parent')}.\n` +
-      `Issue: #${issue}, ${value('issue-url')}. Branch: ${name}. Schema: ${value('schema')}. ${value('route')}`,
+    `You run a story run of a lets-go epic run: #${issue}, for the change ${name}, under #${value('parent')}.\n${changeLine(value, flow)}`,
     `## What to run
 
 Invoke the \`lets-go\` skill for this story run, and stop where it

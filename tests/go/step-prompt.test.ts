@@ -254,7 +254,7 @@ const WORKTREE = '.workspace/lets-go/worktrees/story-run-child-sessions';
 function story(overrides: Record<string, string> = {}): string[] {
   const values: Record<string, string> = {
     name: 'story-run-child-sessions', issue: '284', 'issue-url': 'https://github.com/o/r/issues/284', parent: '278',
-    checkout: WORKTREE, schema: 'lets-standard', route: 'Route: lets-standard, because #284 is a Size M Story.', questions: 'auto', ...overrides,
+    checkout: WORKTREE, schema: 'lets-minimal', route: 'Route: lets-minimal, because #284 is a Size S Story.', questions: 'auto', ...overrides,
   };
   return ['go', 'step-prompt', '--for', 'story', ...Object.entries(values).flatMap(([flag, value]) => [`--${flag}`, value])];
 }
@@ -265,7 +265,7 @@ describe('the story prompt', () => {
     const prompt = printed(await repo.run(story()));
     const [first, second] = prompt.split('\n');
     assert.equal(first, 'You run a story run of a lets-go epic run: #284, for the change story-run-child-sessions, under #278.');
-    assert.equal(second, 'Issue: #284, https://github.com/o/r/issues/284. Branch: story-run-child-sessions. Schema: lets-standard. Route: lets-standard, because #284 is a Size M Story.');
+    assert.equal(second, 'Issue: #284, https://github.com/o/r/issues/284. Branch: story-run-child-sessions. Change schema: lets-minimal. Flow schema: lets-standard. Route: lets-minimal, because #284 is a Size S Story.');
     const what = section(prompt, '## What to run');
     for (const text of ['`lets-go`', 'already claimed #284', `\`${WORKTREE}\``, 'Claim nothing, route nothing']) {
       assert.ok(what.includes(text), `${text} in ${what}`);
@@ -285,6 +285,16 @@ describe('the story prompt', () => {
   test('it needs no plain-language reference', async (t) => {
     const repo = promptRepo(t, { reference: false });
     printed(await repo.run(story()));
+  });
+
+  test('it needs openspec/config.yaml: with none, it exits 2 and names the file', async (t) => {
+    const repo = promptRepo(t, { config: null });
+    rejected(await repo.run(story()), CONFIG);
+  });
+
+  test('outside a git repository, it exits 2 and says so', async (t) => {
+    const repo = promptRepo(t, { notInRepo: true });
+    rejected(await repo.run(story()), 'is not in a git repository');
   });
 });
 
