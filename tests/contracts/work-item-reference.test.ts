@@ -7,6 +7,8 @@
 // starts a list item starts a block too, since a list's items need no
 // blank line between them.
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { repo } from '../support/lets.ts';
 import { readText } from './texts.ts';
@@ -112,4 +114,24 @@ test('The schemas copy the reference unchanged', () => {
     }
     assert.ok(!readText(repo, schema).source.includes('Closes #'), `${schema} holds Closes #`);
   }
+});
+
+test('The review skills keep the reference', () => {
+  for (const skill of ['skills/lets-review-build/SKILL.md', 'skills/lets-review-plan/SKILL.md']) {
+    assert.match(blockWith(skill, 'Keep the rest of the body').text, /work item reference/, skill);
+  }
+});
+
+test('The overlay names where the reference comes from', () => {
+  assert.match(blockWith('overlays/AGENTS.md', 'work item reference').text, /`lets backlog item`/);
+});
+
+test('Only lets-shape names Closes', () => {
+  const under = (folder: string): string[] => readdirSync(join(repo, folder), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(repo, join(entry.parentPath, entry.name)).split(sep).join('/'));
+  const holding = [...under('skills'), ...under('schemas'), 'overlays/AGENTS.md']
+    .filter((path) => readFileSync(join(repo, path), 'utf8').includes('Closes #'))
+    .sort();
+  assert.deepEqual(holding, ['skills/lets-shape/SKILL.md']);
 });

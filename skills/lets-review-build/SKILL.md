@@ -268,7 +268,7 @@ The section runs from its `## Code review` heading to the next `## `
 heading, or to the end of the body. Replace only that span.
 
 When there is no section, add it at the end. Keep the rest of the body, such
-as `Closes #<n>` and the **Plan review** section.
+as the work item reference and the **Plan review** section.
 
 Write the body back with `gh pr edit --body-file`.
 
