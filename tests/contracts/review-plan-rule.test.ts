@@ -29,6 +29,15 @@ const RULE = [
   'CONFIRMED. Fixed in <commit>:',
 ];
 
+const BUILD_SKILL = 'skills/lets-review-build/SKILL.md';
+
+// The strings the code reads in the section lets-review-build writes: its
+// heading and the form of a code review fix item.
+const BUILD = [
+  '## Code review',
+  'CONFIRMED. Fixed in <commit>:',
+];
+
 // Each of strings that text does not hold, with its whitespace
 // collapsed, so a line wrap in the skill fails nothing.
 function missing(text: string, strings: string[]): string[] {
@@ -39,6 +48,11 @@ function missing(text: string, strings: string[]): string[] {
 test(`${SKILL} holds each string of Check an earlier review that lets go records depends on`, () => {
   const gone = missing(readFileSync(join(repo, SKILL), 'utf8'), RULE);
   assert.deepEqual(gone, [], `${SKILL} no longer holds: ${gone.join(' | ')}. Change lets/src/go/plan-review.ts with the rule, then this list.`);
+});
+
+test(`${BUILD_SKILL} holds each string of the Code review section that lets go records depends on`, () => {
+  const gone = missing(readFileSync(join(repo, BUILD_SKILL), 'utf8'), BUILD);
+  assert.deepEqual(gone, [], `${BUILD_SKILL} no longer holds: ${gone.join(' | ')}. Change lets/src/go/plan-review.ts with the form, then this list.`);
 });
 
 test('the check names each missing string, and reads a string wrapped across lines', () => {

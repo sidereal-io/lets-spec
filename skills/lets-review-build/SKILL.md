@@ -232,6 +232,23 @@ review. Then run the project's checks.
 ## Report
 
 List every finding, most severe first, with its verdict and any fix commit.
+Write each finding as a numbered item. When a commit fixed a CONFIRMED
+finding, start its item, straight after the number, with
+`CONFIRMED. Fixed in <commit>:`. `<commit>` is the fix commit's hash in 4
+to 40 lowercase hexadecimal characters, with no backticks, and the colon
+comes straight after it. For example:
+
+```text
+1. CONFIRMED. Fixed in <commit>: <file>:<line>, <the defect>.
+2. REFUTED. <file>:<line>, <the defect>. <the evidence against it>.
+3. OUT-OF-SCOPE. <file>:<line>, <the defect>. <why, and any issue filed>.
+```
+
+`lets go records` reads only this form. It counts a commit named this way
+as a fix to the plan, whatever paths the commit changes. A fix to the plan
+named in any other way, such as `CONFIRMED, fixed in <sha>.` or a hash in
+backticks, makes review plan run a new round.
+
 Name the family and model that reviewed, and how it ran (`fresh context` or
 `subagent`). Name the author families and any reviewer overlap (or none).
 Report the CLI's `independent` value as its own line. Call the review
