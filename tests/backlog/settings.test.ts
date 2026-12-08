@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LetsResult } from '../support/lets.ts';
+import { backlog, LOOKUP_ONE, PROJECT } from './github.ts';
 import { candidate, type LogEntry, type PluginRepo, withPlugin, write } from './plugin.ts';
 
 const READY = { candidates: [candidate('ACME-1')] };
@@ -193,4 +194,170 @@ test('Another provider\'s settings are ignored', async (t) => {
   const p = withPlugin(t, { ...READY, ...JIRA });
   userConfig(p, 'backlog:\n  ops:\n    project: 7\n  github:\n    project: Roadmap\n');
   assert.deepEqual(await readySettings(p), { project: 'ACME', page_size: 50 });
+});
+
+// Runs args, and returns the bad-backlog-settings error it printed, once
+// it checked that the command exited 1 and the plugin's create never ran.
+async function badSettings(p: PluginRepo, ...args: string[]): Promise<{ message: string; faults: { key: string; message: string }[] }> {
+  const result = await p.lets(...args);
+  assert.equal(result.code, 1, result.output);
+  const out = p.json(result);
+  assert.equal(out.error, 'bad-backlog-settings', result.output);
+  assert.deepEqual(Object.keys(out), ['error', 'message', 'faults']);
+  assert.deepEqual(created(p), []);
+  assert.deepEqual(p.methods(), []);
+  assert.deepEqual(p.calls(), []);
+  for (const fault of out.faults) assert.ok(out.message.includes(fault.message), out.message);
+  return out;
+}
+
+// Asserts that text holds each of named.
+function holds(text: string, ...named: string[]) {
+  for (const part of named) assert.ok(text.includes(part), `${part} not in ${text}`);
+}
+
+const PAGE_SIZE = { name: 'jira', settings: { page_size: { type: 'integer', default: 50 } } };
+
+test('A string for an integer: bad-backlog-settings with one fault naming .lets/config.yaml, integer and "20"', async (t) => {
+  const p = withPlugin(t, { ...READY, ...PAGE_SIZE });
+  repoConfig(p, '  jira:\n    page_size: "20"\n');
+  const { faults } = await badSettings(p, 'ready');
+  assert.equal(faults.length, 1);
+  assert.equal(faults[0].key, 'backlog.jira.page_size');
+  holds(faults[0].message, p.repoConfigFile, 'integer', '"20"');
+});
+
+test('A string for a boolean: a fault naming the user\'s lets config file and boolean', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { verify_tls: { type: 'boolean', default: true } }, items: { 'ACME-1': {} } });
+  userConfig(p, 'backlog:\n  jira:\n    verify_tls: "yes"\n');
+  const { faults } = await badSettings(p, 'item', 'ACME-1');
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.verify_tls']);
+  holds(faults[0].message, p.configFile, 'boolean', '"yes"');
+});
+
+test('A wrong type for a string, and a number with a fraction for an integer, quote the value', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { project: { type: 'string' }, page_size: { type: 'integer' } } });
+  repoConfig(p, '  jira:\n    project: 7\n    page_size: 2.5\n');
+  const { faults } = await badSettings(p, 'ready');
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.project', 'backlog.jira.page_size']);
+  holds(faults[0].message, 'string', '7');
+  holds(faults[1].message, 'integer', '2.5');
+});
+
+test('A list that holds itself: one fault naming .lets/config.yaml, integer and a list', async (t) => {
+  const p = withPlugin(t, { ...READY, ...PAGE_SIZE });
+  repoConfig(p, '  jira:\n    page_size: &loop [*loop]\n');
+  const { faults } = await badSettings(p, 'ready');
+  assert.equal(faults.length, 1);
+  holds(faults[0].message, p.repoConfigFile, 'integer', 'a list');
+});
+
+test('A mapping for an integer: a fault that says a mapping', async (t) => {
+  const p = withPlugin(t, { ...READY, ...PAGE_SIZE });
+  repoConfig(p, '  jira:\n    page_size: { size: 20 }\n');
+  const { faults } = await badSettings(p, 'ready');
+  holds(faults[0].message, 'integer', 'a mapping');
+  assert.ok(!faults[0].message.includes('size: 20') && !faults[0].message.includes('"size"'), faults[0].message);
+});
+
+test('A number that is not finite: a fault naming integer and .nan, .inf or -.inf, never null', async (t) => {
+  for (const [yaml, named] of [['.nan', '.nan'], ['.inf', '.inf'], ['-.inf', '-.inf']]) {
+    const p = withPlugin(t, { ...READY, ...PAGE_SIZE });
+    repoConfig(p, `  jira:\n    page_size: ${yaml}\n`);
+    const { faults } = await badSettings(p, 'ready');
+    assert.equal(faults.length, 1);
+    holds(faults[0].message, p.repoConfigFile, 'integer', named);
+    assert.ok(!faults[0].message.includes('null'), faults[0].message);
+  }
+});
+
+test('A number that is not finite is a wrong type for a string and a boolean too', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { project: { type: 'string', default: 'ACME' }, verify_tls: { type: 'boolean', default: true } } });
+  repoConfig(p, '  jira:\n    project: .inf\n    verify_tls: .nan\n');
+  const { faults } = await badSettings(p, 'ready');
+  holds(faults[0].message, 'string', '.inf');
+  holds(faults[1].message, 'boolean', '.nan');
+});
+
+test('The provider\'s section is not a mapping: exactly one fault, for backlog.jira, and none for its required url', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { url: { type: 'string' } } });
+  repoConfig(p, '  jira: https://jira.example.com\n');
+  const { faults } = await badSettings(p, 'ready');
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira']);
+  holds(faults[0].message, p.repoConfigFile);
+});
+
+test('A required setting nobody set: a fault that says it is required, and create is not called', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { url: { type: 'string' } } });
+  const { faults } = await badSettings(p, 'ready');
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.url']);
+  holds(faults[0].message, 'required');
+});
+
+test('A required setting that is set: ready calls create with its url', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { url: { type: 'string' } } });
+  repoConfig(p, '  jira:\n    url: https://jira.example.com\n');
+  assert.deepEqual(await readySettings(p), { url: 'https://jira.example.com' });
+});
+
+test('Several faults: url, then page_size, in the order the plugin declares them', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { url: { type: 'string' }, page_size: { type: 'integer' } } });
+  repoConfig(p, '  jira:\n    page_size: "20"\n');
+  const { message, faults } = await badSettings(p, 'ready');
+  assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.url', 'backlog.jira.page_size']);
+  holds(message, '2');
+});
+
+test('Every command that builds the adapter fails on a bad setting, before any backend command', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { url: { type: 'string' } } });
+  write(`${p.repo}/body.md`, 'body');
+  for (const args of [['item', 'ACME-1'], ['claim', 'ACME-1'], ['release', 'ACME-1', '--claim', 'x'], ['complete', 'ACME-1'], ['where'], ['parents'], ['list'],
+    ['find', 'word'], ['waves', '--only', 'ACME-1'], ['add', 'ACME-1'], ['create', '--title', 'T', '--body-file', 'body.md', '--kind', 'Story'],
+    ['supersede', 'ACME-1', '--by', 'ACME-2', '--reason', 'r'], ['thread', 'ACME-1'], ['comment', 'ACME-1', '--body-file', 'body.md']]) {
+    const { faults } = await badSettings(p, ...args);
+    assert.deepEqual(faults.map((f) => f.key), ['backlog.jira.url'], args.join(' '));
+  }
+});
+
+test('key still answers', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' } } });
+  const result = await p.lets('key', 'ACME-12');
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.stdout, '{"key":"ACME-12","label":"ACME-12"}\n');
+});
+
+test('The help still answers', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' } } });
+  const result = await p.lets('--help');
+  assert.equal(result.code, 0, result.output);
+});
+
+test('A usage error stays a usage error', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' } } });
+  const result = await p.lets('claim');
+  assert.equal(result.code, 2, result.output);
+  assert.equal(result.stdout, '');
+});
+
+test('A key that is not the provider\'s is still not-found first', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' } } });
+  const result = await p.lets('item', '136');
+  assert.equal(result.code, 1, result.output);
+  assert.equal(p.json(result).error, 'not-found');
+});
+
+test('A plugin\'s unmarked does not fail for a bad setting', async (t) => {
+  const p = withPlugin(t, { name: 'jira', settings: { url: { type: 'string' } } });
+  const result = await p.lets('unmarked');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(p.json(result), { unmarked: [] });
+});
+
+test('A key under backlog.github, or a backlog.github that is not a mapping, stops no GitHub command', async (t) => {
+  for (const yaml of ['  github:\n    project: Roadmap\n', '  github: disabled\n']) {
+    const b = backlog(t, LOOKUP_ONE, { repoConfig: `version: 4\nbacklog:\n${yaml}` });
+    const result = await b.lets('where');
+    assert.equal(result.code, 0, result.output);
+    assert.equal(b.json(result).title, PROJECT.title);
+  }
 });

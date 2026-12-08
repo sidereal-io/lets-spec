@@ -110,35 +110,93 @@ export type SettingsInput = {
   fileAt: FileAt;
 };
 
+// A fault in the settings: the dotted key, such as backlog.jira.url, and
+// a message that names the key, the rule it breaks, and the file that set
+// the value, when a file did.
+export type SettingFault = { key: string; message: string };
+
 // The settings in effect. values is the object create receives: every
-// declared key, and no other, frozen.
-export type Resolved = { values: Settings };
+// declared key that has a value, and no other, frozen. faults lists each
+// wrong type, unset required setting and section that is not a mapping, in
+// the order the backlog provider declares its settings.
+export type Resolved = { values: Settings; faults: SettingFault[] };
 
 // The settings in effect for the backlog provider, from backlog.<section>
 // in the lets config in effect. A value a file sets, that is not null,
 // wins over the default. A null backlog.<section>, or a null key under it,
-// counts as unset. Keys the backlog provider does not declare, and other
-// providers' sections, are ignored. Pure: it throws nothing.
-export function resolveSettings({ section, declared, document }: SettingsInput): Resolved {
-  const held = section === null ? {} : sectionOf(document, section);
+// counts as unset. When backlog.<section> is neither null nor a mapping,
+// and the provider declares a setting, every setting counts as unset, and
+// the section gives the one fault. Keys the backlog provider does not
+// declare, and other providers' sections, are ignored. Pure: it throws
+// nothing.
+export function resolveSettings({ section, declared, document, fileAt }: SettingsInput): Resolved {
   const values: Settings = {};
-  for (const [key, declaration] of Object.entries(declared)) {
-    const value = isSet(held, key) ? held[key] : declaration.default;
-    if (value !== undefined) Object.defineProperty(values, key, { value, enumerable: true });
+  const faults: SettingFault[] = [];
+  const done = (): Resolved => ({ values: Object.freeze(values), faults });
+  if (section === null) return done();
+  const prefix = `backlog.${section}`;
+  const raw = sectionOf(document, section);
+  const keys = Object.keys(declared);
+  if (raw !== null && !isMapping(raw)) {
+    if (keys.length > 0) {
+      faults.push({ key: prefix, message: `${fileAt(['backlog', section])}: ${prefix} must be a mapping that holds the ${section} backlog provider's settings, got ${describe(raw)}.` });
+    }
+    return done();
   }
-  return { values: Object.freeze(values) };
+  const held = raw ?? {};
+  for (const key of keys) {
+    const { type, default: fallback } = declared[key];
+    const at = `${prefix}.${key}`;
+    if (!isSet(held, key)) {
+      if (fallback === undefined) faults.push({ key: at, message: `${at} is required: the ${section} backlog provider declares no default for it, and no lets config file sets it.` });
+      else Object.defineProperty(values, key, { value: fallback, enumerable: true });
+      continue;
+    }
+    const value = held[key];
+    if (!hasType(type, value)) {
+      faults.push({ key: at, message: wrongType(fileAt(['backlog', section, key]), at, section, type, value) });
+      continue;
+    }
+    Object.defineProperty(values, key, { value, enumerable: true });
+  }
+  return done();
 }
 
-// The mapping at backlog.<section>, or {} when backlog or the section is
+// The fault message for a value of the wrong type, set in file. A secret's
+// value is never quoted: it may be the secret itself, pasted.
+function wrongType(file: string, at: string, section: string, type: SettingType, value: unknown): string {
+  if (type === 'secret') return `${file}: ${at} must name an environment variable, such as JIRA_TOKEN, and its value does not; lets does not show the value, which may be the secret itself.`;
+  return `${file}: ${at} must be ${TYPE_RULE[type]}, as the ${section} backlog provider declares it ${type}, got ${describe(value)}.`;
+}
+
+// A value as a fault names it: a string, a number or a boolean quoted, a
+// number that is not finite in YAML's form, and a mapping or a list by
+// what it is, since YAML lets such a value hold itself.
+export function describe(value: unknown): string {
+  if (typeof value === 'number' && !Number.isFinite(value)) return Number.isNaN(value) ? '.nan' : value > 0 ? '.inf' : '-.inf';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return JSON.stringify(value);
+  if (Array.isArray(value)) return 'a list';
+  if (isMapping(value)) return 'a mapping';
+  return 'a value of another kind';
+}
+
+// The value at backlog.<section>, or null when backlog or the section is
 // absent or null.
-function sectionOf(document: Record<string, unknown> | null, section: string): Record<string, unknown> {
+function sectionOf(document: Record<string, unknown> | null, section: string): unknown {
   const backlog = document?.backlog;
-  if (!isMapping(backlog) || !Object.hasOwn(backlog, section)) return {};
-  const held = backlog[section];
-  return isMapping(held) ? held : {};
+  if (!isMapping(backlog) || !Object.hasOwn(backlog, section)) return null;
+  return backlog[section] ?? null;
 }
 
 // Whether a file sets key in held, to a value that is not null.
 function isSet(held: Record<string, unknown>, key: string): boolean {
   return Object.hasOwn(held, key) && held[key] !== null && held[key] !== undefined;
+}
+
+// The error each command that builds the adapter fails with, and settings
+// --check, when faults is not empty.
+export function settingsError(section: string, faults: SettingFault[]): BacklogError {
+  const count = faults.length === 1 ? 'a fault' : `${faults.length} faults`;
+  const message = `The settings of the ${section} backlog provider have ${count}: ${faults.map((fault) => fault.message).join(' ')}`;
+  return new BacklogError('bad-backlog-settings', message, { faults: faults.map(({ key, message }) => ({ key, message })) });
 }
