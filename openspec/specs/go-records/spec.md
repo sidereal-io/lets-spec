@@ -228,12 +228,24 @@ The change's schema SHALL be the `schema:` line of `openspec/changes/<name>/.ope
 4. Each commit that `git log <sha>..HEAD -- openspec/changes/<name>/ docs/decisions/` lists is a fix. When a task is ticked, the log SHALL also leave out `openspec/changes/<name>/tasks.md`, because each task's commit ticks that file and a tick does not change the plan. A task is ticked when a line of that file in `HEAD`'s tree starts with optional spaces and `- [x] `. The `build` record does not decide this: a planning commit that edits `tasks.md` also sets it.
 5. Under `APPROVE_WITH_CHANGES`, the **Rebuttals** list holds at least as many fix items as the **Required changes** list holds items, and each commit a fix item names is listed by rule 4's `git log` without the `tasks.md` exclusion, and changes only paths under `openspec/changes/<name>/` and `docs/decisions/`.
 
-A fix is a commit that a fix item names and that changes only paths under `openspec/changes/<name>/` and `docs/decisions/`. These words name parts of the **Plan review** section:
+A fix is either of these:
+
+- a commit that a fix item names and that changes only paths under `openspec/changes/<name>/` and `docs/decisions/`;
+- a commit that a code review fix item names, whatever paths it changes. `lets-review-build` already limits such a commit to what its finding names.
+
+These words name parts of the **Plan review** section:
 
 - An item of a list is a line that starts with optional spaces, one or more digits, a dot and a space. The **Required changes** list holds the items after the line that starts `- **Required changes:**`, up to the next line that starts `- **`, or the end of the section. The **Rebuttals** list holds the items after the line that starts `- **Rebuttals:**`, in the same way.
 - A fix item is an item of the **Rebuttals** list whose text after the number starts `Fixed in `, then 4 to 40 hexadecimal characters, then `:`. It names the commit that git finds by those characters.
 
-The command SHALL not judge whether a fix's diff makes the required change. The review plan step judged that when it wrote the rebuttal. Nor SHALL it match a fix item to a required change by number. The `lets-review-plan` skill numbers fix items by required change, but a **Plan review** section written before it did may number rebuttals by finding, and the count reads both the same way. A line of the **Rebuttals** list that is not an item, such as `- Finding 5, rebutted: out of scope for the story.`, SHALL count as no item and SHALL not end the list.
+These words name parts of the **Code review** section:
+
+- The **Code review** section runs from the first line of the body that is `## Code review` to the next line that starts `## `, or to the end of the body.
+- A code review fix item is an item of the **Code review** section whose text after the number starts `CONFIRMED. Fixed in `, then 4 to 40 lowercase hexadecimal characters, then `:`. It names the commit that git finds by those characters. No other form names a fix: not `CONFIRMED, fixed in c1c75ea9.`, not a hash in backticks, not that text after other words of the item, and not a line of the section that is not an item.
+
+A code review fix item SHALL not count toward rule 5. It answers no item of the **Required changes** list, so rule 5 counts only the fix items of the **Rebuttals** list.
+
+The command SHALL not judge whether a fix's diff makes the required change or fixes its finding. The review plan step judged that when it wrote the rebuttal, and the review build step when it wrote the **Code review** section. Nor SHALL it match a fix item to a required change by number. The `lets-review-plan` skill numbers fix items by required change, but a **Plan review** section written before it did may number rebuttals by finding, and the count reads both the same way. A line of the **Rebuttals** list that is not an item, such as `- Finding 5, rebutted: out of scope for the story.`, SHALL count as no item and SHALL not end the list.
 
 #### Scenario: A lets-minimal change
 - **WHEN** `openspec/changes/lets-go-chore/.openspec.yaml` says `schema: lets-minimal`, and the branch has no pull request
@@ -256,7 +268,7 @@ The command SHALL not judge whether a fix's diff makes the required change. The 
 - **THEN** `done` maps `review-plan` to `false`
 
 #### Scenario: A plan change after the review
-- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, and a later commit changes `openspec/changes/lets-go-chore/design.md` and no fix item names it
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, and a later commit changes `openspec/changes/lets-go-chore/design.md` and neither a fix item nor a code review fix item names it
 - **THEN** `done` maps `review-plan` to `false`
 
 #### Scenario: A tick before any task is built
@@ -276,7 +288,7 @@ The command SHALL not judge whether a fix's diff makes the required change. The 
 - **THEN** `done` maps `review-plan` to `false`
 
 #### Scenario: A fix that changes code
-- **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES`, and the commit its one fix item names changes `openspec/changes/lets-go-chore/design.md` and `lets/src/go/records.ts`
+- **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES`, and the commit its one fix item names changes `openspec/changes/lets-go-chore/design.md` and `lets/src/go/records.ts`, and no code review fix item names it
 - **THEN** `done` maps `review-plan` to `false`
 
 #### Scenario: A fix from before the review
@@ -290,6 +302,38 @@ The command SHALL not judge whether a fix's diff makes the required change. The 
 #### Scenario: A mixed item is not a fix item
 - **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, its **Required changes** list holds two items, its **Rebuttals** list holds `1. Fixed in cfd377e8: finding 1, ...` and `2. Fixed in cfd377e8 for the claim. Rebutted for the handler: ...`, and commit `cfd377e8`, after `1e0c374`, changes only `openspec/changes/lets-go-chore/design.md`
 - **THEN** `done` maps `review-plan` to `false`, because the second item has no `:` straight after the commit and is not a fix item
+
+#### Scenario: A code review fix to a delta spec
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a line of `openspec/changes/lets-go-chore/tasks.md` in `HEAD`'s tree is a ticked task, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/specs/go-records/spec.md`, and the **Code review** section holds the item `1. CONFIRMED. Fixed in c0de0001: the scenario asserts the exit code.`
+- **THEN** `done` maps `review-plan` to `true`
+
+#### Scenario: A code review fix that changes code and the plan
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes `lets/src/go/records.ts` and `openspec/changes/lets-go-chore/design.md`, and the **Code review** section holds the item `2. CONFIRMED. Fixed in c0de0001: records.ts reads the section.`
+- **THEN** `done` maps `review-plan` to `true`
+
+#### Scenario: A code review fix in another form
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the **Code review** section names it only in the items ``1. CONFIRMED, fixed in c0de0001.`` and ``2. CONFIRMED. Fixed in `c0de0001`: design.md decision 2.``
+- **THEN** `done` maps `review-plan` to `false`, because neither item is a code review fix item
+
+#### Scenario: A code review fix line that is not an item
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the **Code review** section names it only in the line `- CONFIRMED. Fixed in c0de0001: design.md decision 2.`
+- **THEN** `done` maps `review-plan` to `false`
+
+#### Scenario: A code review fix item outside the Code review section
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the item `1. CONFIRMED. Fixed in c0de0001: design.md decision 2.` is in a `## Notes` section that follows the `## Code review` section
+- **THEN** `done` maps `review-plan` to `false`
+
+#### Scenario: A code review fix answers no required change
+- **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, its **Required changes** list holds one item, its **Rebuttals** list holds no fix item, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the **Code review** section holds the item `1. CONFIRMED. Fixed in c0de0001: design.md decision 2.`
+- **THEN** `done` maps `review-plan` to `false`, because rule 5 counts no fix item for the required change
+
+#### Scenario: A code review fix beside a rebuttal fix
+- **WHEN** the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, its **Required changes** list holds one item, its **Rebuttals** list holds `1. Fixed in cfd377e8: design.md decision 2`, commit `cfd377e8`, after `1e0c374`, changes only `openspec/changes/lets-go-chore/design.md`, a later commit `c0de0001` changes `lets/src/go/records.ts` and `openspec/changes/lets-go-chore/design.md`, and the **Code review** section holds the item `1. CONFIRMED. Fixed in c0de0001: records.ts reads the section.`
+- **THEN** `done` maps `review-plan` to `true`
+
+#### Scenario: The code review fix form after other words of an item
+- **WHEN** the section says `- **Verdict:** APPROVE` for `7d16565`, a later commit `c0de0001` changes only `openspec/changes/lets-go-chore/design.md`, and the **Code review** section names it only in the item `1. REFUTED. The finding wanted CONFIRMED. Fixed in c0de0001: design.md decision 2.`
+- **THEN** `done` maps `review-plan` to `false`, because the item's text after the number does not start `CONFIRMED. Fixed in `
 
 ### Requirement: The disagreements key lists the records that disagree
 The `disagreements` key SHALL hold a list with one entry for each row below that matches, in this order, and SHALL be `[]` when none matches. Each entry SHALL be an object with two keys, in this order: `row`, the row's name, and `found`, a string that says what the command found. Where `found` names several things, it SHALL join them with `, `.
