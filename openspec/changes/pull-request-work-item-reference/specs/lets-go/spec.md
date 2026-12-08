@@ -1,27 +1,31 @@
 ## ADDED Requirements
 
 ### Requirement: The draft pull request carries the work item reference
-The brainstorm instruction of `schemas/lets-standard/schema.yaml` and of `schemas/lets-minimal/schema.yaml` SHALL tell the step, first, before it writes or commits anything, to run `lets backlog item <key>` with the item's key, as the `Key:` line of the step prompt gives it, and to keep its `reference` field for the pull request. When that command prints an `error` field, the instruction SHALL tell the step to show the user its `message` field and to stop, with nothing written or committed. Where the instruction opens the draft pull request, it SHALL tell the step to put that `reference` field, unchanged, on its own line in the pull request's description. The instruction SHALL name no fixed `Closes #<n>`. `skills/lets-review-build/SKILL.md` and `skills/lets-review-plan/SKILL.md` SHALL tell the agent to keep the work item reference when it rewrites the pull request's body. `overlays/AGENTS.md` SHALL say that a piece of work's pull request holds the work item reference that `lets backlog item` gives. Of the skills, the schemas and the overlay, only the documentation pull request of `lets-shape` SHALL still name `Closes #`, until shaping reaches the backlog only through `lets backlog`.
+`skills/lets-plan/SKILL.md` SHALL tell the step, before it invokes `openspec-propose`, to run `lets backlog item <i>` and to keep its `reference` field for the pull request. `<i>` SHALL be the key that the `Key:` line of the step prompt gives, and, when the prompt has no such line, the key that `lets-plan` finds itself. When that command prints an `error` field, `lets-plan` SHALL tell the step to show the user its `message` field and to stop before it invokes `openspec-propose`, so that nothing is written or committed. Where the brainstorm instruction of `schemas/lets-standard/schema.yaml` and of `schemas/lets-minimal/schema.yaml` opens the draft pull request, it SHALL tell the step to put the kept `reference` field, unchanged, on its own line in the pull request's description, and, when the session kept none, to run `lets backlog item <i>` first. The instruction SHALL name no fixed `Closes #<n>`. `skills/lets-review-build/SKILL.md` and `skills/lets-review-plan/SKILL.md` SHALL tell the agent to keep the work item reference where they say what to keep of the pull request's body. `overlays/AGENTS.md` SHALL say that a piece of work's pull request holds the work item reference that `lets backlog item` gives. Of the skills, the schemas and the overlay, only the documentation pull request of `lets-shape` SHALL still name `Closes #`, until shaping reaches the backlog only through `lets backlog`.
 
-#### Scenario: The schemas read the reference first
-- **WHEN** a reader reads the brainstorm instruction of `schemas/lets-standard/schema.yaml` and of `schemas/lets-minimal/schema.yaml`
-- **THEN** in each, `lets backlog item` and `Key:` appear before `Write brainstorm.md` and before `Commit brainstorm.md`, and the instruction names the `reference` field
+#### Scenario: lets-plan reads the reference before propose
+- **WHEN** a reader reads `skills/lets-plan/SKILL.md`
+- **THEN** the paragraph or list item that names `lets backlog item` also names the `reference` field, and it comes before the `## Plan` heading, which invokes `openspec-propose`
+
+#### Scenario: lets-plan takes the key from the Key line
+- **WHEN** a reader reads the paragraph or list item of `skills/lets-plan/SKILL.md` that says where `<i>` comes from
+- **THEN** it names `Key:` and `lets backlog find`
+
+#### Scenario: lets-plan stops on an error
+- **WHEN** a reader reads the paragraph or list item of `skills/lets-plan/SKILL.md` that names `lets backlog item`
+- **THEN** it names the `error` field and the `message` field, says to stop, and says that nothing is written yet
 
 #### Scenario: The schemas copy the reference unchanged
-- **WHEN** a reader reads where the brainstorm instruction of each schema opens the draft pull request
-- **THEN** it says to put the `reference` field unchanged on its own line in the description, and neither schema holds `Closes #`
-
-#### Scenario: The schemas stop on an error
-- **WHEN** a reader reads the brainstorm instruction of each schema
-- **THEN** it names the `error` field and the `message` field, and says to stop with nothing written or committed
+- **WHEN** a reader reads the paragraph of each schema's brainstorm instruction that names the draft pull request
+- **THEN** that paragraph names the `reference` field, `unchanged` and `lets backlog item`, and neither schema holds `Closes #`
 
 #### Scenario: The review skills keep the reference
-- **WHEN** a reader reads where `skills/lets-review-build/SKILL.md` and `skills/lets-review-plan/SKILL.md` say what to keep of the pull request's body
-- **THEN** each names the work item reference, and neither names `Closes #<n>`
+- **WHEN** a reader reads the paragraph of `skills/lets-review-build/SKILL.md` and of `skills/lets-review-plan/SKILL.md` that starts or holds `Keep the rest of the body`
+- **THEN** each such paragraph names the work item reference, and neither skill names `Closes #<n>`
 
 #### Scenario: The overlay names where the reference comes from
 - **WHEN** a reader reads `overlays/AGENTS.md`
-- **THEN** it names the work item reference and `lets backlog item`, and holds no `Closes #`
+- **THEN** the paragraph or list item that names the work item reference also names `lets backlog item`, and the overlay holds no `Closes #`
 
 #### Scenario: Only lets-shape names Closes
 - **WHEN** a test searches every file under `skills/` and `schemas/`, and `overlays/AGENTS.md`, for `Closes #`
@@ -35,7 +39,7 @@ When the records disagree, `lets-go` SHALL print `Records disagree:` and what it
 - the local branch and `origin/<name>` have diverged, which `lets-go` finds when `git merge --ff-only origin/<name>` cannot fast-forward;
 - `lets go records <name>` prints an entry under its `disagreements` key, for one of the rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`, as *go-records* says.
 
-For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand that `references/records.md` gives for the entry's `row`. `references/records.md` SHALL give one fix for each of the six rows, under the row's name, and one for the diverged branch. `lets-go` SHALL not restate when a row matches. The fix for `brainstorm-without-pull-request` SHALL say to push the branch and open the draft pull request with the `reference` field of `lets backlog item <i>` on its own line in the description, and, when the story is stacked, with the base that the `## Stack` section of the step prompt names. It SHALL name no `Closes #`.
+For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand that `references/records.md` gives for the entry's `row`. `references/records.md` SHALL give one fix for each of the six rows, under the row's name, and one for the diverged branch. `lets-go` SHALL not restate when a row matches. The fix for `brainstorm-without-pull-request` SHALL say to push the branch and open the draft pull request with the `reference` field of `lets backlog item <i>` on its own line in the description. For a stacked story it SHALL also say to open the pull request on the blocker's branch as its base, and to put the line `Stacked on #<blocker-pr>; merge that first.` on its own line after the reference, and that the base and that line come from the blocker's pull request. It SHALL name no `Closes #`.
 
 #### Scenario: A dirty tree
 - **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"dirty-tree","found":"skills/lets-go/SKILL.md"}`
@@ -51,7 +55,7 @@ For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand t
 
 #### Scenario: A committed brainstorm with no pull request
 - **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"brainstorm-without-pull-request","found":"openspec/changes/lets-go-chore/brainstorm.md"}`
-- **THEN** `lets-go` prints `Records disagree:`, names the path, says to push the branch and open the draft pull request with the `reference` field of `lets backlog item <i>`, and runs no step
+- **THEN** `lets-go` prints `Records disagree:`, names the path, prints the fix that `references/records.md` gives for `brainstorm-without-pull-request`, and runs no step
 
 #### Scenario: A read that finds no commit
 - **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"null-record","found":"plan"}`
@@ -91,4 +95,4 @@ For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand t
 
 #### Scenario: The fix for a brainstorm with no pull request
 - **WHEN** a reader reads the `brainstorm-without-pull-request` row of `references/records.md`
-- **THEN** its fix says to open the draft pull request with the `reference` field of `lets backlog item <i>`, and with the base the `## Stack` section names when the story is stacked, and it names no `Closes #`
+- **THEN** its fix names `lets backlog item` and the `reference` field, holds `Stacked on #<blocker-pr>; merge that first.` and names the blocker's pull request, and it names no `Closes #`
