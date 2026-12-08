@@ -22,11 +22,15 @@ A finding, or part of one, that no required change covers SHALL be rebutted on a
 
 ### Requirement: Check an earlier review counts fix items as lets go records does
 
-The *Check an earlier review* section of the `lets-review-plan` skill SHALL say that a review under `APPROVE_WITH_CHANGES` is finished only when the **Rebuttals** list holds at least as many fix items as the **Required changes** list holds items, and each fix commit holds up. A fix item SHALL be a numbered item whose text after the number starts `Fixed in <commit>:`. When the list holds too few fix items, but each required change has a fix commit that holds up, the step SHALL rewrite the list in the form of *Plan review's Rebuttals list holds one fix item for each required change*, and SHALL not run the reviewer again.
+The *Check an earlier review* section of the `lets-review-plan` skill SHALL say that a review under `APPROVE_WITH_CHANGES` is finished only when the **Rebuttals** list holds at least as many fix items as the **Required changes** list holds items, a fix item names each commit after the review that changes the plan, and each fix commit holds up. A fix item SHALL be a numbered item whose text after the number starts `Fixed in <commit>:`. A commit after the review that changes the plan and is named by any line of the **Rebuttals** list, a fix item or not, SHALL not call for a new round. When the list holds too few fix items, or names such a commit only in a line that is not a fix item, but each required change has a fix commit that holds up, the step SHALL rewrite the list in the form of *Plan review's Rebuttals list holds one fix item for each required change*, and SHALL not run the reviewer again.
 
 #### Scenario: A list of mixed items
 - **WHEN** a **Plan review** section says `- **Verdict:** APPROVE_WITH_CHANGES` with 6 required changes, and its **Rebuttals** list holds 3 items that start `Fixed in 704b1a5:`, 3 mixed items such as `4. Fixed in 704b1a5 for the claim. Rebutted for the handler: ...` and one item `5. Rebutted: ...`
 - **THEN** a second run of the step finds the review not finished, rewrites the list as 6 fix items and one rebuttal line, and does not run the reviewer
+
+#### Scenario: A fix named only in a mixed item
+- **WHEN** a **Plan review** section says `- **Verdict:** APPROVE_WITH_CHANGES` with 2 required changes, plan-only commits `aaa1111` and `bbb2222` make them, and its **Rebuttals** list holds `1. Fixed in aaa1111: finding 1, ...` and `2. Fixed in bbb2222 for the claim. Rebutted for the handler: ...`
+- **THEN** a second run of the step treats `bbb2222` as a fix, so it runs no new round, finds the review not finished, and rewrites the list as 2 fix items and a `rebutted in part` line
 
 #### Scenario: A list in the counted form
 - **WHEN** the **Rebuttals** list holds one fix item for each required change, and each commit they name holds up

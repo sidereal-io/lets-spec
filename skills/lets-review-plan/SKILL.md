@@ -44,8 +44,9 @@ For an OpenSpec change on its branch, read the pull request's body with `gh pr v
     stop. The reviewer does not run again.
   - When none does, and each required change has a fix commit that holds
     up, but the **Rebuttals** list holds fewer fix items than required
-    changes, rewrite the list in the form [Rebuttals](#rebuttals) gives,
-    and stop. The reviewer does not run again.
+    changes, or names a fix only in a line of another form, rewrite the
+    list in the form [Rebuttals](#rebuttals) gives, and stop. The reviewer
+    does not run again.
 
 For any other plan, [find the author](#find-the-author).
 
@@ -477,8 +478,10 @@ line too. Run this skill again when any of these is true:
 3. The reviewed commit is no longer in the branch's history: `git merge-base --is-ancestor <sha> HEAD` fails. The branch was rebased or squashed after
    the review.
 4. A commit after `<sha>` changes the plan and is not a fix. `git log --oneline <sha>..HEAD -- openspec/changes/<name>/ docs/decisions/` lists
-   the commits that change the plan. A fix is a commit that a fix item of
-   the section's **Rebuttals** list names.
+   the commits that change the plan. A fix is a commit that a line of the
+   section's **Rebuttals** list names, a fix item or a line in any other
+   form. A fix named only in a line of another form calls for no new
+   round: the list is rewritten, as the end of this section says.
 
    Before you treat one as a fix, read its diff with `git show <fix-sha>`.
    It must touch only `openspec/changes/<name>/` and `docs/decisions/`.
@@ -504,6 +507,7 @@ It is finished under `APPROVE_WITH_CHANGES` only when both hold:
 
 - the **Rebuttals** list holds at least as many fix items as the
   **Required changes** list holds items;
+- a fix item names each commit that rule 4's `git log` lists;
 - each fix commit holds up.
 
 A fix commit holds up when rule 4's `git log`, without the exclude, lists
@@ -511,8 +515,9 @@ it, and `git show <fix-sha>` shows that it makes the listed change. A
 `REVISE` verdict, or a required change whose fix commit is missing or does
 not hold up, means it is not finished.
 
-When the list holds too few fix items, but each required change has a fix
-commit that holds up, the review is not finished either. Rewrite the list
+When the list holds too few fix items, or names a fix only in a line of
+another form, but each required change has a fix commit that holds up,
+the review is not finished either. Rewrite the list
 in the form [Rebuttals](#rebuttals) gives: one fix item for each required
 change, then a rebuttal line for each finding, or part of one, that no
 required change covers. Write the section back as [Report](#report) says.
