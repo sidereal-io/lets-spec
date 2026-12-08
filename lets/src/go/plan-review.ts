@@ -97,7 +97,8 @@ export async function reviewPlanDone(git: Exec, run: Run, input: ReviewPlanInput
   if (!changed.every((commit) => named.has(commit))) return false;
   if (review.verdict === 'APPROVE') return true;
   // Rule 5: each required change has a fix that holds up. Matched by count,
-  // not by number: the template numbers rebuttals by finding.
+  // not by number: the skill numbers fix items by required change, but a
+  // section written before it did may number rebuttals by finding.
   if (fixes.length < review.required) return false;
   const after = new Set(ticked ? await log(false) : changed);
   return fixes.every((fix) => fix !== null && after.has(fix));
