@@ -216,59 +216,69 @@ export type ConfigSource = { path: string; document: Record<string, unknown> | n
 // as delegate.resolvers.
 export type FileOf = (key: string) => string;
 
+// The path of the file that holds the value in effect at a key given as
+// its parts, such as ['backlog', 'jira', 'legacy.flag'], so a key that
+// holds a dot is traced as it is written.
+export type FileAt = (path: readonly string[]) => string;
+
 // The lets config in effect: the two files merged, or null when there is
 // neither, and the file each value came from.
-export type LetsConfig = { document: Record<string, unknown> | null; fileOf: FileOf };
+export type LetsConfig = { document: Record<string, unknown> | null; fileOf: FileOf; fileAt: FileAt };
 
 // The user's lets config and the repository's, merged leaf by leaf, the
 // repository's value winning. Where both hold a mapping at a key, the two
 // merge key by key. Any other repository value replaces the user's whole.
-// A repository key that is null counts as absent. fileOf answers the file
+// A repository key that is null counts as absent. fileAt answers the file
 // that set the value in effect at the key, a mapping or any other value,
 // or at the nearest key above it that is not a mapping. It answers the
-// user's path for a key neither file sets.
+// user's path for a key neither file sets. fileOf does the same for a
+// dotted key, split at each dot.
 export function mergeDocuments(user: ConfigSource, repo: ConfigSource): LetsConfig {
-  // Each dotted key the repository's lets config set, and those whose value
-  // it set whole, so every key below them is its too.
+  // Each key the repository's lets config set, and those whose value it
+  // set whole, so every key below them is its too. A key is recorded as
+  // its parts, encoded with JSON.stringify, so the key "legacy.flag" and
+  // the key flag under legacy stay apart.
   const fromRepo = new Set<string>();
   const wholeFromRepo = new Set<string>();
+  const id = (path: readonly string[]) => JSON.stringify(path);
   // over: the repository's mappings being merged, so a YAML alias that
   // holds itself is taken whole, not merged again.
-  const merge = (base: Record<string, unknown>, over: Record<string, unknown>, prefix: string, open: Set<object>) => {
+  const merge = (base: Record<string, unknown>, over: Record<string, unknown>, prefix: readonly string[], open: Set<object>) => {
     const out: Record<string, unknown> = {};
     const set = (key: string, value: unknown) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
     for (const [key, value] of Object.entries(base)) set(key, value);
     for (const [key, value] of Object.entries(over)) {
       if (value === null || value === undefined) continue;
-      const at = `${prefix}${key}`;
-      fromRepo.add(at);
+      const at = [...prefix, key];
+      fromRepo.add(id(at));
       const mine = Object.hasOwn(base, key) ? base[key] : undefined;
       if (isObject(value) && isObject(mine) && !open.has(value)) {
-        set(key, merge(mine, value, `${at}.`, new Set(open).add(value)));
+        set(key, merge(mine, value, at, new Set(open).add(value)));
       } else {
         set(key, value);
-        wholeFromRepo.add(at);
+        wholeFromRepo.add(id(at));
       }
     }
     return out;
   };
   const document = user.document === null && repo.document === null
     ? null
-    : merge(user.document ?? {}, repo.document ?? {}, '', new Set(repo.document === null ? [] : [repo.document]));
-  const fileOf: FileOf = (key) => {
+    : merge(user.document ?? {}, repo.document ?? {}, [], new Set(repo.document === null ? [] : [repo.document]));
+  const fileAt: FileAt = (path) => {
     let node: unknown = document;
-    let at = '';
+    const at: string[] = [];
     let underRepo = false;
-    for (const part of key.split('.')) {
+    for (const part of path) {
       if (!isObject(node) || !Object.hasOwn(node, part)) return user.path;
-      at = at === '' ? part : `${at}.${part}`;
+      at.push(part);
       node = node[part];
-      underRepo ||= wholeFromRepo.has(at);
+      underRepo ||= wholeFromRepo.has(id(at));
       if (!isObject(node)) break;
     }
-    return underRepo || fromRepo.has(at) ? repo.path : user.path;
+    return underRepo || fromRepo.has(id(at)) ? repo.path : user.path;
   };
-  return { document, fileOf };
+  const fileOf: FileOf = (key) => fileAt(key.split('.'));
+  return { document, fileOf, fileAt };
 }
 
 function show(value: unknown): string {

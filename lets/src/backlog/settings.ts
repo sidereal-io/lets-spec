@@ -3,7 +3,8 @@
 // backlog.<name>, one key at a time. Their types, and the comments that
 // explain them, live in the declaration file a plugin is written against,
 // so the GitHub provider and a plugin keep one contract.
-import type { SettingDeclaration, SettingType } from '../../types/backlog-provider.d.ts';
+import type { SettingDeclaration, Settings, SettingType } from '../../types/backlog-provider.d.ts';
+import type { FileAt } from '../delegate/config.ts';
 import { BacklogError } from './adapter.ts';
 
 export type { SettingDeclaration, Settings, SettingType } from '../../types/backlog-provider.d.ts';
@@ -96,4 +97,48 @@ export function checkDeclared(plugin: Record<string, unknown>, label: string, sh
   if (shipped.includes(name)) throw fail(`name is ${quote(name)}, the name of a backlog provider this release ships, which a plugin cannot take`);
   if (name === PROVIDER_KEY) throw fail(`name is ${quote(name)}, which backlog.provider uses, so a plugin cannot take it`);
   return { section: name, settings };
+}
+
+// What resolveSettings reads: section, the name under backlog that holds
+// the backlog provider's settings, or null when it has none; declared,
+// what it declares; and the lets config in effect, its merged document and
+// the file behind each key.
+export type SettingsInput = {
+  section: string | null;
+  declared: Declared;
+  document: Record<string, unknown> | null;
+  fileAt: FileAt;
+};
+
+// The settings in effect. values is the object create receives: every
+// declared key, and no other, frozen.
+export type Resolved = { values: Settings };
+
+// The settings in effect for the backlog provider, from backlog.<section>
+// in the lets config in effect. A value a file sets, that is not null,
+// wins over the default. A null backlog.<section>, or a null key under it,
+// counts as unset. Keys the backlog provider does not declare, and other
+// providers' sections, are ignored. Pure: it throws nothing.
+export function resolveSettings({ section, declared, document }: SettingsInput): Resolved {
+  const held = section === null ? {} : sectionOf(document, section);
+  const values: Settings = {};
+  for (const [key, declaration] of Object.entries(declared)) {
+    const value = isSet(held, key) ? held[key] : declaration.default;
+    if (value !== undefined) Object.defineProperty(values, key, { value, enumerable: true });
+  }
+  return { values: Object.freeze(values) };
+}
+
+// The mapping at backlog.<section>, or {} when backlog or the section is
+// absent or null.
+function sectionOf(document: Record<string, unknown> | null, section: string): Record<string, unknown> {
+  const backlog = document?.backlog;
+  if (!isMapping(backlog) || !Object.hasOwn(backlog, section)) return {};
+  const held = backlog[section];
+  return isMapping(held) ? held : {};
+}
+
+// Whether a file sets key in held, to a value that is not null.
+function isSet(held: Record<string, unknown>, key: string): boolean {
+  return Object.hasOwn(held, key) && held[key] !== null && held[key] !== undefined;
 }

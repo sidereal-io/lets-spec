@@ -14,6 +14,7 @@ import type { KeyLabel, Shaping } from './policy.ts';
 import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue, supersede } from './policy.ts';
 import type { Provider, Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
+import { resolveSettings } from './settings.ts';
 import { placeWaves, wavePaths } from './waves.ts';
 
 // The help text, after a first paragraph that says which backlog provider
@@ -502,7 +503,9 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       return parsed;
     };
     for (const text of refs) ref(text);
-    print(await work!(await provider.create(deps.io, deps.cwd, {}), key, keys, ref, provider));
+    const { section, config } = selection;
+    const { values } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt });
+    print(await work!(await provider.create(deps.io, deps.cwd, values), key, keys, ref, provider));
     return 0;
   } catch (error) {
     if (!(error instanceof BacklogError)) throw error;

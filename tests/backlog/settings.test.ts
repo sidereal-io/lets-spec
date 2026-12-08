@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LetsResult } from '../support/lets.ts';
-import { candidate, type LogEntry, type PluginRepo, withPlugin } from './plugin.ts';
+import { candidate, type LogEntry, type PluginRepo, withPlugin, write } from './plugin.ts';
 
 const READY = { candidates: [candidate('ACME-1')] };
 
@@ -112,4 +112,85 @@ test('Empty settings need no name', async (t) => {
   const p = withPlugin(t, { ...READY, settings: {} });
   const result = await p.lets('ready');
   assert.equal(result.code, 0, result.output);
+});
+
+// The repository's lets config that names the plugin, with yaml added
+// under backlog.
+const repoConfig = (p: PluginRepo, yaml = '') => write(p.repoConfigFile, `version: 4\nbacklog:\n  provider: ${p.value}\n${yaml}`);
+const userConfig = (p: PluginRepo, yaml: string) => write(p.configFile, `version: 4\n${yaml}`);
+
+const JIRA = { name: 'jira', settings: { project: { type: 'string', default: 'ACME' }, page_size: { type: 'integer', default: 50 } } };
+
+// Runs ready, and returns the settings the one create call received.
+async function readySettings(p: PluginRepo): Promise<Record<string, unknown> | undefined> {
+  const result = await p.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  const settings = created(p);
+  assert.equal(settings.length, 1);
+  return settings[0];
+}
+
+test('The repository overrides one setting: create receives the user\'s project and the repository\'s page_size', async (t) => {
+  const p = withPlugin(t, { ...READY, ...JIRA });
+  userConfig(p, 'backlog:\n  jira:\n    project: OPS\n');
+  repoConfig(p, '  jira:\n    page_size: 20\n');
+  assert.deepEqual(await readySettings(p), { project: 'OPS', page_size: 20 });
+});
+
+test('The repository\'s value wins', async (t) => {
+  const p = withPlugin(t, { ...READY, ...JIRA });
+  userConfig(p, 'backlog:\n  jira:\n    project: OPS\n');
+  repoConfig(p, '  jira:\n    project: WEB\n');
+  assert.deepEqual(await readySettings(p), { project: 'WEB', page_size: 50 });
+});
+
+test('A null in the repository\'s lets config keeps the user\'s value', async (t) => {
+  const p = withPlugin(t, { ...READY, ...JIRA });
+  userConfig(p, 'backlog:\n  jira:\n    project: OPS\n');
+  repoConfig(p, '  jira:\n    project: null\n');
+  assert.deepEqual(await readySettings(p), { project: 'OPS', page_size: 50 });
+});
+
+test('No file sets a setting: create receives the default', async (t) => {
+  const p = withPlugin(t, { ...READY, ...JIRA });
+  assert.deepEqual(await readySettings(p), { project: 'ACME', page_size: 50 });
+});
+
+test('create receives every declared setting, as a frozen object', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { url: { type: 'string' }, ...JIRA.settings } });
+  repoConfig(p, '  jira:\n    url: https://jira.example.com\n');
+  assert.deepEqual(await readySettings(p), { url: 'https://jira.example.com', project: 'ACME', page_size: 50 });
+  assert.equal(JSON.stringify(created(p)[0]), '{"url":"https://jira.example.com","project":"ACME","page_size":50}');
+  assert.equal(p.log().find((entry) => entry.event === 'create')!.frozen, true);
+});
+
+test('A plugin without settings: create receives an empty object, and ready lists its issues', async (t) => {
+  const p = withPlugin(t, READY);
+  repoConfig(p, '  jira:\n    project: OPS\n');
+  assert.deepEqual(await readySettings(p), {});
+  assert.deepEqual(p.json(await p.lets('ready')).issues.map((i: { key: string }) => i.key), ['ACME-1']);
+});
+
+test('A null section, or a null key, counts as unset, with or without a backlog mapping in the user\'s lets config', async (t) => {
+  for (const user of [null, 'backlog: {}\n', 'backlog:\n  jira: {}\n']) {
+    for (const yaml of ['  jira: null\n', '  jira:\n    project: null\n    page_size: null\n']) {
+      const p = withPlugin(t, { ...READY, ...JIRA });
+      if (user !== null) userConfig(p, user);
+      repoConfig(p, yaml);
+      assert.deepEqual(await readySettings(p), { project: 'ACME', page_size: 50 }, `${user}\n${yaml}`);
+    }
+  }
+});
+
+test('An unknown key does not stop a command: create receives no board', async (t) => {
+  const p = withPlugin(t, { ...READY, name: 'jira', settings: { project: { type: 'string', default: 'ACME' } } });
+  repoConfig(p, '  jira:\n    board: 12\n');
+  assert.deepEqual(await readySettings(p), { project: 'ACME' });
+  assert.deepEqual(p.json(await p.lets('ready')).issues.map((i: { key: string }) => i.key), ['ACME-1']);
+});
+
+test('Another provider\'s settings are ignored', async (t) => {
+  const p = withPlugin(t, { ...READY, ...JIRA });
+  userConfig(p, 'backlog:\n  ops:\n    project: 7\n  github:\n    project: Roadmap\n');
+  assert.deepEqual(await readySettings(p), { project: 'ACME', page_size: 50 });
 });

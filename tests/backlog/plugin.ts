@@ -37,6 +37,8 @@ export interface LogEntry {
   args?: unknown[];
   // The settings create received.
   settings?: Record<string, unknown>;
+  // Whether those settings were frozen.
+  frozen?: boolean;
   pid: number;
 }
 

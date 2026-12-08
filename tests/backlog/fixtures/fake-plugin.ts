@@ -300,7 +300,7 @@ const provider: Provider = {
     return x < y ? -1 : x > y ? 1 : 0;
   },
   async create({ execFile }, _cwd, settings) {
-    log({ event: 'create', settings });
+    log({ event: 'create', settings, frozen: Object.isFrozen(settings) });
     const backlog = read();
     if (backlog.throws?.create !== undefined) throw fail(backlog.throws.create);
     for (const { cmd, args, options } of backlog.exec ?? []) {
