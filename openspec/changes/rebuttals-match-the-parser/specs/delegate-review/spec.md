@@ -26,7 +26,7 @@ The *Check an earlier review* section of the `lets-review-plan` skill SHALL say 
 
 #### Scenario: A list of mixed items
 - **WHEN** a **Plan review** section says `- **Verdict:** APPROVE_WITH_CHANGES` with 6 required changes, and its **Rebuttals** list holds 3 items that start `Fixed in 704b1a5:`, 3 mixed items such as `4. Fixed in 704b1a5 for the claim. Rebutted for the handler: ...` and one item `5. Rebutted: ...`
-- **THEN** a second run of the step finds the review not finished, rewrites the list as 6 fix items and one rebuttal line, and does not run the reviewer
+- **THEN** a second run of the step finds the review not finished, rewrites the list as 6 fix items, then a `rebutted in part` line for each of the 3 mixed items and a `rebutted` line for finding 5, and does not run the reviewer
 
 #### Scenario: A fix named only in a mixed item
 - **WHEN** a **Plan review** section says `- **Verdict:** APPROVE_WITH_CHANGES` with 2 required changes, plan-only commits `aaa1111` and `bbb2222` make them, and its **Rebuttals** list holds `1. Fixed in aaa1111: finding 1, ...` and `2. Fixed in bbb2222 for the claim. Rebutted for the handler: ...`
