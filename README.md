@@ -321,6 +321,15 @@ config sets them under `backlog.<name>`, and `create` receives the
 settings in effect as its third argument:
 
 ```ts
+import type { Adapter, ExecFile, Provider, Settings } from './backlog-provider.d.ts';
+
+// adapterFor, as in the example above, with the settings as a third
+// parameter. It reads settings.url, settings.project, settings.page_size
+// and settings.token_env, the token, where it calls the backend.
+function adapterFor(execFile: ExecFile, cwd: string, settings: Settings): Adapter {
+  // ...
+}
+
 const provider: Provider = {
   apiVersion: 1,
   description: 'the backlog is a project in Jira',
@@ -908,6 +917,7 @@ version: 4
 backlog:
   provider: ./jira-backlog.ts
   jira:
+    url: https://jira.example.com
     project: OPS
     token_env: OPS_JIRA_TOKEN
 ```
