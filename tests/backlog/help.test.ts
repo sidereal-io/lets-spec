@@ -105,7 +105,20 @@ test('lets backlog --help lists thread and the fields of its result', async (t) 
 
 test('lets backlog --help names unsupported among the error values', async (t) => {
   const { stdout } = await help(t, ['--help']);
-  assert.match(stdout.replace(/\s+/g, ' '), /where error is no-backlog, several-backlogs \(with projects: \[\{ title, url \}\]\), backend-failed, not-found, unknown-backlog-provider or unsupported\./);
+  assert.match(stdout.replace(/\s+/g, ' '), /where error is no-backlog, several-backlogs \(with projects: \[\{ title, url \}\]\), backend-failed, not-found, unknown-backlog-provider, unsupported or bad-backlog-settings \(with faults: \[\{ key, message \}\]\)\./);
+});
+
+test('lets backlog --help lists settings and settings --check and their output', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  assert.match(stdout, /^ {2}settings +\{ provider, settings: \[\{ key, type, value, from, set\? \}\] \}$/m);
+  assert.match(stdout, /^ {2}settings --check +\{ error: bad-backlog-settings, message, faults: \[\{ key, message \}\] \}$/m);
+});
+
+test('lets backlog --help says a backlog provider\'s settings live under backlog.<name>, and a secret holds a variable\'s name', async (t) => {
+  const { stdout } = await help(t, ['--help']);
+  const text = stdout.replace(/\s+/g, ' ');
+  assert.match(text, /settings live under backlog\.<name>/);
+  assert.match(text, /A secret setting holds the name of an environment variable, never the secret\./);
 });
 
 test('lets backlog --help lists comment and its results', async (t) => {

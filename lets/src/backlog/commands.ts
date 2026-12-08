@@ -79,6 +79,19 @@ stdout: one JSON object and a newline.
   key <text>         { key, label } when the text is one of the backlog
                      provider's keys, or { key: null, label: null }; it runs
                      no backend command. Put -- before text that starts with -.
+  settings           { provider, settings: [{ key, type, value, from, set? }] }
+                     each setting the backlog provider declares, in order,
+                     with its value in effect: type is string, boolean,
+                     integer or secret; from is default, or the lets config
+                     file that set the value. A secret's value is the name
+                     of its environment variable, and set says whether that
+                     variable is set; lets never prints the secret. It runs
+                     no backend command.
+  settings --check   { error: bad-backlog-settings, message, faults: [{ key, message }] }
+                     when a setting has the wrong type, is required and
+                     unset, names an unset variable, or is a key the backlog
+                     provider does not declare; otherwise what settings
+                     prints. It runs no backend command.
 An item's key names it in commands; its label is how the backlog writes it.
   claim <i>          { result: claimed, claim } | { result: taken, assignees }
                      | { result: failed, write: assign|claim|delete-claim|unassign|status, message, claim? }
@@ -131,9 +144,13 @@ parents, unmarked and list read every issue, with no limit, or are
 backend-failed and list none.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
-unknown-backlog-provider or unsupported. unsupported: the backlog provider
-cannot do what the command needs. create is backend-failed, with nothing
-written, when the title lookup was incomplete.
+unknown-backlog-provider, unsupported or bad-backlog-settings (with faults:
+[{ key, message }]). unsupported: the backlog provider cannot do what the
+command needs. bad-backlog-settings: a setting has the wrong type, or a
+required setting or a secret's variable is unset; each command that builds
+the adapter fails with it, before any backend command, but key does not.
+create is backend-failed, with nothing written, when the title lookup was
+incomplete.
 
 Exit codes:
   0  a result, failed included: a failed write is a result to act on
@@ -147,7 +164,11 @@ or ~/.config/lets/config.yaml, and the repository's lets config,
 Its value is a backlog provider this release ships, such as github, which
 always wins; or a backlog provider plugin, named by a path that starts with
 ./ or ../, from the folder of the lets config file that sets it, or by an
-npm package name, found from that folder.`;
+npm package name, found from that folder.
+A backlog provider's settings live under backlog.<name>: backlog.github for
+GitHub, or the name a plugin declares, such as backlog.jira. The two files
+merge them one key at a time. A secret setting holds the name of an
+environment variable, never the secret.`;
 
 // The help text lets help backlog prints.
 export const BACKLOG_HELP = `
