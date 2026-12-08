@@ -25,4 +25,4 @@ https://github.com/sidereal-io/lets-spec/issues/384
 - Added: the glossary term "Backlog provider setting" (D8).
 - Left for later: any real setting of the GitHub provider (D1).
 
-Confirmed by user: no
+Confirmed by user: yes
