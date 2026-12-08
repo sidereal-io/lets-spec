@@ -302,9 +302,10 @@ Review again when any of these is true:
    lists the commits to check.
 
    The delta specs in the archive commit's parent count only when each
-   commit after `<head-sha>` that changed a delta spec is a fix that an
-   item of the **Code review** section names in the form
-   `CONFIRMED. Fixed in <commit>:`, and `git show` shows that it touches
+   commit after `<head-sha>` that changed a delta spec is a fix that a
+   numbered item of the **Code review** section names, starting straight
+   after its number with `CONFIRMED. Fixed in <commit>:` in the form
+   [Report](#report) gives, and `git show` shows that it touches
    nothing but what its finding names. Otherwise review again. With no
    such commit, the parent holds the delta specs as they stood at
    `<head-sha>`. This command lists those commits:
