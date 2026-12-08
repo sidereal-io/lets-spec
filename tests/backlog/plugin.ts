@@ -35,6 +35,8 @@ export interface LogEntry {
   id?: number;
   login?: string;
   args?: unknown[];
+  // The settings create received.
+  settings?: Record<string, unknown>;
   pid: number;
 }
 
