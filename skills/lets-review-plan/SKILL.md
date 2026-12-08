@@ -348,6 +348,47 @@ context, and a second run costs as much as the first.
   finding stays open.
 - A **Suggestion** may be declined with a one-line reason.
 
+Write the **Rebuttals** list in one form, the form that `lets go records`
+counts. It counts fix items against required changes, not distinct
+commits, and does not count a line in any other form.
+
+1. **Under `APPROVE_WITH_CHANGES`, one fix item for each required
+   change.** Number the fix items from 1, in the order of the **Required
+   changes** list. Write each as
+   `1. Fixed in <commit>: finding <n>, <what changed>`, with the colon
+   straight after the commit. Name the finding or findings that the
+   required change fixes. When one commit makes several required changes,
+   write one fix item for each, and name that commit in each.
+2. **After the fix items, one rebuttal line for each finding, or part of
+   one, that no required change covers.** Do not number it:
+
+   - `- Finding <n>, rebutted: <the evidence>.`
+   - `- Finding <n>, rebutted in part (<the part>): <the evidence>.`
+
+   Never start the line `- **`: that ends the list. Never mix a fix and a
+   rebuttal in one item, such as
+   `4. Fixed in <sha> for the claim. Rebutted for the handler: ...`. The
+   count does not read it as a fix item. Write the fix item, then a
+   `rebutted in part` line for the rest.
+
+Every finding is named by a fix item or by a rebuttal line, and by both
+when a fix covers only part of it. A finding that a fix item covers
+completely needs no other line.
+
+For example, a review has 7 findings and 6 required changes, commit
+`704b1a5` makes all 6, and the author rebuts finding 5:
+
+```markdown
+- **Rebuttals:**
+  1. Fixed in 704b1a5: finding 1, design.md names the seam.
+  2. Fixed in 704b1a5: finding 2, the spec's scenario asserts the exit code.
+  3. Fixed in 704b1a5: finding 3, task 1.4 names its verify command.
+  4. Fixed in 704b1a5: finding 4, the claim now says "at least one".
+  5. Fixed in 704b1a5: finding 6, adr.md lists the new record.
+  6. Fixed in 704b1a5: finding 7, the proposal drops the second command.
+  - Finding 5, rebutted: the proposal's Scope puts retries out of this story.
+```
+
 ## Rounds
 
 Each full review replaces the previous one and increments the round counter.
