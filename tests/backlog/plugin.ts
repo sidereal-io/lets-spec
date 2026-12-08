@@ -11,7 +11,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { LetsResult, StandInRow } from '../support/lets.ts';
+import type { EnvChanges, LetsResult, StandInRow } from '../support/lets.ts';
 import { runLets } from '../support/lets.ts';
 import type { FakeBacklog } from './fixtures/fake-plugin.ts';
 import { type Backlog, backlog } from './github.ts';
@@ -35,6 +35,10 @@ export interface LogEntry {
   id?: number;
   login?: string;
   args?: unknown[];
+  // The settings create received.
+  settings?: Record<string, unknown>;
+  // Whether those settings were frozen.
+  frozen?: boolean;
   pid: number;
 }
 
@@ -59,8 +63,12 @@ export interface PluginRepo extends Backlog {
   methods(): string[];
   /** The fake plugin's backlog now, as its writes left it. */
   state(): FakeBacklog;
-  /** Runs `lets backlog <args>` as the user `login`, as `lets` does otherwise. */
-  as(login: string, ...args: string[]): Promise<LetsResult>;
+  /**
+   * Runs `lets backlog <args>` as the user `login`, as `lets` does
+   * otherwise. A last argument that is an `EnvChanges` is applied after
+   * the login, such as to set or remove a secret's variable.
+   */
+  as(login: string, ...args: string[] | [...string[], EnvChanges]): Promise<LetsResult>;
 }
 
 /** Writes `text` to `path`, making its folder first. */
@@ -112,7 +120,13 @@ export function withPlugin(t: TestContext, fake: FakeBacklog = {}, { place = { p
     log,
     methods: () => log().filter((entry) => entry.event === 'call').map((entry) => entry.method!),
     state: () => JSON.parse(readFileSync(join(dir, 'fake-plugin.json'), 'utf8')),
-    as: (login, ...args) => runLets(['backlog', ...args], { cwd: b.repo, env: { XDG_CONFIG_HOME: xdg, LETS_FAKE_LOGIN: login } }),
+    as: (login, ...args) => {
+      const given: (string | EnvChanges)[] = args;
+      const last = given.at(-1);
+      const changes: EnvChanges = typeof last === 'object' ? last : {};
+      const words = given.filter((arg): arg is string => typeof arg === 'string');
+      return runLets(['backlog', ...words], { cwd: b.repo, env: { XDG_CONFIG_HOME: xdg, LETS_FAKE_LOGIN: login, ...changes } });
+    },
   };
 }
 

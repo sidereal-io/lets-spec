@@ -11,6 +11,8 @@ import type { Io } from '../io.ts';
 import type { Adapter, Backlog, Candidate, Claim, CreatePart, Item, ListedIssue, Named, Parent, Ref, Related, Thread, ThreadComment } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 import type { Provider } from './providers.ts';
+import type { PluginSettings } from './settings.ts';
+import { checkDeclared } from './settings.ts';
 
 // npm's rule for a package name, @scope/name included.
 const PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
@@ -37,11 +39,12 @@ export function firstLine(error: unknown): string {
 
 // The plugin backlog.provider names, loaded: value is the value as
 // written, configFile the lets config file that set it, and shipped the
-// names of the backlog providers this release ships. Throws
-// unknown-backlog-provider, before any backend command, when the value is
-// neither a path nor a package name, names no file or package, or the
-// module cannot load.
-export async function loadPlugin(value: string, configFile: string, io: Pick<Io, 'exists' | 'resolveModule' | 'importModule'>, shipped: string[]): Promise<Provider> {
+// names of the backlog providers this release ships. section is the name
+// under backlog that holds its settings, or null when it declares no name.
+// Throws unknown-backlog-provider, before any backend command, when the
+// value is neither a path nor a package name, names no file or package,
+// the module cannot load, or its default export fails a check.
+export async function loadPlugin(value: string, configFile: string, io: Pick<Io, 'exists' | 'resolveModule' | 'importModule'>, shipped: string[]): Promise<{ provider: Provider; section: string | null }> {
   const folder = dirname(configFile);
   const ships = `The backlog providers this release ships: ${shipped.join(', ')}.`;
   const fail = (message: string) => new BacklogError('unknown-backlog-provider', message);
@@ -68,8 +71,8 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
   } catch (error) {
     throw fail(`${value}: the backlog provider plugin cannot be loaded from ${url}: ${firstLine(error)}`);
   }
-  const plugin = checkPluginExport(module, value);
-  return {
+  const { plugin, section, settings: declared } = checkPluginExport(module, value, shipped);
+  const provider: Provider = {
     description: plugin.description,
     parseKey(text) {
       let parsed: unknown;
@@ -97,10 +100,11 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
       }
       return order;
     },
-    async create(io, cwd) {
+    settings: declared,
+    async create(io, cwd, settings) {
       let adapter: unknown;
       try {
-        adapter = await plugin.create({ execFile: pluginExec(io) }, cwd);
+        adapter = await plugin.create({ execFile: pluginExec(io) }, cwd, settings);
       } catch (error) {
         throw readError(error, value, 'create');
       }
@@ -112,6 +116,7 @@ export async function loadPlugin(value: string, configFile: string, io: Pick<Io,
       }
     },
   };
+  return { provider, section };
 }
 
 // The deadline of a plugin's command when it gives none lets can use, as
@@ -141,9 +146,11 @@ export function pluginExec(io: Pick<Io, 'execFile'>): ExecFile {
 
 // The plugin module's default export, once it is an object with an
 // apiVersion this release supports, a description that is a string that is
-// not empty, and a parseKey, a compareKeys and a create that are functions. Throws
-// unknown-backlog-provider, naming the module (label) and the first fault.
-export function checkPluginExport(module: unknown, label: string): PluginProvider {
+// not empty, and a parseKey, a compareKeys and a create that are functions,
+// with its settings declaration, which checkDeclared checks against the
+// names in shipped. Throws unknown-backlog-provider, naming the module
+// (label) and the first fault.
+export function checkPluginExport(module: unknown, label: string, shipped: readonly string[]): PluginSettings & { plugin: PluginProvider } {
   const fail = (fault: string) => new BacklogError('unknown-backlog-provider', `${label}: ${fault}.`);
   try {
     if (typeof module !== 'object' || module === null || !('default' in module)) throw fail('the module has no default export, so it is no backlog provider plugin');
@@ -156,7 +163,7 @@ export function checkPluginExport(module: unknown, label: string): PluginProvide
     for (const method of ['parseKey', 'compareKeys', 'create']) {
       if (typeof plugin[method] !== 'function') throw fail(`${method} must be a function, got ${show(plugin[method])}`);
     }
-    return plugin as unknown as PluginProvider;
+    return { plugin: plugin as unknown as PluginProvider, ...checkDeclared(plugin, label, shipped) };
   } catch (error) {
     if (error instanceof BacklogError) throw error;
     throw fail(`its default export cannot be read: ${firstLine(error)}`);
@@ -352,7 +359,7 @@ function codeOf(error: unknown): PluginCode | null {
 
 // The message of a thrown value, as it is. Always a string: a value that
 // cannot be read, such as one with no prototype, gives a message that says so.
-function messageOf(error: unknown): string {
+export function messageOf(error: unknown): string {
   try {
     const message = error instanceof Error ? error.message : (error as { message?: unknown } | null)?.message;
     return typeof message === 'string' ? message : String(error);

@@ -14,6 +14,9 @@ import type { KeyLabel, Shaping } from './policy.ts';
 import { addIssue, claim, comment, complete, itemView, ready, release, shapeIssue, supersede } from './policy.ts';
 import type { Provider, Providers } from './providers.ts';
 import { PROVIDERS } from './providers.ts';
+import { messageOf } from './plugin.ts';
+import type { Secret } from './settings.ts';
+import { redact, resolveSettings, settingsError } from './settings.ts';
 import { placeWaves, wavePaths } from './waves.ts';
 
 // The help text, after a first paragraph that says which backlog provider
@@ -76,6 +79,19 @@ stdout: one JSON object and a newline.
   key <text>         { key, label } when the text is one of the backlog
                      provider's keys, or { key: null, label: null }; it runs
                      no backend command. Put -- before text that starts with -.
+  settings           { provider, settings: [{ key, type, value, from, set? }] }
+                     each setting the backlog provider declares, in order,
+                     with its value in effect: type is string, boolean,
+                     integer or secret; from is default, or the lets config
+                     file that set the value. A secret's value is the name
+                     of its environment variable, and set says whether that
+                     variable is set; lets never prints the secret. It runs
+                     no backend command.
+  settings --check   { error: bad-backlog-settings, message, faults: [{ key, message }] }
+                     when a setting has the wrong type, is required and
+                     unset, names an unset variable, or is a key the backlog
+                     provider does not declare; otherwise what settings
+                     prints. It runs no backend command.
 An item's key names it in commands; its label is how the backlog writes it.
   claim <i>          { result: claimed, claim } | { result: taken, assignees }
                      | { result: failed, write: assign|claim|delete-claim|unassign|status, message, claim? }
@@ -128,9 +144,13 @@ parents, unmarked and list read every issue, with no limit, or are
 backend-failed and list none.
 On an error: { error, message }, where error is no-backlog,
 several-backlogs (with projects: [{ title, url }]), backend-failed, not-found,
-unknown-backlog-provider or unsupported. unsupported: the backlog provider
-cannot do what the command needs. create is backend-failed, with nothing
-written, when the title lookup was incomplete.
+unknown-backlog-provider, unsupported or bad-backlog-settings (with faults:
+[{ key, message }]). unsupported: the backlog provider cannot do what the
+command needs. bad-backlog-settings: a setting has the wrong type, or a
+required setting or a secret's variable is unset; each command that builds
+the adapter fails with it, before any backend command, but key does not.
+create is backend-failed, with nothing written, when the title lookup was
+incomplete.
 
 Exit codes:
   0  a result, failed included: a failed write is a result to act on
@@ -144,7 +164,11 @@ or ~/.config/lets/config.yaml, and the repository's lets config,
 Its value is a backlog provider this release ships, such as github, which
 always wins; or a backlog provider plugin, named by a path that starts with
 ./ or ../, from the folder of the lets config file that sets it, or by an
-npm package name, found from that folder.`;
+npm package name, found from that folder.
+A backlog provider's settings live under backlog.<name>: backlog.github for
+GitHub, or the name a plugin declares, such as backlog.jira. The two files
+merge them one key at a time. A secret setting holds the name of an
+environment variable, never the secret.`;
 
 // The help text lets help backlog prints.
 export const BACKLOG_HELP = `
@@ -161,6 +185,15 @@ lets runs the backlog's commands itself. Run it from the repo.
 ${line}
 ${SETTING}
 ${HELP_BODY}`;
+}
+
+// A command's result, with the secrets removed from its message when it is
+// a failed result, { result: failed, message, … }. No other field changes.
+function redactFailed(result: unknown, secrets: readonly Secret[]): unknown {
+  if (typeof result !== 'object' || result === null) return result;
+  const { result: outcome, message } = result as { result?: unknown; message?: unknown };
+  if (outcome !== 'failed' || typeof message !== 'string') return result;
+  return { ...result, message: redact(message, secrets) };
 }
 
 // The adapter methods a backlog provider may leave out.
@@ -340,6 +373,19 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     .action((text: string) => {
       answer = ({ provider }) => provider.parseKey(text) ?? { key: null, label: null };
     });
+  // The settings in effect, read from the lets config alone: no create,
+  // and no backend command. --check also fails on every fault, unknown
+  // keys included: the declared settings' first, then the unknown keys.
+  command('settings', 'print the backlog provider\'s settings in effect, and where each came from')
+    .option('--check', 'fail with bad-backlog-settings, listing every fault, when any setting is wrong or unknown')
+    .action(({ check }: { check?: boolean }) => {
+      answer = ({ name, provider, section, config }) => {
+        const { entries, faults, unknown } = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
+        const all = [...faults, ...unknown];
+        if (check && all.length > 0) throw settingsError(section!, all);
+        return { provider: name, settings: entries };
+      };
+    });
   command('waves', 'sort the named items into waves, after their blockers and overlapping paths')
     .requiredOption('--only <keys>', 'the items to sort, in order, such as 283,285', keyList)
     .action(({ only }: { only: string[] }) => {
@@ -483,6 +529,10 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     return 2;
   }
 
+  // The secrets passed to create, once the settings are resolved for it.
+  // From then on, the message of each failure printed is redacted, and an
+  // error that is not lets backlog's own prints as backend-failed.
+  let secrets: Secret[] | undefined;
   try {
     if (selection instanceof BacklogError) throw selection;
     const answered = answer?.(selection);
@@ -502,11 +552,22 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       return parsed;
     };
     for (const text of refs) ref(text);
-    print(await work!(await provider.create(deps.io, deps.cwd), key, keys, ref, provider));
+    const { section, config } = selection;
+    const resolved = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
+    if (resolved.faults.length > 0) throw settingsError(section!, resolved.faults);
+    secrets = resolved.secrets;
+    const result = await work!(await provider.create(deps.io, deps.cwd, resolved.values), key, keys, ref, provider);
+    print(redactFailed(result, secrets));
     return 0;
   } catch (error) {
-    if (!(error instanceof BacklogError)) throw error;
-    print({ error: error.code, message: error.message, ...error.extra });
+    if (error instanceof BacklogError) {
+      print({ error: error.code, message: secrets === undefined ? error.message : redact(error.message, secrets), ...error.extra });
+      return 1;
+    }
+    if (secrets === undefined) throw error;
+    const name = selection instanceof BacklogError ? 'in use' : selection.name;
+    const message = redact(`The backlog provider ${name} failed: ${messageOf(error)}`, secrets).split('\n')[0];
+    print({ error: 'backend-failed', message });
     return 1;
   }
 }
