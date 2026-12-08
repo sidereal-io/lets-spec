@@ -20,7 +20,7 @@ Run every test command through `deli`, with a long timeout, as the user's instru
 
 ## 4. Integration [depends-on: 1, 2, 3]
 
-- [ ] 4.1 [easy] The whole project passes its checks, and every scenario in this change's four spec files has a black-box or text test that names its values. The scenario *A committed brainstorm with no pull request* of the modified records requirement describes what `lets-go` prints; its new text, the fix in `references/records.md`, is the one task 3.4 checks. (verify: deli -- pnpm test && deli -- nix flake check && deli -- mise run check)
+- [x] 4.1 [easy] The whole project passes its checks, and every scenario in this change's four spec files has a black-box or text test that names its values. The scenario *A committed brainstorm with no pull request* of the modified records requirement describes what `lets-go` prints; its new text, the fix in `references/records.md`, is the one task 3.4 checks. (verify: deli -- pnpm test && deli -- nix flake check && deli -- mise run check) (✓ deli -- pnpm test passed, 1442 tests and tsc; deli -- nix flake check passed; deli -- mise run check passed, 26 items; every scenario of the four spec files has a test)
 
 ## Deviations Ledger
 
