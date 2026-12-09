@@ -307,8 +307,8 @@ For `delegate.step.review-plan` and `delegate.step.review-build`, the message SH
 - **WHEN** the user's lets config is valid, `.lets/config.yaml` holds `version: 3` and `delegate.step.build.guidance` `Prefer claude.`, and a user runs `lets backlog ready`
 - **THEN** stdout holds `"error": "unknown-backlog-provider"` with a `message` that names `.lets/config.yaml`, says the version must be `4`, and contains `delegate.step.build` and `delegate.build`, no `gh` command runs, and the exit code is 1
 
-### Requirement: The README explains every guidance key
-The README's *Set up delegation* section SHALL hold one table with one row for each guidance key `lets` reads, and no other row. Each row SHALL name the key, the session it steers, the `lets delegate` command and `--for` value that read it, the skill that runs that command, and a sensible value. The section SHALL say that guidance only ranks and filters the listed models, and never changes a skill's steps. It SHALL also say that a review step's own session takes `delegate.plan` or `delegate.build` only until `lets-go` starts each reviewer itself, as stories #354 and #355 plan. The project's Node tests SHALL fail when the table lacks a row for a key that a `--for` value of `lets delegate step instructions` reads, or holds a row for a key that none reads, and the failure SHALL name the key.
+### Requirement: The README's guidance table explains every key
+The README's *Set up delegation* section SHALL hold one table with one row for each guidance key `lets` reads, and no other row. Each row SHALL name the key, the session it steers, the `lets delegate` command and `--for` value that read it, the skill that runs that command, and a sensible value. The section SHALL say that guidance only ranks and filters the listed models, and never changes a skill's steps. It SHALL also say that the review plan step's own session takes `delegate.plan` and the review build step's own session takes `delegate.build`, so one value of each key serves both sessions, and it SHALL give no end date for that rule. The project's Node tests SHALL fail when the table lacks a row for a key that a `--for` value of `lets delegate step instructions` reads, or holds a row for a key that none reads, and the failure SHALL name the key.
 
 #### Scenario: A row per key
 - **WHEN** a reader reads the README's *Set up delegation* section
@@ -318,9 +318,9 @@ The README's *Set up delegation* section SHALL hold one table with one row for e
 - **WHEN** a reader reads the rows for `delegate.plan` and `delegate.review-plan`
 - **THEN** the row for `delegate.plan` names the plan step's session and the review plan step's session, and the row for `delegate.review-plan` names the read-only plan reviewer, `lets delegate step instructions --for review-plan` and `lets-review-plan`
 
-#### Scenario: The shared rows say the rule is temporary
+#### Scenario: The shared rows say one value serves both sessions
 - **WHEN** a reader reads the README's *Set up delegation* section
-- **THEN** the reader finds that the review plan step's own session takes `delegate.plan`, and the review build step's own session takes `delegate.build`, until `lets-go` starts each reviewer itself
+- **THEN** the reader finds that the review plan step's own session takes `delegate.plan`, and the review build step's own session takes `delegate.build`, so one value of each serves both sessions, and the section does not contain "only until", "Until then" or "#354"
 
 #### Scenario: A missing row
 - **WHEN** the README's guidance table has no row for `delegate.story`
