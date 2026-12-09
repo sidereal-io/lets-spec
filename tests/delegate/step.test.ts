@@ -125,6 +125,25 @@ describe('step run', () => {
     assert.deepEqual(stand.calls(), rows.map(({ args }) => args));
   });
 
+  test('a test step has 120 minutes at every effort, and --timeout-minutes sets another', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const model = 'gemini/gemini-3.8-flash';
+    // A test step's prompt carries its author section, which agy is given too.
+    const prompt = `${PROMPT}\n${authorSection(model)}`;
+    const cases: [StepArgs, string][] = [
+      [{ for: 'test', effort: 'low' }, '120m'],
+      [{ for: 'test', effort: 'medium' }, '120m'],
+      [{ for: 'test', effort: 'high' }, '120m'],
+      [{ for: 'test', effort: 'high', timeoutMinutes: 30 }, '30m'],
+    ];
+    const rows = cases.map(([over, timeout]) => ({ args: agyWrite(over.effort!, timeout, prompt, `gemini-3.8-flash-${over.effort}`), stdout: DONE }));
+    const stand = agy(repo.standIns, [], { rows });
+    for (const [over] of cases) {
+      assert.equal(reportOf(await repo.run(stepRun({ ...over, models: [model] }))).outcome, 'done', JSON.stringify(over));
+    }
+    assert.deepEqual(stand.calls(), rows.map(({ args }) => args));
+  });
+
   test('a done report is printed at exit 0 with its evidence and the date it was printed', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
@@ -668,6 +687,7 @@ describe('step run for a reviewer', () => {
       [{ for: 'review-build' }, /--source-family/],
       [{ for: 'review-plan' }, /--source-family/],
       [{ for: 'build', sourceFamily: 'claude' }, /--source-family/],
+      [{ for: 'test', sourceFamily: 'claude' }, /--source-family/],
       [{ for: 'story', sourceFamily: 'gpt' }, /--source-family/],
       [{ for: 'review-plan', sourceFamily: 'claude', answersFile: 'a.yaml' }, /--answers-file/],
     ];
