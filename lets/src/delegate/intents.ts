@@ -18,6 +18,12 @@ export const isReviewer = (intent: Intent): intent is ReviewerIntent => (REVIEWE
 // may write files.
 export const kindFor = (intent: Intent): Kind => (isReviewer(intent) ? 'run' : 'step');
 
+// The steps whose prompt names the model lets asks for, so that each commit
+// they make credits it. Review build reads that line to pick a reviewer
+// from another family.
+export const AUTHOR_INTENTS = ['plan', 'build', 'test'] as const;
+export const recordsAuthor = (intent: Intent): boolean => (AUTHOR_INTENTS as readonly string[]).includes(intent);
+
 // The guidance key each intent reads: the user's guidance for that session
 // sits at delegate.<key>.guidance. A table, not a rule, so the help text and
 // the README's contract test read the keys from one place.
