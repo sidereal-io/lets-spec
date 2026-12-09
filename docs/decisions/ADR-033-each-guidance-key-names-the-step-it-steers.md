@@ -10,6 +10,8 @@ description: Architecture decision record (ADR) for naming each guidance key in 
 
 > Supersedes part of [ADR-011](ADR-011-one-config-file-shaped-like-the-commands.md): its rule that each setting sits at the path of the command that reads it no longer holds for guidance. Its one file, its `version` and its one section per command group still hold.
 
+> Partly superseded by [ADR-043](ADR-043-a-review-step-keeps-the-authors-guidance.md): the rule that a review step's own session takes `delegate.plan` or `delegate.build` no longer has an end date, so the *Decision* sentences from "This rule is temporary" on, and the two *Consequences* bullets that start "until", no longer hold. The keys, the `--for` values and the rule itself still hold.
+
 ## Context
 
 Guidance is prose in the lets config that a skill reads to rank and filter the models it may run for a session. It used to sit at the path of the command that reads it, `delegate.<strategy>.<intent>.guidance`. In a `lets-go` run, the review plan step's own session reads `delegate.step.review-plan` through `lets delegate step instructions --for review-plan`. That session then starts a read-only plan reviewer, which reads `delegate.review.plan` through `lets delegate review instructions --for plan`. The review build step and the code reviewer pair the same way. Two nested sessions got near-identical keys, and readers took one for a leftover of the other. The `--for` values blurred the same line: `--for plan` under `review` meant the plan reviewer, and under `step` the plan step. The keys are a contract with every user's config file and every repository's `.lets/config.yaml`, so renaming them breaks each file and moves the config to a new `version`.
