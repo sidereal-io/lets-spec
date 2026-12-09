@@ -444,6 +444,16 @@ describe('step run', () => {
     noCalls(clis);
   });
 
+  test('with no lets config, the prompt subagent saves for a build step holds the author line', async (t) => {
+    const repo = delegateRepo(t);
+    const clis = everyCli(repo.standIns);
+    const result = await repo.run(stepRun({ for: 'build', name: 'build-x', models: ['claude'] }));
+    failed(result, 3);
+    const saved = readFileSync(join(repo.cwd, '.workspace', 'lets-delegate', 'build-x.prompt.md'), 'utf8');
+    assert.match(saved, /^Co-Authored-By: claude$/m);
+    noCalls(clis);
+  });
+
   test('--exit-file records the exit code and the clock, last', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
