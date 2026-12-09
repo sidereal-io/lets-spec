@@ -80,7 +80,8 @@ A phase that changes no file SHALL make no commit. On `lets-standard`, the
 apply instruction SHALL tell the build agent to hold a `## Deviations
 Ledger` note from Phase 1 or Phase 2 until the first Phase 3 commit,
 because before a task is ticked `lets-go` reads an edit to tasks.md as a
-change to the plan.
+change to the plan. When the build agent stops before then, it SHALL put the
+held note in what it tells the user.
 
 #### Scenario: A change with shared contracts and three behavior tasks
 - **WHEN** a build agent builds a change with one shared-contracts task and three behavior tasks
@@ -97,6 +98,10 @@ change to the plan.
 #### Scenario: A departure found in Phase 1
 - **WHEN** a build agent on a `lets-standard` change records a small departure from the plan during Phase 1
 - **THEN** the apply instruction tells it to commit the `## Deviations Ledger` note with the first Phase 3 commit, not with the contracts
+
+#### Scenario: A stop before Phase 3 with a held note
+- **WHEN** a build agent on a `lets-standard` change holds a `## Deviations Ledger` note from Phase 1 and then stops in Phase 2 to ask the user
+- **THEN** the apply instruction tells it to put the note in what it tells the user
 
 ### Requirement: Rewrite a test that passes before its code exists
 

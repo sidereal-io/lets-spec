@@ -352,7 +352,8 @@ apply:
     A phase that changes no file makes no commit. Hold a `## Deviations
     Ledger` note from Phase 1 or Phase 2 until the first Phase 3 commit: before
     a task is ticked, `lets-go` reads an edit to tasks.md as a change to the
-    plan. If a commit hook refuses the Phase 2 commit, for example because it
+    plan. If you stop before then, put the note in what you tell the user.
+    If a commit hook refuses the Phase 2 commit, for example because it
     runs the tests, stop and tell the user. Never bypass the hook, for example
     with `--no-verify`.
 
