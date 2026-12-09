@@ -37,12 +37,13 @@ export const STEP_FLAGS: Record<Intent, { required: StepPromptFlag[]; allowed: S
   plan: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-plan': { required: WALK, allowed: [...WALK, ...STACK] },
   build: { required: WALK, allowed: [...WALK, ...STACK] },
+  test: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-build': { required: WALK, allowed: [...WALK, ...STACK] },
   story: { required: [...WALK, 'parent', 'checkout'], allowed: [...WALK, 'parent', 'checkout', ...STACK] },
 };
 
 const SKILL: Record<Exclude<Intent, 'shape' | 'story'>, string> = {
-  plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', 'review-build': 'lets-review-build',
+  plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', test: 'lets-test', 'review-build': 'lets-review-build',
 };
 
 const MODES = ['ask', 'auto'];

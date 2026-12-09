@@ -2,9 +2,9 @@
 // decides the kind of session asked for, and picks the user's guidance.
 import type { Kind } from './lookup.ts';
 
-// The five steps, in the order they run.
-export const STEP_INTENTS = ['shape', 'plan', 'review-plan', 'build', 'review-build'] as const;
-// Every intent: the five steps, then story, which runs a story run in a
+// The six steps, in the order they run.
+export const STEP_INTENTS = ['shape', 'plan', 'review-plan', 'build', 'test', 'review-build'] as const;
+// Every intent: the six steps, then story, which runs a story run in a
 // child lets-go session. A story run is not a step.
 export const INTENTS = [...STEP_INTENTS, 'story'] as const;
 export type Intent = (typeof INTENTS)[number];
@@ -26,6 +26,7 @@ export const GUIDANCE_KEYS: Record<Intent, string> = {
   plan: 'plan',
   'review-plan': 'review-plan',
   build: 'build',
+  test: 'test',
   'review-build': 'review-build',
   story: 'story',
 };

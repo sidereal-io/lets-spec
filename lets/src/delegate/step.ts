@@ -25,7 +25,7 @@ import type { Intent } from './intents.ts';
 // How long a step may run, in minutes, at every effort. A step such as
 // build runs far longer than a review.
 export const STEP_TIMEOUT_MINUTES = 120;
-// How long a story run may take: it runs up to five steps in turn.
+// How long a story run may take: it runs up to six steps in turn.
 export const STORY_TIMEOUT_MINUTES = 600;
 // How long a reviewer may run, in minutes, for each effort.
 export const REVIEW_TIMEOUT_MINUTES: Record<Effort, number> = { low: 30, medium: 30, high: 45 };
