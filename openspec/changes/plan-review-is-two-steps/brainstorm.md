@@ -24,4 +24,4 @@ https://github.com/sidereal-io/lets-spec/issues/354
 
 None. The story stands as written.
 
-Confirmed by user: no
+Confirmed by user: yes
