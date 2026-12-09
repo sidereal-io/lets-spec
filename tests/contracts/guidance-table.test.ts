@@ -56,6 +56,16 @@ test('the README\'s guidance table has a row for each key lets reads, and no oth
   assert.deepEqual(guidanceTableFindings(repo), []);
 });
 
+test('the test writer\'s row names its session, the command that reads it, lets-go, and another family than the builder\'s', () => {
+  const row = readText(repo, README).source.split('\n').find((line) => line.startsWith('| `delegate.test` |'));
+  assert.ok(row !== undefined, 'the README has a delegate.test row');
+  const [, , session, readBy, runBy, value] = row.split('|').map((cell) => cell.trim());
+  assert.match(session, /test writer's session/);
+  assert.equal(readBy, '`lets delegate step instructions --for test`');
+  assert.equal(runBy, '`lets-go`');
+  assert.match(value, /family other than the builder's/);
+});
+
 test('the guidance table check passes a small README with every key', (t) => {
   assert.deepEqual(guidanceTableFindings(smallReadme(t, EVERY_KEY)), []);
 });
