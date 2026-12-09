@@ -84,7 +84,7 @@ describe('a walk step\'s prompt', () => {
 
   test('each step names its own skill and no other step\'s', async (t) => {
     const repo = promptRepo(t);
-    const skills: Record<string, string> = { plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', 'review-build': 'lets-review-build' };
+    const skills: Record<string, string> = { plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', test: 'lets-test', 'review-build': 'lets-review-build' };
     for (const [step, skill] of Object.entries(skills)) {
       const prompt = printed(await repo.run(walk(step, { name: 'lets-go-story', issue: '152', schema: 'lets-standard' })));
       const [first, second] = prompt.split('\n');
@@ -95,6 +95,14 @@ describe('a walk step\'s prompt', () => {
         assert.ok(!prompt.includes(`\`${other}\``), `${step} names ${other}`);
       }
     }
+  });
+
+  test('the test prompt names only lets-test, and neither lets-build nor lets-review-build', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('test', { name: 'lets-go-story', issue: '152' })));
+    assert.equal(prompt.split('\n')[0], 'You run one step of a lets-go run: test, for the change lets-go-story.');
+    assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-test` skill for the change `lets-go-story`, for issue #152, and stop where it stops.');
+    assert.ok(!prompt.includes('lets-build') && !prompt.includes('lets-review-build'), prompt);
   });
 
   test('the key on its own line: the third line names the key alone', async (t) => {
@@ -350,6 +358,12 @@ describe('a stacked story\'s Stack section', () => {
     }
   });
 
+  test('the test step: the same sections as the plan step, with ## Stack after ## What to run', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run([...walk('test'), ...stacked('140', 'base-change', '141')]));
+    assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Writing', '## Questions', '## The report']);
+  });
+
   test('the section names no reference, and the command reads no backlog', async (t) => {
     const repo = promptRepo(t);
     const gh = standIn(repo.standIns, 'gh', []);
@@ -371,7 +385,7 @@ describe('a stacked story\'s Stack section', () => {
     const values = { name: 'epic-run-resume-child', issue: '300' };
     const stack = stacked('282', 'epic-run-resume', '293');
     const sections = [];
-    for (const args of [story(values), walk('plan', values), walk('build', values), walk('review-build', values)]) {
+    for (const args of [story(values), walk('plan', values), walk('build', values), walk('test', values), walk('review-build', values)]) {
       sections.push(section(printed(await repo.run([...args, ...stack])), '## Stack'));
     }
     for (const other of sections.slice(1)) assert.equal(other, sections[0]);
@@ -409,6 +423,9 @@ describe('flags that do not fit the step', () => {
     const args = walk('plan');
     args.splice(args.indexOf('--route'), 2);
     rejected(await repo.run(args), '--route');
+    const testArgs = walk('test');
+    testArgs.splice(testArgs.indexOf('--route'), 2);
+    rejected(await repo.run(testArgs), '--route');
     rejected(await repo.run(story().slice(0, -4)), '--route', '--questions');
   });
 
@@ -418,6 +435,8 @@ describe('flags that do not fit the step', () => {
     rejected(await repo.run([...shapeIssue, ...stacked('1', 'b', '2')]), '--blocker');
     rejected(await repo.run([...walk('plan'), '--idea', 'x']), '--idea');
     rejected(await repo.run([...walk('build'), '--parent', '278']), '--parent');
+    rejected(await repo.run([...walk('test'), '--parent', '370']), '--parent');
+    rejected(await repo.run([...walk('test'), '--idea', 'x']), '--idea');
   });
 
   test('shape with both an issue and an idea, or neither, names both flags', async (t) => {
@@ -461,7 +480,8 @@ describe('the help', () => {
   test('lets go step-prompt --help names each step, each flag and the steps it is for, stdout, no file and the exit codes', async (t) => {
     const repo = promptRepo(t);
     const help = printed(await repo.run(['go', 'step-prompt', '--help']));
-    for (const step of ['shape', 'plan', 'review-plan', 'build', 'review-build', 'story']) assert.match(help, new RegExp(`\\b${step}\\b`), step);
+    for (const step of ['shape', 'plan', 'review-plan', 'build', 'test', 'review-build', 'story']) assert.match(help, new RegExp(`\\b${step}\\b`), step);
+    assert.match(help.replace(/\s+/g, ' '), /--for <step> .*\bbuild, test, review-build\b/, 'test sits between build and review-build');
     const flags = ['--name', '--issue', '--issue-url', '--branch', '--idea', '--searched', '--parent', '--checkout', '--schema', '--route', '--questions', '--blocker', '--blocker-branch', '--blocker-pr'];
     // Each option's entry: its line, and the wrapped lines under it.
     const entries = help.split('\n').reduce<string[]>((found, line) => {
