@@ -332,7 +332,9 @@ apply:
     The skill's exit criteria check spec coverage only for the requirements the
     task builds. The integration task, which runs last, checks that every
     requirement in the change's specs has at least one black-box or invariant
-    test.
+    test. In Phase 3, the last exit criterion, that the full test suite
+    passes, allows the failing Phase 2 tests of tasks not yet built. The
+    integration task runs the full suite, and every test must pass.
 
     Tick a task `- [x]` only with its evidence on the same line, such as
     `(✓ <command> passed)`. Never tick ahead. Tick a behavior task in Phase 3,

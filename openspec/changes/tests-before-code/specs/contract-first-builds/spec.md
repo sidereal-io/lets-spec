@@ -45,7 +45,14 @@ reference files.
 Both apply instructions SHALL tell the build agent to tick a behavior task
 only when its black-box or invariant test passes after Phase 3 has written
 the task's code. A task in the shared-contracts section SHALL be ticked in
-Phase 1, when the project's static check passes on its contracts.
+Phase 1, when the project's static check passes on its contracts. In
+Phase 3, the skill's last exit criterion, that the full test suite passes,
+SHALL allow the failing Phase 2 tests of tasks not yet built; the
+integration task SHALL run the full suite with every test passing.
+
+#### Scenario: Later tasks' tests still fail
+- **WHEN** a build agent finishes the first of three behavior tasks in Phase 3, its own test passes, and the Phase 2 tests of the other two still fail
+- **THEN** the apply instruction tells it that the full test suite may still hold those failing tests, so it ticks and commits the first task
 
 #### Scenario: A behavior task's test passes in Phase 3
 - **WHEN** a build agent finishes a behavior task's code in Phase 3 and the task's verify command passes
