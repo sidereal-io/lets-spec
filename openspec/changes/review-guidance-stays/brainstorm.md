@@ -22,4 +22,4 @@ https://github.com/sidereal-io/lets-spec/issues/404
 
 None.
 
-Confirmed by user: no
+Confirmed by user: yes
