@@ -119,7 +119,7 @@ delegation" in the lets-spec README for every key.
 Run lets delegate from the repo root.`;
 
 const STEP_GROUP_HELP = `
-The intents are the five steps: shape, plan, review-plan, build and
+The intents are the six steps: shape, plan, review-plan, build, test and
 review-build. review-plan and review-build start a reviewer: a read-only
 session that reviews a plan or a branch's code. The intent story runs a
 story run, not a step: a child lets-go session that walks one story's

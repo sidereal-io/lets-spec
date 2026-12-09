@@ -266,9 +266,9 @@ test('step --help says review-plan and review-build start a read-only reviewer',
   assert.match(text, /review-plan and review-build start a reviewer: a read-only session/);
 });
 
-test('step --help names the five steps', async () => {
+test('step --help names the six steps, with test after build and before review-build', async () => {
   const text = (await lets('delegate', 'step', '--help')).stdout.replace(/\s+/g, ' ');
-  assert.match(text, /shape, plan, review-plan, build and review-build/);
+  assert.match(text, /the six steps: shape, plan, review-plan, build, test and review-build/);
 });
 
 test('step --help says story runs a story run, not a step', async () => {
