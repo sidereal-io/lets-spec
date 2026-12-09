@@ -887,9 +887,9 @@ value that is not a string makes `instructions` exit 2.
 | `delegate.story` | The child `lets-go` session of a story run | `lets delegate step instructions --for story` | `lets-go`, in an epic run | The model that should run a child `lets-go` session. |
 
 The review plan step's own session takes `delegate.plan`, and the review
-build step's own session takes `delegate.build`, only until `lets-go`
-starts each reviewer itself, as stories #354 and #355 plan. Until then,
-choose the `delegate.plan` and `delegate.build` values for both sessions.
+build step's own session takes `delegate.build`, because it answers the
+reviewer's findings for the author. So one value of each key serves
+both sessions; choose it with both in mind.
 
 A lets config from before version 4 kept guidance under `delegate.review`
 and `delegate.step`. `lets` names each old key and its new one: a
