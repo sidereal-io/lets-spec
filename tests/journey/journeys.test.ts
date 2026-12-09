@@ -201,7 +201,8 @@ test('the subagent journey: step run with no config exits 3 and saves the prompt
   // The subagent runs the prompt that stderr names.
   const saved = /(\.workspace\/lets-delegate\/\S+\.prompt\.md)/.exec(refused.stderr)?.[1];
   assert.ok(saved !== undefined, `stderr names no saved prompt:\n${refused.stderr}`);
-  assert.equal(readFileSync(join(repo.cwd, saved), 'utf8'), PROMPT);
+  // A build step's prompt names the model lets asked for.
+  assert.equal(readFileSync(join(repo.cwd, saved), 'utf8'), `${PROMPT}\n${authorSection('claude')}`);
 
   // lets-go saves the subagent's final message, then has lets read it.
   const message = join('.workspace', 'lets-go', `${session}-message.md`);
