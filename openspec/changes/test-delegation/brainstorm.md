@@ -8,7 +8,7 @@
 
 | # | Question | Answer | Source |
 |---|---|---|---|
-| D1 | Which skill does the prompt from `lets go step-prompt --for test` tell the test writer to invoke, given that #374 creates the test step's skill? | Tentative, awaiting the user: `lets-test`, a name #374 must then use; until #374 ships, nothing runs this prompt. | Assumption |
+| D1 | Which skill does the prompt from `lets go step-prompt --for test` tell the test writer to invoke, given that #374 creates the test step's skill? | `lets-test`, a name #374 must then use; until #374 ships, nothing runs this prompt. lets-go accepted this recommendation; the user did not decide. | Assumption |
 | D2 | Which session kind does `--for test` ask a resolver for? | A step: a session that may write files, since the test writer commits its tests. | Evidence: `lets/src/delegate/intents.ts` (`kindFor`) |
 | D3 | Does `--for test` add the `## Author` section? | Yes, the same section `--for plan` and `--for build` add, naming each `--model` asked for. | Evidence: #373 packet, *Scope* |
 | D4 | Which guidance key does `--for test` read? | `delegate.test`, its own key, with no old key to migrate from. | Evidence: #373 packet, *Scope* |
@@ -22,4 +22,4 @@
 
 None. The story stands as written: running the step from `lets-go` stays in #374 and the require setting in #376.
 
-Confirmed by user: no
+Confirmed by user: yes
