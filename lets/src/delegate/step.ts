@@ -88,9 +88,10 @@ async function step(options: StepOptions, deps: Deps) {
   const written = readPromptFile(promptFile, deps);
   const answers = answersFile === undefined ? undefined : readAnswersFile(answersFile, deps);
   // Built for each model, so a prompt sent after a refusal never names the
-  // refused one.
+  // refused one. Only the steps that write the plan and the code record
+  // their author: review build reads it to pick a reviewer from another family.
   const promptFor = (model: string) => {
-    const authored = intent === 'plan' ? withAuthor(written, model) : written;
+    const authored = intent === 'plan' || intent === 'build' ? withAuthor(written, model) : written;
     return answers === undefined ? authored : withAnswers(authored, answers);
   };
   const cwd = await repoRoot(deps.cwd, io);

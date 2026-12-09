@@ -66,7 +66,7 @@ describe('step run', () => {
     mkdirSync(docs);
     const args = codexWrite(repo.cwd, { model: 'gpt-6-luna' });
     const stand = codex(repo.standIns, [], { rows: [{ args, files: { [lastMessage(repo.cwd)]: DONE } }] });
-    const result = await repo.run(stepRun({ name: 'Build X', promptFile: '../p.md', models: ['gpt/gpt-6-luna'] }), { cwd: docs });
+    const result = await repo.run(stepRun({ for: 'shape', name: 'Build X', promptFile: '../p.md', models: ['gpt/gpt-6-luna'] }), { cwd: docs });
     assert.equal(reportOf(result).outcome, 'done');
     // The stand-in makes no folder, so lets made the scratch folder first.
     assert.deepEqual(stand.calls(), [args]);
@@ -86,7 +86,7 @@ describe('step run', () => {
     const repo = delegateRepo(t, { user: CLI });
     const rows = [{ args: claudeWrite('low', 'claude-fable-5-1'), stdout: DONE }, { args: claudeWrite(), stdout: DONE }];
     const stand = claude(repo.standIns, { logEnv: ['CLAUDECODE'], rows });
-    for (const over of [{ effort: 'low', models: ['claude/claude-fable-5-1'] }, {}] as const) {
+    for (const over of [{ for: 'shape', effort: 'low', models: ['claude/claude-fable-5-1'] }, { for: 'shape' }] as const) {
       assert.equal(reportOf(await repo.run(stepRun(over), { env: { CLAUDECODE: '1' } })).outcome, 'done', JSON.stringify(over));
     }
     assert.deepEqual(stand.calls(), rows.map(({ args }) => args));
@@ -100,7 +100,7 @@ describe('step run', () => {
     const rows = [{ args: agyWrite('high', '120m', PROMPT, 'gemini-3.8-flash-high'), stdout: DONE }, { args: agyWrite('high', '120m', PROMPT), stdout: DONE }];
     const stand = agy(repo.standIns, [], { rows });
     for (const models of [['gemini/gemini-3.8-flash'], ['gemini']]) {
-      assert.equal(reportOf(await repo.run(stepRun({ models }))).outcome, 'done', models[0]);
+      assert.equal(reportOf(await repo.run(stepRun({ for: 'shape', models }))).outcome, 'done', models[0]);
     }
     assert.deepEqual(stand.calls(), rows.map(({ args }) => args));
     assert.deepEqual(stand.cwds(), [repo.cwd, repo.cwd]);
@@ -110,10 +110,10 @@ describe('step run', () => {
     const repo = delegateRepo(t, { user: CLI });
     // agy is told the time limit lets chose, so its arguments show it.
     const cases: [StepArgs, string][] = [
-      [{ effort: 'low' }, '120m'],
-      [{ effort: 'medium' }, '120m'],
-      [{ effort: 'high' }, '120m'],
-      [{ effort: 'medium', timeoutMinutes: 30 }, '30m'],
+      [{ for: 'shape', effort: 'low' }, '120m'],
+      [{ for: 'shape', effort: 'medium' }, '120m'],
+      [{ for: 'shape', effort: 'high' }, '120m'],
+      [{ for: 'shape', effort: 'medium', timeoutMinutes: 30 }, '30m'],
       [{ for: 'story' }, '600m'],
       [{ for: 'story', timeoutMinutes: 900 }, '900m'],
     ];
@@ -285,7 +285,7 @@ describe('step run', () => {
     const repo = delegateRepo(t, { user: CLI });
     codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-astra' }), stderr: 'error: model gpt-6-astra not available\n', code: 1 }] });
     agy(repo.standIns, [], { rows: [{ args: agyWrite('high', '120m', PROMPT), stderr: 'model not found\n', code: 1 }] });
-    const result = await repo.run(stepRun({ models: ['gpt/gpt-6-astra', 'gemini'] }));
+    const result = await repo.run(stepRun({ for: 'shape', models: ['gpt/gpt-6-astra', 'gemini'] }));
     failed(result, 3);
     assert.match(result.stderr, /^lets delegate: gpt\/gpt-6-astra: codex refused: exit 1: error: model gpt-6-astra not available\n+gemini: agy refused: exit 1: model not found\n+$/);
   });
@@ -334,8 +334,8 @@ describe('step run', () => {
     const repo = delegateRepo(t, { user: CLI });
     writeFileSync(join(repo.cwd, 'a.yaml'), ANSWERS);
     const stand = claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
-    assert.equal(reportOf(await repo.run(stepRun({ answersFile: 'a.yaml' }))).outcome, 'done');
-    assert.equal(reportOf(await repo.run(stepRun())).outcome, 'done');
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'shape', answersFile: 'a.yaml' }))).outcome, 'done');
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'shape' }))).outcome, 'done');
     assert.deepEqual(stand.inputs(), [
       `${PROMPT}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n- Q: Which schema?\n  A: lets-minimal\n`,
       PROMPT,
@@ -374,12 +374,21 @@ describe('step run', () => {
     ]);
   });
 
-  test('a build step sends no author section', async (t) => {
+  test('a build step sends the prompt, then the same author section a plan step sends', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
-    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
-    assert.equal(reportOf(await repo.run(stepRun({ models: ['claude/claude-opus-5-5'] }))).outcome, 'done');
-    assert.deepEqual(stand.inputs(), [PROMPT]);
+    const stand = codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-luna' }), files: { [lastMessage(repo.cwd)]: DONE } }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'build', models: ['gpt/gpt-6-luna'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('gpt/gpt-6-luna')}`]);
   });
+
+  for (const intent of ['shape', 'story']) {
+    test(`a ${intent} step sends the prompt unchanged, with no author section`, async (t) => {
+      const repo = delegateRepo(t, { user: CLI });
+      const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+      assert.equal(reportOf(await repo.run(stepRun({ for: intent, models: ['claude/claude-opus-5-5'] }))).outcome, 'done');
+      assert.deepEqual(stand.inputs(), [PROMPT]);
+    });
+  }
 
   test('an answers file that is missing, a mapping, empty or blank is exit 2, naming --answers-file, and no CLI runs', async (t) => {
     for (const [name, answers] of [['missing', undefined], ['a mapping', 'question: Which?\nanswer: x\n'], ['empty', '[]\n'], ['blank', '- question: Which?\n  answer: "  "\n']] as const) {

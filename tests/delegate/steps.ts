@@ -57,7 +57,7 @@ export interface CodexWriteArgs {
 }
 
 /**
- * The section lets adds to a plan step's prompt for `model`, as design.md's
+ * The section lets adds to a plan or build step's prompt for `model`, as design.md's
  * Decision 4 fixes it, ending in its `Co-Authored-By` line. Never fails.
  */
 export function authorSection(model: string): string {
