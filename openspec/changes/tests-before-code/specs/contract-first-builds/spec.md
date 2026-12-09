@@ -1,0 +1,193 @@
+<!-- Plain language: Name the actor, condition and observable result. Explain necessary domain terms using the agreed glossary. Keep requirement and scenario headings and WHEN/THEN syntax exactly as required. -->
+
+## REMOVED Requirements
+
+### Requirement: Ship the contract-first skill as written
+**Reason**: The skill's phases change order to Constrain, Verify, Synthesize, so `SKILL.md` can no longer be #304's text word for word (D5).
+**Migration**: The requirement *Order the contract-first skill Constrain, Verify, Synthesize* replaces it. It keeps the rule that the skill ships no reference files, and says which parts of #304's text stay unchanged.
+
+## ADDED Requirements
+
+### Requirement: Order the contract-first skill Constrain, Verify, Synthesize
+
+Let's Spec SHALL ship a skill named `lets-verify-contracts` whose three
+phases come in this order: Phase 1, Constrain (contracts and types);
+Phase 2, Verify (black-box and invariant tests, written before the code);
+Phase 3, Synthesize (code). Its description and its title SHALL name that
+order. The unit-test exception for a complex private function SHALL sit in
+Synthesize, because that function does not exist during Verify. The
+bug-reproduction exception SHALL stay in Verify. The skill's Hard Rules and
+Exit Criteria SHALL stay as #304 wrote them. The skill SHALL ship no
+reference files.
+
+#### Scenario: A reader reads the skill's phases
+- **WHEN** a reader opens `skills/lets-verify-contracts/SKILL.md`
+- **THEN** its description says "Constrain-Verify-Synthesize", its title is "Constrain, Verify, Synthesize", and its headings are, in order, "Phase 1: Constrain", "Phase 2: Verify" and "Phase 3: Synthesize"
+
+#### Scenario: Verify comes before the code
+- **WHEN** a reader reads the skill's Verify phase
+- **THEN** its opening says the tests are written before the code exists and fail until Synthesize builds it, and it keeps the exception for a bug-reproduction test
+
+#### Scenario: The private-function exception moves to Synthesize
+- **WHEN** a reader reads the skill's Synthesize phase
+- **THEN** it allows a narrow unit test for a pure function with complex branching that is awkward to reach from the public boundary, and the Verify phase does not
+
+#### Scenario: The rules and exit criteria are unchanged
+- **WHEN** a reader compares the skill's *Hard Rules* and *Exit Criteria* sections with the fenced source text in issue #304
+- **THEN** the two sections are identical
+
+#### Scenario: The skill has no references
+- **WHEN** a reader lists `skills/lets-verify-contracts/`
+- **THEN** it holds `SKILL.md` and nothing else
+
+### Requirement: Tick a task when its test passes after its code
+
+Both apply instructions SHALL tell the build agent to tick a behavior task
+only when its black-box or invariant test passes after Phase 3 has written
+the task's code. A task in the shared-contracts section SHALL be ticked in
+Phase 1, when the project's static check passes on its contracts.
+
+#### Scenario: A behavior task's test passes in Phase 3
+- **WHEN** a build agent finishes a behavior task's code in Phase 3 and the task's verify command passes
+- **THEN** the apply instruction tells it to tick the task, with the evidence on the same line
+
+#### Scenario: A behavior task's test fails in Phase 2
+- **WHEN** a build agent has written a behavior task's test in Phase 2 and the test fails, as it must
+- **THEN** the apply instruction tells it to leave the task unticked
+
+#### Scenario: A shared-contracts task
+- **WHEN** a build agent finishes a shared-contracts task in Phase 1 and the project's static check passes
+- **THEN** the apply instruction tells it to tick the task in Phase 1
+
+### Requirement: Commit the contracts, then the failing tests, then each task's code
+
+Both apply instructions SHALL tell the build agent to commit in this
+pattern:
+
+- one commit for all Phase 1 contracts, with the ticks of the
+  shared-contracts tasks;
+- one `test:` commit for all Phase 2 tests, which fail;
+- one commit per task in Phase 3, holding that task's code and its tick.
+
+A phase that changes no file SHALL make no commit.
+
+#### Scenario: A change with shared contracts and three behavior tasks
+- **WHEN** a build agent builds a change with one shared-contracts task and three behavior tasks
+- **THEN** the apply instruction asks for five commits: one for the contracts, one `test:` commit for the three tests, and one for each behavior task's code
+
+#### Scenario: A chore with no behavior to test
+- **WHEN** a build agent builds a change whose tasks add no black-box or invariant test
+- **THEN** the apply instruction asks for no Phase 2 commit
+
+#### Scenario: The failing tests are committed
+- **WHEN** a reader checks out the Phase 2 commit of a build that followed the apply instruction
+- **THEN** that commit's new tests fail, and each fails because the behavior it checks is missing
+
+### Requirement: Rewrite a test that passes before its code exists
+
+Both apply instructions SHALL tell the build agent that a Phase 2 test which
+passes before its code exists is wrong, and to rewrite it until it fails
+because the behavior is missing. When the behavior turns out to exist
+already, the agent SHALL stop and ask the user, because the plan assumed it
+was missing.
+
+#### Scenario: A new test passes at once
+- **WHEN** a build agent runs a test it has just written in Phase 2 and the test passes
+- **THEN** the apply instruction tells it to rewrite the test until it fails because the behavior is missing
+
+#### Scenario: The behavior already exists
+- **WHEN** a build agent finds, while rewriting a Phase 2 test, that the code already has the behavior the task plans
+- **THEN** the apply instruction tells it to stop and ask the user
+
+### Requirement: Change a Phase 2 test only to fix a mistake in it
+
+Both apply instructions SHALL tell the build agent that in Phase 3 it may
+change a test it wrote in Phase 2 only to fix a mistake in the test itself.
+It SHALL never change an expected value to match what the code produces,
+and SHALL never delete or weaken a test to make it pass. On `lets-standard`
+it SHALL record each fix under `## Deviations Ledger` in tasks.md. On
+`lets-minimal`, which has no ledger, it SHALL record the fix in the commit
+message of the task's commit.
+
+#### Scenario: A test has a typo in its setup
+- **WHEN** a build agent on a `lets-standard` change finds in Phase 3 that a Phase 2 test calls the command with a misspelled flag
+- **THEN** the apply instruction lets it fix the test and tells it to record the fix under `## Deviations Ledger`
+
+#### Scenario: A test fixed on lets-minimal
+- **WHEN** a build agent on a `lets-minimal` change fixes a mistake in a Phase 2 test
+- **THEN** the apply instruction tells it to record the fix in the commit message of that task's commit
+
+#### Scenario: The code gives another value than the test expects
+- **WHEN** a build agent's code returns 41 where a Phase 2 test, taken from the spec, expects 42
+- **THEN** the apply instruction forbids changing the expected value to 41, and forbids deleting or weakening the test
+
+### Requirement: Stop when a commit hook refuses the failing tests
+
+Both apply instructions SHALL tell the build agent to stop and tell the user
+when a commit hook refuses the Phase 2 commit, for example because the hook
+runs the tests. The agent SHALL never bypass the hook, for example with
+`--no-verify`.
+
+#### Scenario: A hook runs the tests
+- **WHEN** a build agent commits the Phase 2 tests in a project whose pre-commit hook runs the test suite, and the hook refuses the commit
+- **THEN** the apply instruction tells it to stop and tell the user, and not to commit with `--no-verify`
+
+### Requirement: Describe the build's order the same way everywhere
+
+`skills/lets-build/SKILL.md` and `README.md` SHALL describe the build as
+contracts first, then failing tests, then code, and SHALL not say the build
+makes one commit per task.
+
+#### Scenario: The build skill describes the order
+- **WHEN** a reader opens `skills/lets-build/SKILL.md`
+- **THEN** its description and its Apply section say the build writes the contracts, then failing tests, then the code
+
+#### Scenario: The README is read
+- **WHEN** a reader reads the README's step-skills table and its two flow tables
+- **THEN** the `lets-build` row, the *Building* row and the apply stage's row say contracts, then failing tests, then code, and none says "One commit per task"
+
+## MODIFIED Requirements
+
+### Requirement: Build each task contract first
+
+The apply instruction of `lets-standard` and of `lets-minimal` SHALL tell
+the build agent to work the whole change through the three phases of the
+`lets-verify-contracts` skill, one phase at a time: Phase 1 writes every
+task's contracts, then Phase 2 writes every task's black-box and invariant
+tests, then Phase 3 writes the code, task by task. On `lets-standard`, the
+apply instruction SHALL allow `[parallel]` tasks in concurrent subagents only
+in Phase 3. The `lets-build` skill SHALL name `lets-verify-contracts` as the
+skill the apply instruction uses. Neither SHALL say "test-first".
+
+#### Scenario: The standard apply instruction is read
+- **WHEN** a build agent reads the apply instruction from `openspec instructions apply` on a `lets-standard` change
+- **THEN** it names the `lets-verify-contracts` skill and says to run Phase 1 for every task, then Phase 2 for every task, then Phase 3 task by task, and it does not say "test-first"
+
+#### Scenario: The minimal apply instruction is read
+- **WHEN** a build agent reads the apply instruction on a `lets-minimal` change
+- **THEN** it names the `lets-verify-contracts` skill and says to run Phase 1 for every task, then Phase 2 for every task, then Phase 3 task by task, and it does not say "test-first"
+
+#### Scenario: Parallel tasks on the standard flow
+- **WHEN** a build agent on a `lets-standard` change reaches two `[parallel]` tasks whose sections are done
+- **THEN** the apply instruction lets it run them in concurrent subagents in Phase 3, and in Phases 1 and 2 it works every task itself
+
+#### Scenario: The build skill is read
+- **WHEN** a reader opens `skills/lets-build/SKILL.md`
+- **THEN** its Apply section names `lets-verify-contracts`, and the skill does not say "test-first"
+
+### Requirement: Constrain a project that has no static checks
+
+Both apply instructions SHALL say that Phase 1 runs the static checks the
+project has, such as a type checker or a linter. When the project has none,
+Phase 1 SHALL end once the contracts are written down, as signatures, usage
+text or spec scenarios, and the skill's first exit criterion, on type checks
+and linting, is then met. Phase 2's failing black-box test then shows what
+the code must do.
+
+#### Scenario: The project has a type checker
+- **WHEN** a build agent works a task in a project whose checks include a type checker
+- **THEN** the apply instruction tells it to end Phase 1 by running that type checker against the new contracts
+
+#### Scenario: The project has no compiler or type checker
+- **WHEN** a build agent works a task in a project of shell scripts tested with bats and no linter
+- **THEN** the apply instruction tells it that Phase 1 ends once the contracts are written down, that the skill's first exit criterion is then met, and that the failing black-box test in Phase 2 shows what the code must do
