@@ -2,9 +2,10 @@
 
 ## Purpose
 
-Say how the build step works each task: it fixes the contracts first, writes
-the code next, and tests the behavior at public boundaries last, instead of
-writing a failing unit test before each piece of code.
+Say how the build step works a change: it fixes every task's contracts
+first, writes every task's black-box and invariant tests next and commits
+them failing, and writes the code task by task last, instead of writing a
+failing unit test before each piece of code.
 
 ## Requirements
 
