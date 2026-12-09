@@ -72,7 +72,7 @@ The Nix wrapper sets WORKFLOW_RELEASE.`;
 
 const DELEGATE_HELP = `
 Every session starts with lets delegate step. Its --for value, the intent,
-says what the session is for: one of the five steps, or story for a story
+says what the session is for: one of the six steps, or story for a story
 run. The intent alone decides how the session runs. --for review-plan and
 --for review-build start a reviewer: a read-only session that reviews a
 plan or a branch's code, whose final message lets returns whole as its
