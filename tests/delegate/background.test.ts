@@ -201,9 +201,9 @@ describe('step start', () => {
     writeFileSync(join(repo.cwd, 'a.yaml'), ANSWERS);
     // Rows match by arguments, so the second start names another model to hang.
     const stand = claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }, { args: claudeWrite('high', 'claude-slow'), hang: true }] });
-    const first = await started(t, repo);
+    const first = await started(t, repo, { for: 'shape' });
     assert.equal(ended(await waitFor(repo, ['build-x'])).exit, 0);
-    const second = await started(t, repo, { models: ['claude/claude-slow'], answersFile: 'a.yaml' });
+    const second = await started(t, repo, { for: 'shape', models: ['claude/claude-slow'], answersFile: 'a.yaml' });
     assert.notEqual(second.pid, first.pid);
     assert.equal(runRecord(repo.cwd).pid, second.pid);
     assert.equal(existsSync(exitFile(repo.cwd)), false, 'the old exit file is gone');
