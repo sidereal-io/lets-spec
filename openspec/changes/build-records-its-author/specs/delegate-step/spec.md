@@ -31,7 +31,7 @@ When `--for` is `plan` or `build`, `lets delegate step run` SHALL add an author 
 - **WHEN** the user runs `lets delegate step run --for shape --prompt-file p.md --model claude/claude-opus-5-5` with the other required options
 - **THEN** the prompt sent to the resolver is the prompt file's text, unchanged, with no `## Author` section
 
-#### Scenario: A story step
+#### Scenario: A story run
 - **WHEN** the user runs `lets delegate step run --for story --prompt-file p.md --model claude/claude-opus-5-5` with the other required options
 - **THEN** the prompt sent to the resolver is the prompt file's text, unchanged, with no `## Author` section
 

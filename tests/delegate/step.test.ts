@@ -401,7 +401,7 @@ describe('step run', () => {
   });
 
   for (const intent of ['shape', 'story']) {
-    test(`a ${intent} step sends the prompt unchanged, with no author section`, async (t) => {
+    test(`--for ${intent} sends the prompt unchanged, with no author section`, async (t) => {
       const repo = delegateRepo(t, { user: CLI });
       const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
       assert.equal(reportOf(await repo.run(stepRun({ for: intent, models: ['claude/claude-opus-5-5'] }))).outcome, 'done');
