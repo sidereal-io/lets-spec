@@ -26,7 +26,7 @@ reference files.
 
 #### Scenario: Verify comes before the code
 - **WHEN** a reader reads the skill's Verify phase
-- **THEN** its opening says the tests are written before the code exists and fail until Synthesize builds it, and it keeps the exception for a bug-reproduction test
+- **THEN** its opening says the tests are written before the code exists and fail until Synthesize builds it, and it keeps the exception for a bug-reproduction test, whose fix it leaves to Synthesize
 
 #### Scenario: The private-function exception moves to Synthesize
 - **WHEN** a reader reads the skill's Synthesize phase
@@ -69,7 +69,11 @@ pattern:
 - one `test:` commit for all Phase 2 tests, which fail;
 - one commit per task in Phase 3, holding that task's code and its tick.
 
-A phase that changes no file SHALL make no commit.
+A phase that changes no file SHALL make no commit. On `lets-standard`, the
+apply instruction SHALL tell the build agent to hold a `## Deviations
+Ledger` note from Phase 1 or Phase 2 until the first Phase 3 commit,
+because before a task is ticked `lets-go` reads an edit to tasks.md as a
+change to the plan.
 
 #### Scenario: A change with shared contracts and three behavior tasks
 - **WHEN** a build agent builds a change with one shared-contracts task and three behavior tasks
@@ -80,8 +84,12 @@ A phase that changes no file SHALL make no commit.
 - **THEN** the apply instruction asks for no Phase 2 commit
 
 #### Scenario: The failing tests are committed
-- **WHEN** a reader checks out the Phase 2 commit of a build that followed the apply instruction
-- **THEN** that commit's new tests fail, and each fails because the behavior it checks is missing
+- **WHEN** a build agent has written every Phase 2 test
+- **THEN** the apply instruction tells it to run them, to check that each fails because the behavior it checks is missing, and to commit them in one `test:` commit while they fail
+
+#### Scenario: A departure found in Phase 1
+- **WHEN** a build agent on a `lets-standard` change records a small departure from the plan during Phase 1
+- **THEN** the apply instruction tells it to commit the `## Deviations Ledger` note with the first Phase 3 commit, not with the contracts
 
 ### Requirement: Rewrite a test that passes before its code exists
 
@@ -184,6 +192,12 @@ text or spec scenarios, and the skill's first exit criterion, on type checks
 and linting, is then met. Phase 2's failing black-box test then shows what
 the code must do.
 
+Where the static check or a test needs a body to compile or import, both
+apply instructions SHALL tell the build agent to give each new entry point
+a stub that only fails, such as one that throws "not implemented", and holds
+no logic. A Phase 2 test that fails on such a stub fails because the
+behavior is missing; a test that does not compile or import has not run.
+
 #### Scenario: The project has a type checker
 - **WHEN** a build agent works a task in a project whose checks include a type checker
 - **THEN** the apply instruction tells it to end Phase 1 by running that type checker against the new contracts
@@ -191,3 +205,7 @@ the code must do.
 #### Scenario: The project has no compiler or type checker
 - **WHEN** a build agent works a task in a project of shell scripts tested with bats and no linter
 - **THEN** the apply instruction tells it that Phase 1 ends once the contracts are written down, that the skill's first exit criterion is then met, and that the failing black-box test in Phase 2 shows what the code must do
+
+#### Scenario: A typed project needs a body to compile
+- **WHEN** a build agent in Phase 1 declares a new function in a TypeScript project, and the type checker needs the function to have a body
+- **THEN** the apply instruction tells it to write a stub that only throws "not implemented", so the type check passes and the Phase 2 test fails on the stub because the behavior is missing

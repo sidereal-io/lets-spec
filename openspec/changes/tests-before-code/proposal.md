@@ -73,6 +73,9 @@ handoff between builder and test writer for each task (Won't in #370).
   `schemas/lets-minimal/schema.yaml`, and both
   `schemas/*/templates/tasks.md`.
 - **Docs:** `README.md`, the *step skills* table and the *flows* tables.
+- **Main spec:** the `## Purpose` of
+  `openspec/specs/contract-first-builds/spec.md`, which a delta cannot
+  change and which states the old order.
 - **Every project at its next `lets sync`:** builds start writing failing
   tests before code, and the commit history of a build changes shape.
 - **Unchanged:** `lets` code. `lets go records` takes the build's record
