@@ -31,7 +31,7 @@ the findings.
   author's answer, so a run that stops in between resumes from the pull
   request (D5).
 - **The run prints new lines for review plan** (D10). The reviewer prints
-  `Done review plan: <date>. <family/model> reviewed <sha>: <n> findings.`,
+  `Done review plan: <date>. <family/model> reviewed <sha>: <count> findings.`,
   and the author's round prints a `Done plan:` line with the verdict.
 - **The review plan step's own session is removed.** Its rule to take
   `delegate.plan`'s guidance goes too: `delegate.plan` now steers only plan

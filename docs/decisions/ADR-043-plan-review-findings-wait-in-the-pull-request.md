@@ -16,14 +16,14 @@ In a `lets-go` run, the plan reviewer and the plan's author run in two separate 
 
 ## Decision
 
-The findings wait in the pull request's **Plan review** section: the `Reviewed:` line, the reviewer, the round and the findings, with no `- **Verdict:** ` line. The author's round completes that same section with each finding's check, the verdict and the rebuttals. While the section has findings and no verdict, or an `APPROVE_WITH_CHANGES` verdict whose required changes do not all have a fix that holds up, `lets go records` reports plan as not done. Any other unfinished review, such as `REVISE` or a plan change after the review, waits for a new reviewer instead.
+The findings wait in the pull request's **Plan review** section: the `Reviewed:` line, the reviewer, the round and the findings, with no `- **Verdict:** ` line. The author's round completes that same section with each finding's check, the verdict and the rebuttals. While the section has findings and no verdict on a commit that is still in the branch with no later plan change, or an `APPROVE_WITH_CHANGES` verdict whose required changes do not all have a fix that holds up, `lets go records` reports plan as not done. Any other unfinished review, such as `REVISE` or a plan change after the review, waits for a new reviewer instead.
 
 ## Consequences
 
 - Easier: a stopped run resumes from the pull request with no new state. Plan is the first row that is not done, so the walk runs the author's round, and the existing check after a `done` report, that plan is now done, also proves the round wrote a verdict.
 - Easier: the person who merges sees the findings where they see the final review, and nothing is left behind in a comment or a second section.
 - Easier: `lets-review-plan` run alone records the findings the same way, so its own stopped review also resumes from the section.
-- Harder: the section has two writers, the session that ran the reviewer and the author's round, and a new state, findings with no verdict, that `lets go records` must read. The writer of the findings must keep the section parseable: no line other than its heading may start with `## `.
+- Harder: the section has two writers, the session that ran the reviewer and the author's round, and a new state, findings with no verdict, that `lets go records` must read. The writer of the findings must keep the section parseable: it indents every line of a finding after its first by at least three spaces, so no reviewer text can pass as a `## ` heading, a `- **Verdict:** ` line or a `Reviewed: ` line.
 - Harder: "plan is done" no longer means only "the change state is ready". A reader of the `done` key must know that a waiting review makes plan not done, so the command's help says it.
 - Harder: anyone with write access can edit the section, as with every review record. A hand edit that removes the findings sends the run to a new review.
 

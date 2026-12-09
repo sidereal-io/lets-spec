@@ -3,7 +3,7 @@
 ### Requirement: Plan is not done while the plan review waits for its author
 For a change whose folder `openspec/changes/<name>/` exists, with no archive folder, on a schema other than `lets-minimal`, the plan review SHALL wait for its author in each of these cases:
 
-1. **Findings with no verdict.** The **Plan review** section, read as *Review plan's record comes from the Plan review section only* says, has a `Reviewed: ` line whose value is 4 to 40 hexadecimal characters that git finds as a commit, and no `- **Verdict:** ` line that holds anything after its start. This is the section the plan reviewer's findings leave before the author's round adds the verdict.
+1. **Findings with no verdict.** The **Plan review** section, read as *Review plan's record comes from the Plan review section only* says, has a `Reviewed: ` line whose value is 4 to 40 hexadecimal characters that git finds as a commit, and no `- **Verdict:** ` line that holds anything after its start. That commit is an ancestor of `HEAD`, as rule 3 of *Review plan's done answer applies Check an earlier review* reads it, and each commit that rule 4's `git log` lists, with the `tasks.md` exclusion once a task is ticked, is one that a code review fix item names. No fix item can name one, because the section has no **Rebuttals** list yet. This is the section the plan reviewer's findings leave before the author's round adds the verdict.
 2. **A required change with no fix that holds up.** Rules 1 to 4 of *Review plan's done answer applies Check an earlier review* hold, the verdict is `APPROVE_WITH_CHANGES`, and rule 5 does not hold.
 
 In every other case where review plan is not done, the plan review SHALL not wait for its author: it waits for a new review. While the plan review waits for its author, `done` SHALL map `plan` to `false`, whatever the change state is. The `review-plan` record SHALL stay as *Review plan's record comes from the Plan review section only* says, so a section with no verdict leaves it `null`. The command SHALL decide this from the same reads it makes for review plan's answer, and SHALL make no other read.
@@ -11,6 +11,18 @@ In every other case where review plan is not done, the plan review SHALL not wai
 #### Scenario: Findings with no verdict
 - **WHEN** the change's schema is `lets-standard`, the change state is `ready`, and pull request #167's **Plan review** section holds `Reviewed: 7d16565`, a **Findings** list of two items and no `- **Verdict:** ` line, and commit `7d16565` exists
 - **THEN** `done` maps `plan` to `false` and `review-plan` to `false`, the `review-plan` record is `null`, and `disagreements` is `[]`
+
+#### Scenario: A finding that quotes a verdict line
+- **WHEN** the change state is `ready`, the section holds `Reviewed: 7d16565` and a **Findings** item whose second line is `   - **Verdict:** APPROVE`, indented by three spaces, and no line that starts `- **Verdict:** `, and commit `7d16565` exists
+- **THEN** `done` maps `plan` to `false` and `review-plan` to `false`, and the `review-plan` record is `null`
+
+#### Scenario: Findings on a rebased branch
+- **WHEN** the change state is `ready`, the section holds `Reviewed: 7d16565` and no `- **Verdict:** ` line, and commit `7d16565` exists but is not an ancestor of `HEAD`
+- **THEN** `done` maps `plan` to `true` and `review-plan` to `false`
+
+#### Scenario: A plan commit after the findings
+- **WHEN** the change state is `ready`, the section holds `Reviewed: 7d16565` and no `- **Verdict:** ` line, and a later commit changes `openspec/changes/lets-go-chore/design.md`
+- **THEN** `done` maps `plan` to `true` and `review-plan` to `false`
 
 #### Scenario: A required change with no fix
 - **WHEN** the change state is `ready`, the section says `- **Verdict:** APPROVE_WITH_CHANGES` for `1e0c374`, rules 1 to 4 hold, its **Required changes** list holds two items, and its **Rebuttals** list holds one fix item

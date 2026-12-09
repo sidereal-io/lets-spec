@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: lets-go runs the plan reviewer as the review plan step
-When the walk reaches review plan and finds it not done, `lets-go` SHALL start the plan reviewer itself. It SHALL prepare the reviewer as the `lets-review-plan` skill says, from *Find the author* through *Check what the review read*: find every author family, set the effort, resolve the vocabulary, write the reviewer's prompt, ask `lets delegate step instructions --for review-plan` what can run, rank the allowed models, and check what the review read. It SHALL write the prompt to `.workspace/lets-go/<name>-review-plan-prompt.md`, and SHALL not run `lets go step-prompt` for review plan. It SHALL then run `lets delegate step run --for review-plan --name <name>-review-plan --prompt-file .workspace/lets-go/<name>-review-plan-prompt.md --source-family <family> --effort <tier>`, with one `--model` per ranked allowed model, best first, stdout to `.workspace/lets-go/<name>-review-plan-report.json` and stderr to `.workspace/lets-go/<name>-review-plan-meta.txt`. `<family>` SHALL be an author family that *Find the author* found. It SHALL pass no `--answers-file`.
+When the walk reaches review plan and finds it not done, `lets-go` SHALL start the plan reviewer itself. It SHALL prepare the reviewer as the `lets-review-plan` skill says, from *Find the author* through *Check what the review read*: find every author family, set the effort, resolve the vocabulary, write the reviewer's prompt, ask `lets delegate step instructions --for review-plan` what can run, rank the allowed models, and check what the review read. It SHALL write the prompt to `.workspace/lets-go/<name>-review-plan-prompt.md`, and SHALL not run `lets go step-prompt` for review plan. It SHALL then run `lets delegate step run --for review-plan --name <name>-review-plan --prompt-file .workspace/lets-go/<name>-review-plan-prompt.md --source-family <family> --effort <tier>`, with one `--model` per ranked allowed model, best first, stdout to `.workspace/lets-go/<name>-review-plan-report.json` and stderr to `.workspace/lets-go/<name>-review-plan-meta.txt`. `<family>` SHALL be an author family that *Find the author* found. It SHALL pass no `--answers-file`. When `options` is empty, `lets-go` SHALL run no `lets delegate step run`, and SHALL run the reviewer in a read-only subagent, as for exit 3 below, subject to the guidance exclusions, as *Review in a subagent* in `lets-review-plan` says.
 
 `lets-go` SHALL act on the command as follows:
 
@@ -10,7 +10,7 @@ When the walk reaches review plan and finds it not done, `lets-go` SHALL start t
 - **Exit 3:** `lets-go` SHALL run the reviewer in a read-only subagent, as *Review in a subagent* in `lets-review-plan` says. It SHALL compare `git status --porcelain` before and after, and stop when they differ. It SHALL treat the subagent's final message as the findings, and SHALL not pass it to `lets delegate step read`.
 - **Any other exit:** `lets-go` SHALL show the user the meta file, name review plan, and stop.
 
-When the check of what the review read fails, `lets-go` SHALL record no findings, show the user what `lets-review-plan` says to show, and stop. When `lets-review-plan` says to ask the user, such as when the guidance rules out every listed model, `lets-go` SHALL ask the user in its own session, whatever the question mode. No step session SHALL start a plan reviewer in a `lets-go` run.
+When the check of what the review read fails, `lets-go` SHALL record no findings, show the user what `lets-review-plan` says to show, and stop. When `lets-review-plan` says to ask the user, such as when the guidance rules out every listed model, `lets-go` SHALL ask the user in its own session, whatever the question mode. A story run's child has no user, so it SHALL ask no one: it SHALL end the story run with a `failed` report, as *End the story run* says for any other stop of the walk, whose reason names the question. No step session SHALL start a plan reviewer in a `lets-go` run.
 
 #### Scenario: A reviewer with a resolver
 - **WHEN** the walk reaches review plan for `lets-go-story`, the plan's commits carry `Co-Authored-By: claude/claude-opus-5-5`, and `lets delegate step instructions --for review-plan` lists `claude/claude-opus-5-5` and `gpt/gpt-6-luna` with no guidance
@@ -19,6 +19,14 @@ When the check of what the review read fails, `lets-go` SHALL record no findings
 #### Scenario: No fresh session can run
 - **WHEN** `lets delegate step run --for review-plan` exits 3
 - **THEN** `lets-go` runs the reviewer's prompt in a read-only subagent, compares `git status --porcelain` before and after, and runs no `lets delegate step read` for it
+
+#### Scenario: No model is listed
+- **WHEN** `lets delegate step instructions --for review-plan` prints empty `options`
+- **THEN** `lets-go` runs no `lets delegate step run --for review-plan`, and runs the reviewer's prompt in a read-only subagent that the guidance does not rule out
+
+#### Scenario: A question in a story run's child
+- **WHEN** a story run's child reaches review plan, and the guidance rules out every model that `lets delegate step instructions --for review-plan` lists
+- **THEN** the child asks no one, runs no reviewer, and ends with a `failed` report whose reason starts `stopped: ` and names the question
 
 #### Scenario: A reviewer that failed
 - **WHEN** `lets delegate step run --for review-plan` exits 0 with a `failed` report whose `reason` says the session changed files outside `.workspace/`
@@ -35,7 +43,7 @@ After the reviewer's findings are recorded, `lets-go` SHALL run `lets go records
 2. **`done` maps `plan` to `false`.** The findings wait for the author's answer. `lets-go` SHALL print the reviewer's findings line. It SHALL then run the plan step again, as *Each step runs through lets delegate step* says, with `--for plan`, `--name <name>-plan` and a new plan prompt, and read its report as for any step. After its `done` report passes the check of *A done report is checked against its record*, `lets-go` SHALL print its `Done plan` line, and settle review plan again from that newer output: when `done` maps `review-plan` to `true`, it SHALL go on to build and print no other line for review plan; when it maps it to `false`, it SHALL run the plan reviewer again.
 3. **Otherwise.** The findings did not reach the pull request. `lets-go` SHALL print `Failed review plan: the reviewer's findings are not in the pull request's Plan review section`, and end the walk as for a `failed` step.
 
-A run that starts while findings wait for the author's answer SHALL find plan not done, because `lets go records` says so, and SHALL run the plan step first, as for any row that is not done. A review plan row that this run settled after the author's round SHALL print no `Skipped` line.
+A run that starts while findings wait for the author's answer SHALL find plan not done, because `lets go records` says so, and SHALL run the plan step first, as for any row that is not done. When the plan step ran in this run while `done` mapped `review-plan` to `false`, and the output after that round maps `review-plan` to `true`, the review plan row SHALL print no `Skipped review plan` line, and the walk SHALL go on to build.
 
 #### Scenario: A review with no findings
 - **WHEN** the reviewer found nothing, `lets-go` wrote the **Plan review** section with `- **Verdict:** APPROVE`, and `lets go records lets-go-story` then maps `review-plan` to `true`
@@ -51,7 +59,7 @@ A run that starts while findings wait for the author's answer SHALL find plan no
 
 #### Scenario: A run that stopped before the author's round
 - **WHEN** an earlier run recorded the reviewer's findings and stopped, and the new run's first `lets go records lets-go-story` maps `plan` to `false` while `openspec/changes/lets-go-story/tasks.md` is committed
-- **THEN** the first step the new run runs is plan, and the plan reviewer runs again only when the output after that round maps `review-plan` to `false`
+- **THEN** the first step the new run runs is plan. When the output after that round maps `review-plan` to `true`, the run prints no `Skipped review plan` line and runs build; the plan reviewer runs again only when that output maps `review-plan` to `false`
 
 #### Scenario: Findings that never reached the pull request
 - **WHEN** the reviewer reported findings, and `lets go records lets-go-story` then maps `plan` to `true` and `review-plan` to `false`
@@ -60,7 +68,7 @@ A run that starts while findings wait for the author's answer SHALL find plan no
 ### Requirement: The run prints a line for the plan reviewer
 When the plan reviewer's findings are recorded, `lets-go` SHALL print one of these lines, as *The plan step answers the reviewer's findings before review plan is settled* says:
 
-- With findings: `Done review plan: <date>. <family/model> reviewed <sha>: <n> findings.`, where `<n>` is the number of findings, and the line says `1 finding` when there is one.
+- With findings: `Done review plan: <date>. <family/model> reviewed <sha>: <count> findings.`, where `<count>` is the number of findings, and the line says `1 finding` when there is one.
 - With no findings: `Done review plan: <date>. <family/model> reviewed <sha>: no findings; Plan review: APPROVE.`
 
 `<date>` SHALL be the reviewer report's `date`. After a subagent review, which has no report, it SHALL be the time `lets-go` recorded the findings, in ISO 8601 UTC. `<family/model>` SHALL be the family and model the meta line names. After a subagent review it SHALL be the family the subagent tool identifies, or `subagent` when the tool identifies none. `<sha>` SHALL be the short form of the commit the review read. The author's round prints the `Done plan: <date>. <evidence>` line of any plan round, whose evidence starts with `Plan review: <verdict> for <sha>`. The `Skipped review plan` lines SHALL stay as they are.
@@ -255,7 +263,7 @@ After a `done` report from plan, build or review build, the walk SHALL check the
 - `Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.`
 - `Done shape: <date>. <evidence>`
 - `Done plan: <date>. <evidence>`
-- `Done review plan: <date>. <family/model> reviewed <sha>: <n> findings.`
+- `Done review plan: <date>. <family/model> reviewed <sha>: <count> findings.`
 - `Done review plan: <date>. <family/model> reviewed <sha>: no findings; Plan review: APPROVE.`
 - `Done build: <date>. <evidence>`
 - `Done review build: <date>. <evidence>`

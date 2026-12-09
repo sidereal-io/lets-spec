@@ -37,7 +37,7 @@ It SHALL be `null` when there is no config, no `delegate` key, no entry at that 
 - **THEN** its JSON line has `"guidance":"Use claude/claude-opus-5-5."`
 
 #### Scenario: The review plan step takes the plan guidance
-- **WHEN** the config holds `delegate.plan.guidance` `Prefer claude.` and `delegate.review-plan.guidance` `Prefer gpt.`, and the user runs `lets delegate step instructions --for plan`, as `lets-go` does for the plan round that answers the review plan step's findings
+- **WHEN** the config holds `delegate.plan.guidance` `Prefer claude.` and `delegate.review-plan.guidance` `Prefer gpt.`, and the user runs `lets delegate step instructions --for plan`, as `lets-go` does for the plan round that answers the plan reviewer's findings
 - **THEN** its JSON line has `"for":"plan"` and `"guidance":"Prefer claude."`
 
 #### Scenario: The plan reviewer takes its own guidance

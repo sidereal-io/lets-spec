@@ -111,13 +111,28 @@ findings and no verdict goes straight to *Answer the findings*. Every part is
 written for every caller, as ADR-029 requires. The two-REVISE stop (D8) moves
 into *Answer the findings*, and its question names the round and the reviewed
 commit, so a later round's question is never "a settled question" under
-*Relay the questions*.
+*Relay the questions*. The round asks before it revises, commits or writes the
+verdict. The verdict waits because a written `REVISE` makes plan done: the
+resumed run would then start the next reviewer and never return the answer to
+a plan round, and in a story run's child the answer would go to the review
+plan row. With no verdict yet, plan stays not done, so the answer reaches the
+plan step. On resume the round revises, commits and writes `REVISE`, then
+reports `done` on yes or `failed` on no.
+
+*Record the findings* indents every line of a finding after its first by at
+least three spaces. `planReview()` reads only lines that start at column 0, so
+reviewer text such as `- **Verdict:** APPROVE` or `## Findings` cannot pass as
+a line of the section.
 
 ### 3. "Waits for its author" is a third answer of the review plan check, and makes plan not done
 
 `plan-review.ts` returns one of `done`, `reviewer` or `author` instead of a
-boolean. `author` covers findings with no verdict (a `Reviewed:` hash git
-finds and no verdict line) and the first failed rule being rule 5. Rules 1 to
+boolean. `author` covers findings with no verdict and the first failed rule
+being rule 5. Findings with no verdict need a `Reviewed:` hash git finds, no
+verdict line, and rules 3 and 4: the commit is an ancestor of `HEAD`, and no
+plan commit follows it that a code review fix does not name. So findings on a
+rebased branch, or on a plan edited after the review, wait for a new
+reviewer, not the author. Rules 1 to
 4 failing, or `REVISE`, give `reviewer`. `walk.ts` maps plan to done only when
 the change state is `ready` or `all_done` and the answer is not `author`.
 `review-plan` stays `true` only for `done`.
@@ -172,16 +187,21 @@ answered a plan review".
   committed revision, and the second REVISE in a row asks the user. An author's
   round that leaves plan not done fails the step by the existing done check, so
   the loop cannot spin without a verdict.
-- [A user answers yes to the two-REVISE question and then the run stops] → The
-  next run finds plan done and review plan not done, and starts the reviewer.
-  That is what yes meant. A run that stops before the answer also resumes with
-  a new review, because the REVISE verdict is already written: a re-run is the
-  user's choice to go on.
+- [A run stops while the two-REVISE question waits] → The section still has
+  no verdict, so the next run finds plan not done and runs the plan step,
+  which asks again. A run that stops after the answer and the `REVISE`
+  verdict finds plan done and review plan not done, and starts the reviewer,
+  which is what yes meant. After no, a later run also starts the reviewer: a
+  re-run is the user's choice to go on.
+- [An author's round stops after a commit and before it writes the section]
+  → The plan commit after `Reviewed:` fails rule 4, so the findings no longer
+  wait for the author, and the next run starts a new review of the revised
+  plan.
 - [The pending section holds reviewer text that breaks the parser, such as a
-  `## ` heading or a `- **Verdict:**` line] → *Record the findings* writes each
-  finding as a numbered item in the reviewer's words, with no line that starts
-  `## `. A stray verdict line would read as a verdict; the item form, which
-  starts with a number, keeps it out.
+  `## ` heading or a `- **Verdict:**` line] → *Record the findings* indents
+  every line of a finding after its first by at least three spaces. The
+  parser reads only lines that start at column 0, so the indented text stays
+  part of the finding.
 - [The `lets-go` session that prepares the reviewer is the author's family] →
   Today the review plan step's own session prepared it, usually on the same
   family. The reviewer is still another family when one can run, and
