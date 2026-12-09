@@ -6,7 +6,7 @@ Says how a skill asks `lets delegate` what can run for a delegation before it ru
 ## Requirements
 
 ### Requirement: The instructions command
-`lets delegate step instructions --for <intent>` SHALL ask the resolvers which models they can run now, for every intent `--for` takes: the five steps and `story`. It SHALL print one JSON line on stdout, then exit 0. The line SHALL hold `for` (the intent given), `resolver` and `options` from the resolver that answered, and `guidance`. It SHALL hold no `strategy`. It SHALL start no session.
+`lets delegate step instructions --for <intent>` SHALL ask the resolvers which models they can run now, for every intent `--for` takes: the six steps and `story`. It SHALL print one JSON line on stdout, then exit 0. The line SHALL hold `for` (the intent given), `resolver` and `options` from the resolver that answered, and `guidance`. It SHALL hold no `strategy`. It SHALL start no session.
 
 #### Scenario: A resolver with models
 - **WHEN** the config lists `t3`, which can run `gpt/gpt-6-luna` and `claude`, and the user runs `lets delegate step instructions --for review-build`
@@ -89,6 +89,7 @@ It SHALL NOT check the other guidance keys, nor any key under `delegate` that is
 - `plan`: `plan`, which steers the plan step's session, and the review plan step's own session, which `lets-go` starts with `--for plan`
 - `review-plan`: `review-plan`, which steers the read-only plan reviewer
 - `build`: `build`, which steers the build step's session, and the review build step's own session, which `lets-go` starts with `--for build`
+- `test`: `test`, which steers the test writer's session
 - `review-build`: `review-build`, which steers the read-only code reviewer
 - `story`: `story`, which steers the child `lets-go` session of a story run
 
@@ -146,13 +147,21 @@ It SHALL be `null` when there is no config, no `delegate` key, no entry at that 
 - **WHEN** the config holds `delegate.story.guidance` `Prefer claude.` and `delegate.build.guidance` `Use gpt.`, and the user runs `lets delegate step instructions --for story`
 - **THEN** its JSON line has `"guidance":"Prefer claude."`
 
+#### Scenario: Guidance for the test intent
+- **WHEN** the config holds `delegate.test.guidance` `Prefer gpt.` and `delegate.build.guidance` `Prefer claude.`, and the user runs `lets delegate step instructions --for test`
+- **THEN** its JSON line has `"guidance":"Prefer gpt."`
+
+#### Scenario: Build guidance does not reach the test intent
+- **WHEN** the config holds `delegate.build.guidance` and nothing at `delegate.test`, and the user runs `lets delegate step instructions --for test`
+- **THEN** its JSON line has `"guidance":null`
+
 #### Scenario: Step guidance does not reach the story intent
 - **WHEN** the config holds `delegate.build.guidance` and nothing at `delegate.story`, and the user runs `lets delegate step instructions --for story`
 - **THEN** its JSON line has `"guidance":null`
 
 #### Scenario: The help names the keys
 - **WHEN** the user runs `lets delegate step instructions --help`
-- **THEN** the output names `delegate.shape`, `delegate.plan`, `delegate.review-plan`, `delegate.build`, `delegate.review-build` and `delegate.story`, once each, and does not contain `delegate.<strategy>`
+- **THEN** the output names `delegate.shape`, `delegate.plan`, `delegate.review-plan`, `delegate.build`, `delegate.test`, `delegate.review-build` and `delegate.story`, once each, and does not contain `delegate.<strategy>`
 
 ### Requirement: An old guidance key stops instructions
 When the config in effect holds `delegate.review` or `delegate.step`, present and not null, `lets delegate step instructions` SHALL exit 2, print nothing on stdout, and ask no resolver, whatever intent `--for` gives. Stderr SHALL name the file that holds the key, as *delegate-config*'s *A message names the file the value came from* says. For each old guidance key under it, stderr SHALL name the old key and its new key, as *delegate-config*'s *A version 3 file names each guidance key's new name* lists them. When the entry holds no old guidance key, such as `delegate.step: 42`, stderr SHALL name `delegate.review` or `delegate.step` and say that `lets` no longer reads it.

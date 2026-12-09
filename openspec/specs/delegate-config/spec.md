@@ -6,7 +6,7 @@ Says how `lets delegate` reads the lets config, the user's lets config merged wi
 ## Requirements
 
 ### Requirement: The config file
-The user's lets config SHALL be one YAML document at `$XDG_CONFIG_HOME/lets/config.yaml` when `XDG_CONFIG_HOME` is set and not empty, and at `~/.config/lets/config.yaml` otherwise. The repository's lets config SHALL be one YAML document at `.lets/config.yaml` in the repository root; *The repository's lets config* says how `lets` finds it. Each file SHALL be a mapping that holds `version` `4`. Each MAY hold `delegate`, a mapping of the settings for `lets delegate`. `delegate` MAY hold `resolvers`, the chain: a list of the resolvers to ask, in order. Each entry SHALL be the name of a resolver built into `lets`: `t3`, `cli` or `subagent`. The list MAY be empty. `delegate` MAY hold one guidance key per step: `shape`, `plan`, `review-plan`, `build`, `review-build` and `story`. Only `instructions` reads them; *delegate-instructions* says which session each one steers. The document MAY hold `go`, a mapping of the settings for `lets go`, which only `lets go questions` reads; *go-questions* says what it holds. The document MAY hold `backlog`, which only `lets backlog` reads; *lets-backlog* says what it holds. The config is the two files merged, as *The repository's value wins, leaf by leaf* says. A `delegate` or `delegate.resolvers` that is null SHALL count as absent. Every `lets delegate step` command SHALL ignore any other key, at the top level or under `delegate`, and SHALL print no message about it, except that `instructions` rejects `delegate.review` and `delegate.step`, as *delegate-instructions* says. They SHALL exit 2 with a message that names the file and the bad value in each of these cases:
+The user's lets config SHALL be one YAML document at `$XDG_CONFIG_HOME/lets/config.yaml` when `XDG_CONFIG_HOME` is set and not empty, and at `~/.config/lets/config.yaml` otherwise. The repository's lets config SHALL be one YAML document at `.lets/config.yaml` in the repository root; *The repository's lets config* says how `lets` finds it. Each file SHALL be a mapping that holds `version` `4`. Each MAY hold `delegate`, a mapping of the settings for `lets delegate`. `delegate` MAY hold `resolvers`, the chain: a list of the resolvers to ask, in order. Each entry SHALL be the name of a resolver built into `lets`: `t3`, `cli` or `subagent`. The list MAY be empty. `delegate` MAY hold one guidance key per step: `shape`, `plan`, `review-plan`, `build`, `test`, `review-build` and `story`. Only `instructions` reads them; *delegate-instructions* says which session each one steers. The document MAY hold `go`, a mapping of the settings for `lets go`, which only `lets go questions` reads; *go-questions* says what it holds. The document MAY hold `backlog`, which only `lets backlog` reads; *lets-backlog* says what it holds. The config is the two files merged, as *The repository's value wins, leaf by leaf* says. A `delegate` or `delegate.resolvers` that is null SHALL count as absent. Every `lets delegate step` command SHALL ignore any other key, at the top level or under `delegate`, and SHALL print no message about it, except that `instructions` rejects `delegate.review` and `delegate.step`, as *delegate-instructions* says. They SHALL exit 2 with a message that names the file and the bad value in each of these cases:
 
 - either document is not YAML, or is not a mapping
 - either document's `version` is not the number `4`
@@ -312,11 +312,15 @@ The README's *Set up delegation* section SHALL hold one table with one row for e
 
 #### Scenario: A row per key
 - **WHEN** a reader reads the README's *Set up delegation* section
-- **THEN** the reader finds one table with rows for `delegate.shape`, `delegate.plan`, `delegate.review-plan`, `delegate.build`, `delegate.review-build` and `delegate.story`, and the sentence that guidance only ranks and filters the listed models
+- **THEN** the reader finds one table with rows for `delegate.shape`, `delegate.plan`, `delegate.review-plan`, `delegate.build`, `delegate.test`, `delegate.review-build` and `delegate.story`, and the sentence that guidance only ranks and filters the listed models
 
 #### Scenario: The rows that share a step
 - **WHEN** a reader reads the rows for `delegate.plan` and `delegate.review-plan`
 - **THEN** the row for `delegate.plan` names the plan step's session and the review plan step's session, and the row for `delegate.review-plan` names the read-only plan reviewer, `lets delegate step instructions --for review-plan` and `lets-review-plan`
+
+#### Scenario: The test writer's row
+- **WHEN** a reader reads the row for `delegate.test`
+- **THEN** the row names the test writer's session, `lets delegate step instructions --for test` and `lets-go`, and says that a sensible value is a model family other than the builder's
 
 #### Scenario: The shared rows say one value serves both sessions
 - **WHEN** a reader reads the README's *Set up delegation* section
@@ -342,15 +346,19 @@ The README's *Set up delegation* section SHALL hold one table with one row for e
 - **THEN** the reader finds `delegate.review-plan` and `delegate.plan`, and a link to `../README.md#set-up-delegation`, and does not find `delegate.step.`
 
 ### Requirement: Every session names its intent
-`instructions`, `run` and `start` SHALL require `--for <intent>`. The intent SHALL be one of the five steps, `shape`, `plan`, `review-plan`, `build` or `review-build`, or `story`, which runs a story run, not a step. `review-plan` and `review-build` SHALL start a reviewer, as *delegate-step* says. Without `--for`, or with any other value, they SHALL exit 2, name `--for` on stderr, and ask no resolver.
+`instructions`, `run` and `start` SHALL require `--for <intent>`. The intent SHALL be one of the six steps, `shape`, `plan`, `review-plan`, `build`, `test` or `review-build`, or `story`, which runs a story run, not a step. `review-plan` and `review-build` SHALL start a reviewer, as *delegate-step* says. Without `--for`, or with any other value, they SHALL exit 2, name `--for` on stderr, and ask no resolver.
 
 #### Scenario: No intent
 - **WHEN** the user runs `lets delegate step run --name build-x --prompt-file p.md --effort high --model claude`
 - **THEN** it exits 2, stderr names `--for`, and no resolver is asked
 
 #### Scenario: Each step is an intent
-- **WHEN** the user runs `lets delegate step instructions --for <step>` once for each of `shape`, `plan`, `review-plan`, `build` and `review-build`
+- **WHEN** the user runs `lets delegate step instructions --for <step>` once for each of `shape`, `plan`, `review-plan`, `build`, `test` and `review-build`
 - **THEN** each exits 0, and its JSON line has `"for"` equal to that step
+
+#### Scenario: The test step asks for a session that may write files
+- **WHEN** the config lists `t3`, which runs reviews here but no step, then `subagent`, and the user runs `lets delegate step instructions --for test`
+- **THEN** it exits 0, and its JSON line has `"for":"test"` and `"resolver":"subagent"`
 
 #### Scenario: The story intent
 - **WHEN** the user runs `lets delegate step instructions --for story`
@@ -366,7 +374,7 @@ The README's *Set up delegation* section SHALL hold one table with one row for e
 
 #### Scenario: The help names the story intent and the reviewers
 - **WHEN** the user runs `lets delegate step --help`
-- **THEN** the output names the five steps, says that `story` runs a story run, not a step, and says that `review-plan` and `review-build` start a read-only reviewer
+- **THEN** the output names the six steps, listing `test` after `build` and before `review-build`, says that `story` runs a story run, not a step, and says that `review-plan` and `review-build` start a read-only reviewer
 
 ### Requirement: One command starts every session
 `lets delegate` SHALL have one command group, `step`, with the commands `instructions`, `run`, `start` and `wait`. `lets delegate step run` SHALL start every session `lets delegate` runs: a reviewer for `--for review-plan` and `--for review-build`, and a session that may write files for every other intent. Any other command under `lets delegate`, such as `review` or `handoff`, SHALL be an unknown command: `lets delegate` SHALL exit 2, print nothing on stdout, say on stderr that the command is unknown, and ask no resolver.
