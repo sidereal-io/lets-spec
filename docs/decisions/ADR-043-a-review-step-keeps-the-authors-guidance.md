@@ -37,7 +37,7 @@ Removing the nested session may come back with the test step of epic #370, which
 - Easier: one value of `delegate.plan`, and one of `delegate.build`, serves both sessions that each steers, so a user writes no extra key.
 - Easier: nothing in `lets`, the keys, the `--for` values or the config's `version` changes.
 - Harder: a review step's own session cannot be steered apart from the plan or build step. The value for `delegate.plan` must suit both the session that writes the plan and the one that answers its review, and likewise for `delegate.build`.
-- Harder: the key does not always follow from the command. `--for review-plan` under `lets delegate step` reads `delegate.plan`, while under `lets delegate review` it reads `delegate.review-plan`. The help, the README and the table in `lets` must keep saying so, and a test keeps the README's table in step with the code.
+- Harder: a review step's own session does not take the key named after its step. `lets-go` starts the review plan step's own session with `lets delegate step --for plan`, which reads `delegate.plan`, and the review build step's own session with `--for build`, which reads `delegate.build`. `--for review-plan` and `--for review-build` start the read-only reviewers. The `lets-go` skill, `lets delegate --help`, `docs/resolvers.md` and the README must keep saying so, and a test keeps the README's table in step with the code.
 - Harder: `lets-go` still cannot see the reviewer that a review step's own session starts. It depends on `lets` waiting for that session's awaited background work to read the step's report.
 
 ## Alternatives Considered
