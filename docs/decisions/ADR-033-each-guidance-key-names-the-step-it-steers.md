@@ -10,7 +10,7 @@ description: Architecture decision record (ADR) for naming each guidance key in 
 
 > Supersedes part of [ADR-011](ADR-011-one-config-file-shaped-like-the-commands.md): its rule that each setting sits at the path of the command that reads it no longer holds for guidance. Its one file, its `version` and its one section per command group still hold.
 
-> Partly superseded by [ADR-043](ADR-043-a-review-step-keeps-the-authors-guidance.md): the rule that a review step's own session takes `delegate.plan` or `delegate.build` no longer has an end date, so the *Decision* sentences from "This rule is temporary" on, and the two *Consequences* bullets that start "until", no longer hold. The keys, the `--for` values and the rule itself still hold.
+> Partly superseded by [ADR-043](ADR-043-a-review-step-keeps-the-authors-guidance.md): the rule that a review step's own session takes `delegate.plan` or `delegate.build` no longer has an end date. So the two *Decision* sentences that start "This rule is temporary" and "Epic #352's stories" no longer hold, nor do the end dates "until #354 and #355 ship" and "until then" in the two *Consequences* bullets. The keys, `version: 4` and the rule itself still hold. [ADR-034](ADR-034-one-delegate-command-starts-every-session.md) later changed the `lets delegate` commands and `--for` values that this record describes.
 
 ## Context
 

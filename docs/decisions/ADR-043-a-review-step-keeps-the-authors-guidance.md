@@ -8,7 +8,7 @@ description: Architecture decision record (ADR) for keeping, with no end date, t
 
 # ADR-043: A review step's own session keeps the author's guidance
 
-> Supersedes part of [ADR-033](ADR-033-each-guidance-key-names-the-step-it-steers.md): the *Decision* sentences from "This rule is temporary" on, and the two *Consequences* bullets that start "until #354 and #355 ship" and "until then". Its keys, its `--for` values and the rule that a review step's own session takes `delegate.plan` or `delegate.build` still hold.
+> Supersedes part of [ADR-033](ADR-033-each-guidance-key-names-the-step-it-steers.md): the two *Decision* sentences that start "This rule is temporary" and "Epic #352's stories", and the end dates "until #354 and #355 ship" and "until then" in two of its *Consequences* bullets. Its keys, its `version: 4` and the rule that a review step's own session takes `delegate.plan` or `delegate.build` still hold. [ADR-034](ADR-034-one-delegate-command-starts-every-session.md), not this record, changed its commands and `--for` values.
 
 ## Context
 
