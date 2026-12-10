@@ -1,0 +1,302 @@
+## Context
+
+- `lets-go` walks one step table: `plan`, `review-plan`, `build`,
+  `review-build`. `lets go records <name>` decides each row's done
+  answer and prints its record. The walk reads nothing else
+  (`lets/src/go/records.ts`, `lets/src/go/walk.ts`).
+- Each row runs one fresh session through `lets delegate step run`. The
+  prompt comes from `lets go step-prompt`, which already accepts
+  `--for test` and names the `lets-test` skill (#373). The skill does
+  not exist yet.
+- `lets delegate step run --for build` and `--for test` both add an
+  `## Author` section, so every commit those sessions make carries
+  `Co-Authored-By: <model>` (ADR-044). A model's family is the part
+  before its first `/`, as `lets-review-build` already reads it.
+- The `lets-standard` apply instruction builds in three phases: every
+  task's contracts, then every task's failing tests in one `test:`
+  commit, then the code task by task (#372). It already resumes past
+  contracts and failing tests that are committed.
+- #355 would have split the build into rounds that `lets-go` runs. It
+  was closed, so this change adds the one extra round it needs (D1).
+- `lets-go` and `lets` ship together in one release, so the shape of
+  `lets go records` output can change in step with the skill.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- On `lets-standard`, `lets-go` runs the build's contracts round, then
+  the test step, then the build's code round, each in its own session.
+- A rerun of `lets-go` finds where it stopped from Git and the pull
+  request alone, as for every other row.
+- The test writer comes from another family whenever one can run, and
+  the record says when it did not.
+- Changes planned or built before this ships go on without a new round.
+
+**Non-Goals:**
+
+- `lets-minimal`, the require setting, the check on the builder's
+  commits, and the dispute round. Each is its own story under #370.
+- Any change to what `lets-build` does when someone runs it alone (D10).
+- Tests for behavior the builder adds mid-build.
+
+## Test Seams
+
+- **Primary test seam:** `tests/go/records.test.ts`. It runs
+  `lets go records` in a temporary git repository with a stand-in `gh`
+  and a stand-in `openspec`. The new records, done answers and
+  disagreement rules are all observable there.
+- **Existing seams reused:**
+  - `tests/go/step-prompt.test.ts` for the contracts round's prompt and
+    the help text.
+  - `tests/contracts/texts.test.ts` and its helpers for the fixed lines
+    in `lets-go`, `lets-build`, `lets-test` and the schema's apply
+    instruction.
+  - `tests/contracts/skills.test.ts` and `tests/release/build.test.ts`
+    for shipping `lets-test` in the standard flow only.
+
+## Scrutiny Tier & Blast Radius
+
+- **Tier:** high. The change adds a record format that two sessions
+  write and `lets go records` reads, and it changes the order of
+  `lets-go`'s walk.
+- **Blast radius:** `lets go records` and `lets go step-prompt`; the
+  `lets-go`, `lets-build` and new `lets-test` skills; the `lets-standard`
+  apply instruction; `flows.json`; the README. `lets delegate`, the
+  backlog commands and `lets-minimal` are untouched.
+
+## Decisions
+
+### 1. Two build rows, one `--for` value
+
+Needs an ADR: `lets-go` itself runs the test step between two build
+rounds, rather than the build step starting the test writer (D1).
+
+The step table gets six rows: `plan`, `review-plan`, `build-contracts`,
+`test`, `build`, `review-build` (D2). `build-contracts` and `build` are
+two rounds of the build step. Both run `lets delegate step run --for
+build`, so both read `delegate.build.guidance` and both credit the build
+model. Their session labels differ: `<name>-build-contracts` and
+`<name>-build`. Printed lines name the first round "build contracts".
+
+`lets go step-prompt` accepts `--for build-contracts`. It takes the same
+flags as `build`. Its first line names `build-contracts`, and its
+`## What to run` says to invoke `lets-build` "in its contracts round".
+`build-contracts` is a step-prompt value only. It is not a
+`lets delegate` intent, so no resolver, guidance key or time limit
+changes.
+
+*Alternative:* a new `--for build-contracts` intent in `lets delegate`.
+It would add a guidance key and make the two rounds' models differ by
+configuration, which breaks "the builder's family" as one thing.
+
+### 2. `lets-build` owns the contracts round's rules
+
+Under ADR-029, a step skill owns its rules, so the prompt only names the
+round. `lets-build` gains a section, *The contracts round*, that applies
+only when the prompt says so:
+
+1. Run the apply as usual, but stop after Phase 1.
+2. Commit the contracts in one commit. When Phase 1 changes no file,
+   make that commit empty (`git commit --allow-empty`), with a message
+   that says the specs are the only contracts.
+3. Write the `Contracts:` line of the pull request's **Tests** section
+   (decision 3), and stop with a `done` report.
+
+Each round ends with exactly one commit, so the record is always a
+commit and the Skip line has one form. The empty commit is the price:
+it appears only when a `lets-standard` change has no contract to write.
+
+Without "contracts round" in the prompt, `lets-build` works as today
+(D10).
+
+### 3. The pull request's **Tests** section is the record of both rows
+
+Needs an ADR: the **Tests** section is a record format that two skills
+write and `lets go records` reads.
+
+The contracts round and the test step each write lines of one section
+at the end of the pull request's body:
+
+```markdown
+## Tests
+
+Contracts: <sha>
+Tests: <sha>
+- **Test writer:** <model>
+- **Builder's family:** <family>
+- **Fallback:** <no|yes|unknown>
+```
+
+The contracts round adds the heading and the `Contracts:` line. The test
+step adds the other four lines below it. Each replaces its own lines if
+they are there, and leaves the rest of the body as it was.
+
+`lets go records` reads the section as it reads **Plan review**: the
+lines after the first line `## Tests`, up to the next `## ` line. The
+`build-contracts` record is the commit the `Contracts:` line names. The
+`test` record is the commit the `Tests:` line names. A value that is not
+a hash, or names no commit git finds, gives a `null` record. The section
+reader in `plan-review.ts` becomes shared.
+
+*Alternatives:*
+
+- A commit trailer such as `Lets-Round: contracts`. It keeps the record
+  in Git, but the fallback must be in the pull request anyway (packet),
+  so there would be two records for one step. A future check on the
+  builder's commits also needs the tests commit's hash, which the
+  section names directly.
+- Inferring the rounds from the commit pattern (a `test:` commit after a
+  contracts commit). Today's single build makes the same pattern, so a
+  rerun could not tell the rounds from a build that ran alone.
+
+### 4. Done answers, and what "done" means for older changes
+
+`lets go records` adds two keys to `done`. The order of rules stays:
+
+1. An archive folder: every row is done.
+2. No change folder: no row is done.
+3. Otherwise `build-contracts` is done when the change's schema is
+   `lets-minimal`, the change state is `all_done`, or its record is not
+   `null`. `test` follows the same rule with its own record.
+
+The `all_done` clause keeps a change built before this ships from
+running a contracts round and a test step after its code. The
+`null-record` disagreement never names `build-contracts` or `test`:
+rules 1 and 3 make them done with no record on purpose.
+
+The output's keys become, in order: `plan`, `review-plan`,
+`build-contracts`, `test`, `build`, `review-build`, `done`,
+`disagreements`, `pull-request`. The records:
+
+- `build-contracts`: `commit`, `date`, `pr`, and `authors`, the
+  `Co-Authored-By` values on that commit, in order, without repeats.
+- `test`: `commit`, `date`, `pr`, `writer`, `fallback`, the last two as
+  the section's lines write them, or `null` when a line is missing.
+
+### 5. `lets-go` ranks the test step's models away from the builder
+
+The builder's families are the families of the `authors` that the
+`build-contracts` record lists. For the test step, *Run a step* ranks
+the options: the guidance first, then families outside the builder's,
+then the order the options came in. This matches how `lets-review-build`
+ranks a reviewer. When `authors` is empty, the ranking is as for any
+other step. `lets delegate step run` tries the ranked models in order,
+so the builder's family runs only when no other can (D7).
+
+On the subagent path (exit 3), the step runs in a subagent of
+`lets-go`'s own family. The test writer still records the relation
+honestly (decision 6).
+
+### 6. The test writer records its own family relation
+
+`lets-go` keeps no state, and only the test writer knows which model ran
+it: the `## Author` section names it. So `lets-test` writes the record:
+
+- **Builder's family:** the families of the `Co-Authored-By` values on
+  the contracts commit, or `unknown` when it has none.
+- **Fallback:** `yes` when the writer's family is one of them, `no` when
+  it is not, `unknown` when the builder's family is unknown.
+
+Its `done` report's first evidence line is
+`Tests: <sha> by <model>, fallback: <no|yes|unknown>`, so the `Done test`
+line shows the fallback. The Skip line shows it from the record.
+
+### 7. The new skill, `lets-test`
+
+`skills/lets-test/SKILL.md` runs the test step on `lets-standard`:
+
+1. Find where it is: the branch, the change, a `lets-standard` schema,
+   and a **Tests** section with a `Contracts:` line. Anything else
+   stops with `failed` and says why.
+2. Read only the change's specs, `git show <contracts>`, and the
+   project's existing tests and test helpers (D4). Read no
+   `design.md`, `tasks.md`, `brainstorm.md`, `proposal.md` and no other
+   code.
+3. Write black-box and invariant tests at public boundaries, with at
+   least one for every requirement in the change's specs. Take each
+   expected value from a spec scenario or a worked example.
+4. Run them. Each must fail because its behavior is missing. A test
+   that passes is rewritten. When the behavior already exists, stop
+   with `needs-input`, as the build does today.
+5. Commit them in one `test:` commit with the `## Author` line (D5),
+   or one empty `test:` commit when no requirement has behavior to
+   test. A refused commit hook stops the step, as in the build.
+6. Write the **Tests** section's lines, and report.
+
+It never writes or changes code, contracts, specs or the plan. It ships
+in the standard flow only, because only `lets-standard` runs it.
+
+### 8. The builder's rules for a test writer's tests
+
+These rules go in the `lets-standard` apply instruction, beside the
+Phase 2 and Phase 3 rules they qualify, so they hold whether `lets-go`
+or a person runs the build. They apply when the pull request's
+**Tests** section has a `Tests:` line:
+
+- Skip Phase 2. The test writer's commit holds the change's tests.
+- Never change, delete or weaken one of those tests on the builder's
+  own judgment. The Phase 3 rule that lets the builder fix a mistake in
+  its own test does not cover them.
+- When the builder thinks one is wrong, or finds a requirement with no
+  test, stop with `needs-input`. Name the test or requirement and the
+  spec scenario it reads against (D8).
+- When a resumed build's answer approves a change, make only that
+  change, in its own `test:` commit, and record it under
+  `## Deviations Ledger` (D9).
+
+The glossary says the builder never edits the test writer's tests. D9's
+approved change is made on the user's instruction, not the builder's
+judgment, and the ledger records it. The *Test writer* entry stands.
+
+### 9. Prose and fixed lines in `lets-go`
+
+*The step table* gets the two rows and says that on `lets-standard` the
+build runs in two rounds around the test step. *The step lines* gain:
+
+- `Done build contracts: <date>. <evidence>` and
+  `Done test: <date>. <evidence>`.
+- For `build-contracts`: a line from the record, a fixed line for
+  `lets-minimal`, and a fixed line for a change built before the round
+  existed (done with a `null` record).
+- The same three forms for `test`. Its record line carries `<writer>`
+  and `<fallback>`.
+
+*The change's name* says `<for>` is `build` for build contracts and
+`test` for the test step. *Run a step* adds the ranking of decision 5.
+
+## Risks / Trade-offs
+
+- [A session forgets to write its line in the **Tests** section] →
+  `lets go records` then says the row is not done, so `lets-go` fails
+  the step with "reported done, but `lets go records` says it is not
+  done". The user sees which row and why.
+- [A session edits the pull request body and drops another section] →
+  both skills say to replace only their own lines. Review build still
+  sees the diff of the body in the pull request's history.
+- [Two more sessions per change cost time and tokens] → accepted. The
+  epic chose one test step per change, not one per task.
+- [A test writer's tests miss a requirement, and the builder stops] →
+  the stop names the requirement, so the user can answer "write it",
+  and the resumed build writes it under D9's rule.
+- [An empty commit looks odd in history] → it appears only when a
+  `lets-standard` change has no contract or no behavior to test, and
+  its message says why.
+- [A rebase changes the hashes the section names] → the same is true of
+  **Plan review** today. A rewritten hash gives a `null` record, so the
+  row runs again. Not a new risk.
+
+## Migration & Rollback
+
+- No data migration. `lets go records` reads what is there.
+- A change archived or fully built before this ships: both new rows are
+  done with a `null` record, and `lets-go` prints their fixed lines.
+- A change mid-build when the project moves to this release: its build
+  row is not done and it has no **Tests** section, so `lets-go` runs the
+  contracts round. That round finds the contracts already committed and
+  makes an empty commit, and the test writer then adds tests for the
+  change's requirements. To avoid the extra round, finish the build
+  before bumping the pinned release.
+- Rollback: revert the change. Older releases ignore the **Tests**
+  section, and a change built under this one is still `all_done` to
+  them.
