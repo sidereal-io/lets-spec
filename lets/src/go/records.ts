@@ -5,8 +5,8 @@
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { codeReviewFixes, type PlanReview, planReview, resolveCommit, reviewPlanDone } from './plan-review.ts';
-import { type Exec, exec, failed, oneLine, type Run, runner } from './read.ts';
+import { codeReviewFixes, type PlanReview, planCommits, planPaths, planReview, resolveCommit, reviewPlanDone, tasksTicked } from './plan-review.ts';
+import { type Exec, exec, failed, oneLine, READ_TIMEOUT_MS, type Run, runner } from './read.ts';
 import { disagreements, done, type Facts } from './walk.ts';
 
 const NO_PR = /no pull requests found/i;
@@ -148,6 +148,42 @@ function hasCodeReview(body: string): boolean {
   return body.split(/\r?\n/).some((line) => line.trimEnd() === '## Code review');
 }
 
+// The build-contracts record: the newest commit reachable from HEAD whose
+// trailers hold Lets-Step: build-contracts and whose own tree holds the
+// change's tasks.md, or null when there is none, when it changes the plan
+// itself, tasks.md included, or when a later commit changes the plan
+// (ADR-045). The tree ties the commit to this change, since the trailer
+// names none.
+async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<StepRecord | null> {
+  // --grep only filters, keeping a body line too; %(trailers) decides, and
+  // reads only the trailer block, matching the key in any case as Git does.
+  // The unit separator splits two trailers of one commit; a value is never
+  // split on a comma.
+  const format = `%H%x00%h%x00%as%x00%(trailers:key=${STEP_TRAILER_KEY},valueonly,unfold,separator=%x1F)`;
+  const out = await git('git', ['log', '-i', `--grep=${STEP_TRAILER_KEY}:`, `--format=${format}`, 'HEAD']);
+  const kept = out.split('\n').filter((line) => line !== '').map((line) => line.split('\0'))
+    .filter(([, , , values = '']) => values.split('\x1F').some((value) => value.trim() === CONTRACTS_TRAILER_VALUE));
+  if (kept.length === 0) return null;
+  const tasks = `openspec/changes/${name}/tasks.md`;
+  const input = kept.map(([oid]) => `${oid}:${tasks}\n`).join('');
+  const result = await io.execFile('git', ['cat-file', '--batch-check'], { cwd: root, timeoutMs: READ_TIMEOUT_MS, input });
+  if (result.code !== 0) throw failed('git cat-file --batch-check', result);
+  const lines = result.stdout.split('\n').filter((line) => line !== '');
+  if (lines.length !== kept.length) {
+    throw new SpawnError(`git cat-file --batch-check printed ${lines.length} lines for ${kept.length} commits`);
+  }
+  // Only a blob counts: a line <input> missing, or a tree at that path, does not.
+  const index = lines.findIndex((line) => line.split(' ')[1] === 'blob');
+  if (index === -1) return null;
+  const [oid, commit, date] = kept[index];
+  // The contracts round ticks no task, so the tasks.md exception never
+  // applies to its own commit. --root, so a root commit lists its paths too.
+  const own = await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]);
+  if (own !== '') return null;
+  if ((await planCommits(git, name, oid, ticked)).length > 0) return null;
+  return { commit, date };
+}
+
 // The paths of HEAD's tree, among paths, that exist.
 async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
   const out = await git('git', ['ls-tree', '--name-only', '-z', 'HEAD', '--', ...paths]);
@@ -183,9 +219,11 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     // lets-minimal, needs the rules; the walk decides every other case.
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
       && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
+    const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
     const records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
+      'build-contracts': await contractsRecord(deps.io, root, git, name, ticked),
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
@@ -194,7 +232,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
       needsContracts: null,
-      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': false, build: records.build !== null, 'review-build': records['review-build'] !== null },
+      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
     const answers = done(facts);
     const line = { ...records, done: answers, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };

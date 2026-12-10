@@ -100,15 +100,9 @@ export async function reviewPlanDone(git: Exec, run: Run, input: ReviewPlanInput
   if (ancestor.code === 1 && !ancestor.timedOut && !ancestor.signal) return false;
   if (ancestor.code !== 0) throw failed('git merge-base', ancestor);
   // Rule 4: each commit after the review that changes the plan is a fix.
-  const plan = [`openspec/changes/${name}/`, 'docs/decisions/'];
-  const tasks = `openspec/changes/${name}/tasks.md`;
-  const log = async (exclude: boolean) => (await run('git', ['log', '--format=%H', `${oid}..HEAD`, '--', ...plan, ...(exclude ? [`:(exclude)${tasks}`] : [])]))
-    .split('\n').filter((line) => line !== '');
-  // Once a task is ticked, each task's commit ticks tasks.md, and a tick
-  // does not change the plan. The build record is not the test: a planning
-  // commit that edits tasks.md sets it before any task is ticked.
-  const ticked = input.tasksInHead && /^\s*- \[x\] /m.test(await run('git', ['cat-file', 'blob', `HEAD:${tasks}`]));
-  const changed = await log(ticked);
+  const plan = planPaths(name);
+  const ticked = await tasksTicked(run, name, input.tasksInHead);
+  const changed = await planCommits(run, name, oid, ticked);
   const fixes = await Promise.all(review.fixes.map(async (hex) => {
     const fix = await resolveCommit(git, hex);
     return fix !== null && await onlyPlan(git, run, fix, plan) ? fix : null;
@@ -123,8 +117,31 @@ export async function reviewPlanDone(git: Exec, run: Run, input: ReviewPlanInput
   // not by number: the skill numbers fix items by required change, but a
   // section written before it did may number rebuttals by finding.
   if (fixes.length < review.required) return false;
-  const after = new Set(ticked ? await log(false) : changed);
+  const after = new Set(ticked ? await planCommits(run, name, oid, false) : changed);
   return fixes.every((fix) => fix !== null && after.has(fix));
+}
+
+// The folders whose change is a change to the plan of change name.
+export function planPaths(name: string): string[] {
+  return [`openspec/changes/${name}/`, 'docs/decisions/'];
+}
+
+// Whether HEAD's openspec/changes/<name>/tasks.md holds a ticked task. Once
+// one is ticked, each task's commit ticks tasks.md, and a tick does not
+// change the plan. The build record is not the test: a planning commit
+// that edits tasks.md sets it before any task is ticked.
+export async function tasksTicked(run: Run, name: string, tasksInHead: boolean): Promise<boolean> {
+  return tasksInHead && /^\s*- \[x\] /m.test(await run('git', ['cat-file', 'blob', `HEAD:openspec/changes/${name}/tasks.md`]));
+}
+
+// The full hash of each commit in from..HEAD that changes the plan of
+// change name, newest first: a path under planPaths, leaving out tasks.md
+// when ticked. Fixes are not set aside here. Review plan's rule 4 and the
+// build-contracts record both start from this list.
+export async function planCommits(run: Run, name: string, from: string, ticked: boolean): Promise<string[]> {
+  const exclude = ticked ? [`:(exclude)openspec/changes/${name}/tasks.md`] : [];
+  return (await run('git', ['log', '--format=%H', `${from}..HEAD`, '--', ...planPaths(name), ...exclude]))
+    .split('\n').filter((line) => line !== '');
 }
 
 // Whether commit changes only paths under plan. --no-renames, so a move out
