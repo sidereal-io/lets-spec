@@ -28,13 +28,13 @@ The skill SHALL tell the test writer to read only these:
 - the change's delta specs in `openspec/changes/<name>/specs/`, and the main specs they change;
 - the commit that the **Tests** section's `Contracts: ` line names, and the full current text of each file that commit changes;
 - the project's existing tests and test helpers;
-- the change's `.openspec.yaml`, the pull request body, the project's instructions (`AGENTS.md` and `CLAUDE.md`), the project's test-runner configuration, and the glossaries that apply to the change.
+- the change's `.openspec.yaml`, the pull request body, the project's instructions (`AGENTS.md` and `CLAUDE.md`), the project's test-runner configuration, `openspec/config.yaml`, which names the shared glossary, and the glossaries that apply to the change.
 
 It SHALL tell the test writer not to read the change's `design.md`, `tasks.md`, `brainstorm.md` or `proposal.md`, and not to read any other source code.
 
 #### Scenario: The skill names what to read
 - **WHEN** a reader reads `skills/lets-test/SKILL.md`
-- **THEN** it names the change's specs, the commit the `Contracts: ` line names and the full text of each file it changes, the project's existing tests and test helpers, the change's `.openspec.yaml`, the pull request body, `AGENTS.md`, `CLAUDE.md`, the test-runner configuration and the glossaries as the only things to read, and says not to read `design.md`, `tasks.md`, `brainstorm.md` or `proposal.md`
+- **THEN** it names the change's specs, the commit the `Contracts: ` line names and the full text of each file it changes, the project's existing tests and test helpers, the change's `.openspec.yaml`, the pull request body, `AGENTS.md`, `CLAUDE.md`, the test-runner configuration, `openspec/config.yaml` and the glossaries as the only things to read, and says not to read `design.md`, `tasks.md`, `brainstorm.md` or `proposal.md`
 
 #### Scenario: A contracts commit that changes part of a file
 - **WHEN** the contracts commit adds one exported type to `lets/src/go/records.ts`, a file that already holds other code
@@ -60,7 +60,7 @@ The skill SHALL tell the test writer to write black-box and invariant tests at t
 - **THEN** it stops with a `needs-input` report that names the requirement, and commits no test
 
 ### Requirement: The test writer commits its tests in one test commit
-The test writer SHALL commit all its tests in one commit whose message starts `test:`, while they fail. When the prompt has an `## Author` section, the commit's trailer block SHALL hold its `Co-Authored-By` line. When no requirement has behavior a test can check, the test writer SHALL make one empty commit whose message starts `test:` and says so, so the step always ends with one commit. When a commit hook refuses the commit, for example because it runs the tests, the test writer SHALL stop with a `needs-input` report and SHALL never bypass the hook, for example with `--no-verify`.
+The test writer SHALL commit all its tests in one commit whose message starts `test:`, while they fail. When the prompt has an `## Author` section, the commit's trailer block SHALL hold its `Co-Authored-By` line. When no requirement has behavior a test can check, as on a change whose `.openspec.yaml` sets `skip_specs: true` and which so has no delta specs, the test writer SHALL make one empty commit whose message starts `test:` and says so, so the step always ends with one commit. When a commit hook refuses the commit, for example because it runs the tests, the test writer SHALL stop with a `needs-input` report and SHALL never bypass the hook, for example with `--no-verify`.
 
 #### Scenario: The tests are committed
 - **WHEN** the test writer has written failing tests for a change, under a prompt whose `## Author` section names `gpt/gpt-6-luna`
@@ -69,6 +69,10 @@ The test writer SHALL commit all its tests in one commit whose message starts `t
 #### Scenario: Nothing to test
 - **WHEN** every requirement in the change's delta specs is about wording that no test can check
 - **THEN** the test writer makes one empty commit whose message starts `test:` and says that no requirement has behavior to test
+
+#### Scenario: A change with no delta specs
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard` and `skip_specs: true`, and `openspec/changes/<name>/specs/` holds no spec
+- **THEN** the test writer makes one empty commit whose message starts `test:` and says that no requirement has behavior to test, and writes the **Tests** section's four lines
 
 #### Scenario: A hook runs the tests
 - **WHEN** the project's pre-commit hook runs the test suite and refuses the commit of failing tests
@@ -127,7 +131,7 @@ The test step's `done` report SHALL have, as its first evidence line, `Tests: <s
 - **THEN** its report's first evidence line is `Tests: 9c0ffee by gpt/gpt-6-luna, fallback: no`
 
 ### Requirement: lets-test ships in the standard flow only
-`flows.json` SHALL list `lets-test` in the standard flow's skills and not in the minimal flow's. The README's table of step skills SHALL have a `lets-test` row that says it writes a change's failing tests from its specs and contracts, before the code, on `lets-standard`. The sentence before that table SHALL say that five step skills do one step each. In the README's table of flows, the `standard` column's *Skills it adds* cell SHALL name `lets-test`, and its *Building* cell SHALL say that a test writer writes the failing tests between the contracts and the code. In the `standard` flow's table of stages, the apply row SHALL say the same.
+`flows.json` SHALL list `lets-test` in the standard flow's skills and not in the minimal flow's. The README's table of step skills SHALL have a `lets-test` row that says it writes a change's failing tests from its specs and contracts, before the code, on `lets-standard`. The README's *What is this thing?* section SHALL say that five step skills do one step each, where it now says four. In the README's table of flows, the `standard` column's *Skills it adds* cell SHALL name `lets-test`, and its *Building* cell SHALL say that a test writer writes the failing tests between the contracts and the code. In the `standard` flow's table of stages, the apply row SHALL say the same.
 
 #### Scenario: The standard release
 - **WHEN** the release for the standard flow is built
@@ -135,7 +139,7 @@ The test step's `done` report SHALL have, as its first evidence line, `Tests: <s
 
 #### Scenario: The README names five step skills
 - **WHEN** a reader reads the README
-- **THEN** it says five step skills do one step each, its table of step skills has a `lets-test` row, and the `standard` column of its table of flows names `lets-test`
+- **THEN** its *What is this thing?* section says five step skills do one step each, its table of step skills has a `lets-test` row, and the `standard` column of its table of flows names `lets-test`
 
 #### Scenario: The minimal release
 - **WHEN** the release for the minimal flow is built

@@ -60,13 +60,17 @@ The skills that write the **Tests** section SHALL hold each line start that `let
 
 - `skills/lets-build/SKILL.md`: `## Tests`, `Contracts: ` and `- **Held deviation:** `, and the four line starts its contracts round removes;
 - `skills/lets-test/SKILL.md`: `## Tests`, `Contracts: `, `Tests: `, `- **Test writer:** `, `- **Builder's family:** ` and `- **Fallback:** `;
-- the apply instruction of `schemas/lets-standard/schema.yaml`: `Tests: `.
+- the apply instruction of `schemas/lets-standard/schema.yaml`: `Tests: ` and `- **Held deviation:** `.
 
-A contract test, `tests/contracts/test-step-lines.test.ts`, SHALL check each of these against the strings the command's code reads, so that a change on one side alone fails a test.
+A contract test, `tests/contracts/test-step-lines.test.ts`, SHALL check each of these, so that a change on one side alone fails a test: each line start the command reads against the string its code reads, and `- **Held deviation:** `, which `lets-build` writes and the apply instruction reads, in both files.
 
 #### Scenario: The skills hold the lines
 - **WHEN** the contract test reads `skills/lets-build/SKILL.md`, `skills/lets-test/SKILL.md` and `schemas/lets-standard/schema.yaml`
 - **THEN** each holds every line start this requirement lists for it
+
+#### Scenario: A renamed held deviation
+- **WHEN** an edit changes `- **Held deviation:** ` in `skills/lets-build/SKILL.md` to `- **Held note:** `, and leaves the apply instruction as it is
+- **THEN** `tests/contracts/test-step-lines.test.ts` fails, and names `skills/lets-build/SKILL.md` and `- **Held deviation:** `
 
 #### Scenario: A renamed line
 - **WHEN** an edit changes `- **Test writer:** ` in `skills/lets-test/SKILL.md` to `- **Writer:** `, and leaves the command's code as it is
@@ -117,7 +121,7 @@ The `done` key SHALL hold an object with the keys `plan`, `review-plan`, `build-
 
 1. When an archive folder exists, every step SHALL be done.
 2. When `openspec/changes/<name>/` does not exist, no row SHALL be done.
-3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done. Build contracts SHALL be done when the change's schema is `lets-minimal`, when the change state is `all_done`, or when the `build-contracts` record is not `null`, and not done otherwise. Test SHALL be done when the change's schema is `lets-minimal`, when the `test` record is not `null`, or when the change state is `all_done` and the `build-contracts` record is `null`, and not done otherwise. So a contracts round that ticks every task, because every task is a shared-contracts task, still leaves test not done. The change's schema is the one *Review plan's done answer applies Check an earlier review* names.
+3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done. Build contracts SHALL be done when the change's schema is `lets-minimal`, when the change state is `all_done`, or when the `build-contracts` record is not `null`, and not done otherwise. Test SHALL be done when the change's schema is `lets-minimal`, when the change state is `all_done`, or when the `test` record is not `null`, and not done otherwise. The contracts round ticks no task, as the `contract-first-builds` capability says, so the change state is `all_done` only after the code round. So when a rebase drops the commits the **Tests** section names, both rows stay done once every task is ticked, and are not done before that. The change's schema is the one *Review plan's done answer applies Check an earlier review* names.
 
 Review plan's answer SHALL follow *Review plan's done answer applies Check an earlier review* after rules 1 and 2.
 
@@ -161,9 +165,13 @@ Review plan's answer SHALL follow *Review plan's done answer applies Check an ea
 - **WHEN** the change state is `ready`, and neither the `build-contracts` record nor the `test` record is `null`
 - **THEN** `done` maps `build-contracts` and `test` to `true`, and `build` to `false`
 
-#### Scenario: A contracts round that ticks every task
-- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the change state is `all_done`, the `build-contracts` record is not `null`, and the `test` record is `null`
-- **THEN** `done` maps `build-contracts` and `build` to `true`, and `test` to `false`
+#### Scenario: A rebase after every task is ticked
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the change state is `all_done`, and both the `build-contracts` record and the `test` record are `null` because a rebase left neither named commit an ancestor of `HEAD`
+- **THEN** `done` maps `build-contracts`, `test` and `build` to `true`, and `disagreements` holds no `null-record` entry
+
+#### Scenario: A rebase before the code round
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the change state is `ready`, and both the `build-contracts` record and the `test` record are `null` because a rebase left neither named commit an ancestor of `HEAD`
+- **THEN** `done` maps `build-contracts`, `test` and `build` to `false`
 
 #### Scenario: A lets-minimal change
 - **WHEN** the change's `.openspec.yaml` says `schema: lets-minimal`, the change state is `ready`, and the pull request has no **Tests** section

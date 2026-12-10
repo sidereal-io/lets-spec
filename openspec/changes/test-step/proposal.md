@@ -12,17 +12,21 @@ change runs that step, as epic #370 asks.
 - **`lets-go` runs a test step on `lets-standard`.** The step table gains
   two rows, `build-contracts` and `test`, before `build` (D1, D2). The
   build step now runs twice: once for the contracts only, and once for
-  the code. The test step runs between the two. On `lets-minimal`
-  neither new row runs, and the build runs once, as today (D3).
+  the code. The test step runs between the two. The contracts round
+  ticks no task, so every task is ticked only after the code round
+  (D16). On `lets-minimal` neither new row runs, and the build runs
+  once, as today (D3).
 - **A new skill, `lets-test`, runs the test step** (D6). The test writer
   reads the change's specs, the contracts commit and the files it
   changes, the project's existing tests and test helpers, and what it
   needs to run them: the change's `.openspec.yaml`, the pull request
-  body, the project's instructions and test-runner configuration, and
-  the glossaries. It never reads `design.md`, `tasks.md`,
+  body, the project's instructions and test-runner configuration, the
+  glossaries and `openspec/config.yaml`. It never reads `design.md`, `tasks.md`,
   `brainstorm.md`, `proposal.md` or other source code (D4). It commits
   the change's black-box and invariant tests, failing, in one `test:`
-  commit that credits its model (D5).
+  commit that credits its model (D5). On a change with
+  `skip_specs: true`, which has no delta specs, that commit is empty
+  (D17).
 - **`lets-go` prefers a test writer from another family.** It ranks the
   models of families outside the builder's first. When none of them can
   run, a fresh session of the builder's family writes the tests, and the
@@ -33,13 +37,16 @@ change runs that step, as epic #370 asks.
   pushes its commit before it names it there (D16).
   `lets go records` reads that section, and prints a record and a done
   answer for each new row. A record whose commit is no longer on the
-  branch is `null`, so the row runs again (D13).
+  branch is `null`, so the row runs again, unless every task is
+  already ticked (D13).
 - **The builder never edits the test writer's tests on its own
   judgment.** A builder that thinks one is wrong stops with
   `needs-input`, with no recommendation, so `lets-go` puts the question
   to the user even at `auto` (D8, D12). When the user agrees, the
   resumed build makes only the change the user's answer states, in its
   own `test:` commit, and records it under the Deviations Ledger (D9).
+  An answer that `lets-go` accepted for the user changes no test, and
+  the build stops with `failed` (D12).
 - **`lets-build` run alone is unchanged** (D10). Only a `lets-go` run
   splits the build into its two rounds.
 - The glossary's *Step* entry already names the test step and
@@ -59,16 +66,18 @@ change runs that step, as epic #370 asks.
   with their step lines and Skip lines. The test step's models are
   ranked with families outside the builder's first. The requirements
   that count or list the rows, their lines and their sessions name the
-  new rows too.
+  new rows too, and review plan now leads to build contracts.
 - `go-records`: `lets go records` prints a record and a done answer for
   `build-contracts` and `test`, read from the pull request's **Tests**
   section. Its help names them. A contract test keeps the lines the
-  skills write in step with what the command reads.
+  skills write in step with what the command reads, and checks
+  `lets-go`'s new lines.
 - `go-step-prompt`: `lets go step-prompt` prints the contracts round's
   prompt, and the test step's prompt names the `lets-test` skill it
   already names.
 - `contract-first-builds`: the build's contracts round stops after its
-  contracts, and commits even when it has none. When a test writer
+  contracts, ticks no task, and commits even when it has none. The code
+  round ticks the shared-contracts tasks in its first commit. When a test writer
   wrote the change's tests, the builder skips writing its own and never
   changes them on its own judgment.
 
@@ -83,12 +92,12 @@ change runs that step, as epic #370 asks.
 - **Schema:** the `apply` instruction of
   `schemas/lets-standard/schema.yaml`. `lets-minimal` is unchanged.
 - **Release:** `flows.json` ships `lets-test` in the standard flow only.
-- **Docs:** the README's step-skill count and table, its flow tables and
-  its `lets-go` section; the Risks of design.md and the Consequences of
+- **Docs:** the README's step-skill count in *What is this thing?*, its
+  step-skills table, its flow tables and its `lets-go` section; the Risks of design.md and the Consequences of
   ADR-045 and ADR-046.
 - **Tests:** `tests/go/records.test.ts`, `tests/go/step-prompt.test.ts`,
-  a new `tests/contracts/test-step-lines.test.ts`, and the contract
-  tests that check `lets-go`'s fixed lines and the skills list.
+  a new `tests/contracts/test-step-lines.test.ts`, which also checks
+  `lets-go`'s new lines, and `tests/contracts/skills.test.ts`.
 - **Compatibility:** `lets go records` prints two more keys. A change
   built or archived before this ships counts both new rows as done, so
   its run goes on as before.

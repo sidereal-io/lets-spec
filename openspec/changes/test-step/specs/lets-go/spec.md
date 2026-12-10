@@ -18,12 +18,12 @@ The step table SHALL have a `build-contracts` row and a `test` row, after `revie
 - `Done test: <date>. <evidence>`
 - `Skipped build contracts: the Tests section in pull request #<pr> names the contracts commit <sha>, committed <date>.`
 - `Skipped build contracts: not in the lets-minimal route.`
-- `Skipped build contracts: the pull request records no contracts round, and every task is ticked.`
+- `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.`
 - `Skipped test: the Tests section in pull request #<pr> names the tests commit <sha>, committed <date>, by <writer>; fallback: <fallback>.`
 - `Skipped test: not in the lets-minimal route.`
-- `Skipped test: the pull request records no test step, and every task is ticked.`
+- `Skipped test: no test step on record for this branch, and every task is ticked.`
 
-For a row that was done before this run, `lets-go` SHALL print the row's `not in the lets-minimal route` line when the change's schema is `lets-minimal`. Otherwise, when the row's record is `null`, it SHALL print the row's `records no` line. Otherwise it SHALL fill the first Skip line from the row's record: `<pr>` from its `pr`, `<sha>` from its `commit`, `<date>` from its `date`, and for test `<writer>` from its `writer` and `<fallback>` from its `fallback`. A `writer` or `fallback` that is `null` SHALL print as `unknown`. A `Failed` line SHALL name the row as `build contracts` or `test`. The section of the skill that holds the test row's Skip line SHALL say what `<writer>` and `<fallback>` stand for, the test writer's model and whether it was the fallback, and how they are filled. No other section SHALL use them, so `## Placeholders` has no row for them.
+For a row that was done before this run, `lets-go` SHALL print the row's `not in the lets-minimal route` line when the change's schema is `lets-minimal`. Otherwise, when the row's record is `null`, it SHALL print the row's `on record for this branch` line: the change was built before the round existed, or was rebased after every task was ticked, and either way the code is built. Otherwise it SHALL fill the first Skip line from the row's record: `<pr>` from its `pr`, `<sha>` from its `commit`, `<date>` from its `date`, and for test `<writer>` from its `writer` and `<fallback>` from its `fallback`. A `writer` or `fallback` that is `null` SHALL print as `unknown`. A `Failed` line SHALL name the row as `build contracts` or `test`. The section of the skill that holds the test row's Skip line SHALL say what `<writer>` and `<fallback>` stand for, the test writer's model and whether it was the fallback, and how they are filled. No other section SHALL use them, so `## Placeholders` has no row for them. *Walk the step table*, which says how to fill the other rows' Skip lines, SHALL say that *The step table* says how to fill the build contracts and test lines. `tests/contracts/test-step-lines.test.ts` SHALL check that `skills/lets-go/SKILL.md` holds each of the eight lines above, so that an edit to one fails a test.
 
 #### Scenario: A test step done before this run
 - **WHEN** the `test` record is `{"commit":"9c0ffee","date":"2026-12-10","pr":167,"writer":"gpt/gpt-6-luna","fallback":"no"}`, and `done` maps `test` to `true`
@@ -41,9 +41,21 @@ For a row that was done before this run, `lets-go` SHALL print the row's `not in
 - **WHEN** a reader lists the sections of `skills/lets-go/SKILL.md` and its reference files that use `<writer>` or `<fallback>`
 - **THEN** exactly one section uses them, it says what each stands for before its first use, and `## Placeholders` has no row for either
 
+#### Scenario: The walk points to the step table
+- **WHEN** a reader reads *Walk the step table* in `skills/lets-go/SKILL.md`
+- **THEN** it says that *The step table* says how to fill the build contracts and test Skip lines, and holds neither `<writer>` nor `<fallback>`
+
+#### Scenario: A renamed Skip line
+- **WHEN** an edit changes `Skipped test: not in the lets-minimal route.` in `skills/lets-go/SKILL.md` to `Skipped test: not in this route.`
+- **THEN** `tests/contracts/test-step-lines.test.ts` fails, and names `skills/lets-go/SKILL.md` and the line
+
+#### Scenario: A change rebased after its code round
+- **WHEN** the change says `schema: lets-standard`, every task is ticked, `done` maps `build-contracts` and `test` to `true`, and both records are `null` because a rebase dropped the commits the **Tests** section names
+- **THEN** `lets-go` prints `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.` and `Skipped test: no test step on record for this branch, and every task is ticked.`
+
 #### Scenario: A change built before the test step existed
 - **WHEN** the change says `schema: lets-standard`, `done` maps `build-contracts` and `test` to `true`, and both records are `null`
-- **THEN** `lets-go` prints `Skipped build contracts: the pull request records no contracts round, and every task is ticked.` and `Skipped test: the pull request records no test step, and every task is ticked.`
+- **THEN** `lets-go` prints `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.` and `Skipped test: no test step on record for this branch, and every task is ticked.`
 
 ### Requirement: lets-go ranks the test writer outside the builder's family
 For the test step, *Run a step* SHALL rank the options from `lets delegate step instructions --for test` in this order: the guidance first, then the models whose family is not a builder's family, then the order the options came in. A builder's family SHALL be the family of a value in the `authors` list of the `build-contracts` record, in the latest output of `lets go records <name>`. A model's family SHALL be the part of its name before the first `/`, or the whole name when it holds no `/`. When `authors` is empty, the test step's options SHALL be ranked as for any other step. The guidance SHALL only rank and filter the listed models, as for every step. `lets-go` SHALL pass every ranked option to `lets delegate step run`, the builder's family included, so that a fresh session of the builder's family writes the tests when no other family can run.
@@ -117,6 +129,37 @@ For the test step, *Run a step* SHALL rank the options from `lets delegate step 
 - **WHEN** the walk reaches test for the change `lets-go-story` and finds it not done
 - **THEN** `lets-go` runs `step instructions --for test`, then `step run --for test --name lets-go-story-test`
 
+### Requirement: Review plan runs as a step, or is not in the route
+When the schema is `lets-minimal`, review plan never runs. `lets-go` SHALL print `Skipped review plan: not in the lets-minimal route.` after the plan step is done, and before the build contracts step's line. That line SHALL carry no date. When the schema is not `lets-minimal`, review plan SHALL be a step of its own. It SHALL run as *Each step runs through lets delegate step* says, with `--for plan` and `--name <name>-review-plan`. Its prompt SHALL say to invoke the `lets-review-plan` skill for the change, as *lets go step-prompt prints a walk step's prompt* in the `go-step-prompt` capability says. That skill reviews the plan, or lets its *Check an earlier review* decide, runs its own rounds, and records the review in the pull request description under **Plan review**. When the walk reaches review plan, `lets-go` SHALL take whether it is done from the `review-plan` key of the `done` key that `lets go records <name>` prints. The command applies *Check an earlier review*, as *go-records* says, and `lets-go` SHALL not apply its rules itself. When the answer is `false`, review plan SHALL run, whatever the change's `state`. So a `ready` change with no covering review goes to review plan, not build contracts or build. The answer SHALL come from the command's latest output, so a pull request that a step in this run opened or changed is read after that step. When review plan was done before this run, `lets-go` SHALL print `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, filled from the `review-plan` record, as *A skipped step's line carries its evidence and date* says. `lets-go` SHALL not cut the **Plan review** section out of the body to fill the line, and SHALL not run `git log` for its date. When the review plan step reports `done` in this run, `lets-go` SHALL print `Done review plan: <date>. <evidence>`, with the report's `date` and its `evidence` joined with `; `, as for any other step. The schema that picks the line SHALL be the `schema:` line of the first of these files that exists: the change's `openspec/changes/<name>/.openspec.yaml`, then the archived change's `openspec/changes/archive/<YYYY-MM-DD>-<name>/.openspec.yaml`. When neither exists, it SHALL be the route's schema. So an archived change keeps the schema it was built with, even when the route would now pick another.
+
+#### Scenario: A chore's route
+- **WHEN** the schema is `lets-minimal` and the plan step reports `done`
+- **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.` and goes on to the build contracts row
+
+#### Scenario: A review that ran in this run
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the walk reached review plan with no **Plan review** section in pull request #167, and the review plan step reported `done` with the date `2026-11-05T10:00:00Z` and the evidence `Plan review: APPROVE for 7d16565` and `pull request #167`
+- **THEN** `lets-go` prints `Done review plan: 2026-11-05T10:00:00Z. Plan review: APPROVE for 7d16565; pull request #167` before it runs build contracts
+
+#### Scenario: A schema with a review
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `lets go records lets-go-chore` maps `review-plan` to `true` under `done` and prints the `review-plan` record `{"commit":"7d16565","date":"2026-11-03","pr":167,"verdict":"APPROVE"}`
+- **THEN** `lets-go` prints `Skipped review plan: the Plan review in pull request #167 says APPROVE for 7d16565, committed 2026-11-03.` and runs no review plan step
+
+#### Scenario: A ready change with no review
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `lets go records lets-go-chore` maps `plan` to `true` and `review-plan` to `false` under `done`
+- **THEN** the next step to run is review plan, with `--for plan` and `--name <name>-review-plan`, and build contracts runs only after it reports `done`
+
+#### Scenario: A stale review
+- **WHEN** the **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** APPROVE`, a later commit changed `design.md` that no rebuttal names, and so `lets go records lets-go-chore` maps `review-plan` to `false`
+- **THEN** `lets-go` runs the review plan step, whose `lets-review-plan` runs a new round
+
+#### Scenario: The body is read when the row is reached
+- **WHEN** the plan step reported `done` in this run, and its brainstorm opened the pull request
+- **THEN** `lets-go` takes review plan's answer from the output of `lets go records <name>` that it ran after the plan step's `done` report, not from the output before the walk
+
+#### Scenario: An archived change on lets-minimal
+- **WHEN** `openspec/changes/archive/2026-11-04-lets-go-chore/.openspec.yaml` says `schema: lets-minimal`, the issue's Size has since changed to M so that the route would pick `lets-standard`, and pull request #167's body has no **Plan review** section
+- **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.`, and prints no `Records disagree:` line, because `lets go records lets-go-chore` reports no disagreement
+
 ### Requirement: lets-go walks the step table
 After *Set the question mode*, on the change's branch, `lets-go` SHALL run `lets go records <name>` from the repo root, once, before the walk. It SHALL act on what the command prints, in this order:
 
@@ -152,7 +195,7 @@ Then `lets-go` SHALL walk the step table from the top: plan, review plan, build 
 
 #### Scenario: A built change whose review is missing
 - **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the pull request has no **Tests** section, and `done` maps `plan`, `build-contracts`, `test` and `build` to `true`, and `review-plan` and `review-build` to `false`
-- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, prints `Skipped build contracts: the pull request records no contracts round, and every task is ticked.`, `Skipped test: the pull request records no test step, and every task is ticked.` and `Skipped build: every task is ticked, last task commit <date> (<sha>).` with the `build` record of the output after review plan's `done` report, and runs review build
+- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, prints `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.`, `Skipped test: no test step on record for this branch, and every task is ticked.` and `Skipped build: every task is ticked, last task commit <date> (<sha>).` with the `build` record of the output after review plan's `done` report, and runs review build
 
 #### Scenario: A review round adds a task
 - **WHEN** the output before the walk mapped `build` to `true`, the review plan step ran in this run, and its `REVISE` round added an unticked task to `tasks.md` before its `APPROVE`, so the output after its `done` report maps `build` to `false`
@@ -198,7 +241,7 @@ After a `done` report from any row of the step table, the walk SHALL check the r
 
 #### Scenario: Review plan reports done with no section
 - **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the review plan step reports `done`, and `lets go records lets-go-chore` then maps `review-plan` to `false`
-- **THEN** `lets-go` prints a line that starts `Failed review plan: the step reported done, but`, and runs no build
+- **THEN** `lets-go` prints a line that starts `Failed review plan: the step reported done, but`, and runs no build contracts
 
 #### Scenario: Review build reports done on a draft
 - **WHEN** the review build step reports `done`, and `lets go records lets-go-chore` then prints the entry `{"row":"archive-not-ready","found":"isDraft: true"}`
@@ -256,10 +299,10 @@ The review build step SHALL run the `lets-review-build` skill. When the flow's s
 - `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`
 - `Skipped build contracts: the Tests section in pull request #<pr> names the contracts commit <sha>, committed <date>.`
 - `Skipped build contracts: not in the lets-minimal route.`
-- `Skipped build contracts: the pull request records no contracts round, and every task is ticked.`
+- `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.`
 - `Skipped test: the Tests section in pull request #<pr> names the tests commit <sha>, committed <date>, by <writer>; fallback: <fallback>.`
 - `Skipped test: not in the lets-minimal route.`
-- `Skipped test: the pull request records no test step, and every task is ticked.`
+- `Skipped test: no test step on record for this branch, and every task is ticked.`
 - `Skipped build: every task is ticked, last task commit <date> (<sha>).`
 - `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`
 - `Records disagree:`

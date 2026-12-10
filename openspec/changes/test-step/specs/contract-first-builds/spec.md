@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: The contracts round stops after the contracts
-`skills/lets-build/SKILL.md` SHALL have a section for the contracts round. It SHALL apply only when the step prompt says to invoke `lets-build` in its contracts round. In that round, the build agent SHALL run the apply as usual through Phase 1 only, and SHALL write no test and no task's code. It SHALL commit the contracts in exactly one commit. When Phase 1 changes no file, that commit SHALL be empty, and its message SHALL say that the specs are the only contracts. Without the contracts round in the prompt, `lets-build` SHALL build the change as before: contracts, then failing tests, then the code.
+`skills/lets-build/SKILL.md` SHALL have a section for the contracts round. It SHALL apply only when the step prompt says to invoke `lets-build` in its contracts round. In that round, the build agent SHALL run the apply as usual through Phase 1 only, SHALL write no test and no task's code, and SHALL tick no task, not even a shared-contracts task. It SHALL commit the contracts in exactly one commit. When Phase 1 changes no file, that commit SHALL be empty, and its message SHALL say that the specs are the only contracts. Without the contracts round in the prompt, `lets-build` SHALL build the change as before: contracts, then failing tests, then the code.
 
 #### Scenario: A contracts round with new entry points
 - **WHEN** a build agent runs `lets-build` with a prompt that says to invoke it in its contracts round, and Phase 1 adds two type signatures and a stub
 - **THEN** the round makes exactly one commit, holding those contracts, and adds no test file and no task's code
+
+#### Scenario: The contracts round ticks no task
+- **WHEN** a change's tasks.md holds two shared-contracts tasks and one behavior task, and a build agent runs its contracts round
+- **THEN** the round's commit changes no line of tasks.md, and all three tasks are still unticked
 
 #### Scenario: A contracts round with nothing to write
 - **WHEN** a build agent runs the contracts round on a change whose specs are its only contracts
@@ -16,7 +20,7 @@
 - **THEN** the build agent writes the contracts, then the failing tests, then the code, as before
 
 ### Requirement: The contracts round records its commit
-At the end of the contracts round, the build agent SHALL push the branch, so that the commit it names is on the remote. Then it SHALL make sure the branch's pull request body has a line `## Tests`, adding it at the end of the body when it is missing. The line after it SHALL be `Contracts: <sha>`, the short hash of the round's commit. When a `Contracts: ` line is already in the section, the build agent SHALL replace it, and SHALL remove from the section the four lines a test step writes, those that start `Tests: `, `- **Test writer:** `, `- **Builder's family:** ` and `- **Fallback:** `, because tests written against the old contracts no longer count as the change's tests. When the round holds a `## Deviations Ledger` note from Phase 1, which the apply instruction keeps out of tasks.md until the first Phase 3 commit, it SHALL add the note to the section as a line that starts `- **Held deviation:** `. It SHALL leave every other line of the body as it was. Then it SHALL stop with a `done` report. The build round that writes the code SHALL move each `- **Held deviation:** ` note into `## Deviations Ledger` with its first Phase 3 commit, and then remove the line from the section.
+At the end of the contracts round, the build agent SHALL push the branch, so that the commit it names is on the remote. Then it SHALL make sure the branch's pull request body has a line `## Tests`, adding it at the end of the body when it is missing. The line after it SHALL be `Contracts: <sha>`, the short hash of the round's commit. When a `Contracts: ` line is already in the section, the build agent SHALL replace it, and SHALL remove from the section the four lines a test step writes, those that start `Tests: `, `- **Test writer:** `, `- **Builder's family:** ` and `- **Fallback:** `, because tests written against the old contracts no longer count as the change's tests. When the round holds a `## Deviations Ledger` note from Phase 1, which the apply instruction keeps out of tasks.md until the first Phase 3 commit, it SHALL add the note to the section as a line that starts `- **Held deviation:** `. It SHALL leave every other line of the body as it was. Then it SHALL stop with a `done` report. The build round that writes the code SHALL move each `- **Held deviation:** ` note into `## Deviations Ledger` with its first commit, and then remove the line from the section, as *The builder keeps a test writer's tests* says.
 
 #### Scenario: The first contracts round
 - **WHEN** the contracts round commits `4e1a2b3`, and pull request #167's body has no `## Tests` line
@@ -24,7 +28,7 @@ At the end of the contracts round, the build agent SHALL push the branch, so tha
 
 #### Scenario: A deviation found in the contracts round
 - **WHEN** the contracts round records a small departure from the plan during Phase 1
-- **THEN** it commits no edit to tasks.md for it, the **Tests** section gains a line that starts `- **Held deviation:** ` with the note, and the code round's first Phase 3 commit adds the note under `## Deviations Ledger` and the section no longer holds that line
+- **THEN** it commits no edit to tasks.md for it, the **Tests** section gains a line that starts `- **Held deviation:** ` with the note, and the code round's first commit adds the note under `## Deviations Ledger` and the section no longer holds that line
 
 #### Scenario: A contracts round run again
 - **WHEN** the body's **Tests** section already holds `Contracts: 1111111`, and the round commits `4e1a2b3`
@@ -42,10 +46,11 @@ At the end of the contracts round, the build agent SHALL push the branch, so tha
 The apply instruction of `lets-standard` SHALL say what the build agent does when the branch's pull request body has a **Tests** section with a `Tests: ` line, because a test writer, running the `lets-test` skill, then wrote the change's tests. The instruction SHALL name the `lets-test` skill there.
 
 - It SHALL skip Phase 2: the commit the `Tests: ` line names holds the change's tests.
+- In its first commit, it SHALL tick the shared-contracts tasks, which the contracts round left unticked, and move each `- **Held deviation:** ` note from the **Tests** section into `## Deviations Ledger`, then remove that line from the section. That commit SHALL be its first Phase 3 commit or, when every task is a shared-contracts task, a commit of its own that holds only those edits to tasks.md.
 - It SHALL never change, delete or weaken one of those tests on its own judgment. The Phase 3 rule that lets the build agent fix a mistake in a test it wrote SHALL not cover them.
 - When it thinks one of those tests is wrong, or finds a requirement in the change's specs with no test, it SHALL stop with a `needs-input` report that names the test or the requirement and the spec scenario it reads against. That question SHALL carry no recommendation, so that `lets-go` puts it to the user at either question mode.
 - When a resumed build's answer approves a change to the tests, and the answer does not end with `(lets-go accepted the step's recommendation; the user did not decide)`, it SHALL make only the change the answer states, in a commit of its own whose message starts `test:`, and record it under `## Deviations Ledger` in tasks.md.
-- When the answer ends with that marker, it SHALL change no test, and SHALL stop with a `needs-input` report that asks the question again, with no recommendation.
+- When the answer ends with that marker, it SHALL change no test, and SHALL stop with a `failed` report whose reason names the test and says that `lets-go` accepted a recommendation the question should not have had. It SHALL not ask the question again, because `lets-go` stops when a step asks a settled question again.
 
 The apply instruction of `lets-minimal` SHALL not change.
 
@@ -71,7 +76,15 @@ The apply instruction of `lets-minimal` SHALL not change.
 
 #### Scenario: An answer lets-go accepted for the user
 - **WHEN** a resumed build's answer says to change a test's expected value from 42 to 41, and ends with `(lets-go accepted the step's recommendation; the user did not decide)`
-- **THEN** the apply instruction tells the build agent to change no test, and to stop with a `needs-input` report that asks the question again with no recommendation
+- **THEN** the apply instruction tells the build agent to change no test, and to stop with a `failed` report whose reason names the test and says that `lets-go` accepted a recommendation the question should not have had, and not with a `needs-input` report
+
+#### Scenario: The code round ticks the shared-contracts tasks
+- **WHEN** a build agent builds a `lets-standard` change whose pull request's **Tests** section holds `Tests: 9c0ffee`, with one unticked shared-contracts task and two behavior tasks
+- **THEN** the apply instruction tells it to tick the shared-contracts task in its first Phase 3 commit
+
+#### Scenario: Every task is a shared-contracts task
+- **WHEN** a build agent builds a `lets-standard` change whose pull request's **Tests** section holds `Tests: 9c0ffee` and `- **Held deviation:** 2026-12-10: renamed a type`, and every task is an unticked shared-contracts task
+- **THEN** the apply instruction tells it to make one commit that ticks every task and adds the note under `## Deviations Ledger`, and to remove the `- **Held deviation:** ` line from the section
 
 #### Scenario: The instruction names the test writer's skill
 - **WHEN** a reader reads the apply instruction of `lets-standard`
@@ -98,9 +111,12 @@ A phase that changes no file SHALL make no commit, with two exceptions on
 when Phase 1 changes no file, as *The contracts round stops after the
 contracts* says. When a test writer wrote the change's tests, the build
 makes no Phase 2 commit, as *The builder keeps a test writer's tests*
-says. On `lets-standard`, the
+says. In the contracts round, the contracts commit holds no tick: the
+code round ticks the shared-contracts tasks in its first commit, as
+*The builder keeps a test writer's tests* says. On `lets-standard`, the
 apply instruction SHALL tell the build agent to hold a `## Deviations
-Ledger` note from Phase 1 or Phase 2 until the first Phase 3 commit,
+Ledger` note from Phase 1 or Phase 2 until the first Phase 3 commit, or,
+after a test step, until the code round's first commit,
 because before a task is ticked `lets-go` reads an edit to tasks.md as a
 change to the plan. When the build agent stops before then, it SHALL put the
 held note in what it tells the user.

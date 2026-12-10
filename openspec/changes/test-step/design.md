@@ -49,8 +49,6 @@
 - **Existing seams reused:**
   - `tests/go/step-prompt.test.ts` for the contracts round's prompt and
     the help text.
-  - The contract test of `lets-go`'s fixed lines, for its new `Done`
-    and `Skipped` lines.
   - `tests/contracts/skills.test.ts` and `tests/release/build.test.ts`
     for shipping `lets-test` in the standard flow only. The skills test
     fails when `lets-go` names `lets-test` and the minimal flow leaves it
@@ -60,7 +58,13 @@
   `tests/contracts/review-plan-rule.test.ts`. It checks that
   `lets-build`, `lets-test` and the `lets-standard` apply instruction
   hold each **Tests** line start that `lets go records` reads, so a
-  rename on one side fails a test.
+  rename on one side fails a test. It also checks that the apply
+  instruction holds `- **Held deviation:** `, the line `lets-build`
+  writes and the apply instruction reads, and that
+  `skills/lets-go/SKILL.md` holds the eight new `Done` and `Skipped`
+  lines: no contract test checks `lets-go`'s fixed lines today. It has
+  one test per file, named for the file, so each task in tasks.md runs
+  only its own test with `--test-name-pattern`.
 
 ## Scrutiny Tier & Blast Radius
 
@@ -103,7 +107,8 @@ Under ADR-029, a step skill owns its rules, so the prompt only names the
 round. `lets-build` gains a section, *The contracts round*, that applies
 only when the prompt says so:
 
-1. Run the apply as usual, but stop after Phase 1.
+1. Run the apply as usual, but stop after Phase 1, and tick no task,
+   not even a shared-contracts task.
 2. Commit the contracts in one commit. When Phase 1 changes no file,
    make that commit empty (`git commit --allow-empty`), with a message
    that says the specs are the only contracts.
@@ -118,8 +123,15 @@ tasks.md until the first Phase 3 commit, because before a task is
 ticked `lets-go` reads an edit to tasks.md as a change to the plan. The
 contracts round ends before Phase 3, in a session that ends, so it
 writes such a note into the **Tests** section as a
-`- **Held deviation:** <note>` line. The code round moves it into the
-ledger with its first Phase 3 commit and removes the line.
+`- **Held deviation:** <note>` line.
+
+The code round's first commit ticks the shared-contracts tasks, moves
+each held note into the ledger, and removes its line from the section.
+That commit is its first Phase 3 commit, or a commit of its own when
+every task is a shared-contracts task. Because the contracts round
+ticks no task, every task is ticked only after the code round, so the
+`all_done` state never skips the test step or the code round
+(decision 4).
 
 Each round ends with exactly one commit, so the record is always a
 commit and the Skip line has one form. The empty commit is the price:
@@ -159,7 +171,7 @@ lines after the first line `## Tests`, up to the next `## ` line. The
 a hash, names no commit git finds, or names a commit that is not an
 ancestor of `HEAD` gives a `null` record. Git still finds a commit that
 a rebase or a reset dropped, so the ancestor check is what makes the
-row run again. The `test` record is also `null` when the `build-contracts`
+row run again while some task is unticked (decision 4). The `test` record is also `null` when the `build-contracts`
 record is, or when the contracts commit is not an ancestor of the tests
 commit. The section reader in `plan-review.ts` becomes shared, and so
 does its ancestor check (`git merge-base --is-ancestor`).
@@ -181,17 +193,17 @@ does its ancestor check (`git merge-base --is-ancestor`).
 
 1. An archive folder: every row is done.
 2. No change folder: no row is done.
-3. Otherwise `build-contracts` is done when the change's schema is
-   `lets-minimal`, the change state is `all_done`, or its record is not
-   `null`. `test` is done when the schema is `lets-minimal`, its record
-   is not `null`, or the change state is `all_done` and the
-   `build-contracts` record is `null`.
+3. Otherwise `build-contracts` and `test` are each done when the
+   change's schema is `lets-minimal`, the change state is `all_done`,
+   or the row's record is not `null`.
 
 The `all_done` clause keeps a change built before this ships from
-running a contracts round and a test step after its code. For `test` it
-applies only with no contracts round on record: a contracts round
-ticks the shared-contracts tasks, and when every task is one of those,
-it leaves the change `all_done` before the test step has run. The
+running a contracts round and a test step after its code. It also
+keeps both rows done when a rebase after the code round drops the
+commits they name: the code is built, so a new round would test nothing
+new. It cannot skip a row that still has work: the contracts round
+ticks no task, so the change is `all_done` only after the code round
+(decision 2). The
 `null-record` disagreement never names `build-contracts` or `test`:
 rules 1 and 3 make them done with no record on purpose.
 
@@ -248,7 +260,8 @@ line shows the fallback. The Skip line shows it from the record.
    they change; `git show <contracts>` and the full current text of each
    file it changes; the project's existing tests and test helpers; the
    change's `.openspec.yaml`, the pull request body, `AGENTS.md`,
-   `CLAUDE.md`, the test-runner configuration and the glossaries. The
+   `CLAUDE.md`, the test-runner configuration, the glossaries and
+   `openspec/config.yaml`, which names the shared glossary. The
    checks of step 1 and the test runs of step 4 need the last group.
    Read no `design.md`, `tasks.md`, `brainstorm.md`, `proposal.md` and
    no other source code.
@@ -260,7 +273,8 @@ line shows the fallback. The Skip line shows it from the record.
    with `needs-input`, as the build does today.
 5. Commit them in one `test:` commit with the `## Author` line (D5),
    or one empty `test:` commit when no requirement has behavior to
-   test. A refused commit hook stops the step, as in the build.
+   test, as on a change with `skip_specs: true`, which has no delta
+   specs (D17). A refused commit hook stops the step, as in the build.
 6. Push the branch, write the **Tests** section's lines, and report.
 
 It never writes or changes code, contracts, specs or the plan. It ships
@@ -277,6 +291,8 @@ that schema, so `lets-test` is not required in the minimal flow. They
 apply when the pull request's **Tests** section has a `Tests:` line:
 
 - Skip Phase 2. The test writer's commit holds the change's tests.
+- In the build's first commit, tick the shared-contracts tasks and move
+  each `- **Held deviation:** ` note into the ledger (decision 2).
 - Never change, delete or weaken one of those tests on the builder's
   own judgment. The Phase 3 rule that lets the builder fix a mistake in
   its own test does not cover them.
@@ -289,7 +305,12 @@ apply when the pull request's **Tests** section has a `Tests:` line:
   change, in its own `test:` commit, and record it under
   `## Deviations Ledger` (D9). An answer that ends with "(lets-go
   accepted the step's recommendation; the user did not decide)" is not
-  the user's: change no test, and stop with `needs-input` again (D12).
+  the user's: change no test, and stop with a `failed` report whose
+  reason names the test and says that `lets-go` accepted a
+  recommendation the question should not have had (D12). Asking again
+  would fail too, because `lets-go` stops when a step asks a settled
+  question again. Such an answer appears only when the
+  no-recommendation rule was broken.
 
 The glossary says the builder never edits the test writer's tests. D9's
 approved change is made on the user's instruction, not the builder's
@@ -303,14 +324,18 @@ build runs in two rounds around the test step. *The step lines* gain:
 - `Done build contracts: <date>. <evidence>` and
   `Done test: <date>. <evidence>`.
 - For `build-contracts`: a line from the record, a fixed line for
-  `lets-minimal`, and a fixed line for a change built before the round
-  existed (done with a `null` record).
+  `lets-minimal`, and a fixed line for a row done with a `null` record
+  and every task ticked: a change built before the round existed, or
+  one rebased after its code round.
 - The same three forms for `test`. Its record line carries `<writer>`
   and `<fallback>`.
 
 *The step table* says what `<writer>` and `<fallback>` stand for and
 how they are filled. No other section uses them, so `## Placeholders`
 gets no row for them. Its `<session>` row names the two new steps.
+*Walk the step table*, which says how to fill the other rows' Skip
+lines, points to *The step table* for the build contracts and test
+lines.
 
 *The change's name* says `<for>` is `build` for build contracts and
 `test` for the test step. *Run a step* adds the ranking of decision 5,
@@ -321,10 +346,13 @@ reused worktree starts the new rows with no counted rounds.
 
 The main specs that count or list the rows say so too. The `lets-go`
 delta modifies the finished-run lines, the counts of `Skipped` lines,
-the null-record sentence, the fixed-lines list, `<session>` and the
-guidance keys. The `contract-first-builds` delta modifies "a phase that
-changes no file makes no commit". The README's step-skill count, its
-step-skills table and its flow tables name `lets-test`.
+the null-record sentence, the fixed-lines list, `<session>`, the
+guidance keys, and *Review plan runs as a step, or is not in the route*,
+whose walk now goes on to build contracts. The `contract-first-builds`
+delta modifies "a phase that changes no file makes no commit". The
+README's step-skill count in *What is this thing?*, its step-skills
+table and its flow tables name `lets-test`, and its `lets-go` section
+names the test step.
 
 ## Risks / Trade-offs
 
@@ -349,7 +377,14 @@ step-skills table and its flow tables name `lets-test`.
   its commit is not an ancestor of `HEAD`, the test record is `null`
   when the contracts commit is not an ancestor of the tests commit, and
   a contracts round that replaces its line removes the test step's
-  lines. The row then runs again (D13).
+  lines. The row then runs again while some task is unticked. Once
+  every task is ticked, both rows stay done: the code is built, and
+  their Skip lines say that no round is on record for the branch (D13).
+- [A resumed build gets an answer about a test writer's test that
+  `lets-go` accepted for the user] → the build changes no test and
+  fails, naming the test. That can happen only if the builder gave the
+  question a recommendation, so the failure points at that mistake
+  (D12).
 - [The test writer's `Co-Authored-By` trailer makes its family an
   author family for review build] → accepted (D14). The code review
   covers the tests too, so the test writer is an author. With only two

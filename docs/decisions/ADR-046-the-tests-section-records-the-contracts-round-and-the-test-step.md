@@ -37,7 +37,9 @@ builder's family and whether the test writer is a fallback. Each round
 ends with exactly one commit, empty when it has nothing to write, so
 each line always names a commit. Each session pushes its commit before
 it names it. `lets go records` reads the section, and a row is done
-when its line names a commit that is an ancestor of `HEAD`. The test
+when its line names a commit that is an ancestor of `HEAD`, or when
+every task is ticked. The contracts round ticks no task, so every task
+is ticked only after the code round. The test
 row also needs the contracts commit to be an ancestor of the tests
 commit. A contracts round that replaces its line removes the test
 step's lines, because those tests were written against older
@@ -62,7 +64,10 @@ contracts.
 - Harder: git still finds a commit that a rebase or a reset dropped,
   so `lets go records` must check that each named commit is an ancestor
   of `HEAD`, as **Plan review**'s rule 3 does. A rebase that rewrites
-  the named commits then makes both rows run again.
+  the named commits makes both rows run again only before every task
+  is ticked. After that, both rows stay done, because the code is
+  built, and their Skip lines say that no round is on record for the
+  branch.
 
 ## Alternatives Considered
 
