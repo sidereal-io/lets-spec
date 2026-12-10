@@ -1374,8 +1374,10 @@ describe('help', () => {
   test('lets go records --help names each record, its fields and the exit codes', async (t) => {
     const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
-    for (const text of ['plan', 'review-plan', 'build', 'review-build', 'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
-      assert.ok(result.stdout.includes(text), `${text} in ${result.stdout}`);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    for (const name of ['plan', 'review-plan', 'build-contracts', 'build', 'review-build', 'Lets-Step: build-contracts', 'ADDED', 'MODIFIED', 'REMOVED',
+      'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
+      assert.ok(text.includes(name), `${name} in ${result.stdout}`);
     }
     for (const code of ['0', '2', '4']) assert.match(result.stdout, new RegExp(`^ {2}${code} {2}`, 'm'), `exit code ${code}`);
   });
