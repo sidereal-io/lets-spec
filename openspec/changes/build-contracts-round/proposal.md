@@ -24,7 +24,9 @@ build rounds.
 - The code round is the `build` row. It goes on from the contracts
   commit as the build does today, ticks the shared-contracts tasks in
   its first commit that ticks a task, and copies the contracts commit's
-  notes into the Deviations Ledger there (D2, D12).
+  notes into the Deviations Ledger there (D2, D12). It takes the
+  contracts commit from the `build-contracts` record, and hands off only
+  once (D15).
 - `lets go records` prints a `build-contracts` record and a
   `build-contracts` done answer. The record is the newest commit that
   carries the trailer and whose tree holds the change's `tasks.md`, so
@@ -68,7 +70,7 @@ None.
   `lets/src/go/plan-review.ts` (the plan-change rule becomes shared),
   `lets/src/go/step-prompt.ts`, `lets/src/main.ts` (help).
 - Skills: `skills/lets-go/SKILL.md`, `skills/lets-go/references/epic-run.md`,
-  `skills/lets-build/SKILL.md`.
+  `skills/lets-go/references/story-run.md`, `skills/lets-build/SKILL.md`.
 - Docs: `README.md`, `openspec/glossary.md`, and
   `skills/lets-go/references/terms.md`, which copies the glossary's
   *Build round* entry and the Step entry's new sentence, committed with

@@ -43,15 +43,17 @@ line and whose own tree holds the change's
 tree is what ties the commit to its change: another change's contracts
 commit, merged into the default branch, is reachable from every later
 branch, but its tree holds only its own change's folder. The code round
-of `lets-build` applies the same check before it takes over a contracts
-commit's notes.
+of `lets-build` takes its contracts commit from this record, so it
+applies the same check and the same plan rule.
 
 The record counts only while neither that commit nor a later one
 changes the plan: a path under the change's folder or the decision
 records. For a later commit, ticks in `tasks.md` do not count once a
 task is ticked; these are the same commits that make review plan run
-again. The contracts commit itself ticks no task, so any change it makes
-to those paths, `tasks.md` included, voids it.
+again. A commit that a review names as a fix counts too: it still
+changes the plan the contracts were written for. The contracts commit
+itself ticks no task, so any change it makes to those paths, `tasks.md`
+included, voids it.
 
 ## Consequences
 
@@ -71,9 +73,11 @@ to those paths, `tasks.md` included, voids it.
 - Harder: the record is not visible in the pull request. A reviewer reads
   it in the commit list instead.
 - Harder: the record reads each trailer commit's tree, not only its
-  message. A change name reused after its first change was archived
-  passes the tree check; the archive commit voids that record through
-  the plan rule.
+  message. `lets go records` keeps this to two Git processes: a
+  `git log -i --grep=Lets-Step:` that lists only commits naming the key,
+  and one `git cat-file --batch-check` for all their trees. A change
+  name reused after its first change was archived passes the tree
+  check; the archive commit voids that record through the plan rule.
 
 ## Alternatives Considered
 

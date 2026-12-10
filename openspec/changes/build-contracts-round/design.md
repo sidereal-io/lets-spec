@@ -60,10 +60,19 @@
     flags and the help. It also holds the check that `lets-build` holds
     the prompt's words `in its contracts round`.
   - `tests/go/records.test.ts` also holds the check that `lets-build`
-    holds `Lets-Step: build-contracts`, the trailer the command reads.
-  - The existing contract tests (`tests/contracts/`) cover the edited
-    skills' links, headings, placeholders and fixed lines, as they do
-    today. `tests/contracts/fields.test.ts` reads the new skill text too.
+    holds the trailer the command reads. The test imports the trailer's
+    key and value from `lets/src/go/records.ts`, so a rename on either
+    side fails it.
+  - `tests/go/records.test.ts`'s `help` tests gain the new names that
+    *The help says what each record holds* lists.
+  - Of the contract tests in `tests/contracts/`, `links.test.ts` checks
+    the edited skills' links, the new `#build-round` link included,
+    `terms.test.ts` checks the *Build round* copy in `terms.md`, and
+    `fields.test.ts` reads the new skill text. No contract test checks
+    `lets-go`'s fixed lines, its `## Placeholders` table or which line
+    first mentions a glossary term. Task 4.2's verify command searches
+    for the fixed lines and the `#build-round` link, and review checks
+    the rest.
 
 Name each new test so it starts with what it checks, such as
 `the build-contracts record` or `the build-contracts done answer`, so a
@@ -75,7 +84,8 @@ task can run only its own tests with `--test-name-pattern`.
   `lets-build` skills, on patterns that exist. It adds one record format
   that a skill writes and a command reads, and one row to the walk.
 - **Blast radius:** `lets go records`, `lets go step-prompt` and their
-  help; `skills/lets-go/SKILL.md` and `references/epic-run.md`;
+  help; `skills/lets-go/SKILL.md`, `references/epic-run.md` and
+  `references/story-run.md`;
   `skills/lets-build/SKILL.md`; the README. `lets delegate`, the backlog
   commands and both schemas are untouched. Anything else that parses
   `lets go records` output sees a new key.
@@ -129,28 +139,44 @@ trailers, and whose own tree holds `openspec/changes/<name>/tasks.md`
 Reading:
 
 1. Run
-   `git log --format=%H%x00%h%x00%as%x00%(trailers:key=Lets-Step,valueonly,separator=%x2C) HEAD`
-   with no `--grep`. `%(trailers:key=...)` matches the key in any case,
-   as `git interpret-trailers` does; `--grep=Lets-Step:` would match it
-   case-sensitively and skip a `lets-step:` trailer that the spec
-   counts. `%(trailers)` reads only the trailer block, so a
-   `Lets-Step:` line in the body does not count.
+   `git log -i --grep=Lets-Step: --format=%H%x00%h%x00%as%x00%(trailers:key=Lets-Step,valueonly,separator=%x2C) HEAD`.
+   `-i --grep` keeps only the commits whose message holds `Lets-Step:`
+   in any case, so the output grows with the contracts commits, not
+   with the whole history. It is only a filter: it also keeps a commit
+   whose `Lets-Step:` line is in the body. `%(trailers:key=...)` then
+   decides. It matches the key in any case, as `git interpret-trailers`
+   does, and reads only the trailer block, so a `Lets-Step:` line in
+   the body gives no value.
 2. Walk the lines newest first. Keep a line whose values, split on `,`
-   and trimmed, hold `build-contracts`.
-3. Take the first kept commit whose tree holds the change's task list:
-   `git cat-file -e <full hash>:openspec/changes/<name>/tasks.md` exits
-   0. When none does, the record is `null`.
+   and trimmed, hold `build-contracts`. When none is kept, the record
+   is `null`, and the command runs no step below.
+3. Check every kept commit's tree in one process: run
+   `git cat-file --batch-check` with one line
+   `<full hash>:openspec/changes/<name>/tasks.md` per kept commit on
+   stdin, newest first. Git prints one line per input line, in order:
+   `<oid> blob <size>` when the tree holds the file, and
+   `<input> missing` when it does not, and exits 0 either way. A
+   non-zero exit, a timeout, a signal or a line count that differs from
+   the input is a failed read, and the command exits 4, as for any
+   read that fails. Take the first kept commit whose line is not
+   `missing`. When every line is `missing`, the record is `null`.
+   `records.ts` calls `io.execFile` with its `input` option for this
+   one call, since `exec` and `runner` in `read.ts` pass no stdin.
 4. Void it when the commit itself changes a plan path, `tasks.md`
    included: `git diff-tree -r --no-commit-id --name-only --no-renames -z <full hash> -- openspec/changes/<name>/ docs/decisions/`
    prints a path.
 5. Void it when a later commit changes the plan, with the shared helper
    of decision 3 over `<full hash>..HEAD`.
 
+The trailer's key and value are exported constants of `records.ts`,
+which steps 1 and 2 use and the trailer test imports (decision 5).
+
 Why the tree check: the trailer names no change, so another change's
 contracts commit, merged into the default branch, is reachable from
 every later branch. Without the check, a new branch, or a `skip_specs`
 change, would take that commit as its own record, and `lets-build`'s
-code round would copy its notes. A change's contracts round runs after
+code round, which takes its contracts commit from this record, would
+copy its notes. A change's contracts round runs after
 its plan is committed, so its contracts commit's tree always holds its
 own `tasks.md`. A commit from before this change's plan, on the default
 branch or on the branch a stacked change starts from, never does.
@@ -183,6 +209,14 @@ paths, same `tasks.md` exception once `HEAD` holds a ticked task, same
 `git log` call. Review plan's behavior does not change; its existing
 tests guard that.
 
+The helper returns the list before rule 4 sets the fixes aside, and the
+`build-contracts` record uses that list as it is. A commit that the
+**Plan review** or **Code review** section names as a fix still voids
+the record: a fix that edits design.md or a spec changes the plan that
+the contracts were written for, so the contracts round must run again.
+Review plan alone sets fixes aside, because a fix answers its own
+review.
+
 The contracts commit itself is checked without the `tasks.md`
 exception (decision 2, step 4). The exception is there because each
 task's commit ticks `tasks.md`. The contracts round ticks no task, so
@@ -206,7 +240,9 @@ says no round is on record since the plan last changed, which is true.
 with `git ls-tree -r --name-only -z`, splits the output on NUL as
 `records.ts` does for other path lists, keeps each path that ends
 `/spec.md`, and reads each with `git cat-file blob`. It splits each file
-into lines on `/\r?\n/`, as `plan-review.ts` does. A change needs a
+into lines on `/\r?\n/`, as `plan-review.ts` does, and compares each
+line with its trailing spaces and tabs removed (`trimEnd()`), so a
+heading with a trailing space still counts. A change needs a
 round when one file has an `## ADDED Requirements`, `## MODIFIED Requirements` or
 `## REMOVED Requirements` line followed, before the next `## ` line, by
 a line that starts `### Requirement:` (D6, D8). It reads the files only
@@ -247,19 +283,29 @@ only: the shared-contracts tick in Phase 1, and "a phase that changes no
 file makes no commit". It does not push: the build step does not push
 today, and `lets go records` reads local history.
 
-The *Apply* section gains the code round's hand-off. A contracts commit
-of the change is one whose trailer block holds
-`Lets-Step: build-contracts` and whose tree holds
-`openspec/changes/<name>/tasks.md`, the same check as decision 2 (D14).
-The skill gives the commands: list the trailers with
-`git log --format='%H %(trailers:key=Lets-Step,valueonly,separator=%x2C)' HEAD`,
-and test the tree with
-`git cat-file -e <commit>:openspec/changes/<name>/tasks.md`. When the
-prompt does not say `contracts round` and the branch holds such a
-commit, the agent builds as usual. Its first commit that ticks a task
-also ticks the shared-contracts tasks. When `tasks.md` has a
-`## Deviations Ledger` heading, that commit also copies the newest
-contracts commit's `Deviations Ledger:` lines into it. A `lets-minimal`
+The *Apply* section gains the code round's hand-off (D15). When the
+prompt does not say `contracts round`, the agent runs
+`lets go records <name>` before it builds, and reads the
+`build-contracts` record. The contracts commit of the change is the
+record's `commit`. `lets-build` writes no reading rule of its own: the
+record already applies the tree check (D14) and the plan rule (decision
+3), so a commit of another change, a commit of an archived change with
+the same name, and a commit from before a plan change all give `null`.
+When the command exits non-zero, the agent shows its stderr and stops.
+
+When the record is not `null`, the agent builds as usual. It hands off
+only while `tasks.md` is unchanged since the contracts commit:
+`git diff --quiet <commit> HEAD -- openspec/changes/<name>/tasks.md`
+exits 0. Then its first commit that ticks a task also ticks the
+shared-contracts tasks, and, when `tasks.md` has a
+`## Deviations Ledger` heading, copies the contracts commit's
+`Deviations Ledger:` lines into it. That commit changes `tasks.md`, so
+in a later session the command exits 1, and the agent ticks and copies
+nothing more: a resumed code round never copies the notes twice. A
+`tasks.md` edit after the contracts commit and before any tick voids
+the record, so exit 1 with a record that is not `null` always means
+that a session already handed off. Any other exit is a failed read, and
+the agent shows its stderr and stops. A `lets-minimal`
 `tasks.md` has no such heading, so on `lets-minimal` the notes stay in
 the contracts commit's message, as that schema keeps its notes in commit
 messages. When every pending task is a shared-contracts task, that is a
@@ -267,8 +313,8 @@ commit of its own. The apply instruction's resume rule
 already sends a task whose contracts are committed on to Phase 2, so the
 code round needs nothing else.
 
-Run alone on a branch with no such commit, `lets-build` does what it
-does today (D10). A trailer commit of another change does not count.
+Run alone with a `null` record, `lets-build` does what it does today
+(D10), after the one `lets go records` call.
 
 *Alternative:* have the code round's prompt say `in its code round`.
 `lets go step-prompt` reads no records, so `lets-go` would have to pass a
@@ -283,10 +329,15 @@ after a contracts round gets the same hand-off.
   commit with a `Lets-Step: build-contracts` trailer since the plan last
   changed", and three Skip lines: the record line, and two fixed lines
   for a `null` record, picked by the same output's `build` answer. The
-  intro says that build runs in two build rounds for a change whose
-  delta specs add, change or remove a requirement, that build contracts
-  is a round and not a step, and that `--name` and file names use
-  `build-contracts`.
+  intro says that build runs in two
+  [build rounds](references/terms.md#build-round) for a change whose
+  delta specs add, change or remove a requirement, and that `--name`
+  and file names use `build-contracts`. The overview names the
+  contracts round without the words "build round", so this link is the
+  first mention of *Build round* in `SKILL.md`. The intro does not say again what a
+  build round is, or that it is not a step: `terms.md` holds that, and
+  *lets-go links each glossary term at its first use* forbids repeating
+  it.
 - *The step lines*: `Done build contracts: <date>. <evidence>`, and
   "all six lines" for "all five lines".
 - *Walk the step table*: the Skip line of a row with a `null` record is
@@ -298,6 +349,11 @@ after a contracts round gets the same hand-off.
 - The overview at the top names the contracts round.
 - `references/epic-run.md`, *Start the story run*: also remove
   `<path>/.workspace/lets-go/<name>-build-contracts-rounds.txt`.
+- `references/story-run.md`: the two stop reasons that name a step say
+  "the <step name> session", not "the <step name> step":
+  `stopped: the <step name> session asked a settled question again` and
+  `stopped: the answers match no question the <step name> session asked`.
+  Build contracts has a session but is not a step.
 - README, `lets-go` section: names the two build rounds. The README's
   `tests/` row says `lets go records` tests also check the trailer.
 
@@ -319,10 +375,23 @@ after a contracts round gets the same hand-off.
   archived] → the old contracts commit's tree holds
   `openspec/changes/<name>/tasks.md` too. `lets go records` still voids
   it, because the archive commit after it moves that folder and so
-  changes the plan. `lets-build`'s hand-off checks only the tree, so a
-  code round run by hand could copy the old change's notes. The notes
-  land in the Deviations Ledger, where review build reads them; no
-  record or done answer depends on them.
+  changes the plan. `lets-build` takes its contracts commit from that
+  record (decision 5), so its code round copies no old note, inside
+  `lets-go` or run by hand.
+- [A code round stops after its hand-off commit and a new session
+  resumes it] → `tasks.md` has changed since the contracts commit, so
+  the new session hands off no more and copies no note twice (decision
+  5).
+- [`lets-build` run alone now runs `lets go records`, which calls
+  `gh pr view` and `openspec instructions apply`] → a hand run in a
+  checkout where either fails stops with the command's stderr, where
+  today it would build. Every `lets-spec` project already needs both
+  for its other skills, and the stderr names the failing command.
+- [A repository with many contracts commits makes the record read
+  slow] → `git log -i --grep` lists only commits whose message holds
+  `Lets-Step:`, and one `git cat-file --batch-check` checks all their
+  trees, so the cost is two processes whatever the history's length
+  (decision 2).
 - [A change that only renames requirements still has new behavior] →
   a rename changes no behavior, so no contract is due (D8).
 - [Two sessions per build cost time and tokens] → only for a change that

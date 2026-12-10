@@ -6,7 +6,7 @@ The `build-contracts` record SHALL be the most recent commit reachable from `HEA
 - Its trailers hold `Lets-Step: build-contracts`, as `git interpret-trailers --parse` reads the trailers of the commit's message. So the key matches in any case, as Git matches trailer keys. A line `Lets-Step: build-contracts` in any other part of the message SHALL not count.
 - Its own tree holds `openspec/changes/<name>/tasks.md`. The trailer names no change, so this is what ties the commit to this change. A contracts commit of another change, such as one merged into the default branch before this branch started, SHALL not count.
 
-The record SHALL be `null` when no such commit exists. It SHALL also be `null` when that commit itself changes a path under `openspec/changes/<name>/` or `docs/decisions/`, `tasks.md` included, and when a commit after it reachable from `HEAD` changes the plan. A commit after it changes the plan when it changes a path under `openspec/changes/<name>/` or `docs/decisions/`. Once `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `, a later commit's change to that file SHALL not count: a tick or a Deviations Ledger note is not a change to the plan. These later commits are the ones that rule 4 of *Review plan's done answer applies Check an earlier review* counts. The record holds `commit` and `date`, as every record does.
+The record SHALL be `null` when no such commit exists. It SHALL also be `null` when that commit itself changes a path under `openspec/changes/<name>/` or `docs/decisions/`, `tasks.md` included, and when a commit after it reachable from `HEAD` changes the plan. A commit after it changes the plan when it changes a path under `openspec/changes/<name>/` or `docs/decisions/`. Once `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `, a later commit's change to that file SHALL not count: a tick or a Deviations Ledger note is not a change to the plan. Every such later commit SHALL void the record, a fix commit included: a commit that a fix item of the **Plan review** section or a code review fix of the **Code review** section names still changes the plan that the contracts were written for. So this list is the one that rule 4 of *Review plan's done answer applies Check an earlier review* starts from, before rule 4 sets the fixes aside. When a Git command that the command runs to read this record fails, the command SHALL exit 4, as for any read that fails, and SHALL not treat the failure as a missing commit or file. The record holds `commit` and `date`, as every record does.
 
 #### Scenario: A contracts commit
 - **WHEN** commit `5e1f0aa`, authored 2026-12-11, carries the trailer `Lets-Step: build-contracts` in its message's last paragraph, its tree holds `openspec/changes/lets-go-chore/tasks.md`, and no later commit changes the plan
@@ -56,12 +56,16 @@ The record SHALL be `null` when no such commit exists. It SHALL also be `null` w
 - **WHEN** commit `5e1f0aa` carries the trailer, and a later commit ticks a task and adds a note under `## Deviations Ledger` in `openspec/changes/lets-go-chore/tasks.md`, so that file in `HEAD` holds a line that starts `- [x] `
 - **THEN** the `build-contracts` record's `commit` is `5e1f0aa`
 
+#### Scenario: A plan review fix after the contracts commit
+- **WHEN** commit `5e1f0aa` carries the trailer, a later commit `8d3e2f1` changes `openspec/changes/lets-go-chore/design.md`, and the pull request's **Plan review** section has the fix item `1. Fixed in 8d3e2f1: finding 2, design.md names the seam`
+- **THEN** the `build-contracts` record is `null`
+
 #### Scenario: A second contracts round after the plan changed
 - **WHEN** commit `5e1f0aa` carries the trailer, a later commit changes `openspec/changes/lets-go-chore/design.md`, and a commit after that, `7c2d9b4`, carries the trailer
 - **THEN** the `build-contracts` record's `commit` is `7c2d9b4`
 
 ### Requirement: A change needs a contracts round when its delta specs add, change or remove a requirement
-A change SHALL need a contracts round when the tree of `HEAD` holds a file named `spec.md` at any depth under `openspec/changes/<name>/specs/` that has an `## ADDED Requirements`, `## MODIFIED Requirements` or `## REMOVED Requirements` section holding at least one `### Requirement:` line before the next `## ` line. Any other change SHALL need none: one with no such file, as with `skip_specs: true`, and one whose delta specs only rename requirements. The change's schema SHALL not decide it, so a `lets-minimal` change can need a contracts round. The command SHALL read the delta specs from the tree of `HEAD` with `git`, not from the working tree, and only when the change state is `ready`.
+A change SHALL need a contracts round when the tree of `HEAD` holds a file named `spec.md` at any depth under `openspec/changes/<name>/specs/` that has an `## ADDED Requirements`, `## MODIFIED Requirements` or `## REMOVED Requirements` section holding at least one `### Requirement:` line before the next `## ` line. A heading line SHALL count with its trailing spaces and tabs removed. Any other change SHALL need none: one with no such file, as with `skip_specs: true`, and one whose delta specs only rename requirements. The change's schema SHALL not decide it, so a `lets-minimal` change can need a contracts round. The command SHALL read the delta specs from the tree of `HEAD` with `git`, not from the working tree, and only when the change state is `ready`.
 
 #### Scenario: An added requirement
 - **WHEN** the change state is `ready`, and `HEAD` holds `openspec/changes/lets-go-chore/specs/go-records/spec.md` with an `## ADDED Requirements` section that holds one `### Requirement:` line
@@ -73,6 +77,10 @@ A change SHALL need a contracts round when the tree of `HEAD` holds a file named
 
 #### Scenario: A delta spec at a nested path
 - **WHEN** the change state is `ready`, and `HEAD` holds `openspec/changes/lets-go-chore/specs/identity/user-auth/spec.md` with a `## MODIFIED Requirements` section that holds one `### Requirement:` line
+- **THEN** the change needs a contracts round
+
+#### Scenario: A heading with a trailing space
+- **WHEN** the change state is `ready`, and the change's only delta spec has the line `## ADDED Requirements ` with a trailing space, followed by one `### Requirement:` line
 - **THEN** the change needs a contracts round
 
 #### Scenario: A rename only
