@@ -164,9 +164,10 @@ verify, which review build runs before it archives a change.
 
 ## Test writer
 
-The session that runs the test step. Its model family differs from the
-builder's whenever one can run. It writes tests only, never the code
-they test, and the builder never edits its tests.
+The session that runs the test step. Its model is picked by the test
+step's guidance, `delegate.test.guidance`, like any other step's. It
+writes tests only, never the code they test, and the builder never edits
+its tests.
 
 ## Question mode
 
