@@ -137,7 +137,10 @@ writes such a note into the **Tests** section as a
 
 The code round's first commit that ticks a task ticks the
 shared-contracts tasks, moves each held note into the ledger, and
-removes its line from the section. That commit is its first Phase 3
+removes its line from the section. A resumed code round that finds a
+held line whose note is already in the ledger removes the line: the
+session that moved the note stopped before it edited the pull request
+body. That commit is its first Phase 3
 commit that holds a task's code, or a commit of its own when every task
 is a shared-contracts task. Until then, the code round commits no edit
 to tasks.md. A `test:` commit for a user-approved change to a test
@@ -229,13 +232,15 @@ The output's keys become, in order: `plan`, `review-plan`,
 
 - `build-contracts`: `commit`, `date`, `pr`, and `authors`, the
   `Co-Authored-By` values on that commit that are in the form `lets`
-  writes, in order, without repeats. That form is `<family>` or
-  `<family>/<model>`: no space or other whitespace, and no leading `/`.
-  A harness's trailer, such as `Claude Opus 5.5
-  <noreply@anthropic.com>`, is left out. Otherwise the text before its
-  first `/` would count as a family, here `Claude Opus 5.5
-  <noreply@anthropic.com>` itself, and a Claude test writer could record
-  that it was no fallback.
+  writes, in order, without repeats. That form is what `parseModel` in
+  `lets/src/resolvers/kit/families.ts` accepts: `gpt`, `claude` or
+  `gemini`, alone or followed by `/` and a model id that is not empty
+  and holds no whitespace. `lets go records` calls `parseModel`, so the
+  rule has one home. A harness's trailer, such as `Claude Opus 5.5
+  <noreply@anthropic.com>`, is left out, and so are `alice@example.com`
+  and `claude/`. Otherwise the text before its first `/` would count as
+  a family, and a Claude test writer could record that it was no
+  fallback.
 - `test`: `commit`, `date`, `pr`, `writer`, `fallback`, the last two as
   the section's lines write them, or `null` when a line is missing.
 
@@ -265,10 +270,16 @@ it: the `## Author` section names it. So `lets-test` writes the record:
   the contracts commit that are in the form `lets` writes (decision 4),
   or `unknown` when none is.
 - **Test writer:** the model the `## Author` section names, or `unknown`
-  when the prompt has none. A model name with no `/` is its own family.
+  when the prompt has none. Its family is read the same way as a
+  trailer's: `gemini` alone is the family `gemini`.
 - **Fallback:** `yes` when the writer's family is one of them, `no` when
-  it is not, `unknown` when the builder's family or the writer is
-  unknown.
+  it is not, `unknown` when the builder's family is unknown, or the
+  writer is unknown or not in the form `parseModel` accepts.
+
+The test writer never reads the pull request body (decision 7). It
+writes these lines with a command that saves the body to a file in
+`.workspace/`, edits the lines there and runs `gh pr edit --body-file`,
+and that prints none of the body.
 
 Its `done` report's first evidence line is
 `Tests: <sha> by <model>, fallback: <no|yes|unknown>`, so the `Done test`
@@ -279,31 +290,53 @@ line shows the fallback. The Skip line shows it from the record.
 `skills/lets-test/SKILL.md` runs the test step on `lets-standard`:
 
 1. Find where it is: the branch, the change, a `lets-standard` schema,
-   a **Tests** section with a `Contracts:` line, and a contracts commit
-   that is an ancestor of `HEAD`. Git still finds a commit that a rebase
-   dropped (decision 3), so without the ancestor check the test writer
-   would write tests that `lets go records` then discards. Anything
-   else writes nothing, and stops with `failed` naming the check.
+   and a `build-contracts` record that is not `null` in
+   `lets go records <name>`. That record is `null` when the **Tests**
+   section has no `Contracts:` line, and when its commit is not an
+   ancestor of `HEAD`: git still finds a commit that a rebase dropped
+   (decision 3), so without that check the test writer would write
+   tests that `lets go records` then discards. The record's `commit`
+   field names the contracts commit, so the test writer never reads the
+   pull request body. Anything else writes nothing, and stops with
+   `failed` naming the check.
 2. Read only these (D4): the change's delta specs and the main specs
    they change; `git show <contracts>` and the full current text of each
-   file it changes; the project's existing tests and test helpers; the
-   change's `.openspec.yaml`, the pull request body, `AGENTS.md`,
-   `CLAUDE.md`, the test-runner configuration, the glossaries and
-   `openspec/config.yaml`, which names the shared glossary. The
-   checks of step 1 and the test runs of step 4 need the last group.
-   Read no `design.md`, `tasks.md`, `brainstorm.md`, `proposal.md` and
-   no other source code.
-3. Write black-box and invariant tests at public boundaries, with at
-   least one for every requirement in the change's specs. Take each
-   expected value from a spec scenario or a worked example.
+   file it changes; the public declarations of the boundaries the specs
+   name (exported signatures and types, command usage and help text,
+   schemas, package manifests); the non-code files the specs describe,
+   such as skills, schemas, `flows.json` and the README; the project's
+   existing tests and test helpers; the change's `.openspec.yaml`,
+   `AGENTS.md`, `CLAUDE.md`, the test-runner configuration, the
+   glossaries and `openspec/config.yaml`, which names the shared
+   glossary. The checks of step 1 and the test runs of step 4 need the
+   last group. A black-box test needs the declarations and the non-code
+   files when the contracts commit does not touch them, as after an
+   empty contracts commit, or in this repository, whose contract tests
+   read skills and schemas. Read no pull request body, no `design.md`,
+   `tasks.md`, `brainstorm.md` or `proposal.md`, and no function body
+   of a source file the contracts commit does not change. The body
+   holds the **Plan review** section, which quotes the plan, and may
+   hold the builder's held notes (ADR-045 gives independence as the
+   reason for the step).
+3. Write black-box and invariant tests at public boundaries for the
+   change's new or changed behavior: each ADDED requirement, and each
+   scenario of a MODIFIED requirement that is new or differs from the
+   main spec. A MODIFIED requirement carries its unchanged scenarios,
+   which already pass, so they get no new test. Take each expected
+   value from a spec scenario or a worked example. A requirement about
+   wording that no test can check gets no test; the `test:` commit's
+   message names each such requirement, so the builder does not stop on
+   it (decision 8).
 4. Run them. Each must fail because its behavior is missing. A test
-   that passes is rewritten. When the behavior already exists, stop
-   with `needs-input`, as the build does today.
+   that passes is rewritten. When a new or changed behavior already
+   exists, stop with `needs-input`, as the build does today.
 5. Commit them in one `test:` commit with the `## Author` line (D5),
-   or one empty `test:` commit when no requirement has behavior to
-   test, as on a change with `skip_specs: true`, which has no delta
-   specs (D17). A refused commit hook stops the step, as in the build.
-6. Push the branch, write the **Tests** section's lines, and report.
+   or one empty `test:` commit when no requirement has new or changed
+   behavior to test, as on a change with `skip_specs: true`, which has
+   no delta specs (D17). A refused commit hook stops the step, as in
+   the build.
+6. Push the branch, write the **Tests** section's lines without
+   printing the body (decision 6), and report.
 
 It never writes or changes code, contracts, specs or the plan. It ships
 in the standard flow only, because only `lets-standard` runs it.
@@ -322,11 +355,23 @@ apply when the pull request's **Tests** section has a `Tests:` line:
 - In the build's first commit that ticks a task, tick the
   shared-contracts tasks and move each `- **Held deviation:** ` note
   into the ledger (decision 2). Commit no edit to tasks.md before it.
+  A resumed build removes a held line whose note is already in the
+  ledger.
+- Tick a behavior task when the test writer's tests for the
+  requirements it builds pass after its code, and write the command
+  that ran as the tick's evidence. The planned verify command names
+  test files and test-name patterns the planner chose, but the test
+  writer never reads tasks.md and names its own tests. So the build
+  does not edit the planned command, and it never counts a run that
+  executes no test as a pass: on Node, a `--test-name-pattern` that
+  matches nothing runs zero tests and exits 0.
 - Never change, delete or weaken one of those tests on the builder's
   own judgment. The Phase 3 rule that lets the builder fix a mistake in
   its own test does not cover them.
-- When the builder thinks one is wrong, or finds a requirement with no
-  test, stop with `needs-input`. Name the test or requirement and the
+- When the builder thinks one is wrong, or finds a requirement with
+  new or changed behavior and no test, stop with `needs-input`. A
+  requirement the `test:` commit's message names as wording that no
+  test can check does not count. Name the test or requirement and the
   spec scenario it reads against (D8). Give the question no
   recommendation (D12): at `auto`, `lets-go` answers any question that
   has one, so the builder would approve its own edit.
@@ -368,14 +413,17 @@ build runs in two rounds around the test step. *The step lines* gain:
 
 *The step table* says what `<writer>` and `<fallback>` stand for and
 how they are filled. No other section uses them, so `## Placeholders`
-gets no row for them. Its `<step>` row lists the seven steps,
-`build-contracts` and `test` included; its `<for>` row says `<for>` is
-`test` for the test step and `build` for build contracts; and its
-`<session>` row names the two new steps. The overview names build
-contracts and test among the steps and says that `lets-minimal` skips
-them too. *The step lines* says "seven steps" for "five steps", "the
-other six steps" for "the other four steps", and "all seven lines" for
-"all five lines".
+gets no row for them. Its `<step>` row lists the six steps and the
+build contracts round, as `shape`, `plan`, `review-plan`,
+`build-contracts`, `test`, `build` and `review-build`; its `<for>` row
+says `<for>` is `test` for the test step and `build` for build
+contracts; and its `<session>` row names the two new steps. The
+overview names build contracts and test among the steps and says that
+`lets-minimal` skips them too. *The step table* says "six steps" for
+"five steps" and "the other five steps" for "the other four steps",
+matching the glossary's *Step* entry (D11), and says that build runs in
+two rounds, so a walk prints seven lines. *The step lines* says "all
+seven lines" for "all five lines".
 *Walk the step table*, which says how to fill the other rows' Skip
 lines, points to *The step table* for the build contracts and test
 lines.
@@ -438,10 +486,11 @@ names the test step.
   question a recommendation, so the failure points at that mistake
   (D12).
 - [The test writer's `Co-Authored-By` trailer makes its family an
-  author family for review build] → accepted (D14). The code review
-  covers the tests too, so the test writer is an author. With only two
-  families set up, the code review then cannot be independent, and its
-  report says so. Changing `lets-review-build` is outside this story.
+  author family for review build] → accepted by the user (D14). The
+  code review covers the tests too, so the test writer is an author.
+  With only two families set up, the code review then cannot be
+  independent, and its report says so. Changing `lets-review-build` is
+  outside this story.
 
 ## Migration & Rollback
 

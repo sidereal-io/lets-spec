@@ -50,9 +50,10 @@ At the end of the contracts round, the build agent SHALL push the branch, so tha
 The apply instruction of `lets-standard` SHALL say what the build agent does when the branch's pull request body has a **Tests** section with a `Tests: ` line, because a test writer, running the `lets-test` skill, then wrote the change's tests. The instruction SHALL name the `lets-test` skill there.
 
 - It SHALL skip Phase 2: the commit the `Tests: ` line names holds the change's tests.
-- In its first commit that ticks a task, it SHALL tick the shared-contracts tasks, which the contracts round left unticked, and move each `- **Held deviation:** ` note from the **Tests** section into `## Deviations Ledger`, then remove that line from the section. That commit SHALL be its first Phase 3 commit that holds a task's code or, when every task is a shared-contracts task, a commit of its own that holds only those edits to tasks.md. Until that commit, it SHALL commit no edit to tasks.md, because before a task is ticked `lets-go` reads an edit to tasks.md as a change to the plan.
+- In its first commit that ticks a task, it SHALL tick the shared-contracts tasks, which the contracts round left unticked, and move each `- **Held deviation:** ` note from the **Tests** section into `## Deviations Ledger`, then remove that line from the section. That commit SHALL be its first Phase 3 commit that holds a task's code or, when every task is a shared-contracts task, a commit of its own that holds only those edits to tasks.md. Until that commit, it SHALL commit no edit to tasks.md, because before a task is ticked `lets-go` reads an edit to tasks.md as a change to the plan. When a resumed build finds a `- **Held deviation:** ` line whose note is already under `## Deviations Ledger`, as when the session that moved it stopped before it edited the pull request body, it SHALL remove that line from the section.
+- It SHALL tick a behavior task when the test writer's tests for the requirements that task builds pass after the task's code. It SHALL write the command it ran as the tick's evidence, even when that command differs from the task's planned verify command, and SHALL not edit the planned command. A run that executes no test SHALL never count as a pass, even when it exits 0.
 - It SHALL never change, delete or weaken one of those tests on its own judgment. The Phase 3 rule that lets the build agent fix a mistake in a test it wrote SHALL not cover them.
-- When it thinks one of those tests is wrong, or finds a requirement in the change's specs with no test, it SHALL stop with a `needs-input` report that names the test or the requirement and the spec scenario it reads against. That question SHALL carry no recommendation, so that `lets-go` puts it to the user at either question mode.
+- When it thinks one of those tests is wrong, or finds a requirement in the change's specs with new or changed behavior and no test, it SHALL stop with a `needs-input` report that names the test or the requirement and the spec scenario it reads against. That question SHALL carry no recommendation, so that `lets-go` puts it to the user at either question mode. A requirement that the message of the commit the `Tests: ` line names lists as having no test, because no test can check its wording, SHALL not count as a requirement with no test.
 - When a resumed build's answer approves a change to the tests, and the answer does not end with `(lets-go accepted the step's recommendation; the user did not decide)`, it SHALL make only the change the answer states, in a commit of its own whose message starts `test:`. When a task is already ticked, that commit SHALL record the change under `## Deviations Ledger` in tasks.md. When no task is ticked yet, the commit SHALL change no line of tasks.md, and the build agent SHALL add the note to the **Tests** section as a line that starts `- **Held deviation:** `, for its first commit that ticks a task to move into the ledger.
 - When the answer ends with that marker, it SHALL change no test, and SHALL stop with a `failed` report whose reason names the test and says that `lets-go` accepted a recommendation the question should not have had. It SHALL not ask the question again, because `lets-go` stops when a step asks a settled question again.
 
@@ -69,6 +70,22 @@ The apply instruction of `lets-minimal` SHALL not change.
 #### Scenario: A requirement with no test
 - **WHEN** a build agent finds that a requirement in the change's specs has no test in commit `9c0ffee`
 - **THEN** the apply instruction tells it to stop with a `needs-input` report that names the requirement, and not to write the test itself
+
+#### Scenario: A requirement the test writer listed as wording
+- **WHEN** a requirement in the change's specs has no test in commit `9c0ffee`, and that commit's message names it as a requirement about wording that no test can check
+- **THEN** the apply instruction tells the build agent not to stop for that requirement
+
+#### Scenario: A tick on the test writer's tests
+- **WHEN** a behavior task's planned verify command names `tests/go/walk.test.ts`, the test writer put the tests for the requirement that task builds in `tests/go/rows.test.ts`, and those tests pass after the task's code
+- **THEN** the apply instruction tells the build agent to tick the task with the command it ran on `tests/go/rows.test.ts` as the evidence, and to leave the planned verify command as it is
+
+#### Scenario: A run that executes no test
+- **WHEN** a behavior task's verify command uses a test-name pattern that matches none of the test writer's tests, so it runs no test and exits 0
+- **THEN** the apply instruction tells the build agent that the run is not a pass, and the task stays unticked
+
+#### Scenario: A held line already in the ledger
+- **WHEN** a resumed build finds the **Tests** section's line `- **Held deviation:** 2026-12-10: renamed a type`, and tasks.md's `## Deviations Ledger` already holds that note
+- **THEN** the apply instruction tells the build agent to remove the line from the section, and not to add the note to the ledger again
 
 #### Scenario: The user approves a change
 - **WHEN** a resumed build's answer says to change a test's expected value from 42 to 41, and one task is already ticked
@@ -168,7 +185,10 @@ when the build runs in two rounds on `lets-standard`. Then the contracts
 round SHALL tick no task, as *The contracts round stops after the
 contracts* says, and the code round SHALL tick the shared-contracts tasks
 in its first commit that ticks a task, as *The builder keeps a test
-writer's tests* says. In Phase 3, the skill's last exit criterion, that
+writer's tests* says. In that code round, a behavior task SHALL be
+ticked when the test writer's tests for the requirements it builds
+pass, with the command the build agent ran as the evidence, as the same
+requirement says. In Phase 3, the skill's last exit criterion, that
 the full test suite passes, SHALL allow the failing Phase 2 tests of tasks
 not yet built, and the failing tests of a test writer for tasks not yet
 built; the integration task SHALL run the full suite with every test
@@ -181,6 +201,10 @@ passing.
 #### Scenario: A behavior task's test passes in Phase 3
 - **WHEN** a build agent finishes a behavior task's code in Phase 3 and the task's verify command passes
 - **THEN** the apply instruction tells it to tick the task, with the evidence on the same line
+
+#### Scenario: A behavior task in the code round
+- **WHEN** a build agent finishes a behavior task's code in a `lets-standard` code round, and the test writer's tests for the requirements that task builds pass
+- **THEN** the apply instruction tells it to tick the task, with the command it ran as the evidence on the same line
 
 #### Scenario: A behavior task's test fails in Phase 2
 - **WHEN** a build agent has written a behavior task's test in Phase 2 and the test fails, as it must

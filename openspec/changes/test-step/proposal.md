@@ -18,13 +18,17 @@ change runs that step, as epic #370 asks.
   once, as today (D3).
 - **A new skill, `lets-test`, runs the test step** (D6). The test writer
   reads the change's specs, the contracts commit and the files it
-  changes, the project's existing tests and test helpers, and what it
-  needs to run them: the change's `.openspec.yaml`, the pull request
-  body, the project's instructions and test-runner configuration, the
-  glossaries and `openspec/config.yaml`. It never reads `design.md`, `tasks.md`,
-  `brainstorm.md`, `proposal.md` or other source code (D4). It commits
-  the change's black-box and invariant tests, failing, in one `test:`
-  commit that credits its model (D5). On a change with
+  changes, the public declarations of the boundaries the specs name,
+  the non-code files the specs describe, the project's existing tests
+  and test helpers, and what it needs to run them: the change's
+  `.openspec.yaml`, the project's instructions and test-runner
+  configuration, the glossaries and `openspec/config.yaml`. It never
+  reads the pull request body, `design.md`, `tasks.md`, `brainstorm.md`,
+  `proposal.md` or the function bodies of other source code (D4). It
+  commits failing black-box and invariant tests for the change's new or
+  changed behavior in one `test:` commit that credits its model, and
+  names in its message each requirement about wording that no test can
+  check (D5, D19). On a change with
   `skip_specs: true`, which has no delta specs, that commit is empty
   (D17).
 - **`lets-go` prefers a test writer from another family.** It ranks the
@@ -49,6 +53,9 @@ change runs that step, as epic #370 asks.
   own `test:` commit, and records it under the Deviations Ledger (D9).
   An answer that `lets-go` accepted for the user changes no test, and
   the build stops with `failed` (D12).
+- **The code round ticks a task on the test writer's tests** (D18). It
+  writes the command it ran as the evidence, and never counts a run
+  that executes no test as a pass.
 - **`lets-build` run alone is unchanged** (D10). Only a `lets-go` run
   splits the build into its two rounds.
 - The glossary's *Step* entry already names the test step and
@@ -108,4 +115,4 @@ change runs that step, as epic #370 asks.
   its run goes on as before.
 - **Review build:** the test writer's `Co-Authored-By` trailer makes its
   family an author family, so with only two families set up the code
-  review cannot be independent. This is accepted (D14).
+  review cannot be independent. The user accepts this (D14).
