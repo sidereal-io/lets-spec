@@ -6,7 +6,7 @@ Says what `lets go step-prompt` prints: the prompt for one step of a `lets-go` r
 ## Requirements
 
 ### Requirement: lets go step-prompt prints a walk step's prompt
-`lets go step-prompt --for <step>`, where `<step>` is `plan`, `review-plan`, `build`, `test` or `review-build`, SHALL take `--name <name>`, `--issue <i>`, `--issue-url <issue-url>`, `--schema <schema>`, `--route <route line>` and `--questions <mode>`, each required. `--schema` is the change's schema. It SHALL print the step's prompt on stdout and exit 0. The prompt's first line SHALL be `You run one step of a lets-go run: <step>, for the change <name>.` Its second line SHALL be `Issue: #<i>, <issue-url>. Branch: <name>. Change schema: <schema>. Flow schema: <flow schema>. <route line>`, where `<flow schema>` is the flow's schema, as *The step prompt names the flow's schema* says. Its third line SHALL be ``Key: `<i>` ``: the item's key as `--issue` gives it, alone in a code span, with no `#` in front, so the step can run `lets backlog` commands with it. Its sections SHALL follow in this order: `## What to run`, then `## Stack` when the story is stacked, then `## Writing`, `## Questions` and `## The report`. `## What to run` SHALL hold one sentence, ``Invoke the `<skill>` skill for the change `<name>`, for issue #<i>, and stop where it stops.``, where `<skill>` is `lets-plan` for plan, `lets-review-plan` for review plan, `lets-build` for build, `lets-test` for the test step and `lets-review-build` for review build. The prompt SHALL name no other skill, and no section of a skill.
+`lets go step-prompt --for <step>`, where `<step>` is `plan`, `review-plan`, `build-contracts`, `build`, `test` or `review-build`, SHALL take `--name <name>`, `--issue <i>`, `--issue-url <issue-url>`, `--schema <schema>`, `--route <route line>` and `--questions <mode>`, each required. `--schema` is the change's schema. It SHALL print the step's prompt on stdout and exit 0. The prompt's first line SHALL be `You run one step of a lets-go run: <step>, for the change <name>.` Its second line SHALL be `Issue: #<i>, <issue-url>. Branch: <name>. Change schema: <schema>. Flow schema: <flow schema>. <route line>`, where `<flow schema>` is the flow's schema, as *The step prompt names the flow's schema* says. Its third line SHALL be ``Key: `<i>` ``: the item's key as `--issue` gives it, alone in a code span, with no `#` in front, so the step can run `lets backlog` commands with it. Its sections SHALL follow in this order: `## What to run`, then `## Stack` when the story is stacked, then `## Writing`, `## Questions` and `## The report`. `## What to run` SHALL hold one sentence. For `build-contracts`, the build step's contracts round, it SHALL be ``Invoke the `lets-build` skill for the change `<name>`, for issue #<i>, in its contracts round, and stop where it stops.`` For every other step it SHALL be ``Invoke the `<skill>` skill for the change `<name>`, for issue #<i>, and stop where it stops.``, where `<skill>` is `lets-plan` for plan, `lets-review-plan` for review plan, `lets-build` for build, `lets-test` for the test step and `lets-review-build` for review build. Only the `build-contracts` prompt SHALL hold the words `contracts round`. `build-contracts` is a value of `lets go step-prompt` only: `lets-go` starts the round's session with `lets delegate step run --for build`. The prompt SHALL name no other skill, and no section of a skill.
 
 #### Scenario: The plan prompt
 - **WHEN** the user runs `lets go step-prompt --for plan --name lets-go-chore --issue 149 --issue-url https://github.com/o/r/issues/149 --schema lets-minimal --route "Route: lets-minimal, because #149 is a Chore." --questions auto`, in a repository whose `openspec/config.yaml` says `schema: lets-standard`
@@ -14,7 +14,7 @@ Says what `lets go step-prompt` prints: the prompt for one step of a `lets-go` r
 
 #### Scenario: The build prompt names only lets-build
 - **WHEN** the user runs `lets go step-prompt --for build` for a change on `lets-standard`
-- **THEN** stdout names `lets-build`, and names neither `lets-review-plan` nor `lets-review-build`
+- **THEN** stdout names `lets-build`, names neither `lets-review-plan` nor `lets-review-build`, and does not hold `contracts round`
 
 #### Scenario: The test prompt names only lets-test
 - **WHEN** the user runs `lets go step-prompt --for test --name lets-go-story --issue 152` with the other required flags
@@ -43,6 +43,14 @@ Says what `lets go step-prompt` prints: the prompt for one step of a `lets-go` r
 #### Scenario: A GitHub key
 - **WHEN** the user runs `lets go step-prompt --for review-plan --name lets-go-story --issue 152` with the other required flags
 - **THEN** the third line of stdout is ``Key: `152` ``
+
+#### Scenario: The build contracts prompt
+- **WHEN** the user runs `lets go step-prompt --for build-contracts --name lets-go-story --issue 152` with the other required flags
+- **THEN** it exits 0, the first line of stdout is `You run one step of a lets-go run: build-contracts, for the change lets-go-story.`, `## What to run` holds only ``Invoke the `lets-build` skill for the change `lets-go-story`, for issue #152, in its contracts round, and stop where it stops.``, and stdout names neither `lets-test` nor `lets-review-build`
+
+#### Scenario: A stacked build contracts prompt
+- **WHEN** the user runs `lets go step-prompt --for build-contracts` with the required flags and `--blocker 140 --blocker-branch base-change --blocker-pr 141`
+- **THEN** it exits 0, and the `##` headings of stdout are, in order, `## What to run`, `## Stack`, `## Writing`, `## Questions` and `## The report`
 
 ### Requirement: lets go step-prompt prints the shape prompt for an issue or an idea
 `lets go step-prompt --for shape` SHALL take `--branch <default>` and `--questions <mode>`, each required, and exactly one of `--issue <i>`, with `--issue-url <issue-url>`, or `--idea <idea>`. Its sections SHALL be those of a walk step's prompt, without `## Stack`. Its prompt names no schema and no route line.
@@ -159,7 +167,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 ### Requirement: lets go step-prompt rejects flags that do not fit the step
 `lets go step-prompt` SHALL exit 2, print nothing on stdout, and name the flag or value on stderr, in each of these cases:
 
-- `--for` is missing, or is not `shape`, `plan`, `review-plan`, `build`, `test`, `review-build` or `story`.
+- `--for` is missing, or is not `shape`, `plan`, `review-plan`, `build-contracts`, `build`, `test`, `review-build` or `story`.
 - A flag the step requires is missing.
 - A flag the step does not take is given, such as `--schema` or `--blocker` for shape, `--idea` for plan, or `--parent` for build.
 - For shape, both `--issue` and `--idea` are given, or neither; `--issue` comes without `--issue-url`; or `--searched` comes without `--idea`.
@@ -215,6 +223,14 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - **WHEN** the user runs `lets go step-prompt --for plan` with a `--route` value that holds a line break
 - **THEN** it exits 2, stdout is empty, and stderr names `--route`
 
+#### Scenario: A build contracts prompt without its route
+- **WHEN** the user runs `lets go step-prompt --for build-contracts` without `--route`
+- **THEN** it exits 2, stdout is empty, and stderr names `--route`
+
+#### Scenario: A flag the build contracts prompt does not take
+- **WHEN** the user runs `lets go step-prompt --for build-contracts --parent 370` with the other required flags
+- **THEN** it exits 2, stdout is empty, and stderr names `--parent`
+
 ### Requirement: lets go step-prompt only prints
 `lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, and whether the plain-language reference exists. It SHALL read neither the backlog nor the `lets` config.
 
@@ -227,7 +243,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - **THEN** no stand-in is called
 
 ### Requirement: The step-prompt help names the steps and flags
-`lets go --help` SHALL name `step-prompt`. `lets go step-prompt --help` SHALL name each `--for` value, each flag and which steps take it, say that the prompt goes to stdout and that the command writes no file, and name the exit codes 0 and 2.
+`lets go --help` SHALL name `step-prompt`. `lets go step-prompt --help` SHALL name each `--for` value, each flag and which steps take it, say that `build-contracts` is the build step's contracts round, say that the prompt goes to stdout and that the command writes no file, and name the exit codes 0 and 2.
 
 #### Scenario: The group's help
 - **WHEN** the user runs `lets go --help`
@@ -235,7 +251,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 
 #### Scenario: The command's help
 - **WHEN** the user runs `lets go step-prompt --help`
-- **THEN** the output names `shape`, `plan`, `review-plan`, `build`, `test`, `review-build` and `story`, each of `--name`, `--issue`, `--issue-url`, `--branch`, `--idea`, `--searched`, `--parent`, `--checkout`, `--schema`, `--route`, `--questions`, `--blocker`, `--blocker-branch` and `--blocker-pr`, and the exit codes `0` and `2`
+- **THEN** the output names `shape`, `plan`, `review-plan`, `build-contracts`, `build`, `test`, `review-build`, `story` and `contracts round`, each of `--name`, `--issue`, `--issue-url`, `--branch`, `--idea`, `--searched`, `--parent`, `--checkout`, `--schema`, `--route`, `--questions`, `--blocker`, `--blocker-branch` and `--blocker-pr`, and the exit codes `0` and `2`
 
 ### Requirement: The step prompt names the flow's schema
 The **flow's schema** is the value of the first line of `openspec/config.yaml` that starts with `schema:`, under the repository root that `git rev-parse --show-toplevel` gives from the folder the command runs in. The **change's schema** is the value of `--schema`. For every walk step and for `story`, `lets go step-prompt` SHALL read the flow's schema and print it on the prompt's second line, after `Flow schema:`. When `openspec/config.yaml` does not exist, or holds no line that starts with `schema:`, the command SHALL exit 2, print nothing on stdout, and name `openspec/config.yaml` on stderr. Outside a git repository, it SHALL exit 2, print nothing on stdout, and say on stderr that the folder is not in a git repository. `--for shape` SHALL not read `openspec/config.yaml`.
