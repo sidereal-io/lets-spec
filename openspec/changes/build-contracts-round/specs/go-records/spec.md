@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Build contracts' record is the newest contracts commit since the plan last changed
-The `build-contracts` record SHALL be the most recent commit reachable from `HEAD` whose trailers hold `Lets-Step: build-contracts`, as `git interpret-trailers --parse` reads the trailers of the commit's message. A line `Lets-Step: build-contracts` in any other part of the message SHALL not count. The record SHALL be `null` when no such commit exists. It SHALL also be `null` when a commit after it, reachable from `HEAD`, changes the plan. A commit changes the plan when it changes a path under `openspec/changes/<name>/` or `docs/decisions/`. Once `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `, a change to that file SHALL not count: a tick or a Deviations Ledger note is not a change to the plan. These are the commits that rule 4 of *Review plan's done answer applies Check an earlier review* counts. The record holds `commit` and `date`, as every record does.
+The `build-contracts` record SHALL be the most recent commit reachable from `HEAD` whose trailers hold `Lets-Step: build-contracts`, as `git interpret-trailers --parse` reads the trailers of the commit's message. A line `Lets-Step: build-contracts` in any other part of the message SHALL not count. The record SHALL be `null` when no such commit exists. It SHALL also be `null` when that commit, or a commit after it reachable from `HEAD`, changes the plan. A commit changes the plan when it changes a path under `openspec/changes/<name>/` or `docs/decisions/`. Once `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `, a change to that file SHALL not count: a tick or a Deviations Ledger note is not a change to the plan. These are the commits that rule 4 of *Review plan's done answer applies Check an earlier review* counts. The record holds `commit` and `date`, as every record does.
 
 #### Scenario: A contracts commit
 - **WHEN** commit `5e1f0aa`, authored 2026-12-11, carries the trailer `Lets-Step: build-contracts` in its message's last paragraph, and no later commit changes the plan
@@ -21,6 +21,10 @@ The `build-contracts` record SHALL be the most recent commit reachable from `HEA
 
 #### Scenario: The design changes after the contracts commit
 - **WHEN** commit `5e1f0aa` carries the trailer, and a later commit changes `openspec/changes/lets-go-chore/design.md`
+- **THEN** the `build-contracts` record is `null`
+
+#### Scenario: The contracts commit edits the plan
+- **WHEN** commit `5e1f0aa` carries the trailer and also changes `openspec/changes/lets-go-chore/tasks.md`, and that file in `HEAD` holds no line that starts `- [x] `
 - **THEN** the `build-contracts` record is `null`
 
 #### Scenario: A decision record after the contracts commit
