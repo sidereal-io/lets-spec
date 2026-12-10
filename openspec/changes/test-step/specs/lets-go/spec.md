@@ -57,6 +57,13 @@ For a row that was done before this run, `lets-go` SHALL print the row's `not in
 - **WHEN** the change says `schema: lets-standard`, `done` maps `build-contracts` and `test` to `true`, and both records are `null`
 - **THEN** `lets-go` prints `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.` and `Skipped test: no test step on record for this branch, and every task is ticked.`
 
+### Requirement: The README's lets-go section names build contracts and test
+The README's `lets-go` section, *`lets-go`: one issue in one run*, SHALL name build contracts and test among the steps that `lets-go` runs, each in a fresh session through `lets delegate step run`, in the order the step table gives: plan, review plan, build contracts, test, build and review build. It SHALL say that build contracts, test and review plan run on `lets-standard` only.
+
+#### Scenario: A reader reads the README's lets-go section
+- **WHEN** a reader reads the README's section *`lets-go`: one issue in one run*
+- **THEN** it says that `lets-go` runs plan, review plan, build contracts, test, build and review build, in that order, and that build contracts, test and review plan run on `lets-standard` only
+
 ## MODIFIED Requirements
 
 ### Requirement: Each step runs through lets delegate step

@@ -38,7 +38,8 @@ when its line names a commit that is an ancestor of `HEAD`, or when
 every task is ticked. The contracts round ticks no task, so every task
 is ticked only after the code round. The test
 row also needs the contracts commit to be an ancestor of the tests
-commit. A contracts round that replaces its line removes the test
+commit, and not the same commit: the test step always makes a commit of
+its own. A contracts round that replaces its line removes the test
 step's lines, because those tests were written against older
 contracts, and any deviation note an older round held there.
 

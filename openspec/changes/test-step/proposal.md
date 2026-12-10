@@ -26,7 +26,9 @@ change runs that step, as epic #370 asks.
   reads the pull request body, `design.md`, `tasks.md`, `brainstorm.md`,
   `proposal.md` or the function bodies of other source code (D4). It
   commits failing black-box and invariant tests for the change's new or
-  changed behavior in one `test:` commit that credits its model, and
+  changed behavior, and for the absence of removed behavior, in one
+  `test:` commit that credits its model. In that commit it updates each
+  existing test that asserts the old behavior, and it
   names in its message each requirement about wording that no test can
   check (D5, D19). On a change with
   `skip_specs: true`, which has no delta specs, that commit is empty
@@ -51,6 +53,10 @@ change runs that step, as epic #370 asks.
   own `test:` commit, and records it under the Deviations Ledger (D9).
   An answer that `lets-go` accepted for the user changes no test, and
   the build stops with `failed` (D12).
+- **The builder's rules for a test writer's tests turn on only when
+  `lets go records` prints a `test` record,** not on a `Tests:` line
+  alone (D13). Its requirement-coverage checks skip the requirements
+  the test writer named as wording (D19).
 - **The code round ticks a task on the test writer's tests** (D18). It
   writes the command it ran as the evidence, and never counts a run
   that executes no test as a pass.

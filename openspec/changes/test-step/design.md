@@ -185,8 +185,13 @@ a hash, names no commit git finds, or names a commit that is not an
 ancestor of `HEAD` gives a `null` record. Git still finds a commit that
 a rebase or a reset dropped, so the ancestor check is what makes the
 row run again while some task is unticked (decision 4). The `test` record is also `null` when the `build-contracts`
-record is, or when the contracts commit is not an ancestor of the tests
-commit. The section reader in `plan-review.ts` becomes shared, and so
+record is, when the contracts commit is not an ancestor of the tests
+commit, or when both lines name the same commit, compared by full hash.
+`git merge-base --is-ancestor X X` exits 0, so without that last case a
+`Tests:` line that names the contracts commit would count as a finished
+test step, and the code round would skip Phase 2 with no tests. The test
+step always makes a commit of its own, so a real `Tests:` commit is
+always a strict descendant of the contracts commit. The section reader in `plan-review.ts` becomes shared, and so
 does its ancestor check (`git merge-base --is-ancestor`).
 
 *Alternatives:*
@@ -268,9 +273,12 @@ the record.
    section has no `Contracts:` line, and when its commit is not an
    ancestor of `HEAD`: git still finds a commit that a rebase dropped
    (decision 3), so without that check the test writer would write
-   tests that `lets go records` then discards. The record's `commit`
-   field names the contracts commit, so the test writer never reads the
-   pull request body. Anything else writes nothing, and stops with
+   tests that `lets go records` then discards. The record names the
+   contracts commit as its commit, so the test writer never reads the
+   pull request body. The skill writes "its commit", not the code span
+   of that key followed by the word field: `tests/contracts/fields.test.ts`
+   reads that form as a `lets backlog` field, and the key belongs to
+   `lets go records`. Anything else writes nothing, and stops with
    `failed` naming the check.
 2. Read only these (D4): the change's delta specs and the main specs
    they change; `git show <contracts>` and the full current text of each
@@ -292,10 +300,15 @@ the record.
    hold the builder's held notes (ADR-045 gives independence as the
    reason for the step).
 3. Write black-box and invariant tests at public boundaries for the
-   change's new or changed behavior: each ADDED requirement, and each
+   change's new or changed behavior: each ADDED requirement, each
    scenario of a MODIFIED requirement that is new or differs from the
-   main spec. A MODIFIED requirement carries its unchanged scenarios,
-   which already pass, so they get no new test. Take each expected
+   main spec, and each REMOVED requirement, whose test checks that the
+   behavior is gone. A MODIFIED requirement carries its unchanged
+   scenarios, which already pass, so they get no new test. An existing
+   test that asserts the old behavior of a MODIFIED or REMOVED
+   requirement, such as a test of `lets go records` that expects seven
+   keys, is updated in the same `test:` commit, so it fails until the
+   code changes and counts as one of the test writer's tests. Take each expected
    value from a spec scenario or a worked example. A requirement about
    wording that no test can check gets no test; the `test:` commit's
    message names each such requirement, so the builder does not stop on
@@ -322,7 +335,12 @@ or a person runs the build. They name the `lets-test` skill as the one
 that wrote the tests. That keeps `tests/contracts/skills.test.ts`
 passing: a skill a schema names is required only in the flows that ship
 that schema, so `lets-test` is not required in the minimal flow. They
-apply when the pull request's **Tests** section has a `Tests:` line:
+apply when `lets go records <name>` prints a `test` record that is not
+`null`, which it reads from the **Tests** section's `Tests:` line. A
+`Tests:` line alone is not enough: after a reset that drops its commit,
+the line stays in the body, and a build that trusted it would skip
+Phase 2 with no tests on disk. The test writer's tests are every test
+that the commit the record names adds or changes:
 
 - Skip Phase 2. The test writer's commit holds the change's tests.
 - In the build's first commit that ticks a task, tick the
@@ -344,7 +362,10 @@ apply when the pull request's **Tests** section has a `Tests:` line:
 - When the builder thinks one is wrong, or finds a requirement with
   new or changed behavior and no test, stop with `needs-input`. A
   requirement the `test:` commit's message names as wording that no
-  test can check does not count. Name the test or requirement and the
+  test can check does not count. The requirement-coverage check skips
+  it too, both when a task ends and in the integration task, because
+  the main requirement *Check requirement coverage per task, and in
+  full at the end* would otherwise demand a test for it. Name the test or requirement and the
   spec scenario it reads against (D8). Give the question no
   recommendation (D12): at `auto`, `lets-go` answers any question that
   has one, so the builder would approve its own edit.
@@ -413,13 +434,16 @@ guidance keys, *Review plan runs as a step, or is not in the route*,
 whose walk now goes on to build contracts, and *lets-go names a step in
 plain words in prose*, which lists the steps' plain names. The
 `contract-first-builds` delta modifies "a phase that changes no file
-makes no commit", *Tick a task when its test passes after its code*,
+makes no commit", *Check requirement coverage per task, and in full at
+the end*, which skips the requirements a test writer names as wording,
+*Tick a task when its test passes after its code*,
 whose shared-contracts tasks the code round now ticks, and *Describe the
 build's order the same way everywhere*, whose README rows now name the
 test writer on the `standard` flow. The
 README's step-skill count in *What is this thing?*, its step-skills
 table and its flow tables name `lets-test`, and its `lets-go` section
-names the test step.
+names build contracts and test among the steps it runs, as a
+requirement of the `lets-go` delta says.
 
 ## Risks / Trade-offs
 
@@ -442,7 +466,8 @@ names the test step.
   contracts round leaves an old `Tests:` line] → git still finds a
   dropped commit, so finding it is not enough. A record is `null` when
   its commit is not an ancestor of `HEAD`, the test record is `null`
-  when the contracts commit is not an ancestor of the tests commit, and
+  when the contracts commit is not an ancestor of the tests commit or is
+  the same commit, and
   a contracts round that replaces its line removes the test step's
   lines. The row then runs again while some task is unticked. Once
   every task is ticked, both rows stay done: the code is built, and

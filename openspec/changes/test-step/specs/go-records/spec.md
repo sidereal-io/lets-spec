@@ -29,7 +29,7 @@ The `build-contracts` record SHALL be `null` in each of these cases:
 - **THEN** the `build-contracts` record is `null`
 
 ### Requirement: Test's record comes from the Tests section
-Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line that starts `Tests: `, and `<writer>` the rest of the first line that starts `- **Test writer:** `, each without the spaces around it. The `test` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"writer":<writer>}`. `commit` SHALL be `<sha>` exactly as written, and `<date>` the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `writer` SHALL be as written, or `null` when its line is missing or holds nothing after its start. The `test` record SHALL be `null` in the cases *Build contracts' record comes from the Tests section* lists, read for the `Tests: ` line. It SHALL also be `null` when the `build-contracts` record is `null`, and when the commit the `Contracts: ` line names is not an ancestor of the commit the `Tests: ` line names, because those tests were not written against the current contracts.
+Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line that starts `Tests: `, and `<writer>` the rest of the first line that starts `- **Test writer:** `, each without the spaces around it. The `test` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"writer":<writer>}`. `commit` SHALL be `<sha>` exactly as written, and `<date>` the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `writer` SHALL be as written, or `null` when its line is missing or holds nothing after its start. The `test` record SHALL be `null` in the cases *Build contracts' record comes from the Tests section* lists, read for the `Tests: ` line. It SHALL also be `null` when the `build-contracts` record is `null`; when the commit the `Contracts: ` line names is not an ancestor of the commit the `Tests: ` line names, because those tests were not written against the current contracts; and when the two lines name the same commit, compared by its full hash, because the test step always makes a commit of its own after the contracts commit.
 
 #### Scenario: A test step
 - **WHEN** the section holds `Contracts: 4e1a2b3`, `Tests: 9c0ffee`, and `- **Test writer:** gpt/gpt-6-luna`, and commit `9c0ffee` was authored 2026-12-10, in pull request #167
@@ -41,6 +41,10 @@ Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line t
 
 #### Scenario: Tests older than the contracts
 - **WHEN** the section holds `Contracts: 4e1a2b3` and `Tests: 9c0ffee`, both commits are on the branch, and `4e1a2b3` comes after `9c0ffee`
+- **THEN** the `test` record is `null`, and the `build-contracts` record is not
+
+#### Scenario: A tests line that names the contracts commit
+- **WHEN** the section holds `Contracts: 4e1a2b3` and `Tests: 4e1a2b3c`, and both name the same commit on the branch
 - **THEN** the `test` record is `null`, and the `build-contracts` record is not
 
 #### Scenario: A tests commit the branch no longer holds

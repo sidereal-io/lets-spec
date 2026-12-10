@@ -8,7 +8,7 @@ request.
 ## ADDED Requirements
 
 ### Requirement: The lets-test skill runs the test step
-Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`. It SHALL run the test step for the change named by the current branch. Before it writes anything, it SHALL check that the branch is not the default branch, that `openspec/changes/<branch>/` exists, that the change's `.openspec.yaml` says `schema: lets-standard`, and that the `build-contracts` record that `lets go records <name>` prints is not `null`. That record is `null` when the pull request's **Tests** section has no `Contracts: ` line, as *The contracts round records its commit* in the `contract-first-builds` capability says, and when the commit that line names is not an ancestor of `HEAD`, as *Build contracts' record comes from the Tests section* in the `go-records` capability says. The skill SHALL take the contracts commit from that record's `commit` field, and SHALL not read the pull request body to find it. When any check fails, it SHALL write nothing, and stop with a `failed` report whose reason names the check that failed.
+Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`. It SHALL run the test step for the change named by the current branch. Before it writes anything, it SHALL check that the branch is not the default branch, that `openspec/changes/<branch>/` exists, that the change's `.openspec.yaml` says `schema: lets-standard`, and that the `build-contracts` record that `lets go records <name>` prints is not `null`. That record is `null` when the pull request's **Tests** section has no `Contracts: ` line, as *The contracts round records its commit* in the `contract-first-builds` capability says, and when the commit that line names is not an ancestor of `HEAD`, as *Build contracts' record comes from the Tests section* in the `go-records` capability says. The skill SHALL take the contracts commit from that record, as its commit, and SHALL not read the pull request body to find it. When any check fails, it SHALL write nothing, and stop with a `failed` report whose reason names the check that failed.
 
 #### Scenario: A change ready for its tests
 - **WHEN** the test writer runs `lets-test` on the branch `lets-go-story`, whose change says `schema: lets-standard`, and `lets go records lets-go-story` prints a `build-contracts` record whose `commit` is `4e1a2b3`
@@ -30,7 +30,7 @@ Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`.
 The skill SHALL tell the test writer to read only these:
 
 - the change's delta specs in `openspec/changes/<name>/specs/`, and the main specs they change;
-- the contracts commit, which the `build-contracts` record's `commit` field names, and the full current text of each file that commit changes;
+- the contracts commit, which the `build-contracts` record names as its commit, and the full current text of each file that commit changes;
 - the public declarations of the boundaries the specs name: exported signatures and types, command usage and help text, schemas and package manifests;
 - the non-code files the specs describe, such as skills, schemas, `flows.json` and the README;
 - the project's existing tests and test helpers;
@@ -55,7 +55,7 @@ It SHALL tell the test writer not to read the pull request body, the change's `d
 - **THEN** the skill lets the test writer read `skills/lets-go/SKILL.md`
 
 ### Requirement: The test writer writes a failing test for each new or changed behavior
-The skill SHALL tell the test writer to write black-box and invariant tests at the change's public boundaries for the change's new or changed behavior: each ADDED requirement in the change's delta specs, and each scenario of a MODIFIED requirement that is not in the same requirement of the main spec, or differs from it there. A scenario that a MODIFIED requirement carries unchanged SHALL need no new test. Each expected value SHALL come from a spec scenario or a worked example, never from code. The test writer SHALL run the tests, and each SHALL fail because the behavior it checks is missing. A test that passes SHALL be rewritten until it fails for that reason. When the test writer finds that a new or changed behavior already exists, it SHALL stop with a `needs-input` report, because the plan assumed the behavior was missing. A requirement whose new or changed text is about wording that no test can check SHALL get no test, and the test writer SHALL name each such requirement in the message of its `test:` commit.
+The skill SHALL tell the test writer to write black-box and invariant tests at the change's public boundaries for the change's new or changed behavior: each ADDED requirement in the change's delta specs, each scenario of a MODIFIED requirement that is not in the same requirement of the main spec, or differs from it there, and each REMOVED requirement, for which the test checks that the removed behavior is gone. A scenario that a MODIFIED requirement carries unchanged SHALL need no new test. When an existing test asserts the old behavior of a MODIFIED or REMOVED requirement, the test writer SHALL update that test, in its `test:` commit, to assert the new behavior, or its absence, so that it fails until the code changes. Such an updated test SHALL count as one of the test writer's tests. Each expected value SHALL come from a spec scenario or a worked example, never from code. The test writer SHALL run the tests, and each SHALL fail because the behavior it checks is missing. A test that passes SHALL be rewritten until it fails for that reason. When the test writer finds that a new or changed behavior already exists, it SHALL stop with a `needs-input` report, because the plan assumed the behavior was missing. A requirement whose new or changed text is about wording that no test can check SHALL get no test, and the test writer SHALL name each such requirement in the message of its `test:` commit.
 
 #### Scenario: Three added requirements
 - **WHEN** the change's delta specs hold three ADDED requirements, each with behavior a test can check
@@ -64,6 +64,14 @@ The skill SHALL tell the test writer to write black-box and invariant tests at t
 #### Scenario: A modified requirement with unchanged scenarios
 - **WHEN** a MODIFIED requirement in the change's delta specs holds three scenarios, two of them the same as in the main spec and one new
 - **THEN** the test writer commits a failing test for the new scenario, and the two unchanged scenarios, which already pass, neither need a new test nor stop the step
+
+#### Scenario: A removed requirement
+- **WHEN** the change's delta specs hold one REMOVED requirement, whose behavior the project still has
+- **THEN** the test writer commits a test that checks the behavior is gone, and the test fails when it runs
+
+#### Scenario: An existing test of the old behavior
+- **WHEN** a MODIFIED requirement changes the output of `lets go records` from seven keys to nine, and an existing test in `tests/go/records.test.ts` expects seven keys
+- **THEN** the test writer's `test:` commit changes that test to expect the nine keys, and the test fails when it runs
 
 #### Scenario: A requirement about wording
 - **WHEN** the change's delta specs hold two ADDED requirements with behavior a test can check, and one ADDED requirement about wording that no test can check
