@@ -131,6 +131,23 @@ describe('a walk step\'s prompt', () => {
     assert.ok(prompt.split('\n')[1].includes('Change schema: lets-minimal. Flow schema: lets-standard.'), prompt);
   });
 
+  test('the build-contracts prompt: the contracts round of lets-build, naming neither lets-test nor lets-review-build', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('build-contracts', { name: 'lets-go-story', issue: '152' })));
+    assert.equal(prompt.split('\n')[0], 'You run one step of a lets-go run: build-contracts, for the change lets-go-story.');
+    assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-build` skill for the change `lets-go-story`, for issue #152, in its contracts round, and stop where it stops.');
+    // In code spans, since the temporary folder's path holds lets-test.
+    assert.ok(!prompt.includes('`lets-test`') && !prompt.includes('lets-review-build'), prompt);
+  });
+
+  test('the build prompt names only lets-build, and holds no contracts round', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('build', { schema: 'lets-standard' })));
+    assert.ok(prompt.includes('`lets-build`'), prompt);
+    assert.ok(!prompt.includes('lets-review-plan') && !prompt.includes('lets-review-build'), prompt);
+    assert.ok(!prompt.includes('contracts round'), prompt);
+  });
+
   test('the sections come in order, and the prompt ends in one newline', async (t) => {
     const repo = promptRepo(t);
     const prompt = printed(await repo.run(walk('plan')));
@@ -364,6 +381,12 @@ describe('a stacked story\'s Stack section', () => {
     assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Writing', '## Questions', '## The report']);
   });
 
+  test('the build-contracts step: the same sections as the plan step, with ## Stack after ## What to run', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run([...walk('build-contracts'), ...stacked('140', 'base-change', '141')]));
+    assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Writing', '## Questions', '## The report']);
+  });
+
   test('the section names no reference, and the command reads no backlog', async (t) => {
     const repo = promptRepo(t);
     const gh = standIn(repo.standIns, 'gh', []);
@@ -426,6 +449,9 @@ describe('flags that do not fit the step', () => {
     const testArgs = walk('test');
     testArgs.splice(testArgs.indexOf('--route'), 2);
     rejected(await repo.run(testArgs), '--route');
+    const contractsArgs = walk('build-contracts');
+    contractsArgs.splice(contractsArgs.indexOf('--route'), 2);
+    rejected(await repo.run(contractsArgs), '--route');
     rejected(await repo.run(story().slice(0, -4)), '--route', '--questions');
   });
 
@@ -436,6 +462,7 @@ describe('flags that do not fit the step', () => {
     rejected(await repo.run([...walk('plan'), '--idea', 'x']), '--idea');
     rejected(await repo.run([...walk('build'), '--parent', '278']), '--parent');
     rejected(await repo.run([...walk('test'), '--parent', '370']), '--parent');
+    rejected(await repo.run([...walk('build-contracts'), '--parent', '370']), '--parent');
     rejected(await repo.run([...walk('test'), '--idea', 'x']), '--idea');
   });
 
@@ -480,7 +507,8 @@ describe('the help', () => {
   test('lets go step-prompt --help names each step, each flag and the steps it is for, stdout, no file and the exit codes', async (t) => {
     const repo = promptRepo(t);
     const help = printed(await repo.run(['go', 'step-prompt', '--help']));
-    for (const step of ['shape', 'plan', 'review-plan', 'build', 'test', 'review-build', 'story']) assert.match(help, new RegExp(`\\b${step}\\b`), step);
+    for (const step of ['shape', 'plan', 'review-plan', 'build-contracts', 'build', 'test', 'review-build', 'story']) assert.match(help, new RegExp(`\\b${step}\\b`), step);
+    assert.ok(help.replace(/\s+/g, ' ').includes('contracts round'), help);
     assert.match(help.replace(/\s+/g, ' '), /--for <step> .*\bbuild, test, review-build\b/, 'test sits between build and review-build');
     const flags = ['--name', '--issue', '--issue-url', '--branch', '--idea', '--searched', '--parent', '--checkout', '--schema', '--route', '--questions', '--blocker', '--blocker-branch', '--blocker-pr'];
     // Each option's entry: its line, and the wrapped lines under it.
@@ -493,6 +521,10 @@ describe('the help', () => {
       const entry = entries.find((text) => text.startsWith(`${flag} `) || text === flag);
       assert.ok(entry !== undefined, `${flag} in ${help}`);
       assert.match(entry, /\((every step|shape|plan|story)[^)]*\)$/, `the steps ${flag} is for: ${entry}`);
+    }
+    for (const flag of ['--for', '--name', '--schema', '--route']) {
+      const entry = entries.find((text) => text.startsWith(`${flag} `));
+      assert.ok(entry?.includes('build-contracts'), `build-contracts in ${flag}'s description: ${entry}`);
     }
     assert.ok(help.includes('stdout') && help.includes('writes no file'), help);
     assert.match(help, /^\s+0\s/m);

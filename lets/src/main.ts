@@ -412,9 +412,14 @@ The steps, the story run, and what each one takes:
   shape                  --branch, --questions, and --issue with --issue-url,
                          or --idea, with --searched when the search ran
   plan, review-plan,     --name, --issue, --issue-url, --schema, --route,
-  build, test,           --questions
+  build-contracts,       --questions
+  build, test,
   review-build
   story                  the same, with --parent and --checkout
+
+build-contracts is the build step's contracts round: its prompt runs
+lets-build in its contracts round. It is no lets delegate intent, so
+lets-go starts its session with lets delegate step run --for build.
 
 Every step but shape, and story, takes --blocker, --blocker-branch and
 --blocker-pr, all three or none. With them, the prompt holds a ## Stack
@@ -615,8 +620,8 @@ go
   .command('step-prompt')
   .summary('print the prompt for a lets-go step')
   .description('Print the prompt for one step of a lets-go run, or for an epic run\'s story run, from the values given as flags.')
-  .option('--for <step>', 'the step, or story for a story run: shape, plan, review-plan, build, test, review-build or story')
-  .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build, test, review-build, story)')
+  .option('--for <step>', 'the step, or story for a story run: shape, plan, review-plan, build-contracts, build, test, review-build or story')
+  .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build-contracts, build, test, review-build, story)')
   .option('--issue <i>', 'the issue\'s key, as lets backlog prints it (every step and story; for shape, this or --idea)')
   .option('--issue-url <issue-url>', 'the issue\'s URL (every step, and story, that takes --issue)')
   .option('--branch <start-branch>', 'the branch the run started on (shape)')
@@ -624,8 +629,8 @@ go
   .option('--searched', 'the open issues were searched for the idea, and none is the same work (shape, with --idea)')
   .option('--parent <parent>', 'the epic\'s key (story)')
   .option('--checkout <path>', 'the story\'s worktree (story)')
-  .option('--schema <schema>', 'the change\'s schema (plan, review-plan, build, test, review-build, story)')
-  .option('--route <route line>', 'the route line, word for word (plan, review-plan, build, test, review-build, story)')
+  .option('--schema <schema>', 'the change\'s schema (plan, review-plan, build-contracts, build, test, review-build, story)')
+  .option('--route <route line>', 'the route line, word for word (plan, review-plan, build-contracts, build, test, review-build, story)')
   .option('--questions <mode>', 'the question mode, ask or auto (every step and story)')
   .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')
