@@ -25,4 +25,4 @@ https://github.com/sidereal-io/lets-spec/issues/374
 - **Changed:** the packet's dependency on #355 no longer holds. The test step runs on today's way of running the build and review build steps.
 - **Done during planning:** the *Step* entry's agreed wording (D11) is committed on this branch, in `openspec/glossary.md` and `skills/lets-go/references/terms.md`, as a `docs:` commit of its own.
 
-Confirmed by user: no
+Confirmed by user: yes
