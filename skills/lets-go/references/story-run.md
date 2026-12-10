@@ -76,7 +76,7 @@ asks the user. Take these actions in place of
    `.workspace/lets-go/<session>-answers.yaml`, the step did not read
    its answers. Pass no question up, and end the session with a
    `failed` report whose reason is
-   `stopped: the <step name> step asked a settled question again`.
+   `stopped: the <step name> session asked a settled question again`.
 2. Count the round. Append one line to
    `.workspace/lets-go/<session>-rounds.txt`, then count its lines:
 
@@ -122,7 +122,7 @@ that asked, in place of that row's **Not done** action in
 
    ```step-report
    outcome: failed
-   reason: "stopped: the answers match no question the <step name> step asked"
+   reason: "stopped: the answers match no question the <step name> session asked"
    ```
 
 2. Otherwise, append each pair of the `## Answers` section whose
