@@ -155,9 +155,8 @@ verify, which review build runs before it archives a change.
 
 ## Test writer
 
-The session that runs the test step. Its model family differs from the
-builder's whenever one can run. It writes tests only, never the code
-they test, and the builder never edits its tests.
+The session that runs the test step. It writes tests only, never the
+code they test, and the builder never edits its tests.
 
 ## Question mode
 
