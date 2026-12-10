@@ -36,12 +36,22 @@ already carry a `Co-Authored-By` trailer.
 ## Decision
 
 The contracts round's commit carries the trailer
-`Lets-Step: build-contracts`. `lets go records` takes the newest commit
-reachable from `HEAD` whose trailers hold that line as the round's
-record. The record counts only while neither that commit nor a later one
+`Lets-Step: build-contracts`. `lets go records` takes as the round's
+record the newest commit reachable from `HEAD` whose trailers hold that
+line and whose own tree holds the change's
+`openspec/changes/<name>/tasks.md`. The trailer names no change, so the
+tree is what ties the commit to its change: another change's contracts
+commit, merged into the default branch, is reachable from every later
+branch, but its tree holds only its own change's folder. The code round
+of `lets-build` applies the same check before it takes over a contracts
+commit's notes.
+
+The record counts only while neither that commit nor a later one
 changes the plan: a path under the change's folder or the decision
-records, leaving out ticks in `tasks.md` once a task is ticked. These
-are the same commits that make review plan run again.
+records. For a later commit, ticks in `tasks.md` do not count once a
+task is ticked; these are the same commits that make review plan run
+again. The contracts commit itself ticks no task, so any change it makes
+to those paths, `tasks.md` included, voids it.
 
 ## Consequences
 
@@ -52,7 +62,7 @@ are the same commits that make review plan run again.
 - Easier: the plan rule is one rule, shared with review plan, so a plan
   change makes both review plan and the contracts round run again.
 - Easier: any later step can name itself with the same trailer key and
-  its own value.
+  its own value, and tie itself to its change with the same tree check.
 - Harder: the session must write the trailer in the trailer block. A
   `Lets-Step:` line anywhere else in the message does not count, and a
   missing trailer makes the done check fail after the round.
@@ -60,6 +70,10 @@ are the same commits that make review plan run again.
   write, so the round still has a record. It appears in the history.
 - Harder: the record is not visible in the pull request. A reviewer reads
   it in the commit list instead.
+- Harder: the record reads each trailer commit's tree, not only its
+  message. A change name reused after its first change was archived
+  passes the tree check; the archive commit voids that record through
+  the plan rule.
 
 ## Alternatives Considered
 
@@ -72,7 +86,21 @@ are the same commits that make review plan run again.
 - **Why not**: the body line repeats what Git can hold, and adds a way
   for a session to damage the body.
 
-### Alternative 2: Infer the round from the commit pattern
+### Alternative 2: Put the change's name in the trailer
+- **Pros**: `Lets-Step: build-contracts <name>` ties the commit to its
+  change without reading its tree.
+- **Cons**: the trailer's format changes, and the session must copy the
+  name exactly; a typo leaves no record.
+- **Why not**: the commit's tree already says which change it belongs
+  to, with nothing for the session to get wrong.
+
+### Alternative 3: Read only the branch's own commits
+- **Pros**: `<base>..HEAD` leaves out every commit of the default branch.
+- **Cons**: a branch with no pull request yet has no base that
+  `lets go records` can read, and a base that moves changes the answer.
+- **Why not**: the answer must come from the branch's history alone.
+
+### Alternative 4: Infer the round from the commit pattern
 - **Pros**: nothing new to write.
 - **Cons**: a build that ran in one session leaves the same pattern: a
   contracts commit, then a `test:` commit, then one commit per task.

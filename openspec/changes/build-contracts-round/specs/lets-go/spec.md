@@ -374,3 +374,45 @@ In prose, `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references
 #### Scenario: No second table of steps
 - **WHEN** a reader searches `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/` for a table row whose first cell is `` `build` ``
 - **THEN** the reader finds exactly one, in the same table as the rows for `plan`, `review-plan`, `build-contracts` and `review-build`
+
+### Requirement: lets-go carries the glossary's entries for its own terms
+`skills/lets-go/references/terms.md` SHALL hold the entries of `openspec/glossary.md` for *Part*, *Procedure*, *Step*, *Build round*, *Step report*, *Question mode*, *Packet* and *Checkout at the default branch*. Each entry SHALL be a `##` heading with the term, as in the glossary, and its text SHALL be the glossary entry's text, word for word. The file SHALL hold no other entry. An installed skill cannot link `openspec/glossary.md`: in a project that installs `lets-go`, that path is the project's own glossary. So this file is how the definitions travel with the skill. The Node terms check, `tests/contracts/terms.test.ts`, SHALL fail when an entry's text differs from the glossary's, or when the glossary has no entry for a term that `terms.md` holds, and SHALL name the term. It SHALL read the terms from the `##` headings of `terms.md`, not from a list typed into the test. An entry missing from `terms.md` that `lets-go` links fails the Node link check instead.
+
+#### Scenario: The copy matches the glossary
+- **WHEN** the Node terms check reads `skills/lets-go/references/terms.md` and `openspec/glossary.md`
+- **THEN** each of the eight terms has a `##` heading in both files, the text under each heading is the same once whitespace is collapsed, and the check passes
+
+#### Scenario: The glossary changes and the copy does not
+- **WHEN** a small glossary written for the test has a *Procedure* entry that says `run by a part`, and a small `terms.md` says `run by a part or another procedure`
+- **THEN** the check fails, and its output names `Procedure`
+
+#### Scenario: A term missing from the glossary
+- **WHEN** a small `terms.md` written for the test has a `## Packet` entry, and the small glossary beside it has no `## Packet` heading
+- **THEN** the check fails, and its output names `terms.md` and `Packet`
+
+#### Scenario: A term missing from the copy
+- **WHEN** an edit takes the `## Step report` entry out of `terms.md`, and `SKILL.md` still links `references/terms.md#step-report`
+- **THEN** the Node link check fails, and its output names `SKILL.md` and the link
+
+### Requirement: A story run's child ends with one step report
+A story run's child SHALL end its session with one step report, as the story prompt says, and SHALL print no pull request URL and no epic line in place of it:
+
+- When the walk ends with every row done, it SHALL end with a `done` report whose first evidence line is `pull request #<pr>: <pr-url>`, the change's pull request.
+- When a step fails, including a `done` report that its record does not bear out, it SHALL end with a `failed` report whose reason is `failed at <step name>: <reason>`, with the step's name in plain words, as its `Failed` line names it.
+- At any other stop of the walk, such as records that disagree, a pull request that is merged or closed, a settled question asked again, or a `lets delegate step run` exit code that stops the walk, it SHALL end with a `failed` report whose reason is `stopped: <reason>`, where the reason is what the stop says.
+
+#### Scenario: Every step done
+- **WHEN** the child's review build step reports `done`, and its record shows the pull request #301 ready for review
+- **THEN** the child ends with a `done` report whose first evidence line is `pull request #301: <pr-url>`
+
+#### Scenario: Every step done before the child started
+- **WHEN** every row of the walk is done when the child reads it
+- **THEN** the child prints the five `Skipped` lines, and ends with a `done` report whose first evidence line names the pull request
+
+#### Scenario: A failed build
+- **WHEN** the build step reports `failed` with the reason `tests fail on main`
+- **THEN** the child ends with a `failed` report whose reason is `failed at build: tests fail on main`
+
+#### Scenario: Records that disagree
+- **WHEN** the child finds an archive folder and `openspec/changes/<name>/` both present
+- **THEN** the child ends with a `failed` report whose reason starts `stopped: `

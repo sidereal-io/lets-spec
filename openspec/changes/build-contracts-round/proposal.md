@@ -27,8 +27,9 @@ build rounds.
   notes into the Deviations Ledger there (D2, D12).
 - `lets go records` prints a `build-contracts` record and a
   `build-contracts` done answer. The record is the newest commit that
-  carries the trailer, and it counts only while no later commit has
-  changed the plan (D3, D4). So a revised plan, or a partly built change
+  carries the trailer and whose tree holds the change's `tasks.md`, so
+  another change's contracts commit does not count (D14). It counts only
+  while neither it nor a later commit has changed the plan (D3, D4). So a revised plan, or a partly built change
   from before this ships, gets a contracts round before the rest of the
   build (D11). A change with every task ticked counts as done.
 - `lets go step-prompt` takes `--for build-contracts`. The schemas do
@@ -68,7 +69,10 @@ None.
   `lets/src/go/step-prompt.ts`, `lets/src/main.ts` (help).
 - Skills: `skills/lets-go/SKILL.md`, `skills/lets-go/references/epic-run.md`,
   `skills/lets-build/SKILL.md`.
-- Docs: `README.md`, `openspec/glossary.md`.
+- Docs: `README.md`, `openspec/glossary.md`, and
+  `skills/lets-go/references/terms.md`, which copies the glossary's
+  *Build round* entry and the Step entry's new sentence, committed with
+  this plan.
 - Tests: `tests/go/records.test.ts`, `tests/go/step-prompt.test.ts`.
 - Not changed: `schemas/lets-standard/schema.yaml`,
   `schemas/lets-minimal/schema.yaml`, `lets delegate` and its intents,

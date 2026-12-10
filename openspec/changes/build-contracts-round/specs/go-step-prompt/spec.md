@@ -106,11 +106,11 @@
 - **WHEN** the user runs `lets go step-prompt --for plan` with a `--route` value that holds a line break
 - **THEN** it exits 2, stdout is empty, and stderr names `--route`
 
-#### Scenario: A build contracts step without its route
+#### Scenario: A build contracts prompt without its route
 - **WHEN** the user runs `lets go step-prompt --for build-contracts` without `--route`
 - **THEN** it exits 2, stdout is empty, and stderr names `--route`
 
-#### Scenario: A flag the build contracts step does not take
+#### Scenario: A flag the build contracts prompt does not take
 - **WHEN** the user runs `lets go step-prompt --for build-contracts --parent 370` with the other required flags
 - **THEN** it exits 2, stdout is empty, and stderr names `--parent`
 

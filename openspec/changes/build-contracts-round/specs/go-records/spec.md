@@ -1,10 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Build contracts' record is the newest contracts commit since the plan last changed
-The `build-contracts` record SHALL be the most recent commit reachable from `HEAD` whose trailers hold `Lets-Step: build-contracts`, as `git interpret-trailers --parse` reads the trailers of the commit's message. A line `Lets-Step: build-contracts` in any other part of the message SHALL not count. The record SHALL be `null` when no such commit exists. It SHALL also be `null` when that commit, or a commit after it reachable from `HEAD`, changes the plan. A commit changes the plan when it changes a path under `openspec/changes/<name>/` or `docs/decisions/`. Once `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `, a change to that file SHALL not count: a tick or a Deviations Ledger note is not a change to the plan. These are the commits that rule 4 of *Review plan's done answer applies Check an earlier review* counts. The record holds `commit` and `date`, as every record does.
+The `build-contracts` record SHALL be the most recent commit reachable from `HEAD` that meets both of these conditions:
+
+- Its trailers hold `Lets-Step: build-contracts`, as `git interpret-trailers --parse` reads the trailers of the commit's message. So the key matches in any case, as Git matches trailer keys. A line `Lets-Step: build-contracts` in any other part of the message SHALL not count.
+- Its own tree holds `openspec/changes/<name>/tasks.md`. The trailer names no change, so this is what ties the commit to this change. A contracts commit of another change, such as one merged into the default branch before this branch started, SHALL not count.
+
+The record SHALL be `null` when no such commit exists. It SHALL also be `null` when that commit itself changes a path under `openspec/changes/<name>/` or `docs/decisions/`, `tasks.md` included, and when a commit after it reachable from `HEAD` changes the plan. A commit after it changes the plan when it changes a path under `openspec/changes/<name>/` or `docs/decisions/`. Once `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `, a later commit's change to that file SHALL not count: a tick or a Deviations Ledger note is not a change to the plan. These later commits are the ones that rule 4 of *Review plan's done answer applies Check an earlier review* counts. The record holds `commit` and `date`, as every record does.
 
 #### Scenario: A contracts commit
-- **WHEN** commit `5e1f0aa`, authored 2026-12-11, carries the trailer `Lets-Step: build-contracts` in its message's last paragraph, and no later commit changes the plan
+- **WHEN** commit `5e1f0aa`, authored 2026-12-11, carries the trailer `Lets-Step: build-contracts` in its message's last paragraph, its tree holds `openspec/changes/lets-go-chore/tasks.md`, and no later commit changes the plan
 - **THEN** the `build-contracts` record is `{"commit":"5e1f0aa","date":"2026-12-11"}`
 
 #### Scenario: No contracts commit
@@ -14,6 +19,14 @@ The `build-contracts` record SHALL be the most recent commit reachable from `HEA
 #### Scenario: The line is not a trailer
 - **WHEN** the only commit whose message holds the line `Lets-Step: build-contracts` holds it in a paragraph that another paragraph follows
 - **THEN** the `build-contracts` record is `null`
+
+#### Scenario: A trailer key in lower case
+- **WHEN** commit `5e1f0aa` carries the trailer `lets-step: build-contracts` in its message's last paragraph, and no later commit changes the plan
+- **THEN** the `build-contracts` record's `commit` is `5e1f0aa`
+
+#### Scenario: Another change's contracts commit
+- **WHEN** the branch `lets-go-chore` starts from `main`, `main`'s history holds commit `5e1f0aa`, which carries the trailer `Lets-Step: build-contracts` and whose tree holds `openspec/changes/other-chore/tasks.md` but no `openspec/changes/lets-go-chore/tasks.md`, and no other commit carries the trailer
+- **THEN** the `build-contracts` record of `lets go records lets-go-chore` is `null`
 
 #### Scenario: Two contracts commits
 - **WHEN** commits `5e1f0aa` and then `7c2d9b4` both carry the trailer `Lets-Step: build-contracts`
@@ -25,6 +38,10 @@ The `build-contracts` record SHALL be the most recent commit reachable from `HEA
 
 #### Scenario: The contracts commit edits the plan
 - **WHEN** commit `5e1f0aa` carries the trailer and also changes `openspec/changes/lets-go-chore/tasks.md`, and that file in `HEAD` holds no line that starts `- [x] `
+- **THEN** the `build-contracts` record is `null`
+
+#### Scenario: The contracts commit ticks a task
+- **WHEN** commit `5e1f0aa` carries the trailer and also ticks task 1.1 in `openspec/changes/lets-go-chore/tasks.md`, so that file in `HEAD` holds a line that starts `- [x] `
 - **THEN** the `build-contracts` record is `null`
 
 #### Scenario: A decision record after the contracts commit
@@ -102,7 +119,7 @@ The `done`, `disagreements` and `pull-request` keys hold what the requirements b
 - **THEN** `git status --porcelain` prints nothing afterwards, `HEAD` is the same commit, the stand-in `gh` was called only with `pr view`, and the stand-in `openspec` was called only with `instructions apply`
 
 ### Requirement: The help says what each record holds
-`lets go --help` SHALL name `records`. `lets go records --help` SHALL name the five record keys `plan`, `review-plan`, `build-contracts`, `build` and `review-build`; say which commit each record names, and that the `build-contracts` record is the newest commit with a `Lets-Step: build-contracts` trailer since the plan last changed; say when a change needs a contracts round; name the fields `commit`, `date`, `pr` and `verdict`; and say that a record is `null` when the step left none. It SHALL also name the keys `done`, `disagreements` and `pull-request`; say that `done` maps each step to `true` or `false`; name the entry keys `row` and `found` and the six rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`; cite *Check an earlier review* in the `lets-review-plan` skill as the rule review plan's answer applies; and name the exit codes 0, 2 and 4.
+`lets go --help` SHALL name `records`. `lets go records --help` SHALL name the five record keys `plan`, `review-plan`, `build-contracts`, `build` and `review-build`; say which commit each record names, and that the `build-contracts` record is the newest commit with a `Lets-Step: build-contracts` trailer whose tree holds the change's `tasks.md`, since the plan last changed; say when a change needs a contracts round; name the fields `commit`, `date`, `pr` and `verdict`; and say that a record is `null` when the step left none. It SHALL also name the keys `done`, `disagreements` and `pull-request`; say that `done` maps each step to `true` or `false`; name the entry keys `row` and `found` and the six rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`; cite *Check an earlier review* in the `lets-review-plan` skill as the rule review plan's answer applies; and name the exit codes 0, 2 and 4.
 
 #### Scenario: The group's help
 - **WHEN** the user runs `lets go --help`
