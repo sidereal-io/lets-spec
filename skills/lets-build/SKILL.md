@@ -49,3 +49,8 @@ that the `lets-review-build` skill finishes the change.
 - Build only. Never claim, plan, review or finish a change.
 - Never write code or an artifact outside the skills you invoke.
 - One change per run.
+- When the prompt has an `## Author` section, put its `Co-Authored-By`
+  line in the trailer block of every commit this step makes: the
+  message's last paragraph, after a blank line, with any other
+  trailers. Git reads trailers only from that paragraph, and review
+  build reads this one to find the code's model family.

@@ -12,6 +12,8 @@ description: Architecture decision record (ADR) for taking a plan's author from 
 
 > Builds on [ADR-008](ADR-008-lets-tries-the-ranked-models.md): the skill ranks the models, and `lets` tries them in order, so `lets` knows which model it asked for.
 
+> Amended by [ADR-044](ADR-044-the-build-step-records-its-author-too.md): `lets delegate step run --for build` adds the same `## Author` section, so the build step's commits, and those of the review build step's own session, carry a `Co-Authored-By` trailer too.
+
 ## Context
 
 A plan review must be run by a model family other than the one that

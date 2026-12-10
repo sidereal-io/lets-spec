@@ -463,8 +463,8 @@ describe('the default', () => {
     for (const intent of ['shape', 'plan', 'build', 'story']) {
       const repo = delegateRepo(t);
       failed(await repo.run(stepRun({ for: intent })), 3);
-      // A plan step's prompt also names the model lets asked for.
-      const expected = intent === 'plan' ? `${PROMPT}\n${authorSection('claude')}` : PROMPT;
+      // A plan or build step's prompt also names the model lets asked for.
+      const expected = intent === 'plan' || intent === 'build' ? `${PROMPT}\n${authorSection('claude')}` : PROMPT;
       assert.equal(readFileSync(savedPrompt(repo.cwd), 'utf8'), expected, intent);
     }
   });
@@ -477,7 +477,7 @@ describe('the default', () => {
 
   test('with no node on PATH, subagent saves a step\'s prompt and is exit 3, naming itself', async (t) => {
     const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n' });
-    const result = await repo.run(stepRun());
+    const result = await repo.run(stepRun({ for: 'shape' }));
     failed(result, 3);
     assert.match(result.stderr, /subagent/);
     assert.equal(readFileSync(savedPrompt(repo.cwd), 'utf8'), PROMPT);
