@@ -3,11 +3,11 @@
 // repository holds just the plain-language reference the prompt names and
 // the openspec/config.yaml the flow's schema comes from.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { delegateRepo, type DelegateRepo } from '../delegate/repo.ts';
-import { agy, claude, codex, git, type LetsResult, standIn } from '../support/lets.ts';
+import { agy, claude, codex, git, type LetsResult, repo as repoRoot, standIn } from '../support/lets.ts';
 
 const REFERENCE = '.agents/skills/lets-shape/references/plain-language.md';
 const CONFIG = 'openspec/config.yaml';
@@ -493,6 +493,25 @@ describe('flags that do not fit the step', () => {
     rejected(await repo.run(walk('build', { name: 'a\r\nb' })), '--name');
     const idea = printed(await repo.run([...shape, '--idea', 'two\nlines']));
     assert.ok(idea.includes('The idea is: two\nlines. Branch: main.'), idea);
+  });
+});
+
+describe('lets-build and the contracts round', () => {
+  test('lets-build holds the contracts round\'s words', async (t) => {
+    const repo = promptRepo(t);
+    // The words are what the build-contracts sentence adds to the build
+    // sentence, so a rename in lets go step-prompt changes them here too.
+    const contracts = section(printed(await repo.run(walk('build-contracts'))), '## What to run');
+    const build = section(printed(await repo.run(walk('build'))), '## What to run');
+    let start = 0;
+    while (contracts[start] === build[start]) start++;
+    let end = 0;
+    while (contracts.at(-1 - end) === build.at(-1 - end)) end++;
+    const words = contracts.slice(start, contracts.length - end).trim().replace(/,$/, '');
+    assert.ok(words.length > 0, contracts);
+    const file = 'skills/lets-build/SKILL.md';
+    const text = readFileSync(join(repoRoot, file), 'utf8').replace(/\s+/g, ' ');
+    assert.ok(text.includes(words), `${file} does not hold the words "${words}" that the build-contracts prompt writes`);
   });
 });
 

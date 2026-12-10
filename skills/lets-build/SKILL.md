@@ -30,7 +30,7 @@ and the next action.
 | The current branch | `state` | Do |
 |---|---|---|
 | is the default branch | — | Say that `lets-go` starts an issue, and stop. |
-| has a change folder | `ready` | [Apply](#apply). |
+| has a change folder | `ready` | When the prompt says `in its contracts round`, [The contracts round](#the-contracts-round). Otherwise, [Apply](#apply). |
 | has a change folder | `blocked` | Say that the plan is not finished: run the `lets-plan` skill. Stop. |
 | has a change folder | `all_done` | Say that every task is ticked, and that the `lets-review-build` skill finishes the change. Stop. |
 | has a change folder | anything else | Show the user the CLI's `instruction`, and stop. When `instruction` is absent or unusable, show the full output instead. |
@@ -39,12 +39,88 @@ and the next action.
 
 ## Apply
 
-Invoke the `openspec-apply-change` skill for the change `<branch>`. The
-schema's apply instruction builds the change with the
-`lets-verify-contracts` skill: every task's contracts first, then every
-task's failing tests, then the code, task by task. When every task is
-ticked, stop, and say that the `lets-review-build` skill finishes the
-change.
+Follow these steps for any prompt that does not say
+`in its contracts round`.
+
+1. Run `lets go records <branch>` from the repo root. When it exits
+   non-zero, show its stderr, build nothing, and stop.
+2. Read the `build-contracts` record in its output. When the record is
+   `null`, the branch holds no contracts round of this change. Go to
+   step 4: the build runs in this one session, as the apply instruction
+   says.
+3. When the record is not `null`, a contracts round ran. The record's
+   `commit` is the contracts commit, `<commit>` below, and the contracts
+   it holds are already committed. Run
+   `git diff --quiet <commit> HEAD -- openspec/changes/<branch>/tasks.md`
+   to see whether `tasks.md` changed since that commit:
+   - **Exit 0, unchanged:** hand off from the contracts round. Your
+     first commit that ticks a task also ticks each shared-contracts
+     task whose contracts are committed, with its evidence on the same
+     line. When `tasks.md` has a `## Deviations Ledger` heading, that
+     commit also copies each `- ` line of the `Deviations Ledger:`
+     paragraph of the contracts commit's message
+     (`git log -1 --format=%B <commit>`) under that heading. When it has
+     no such heading, as on `lets-minimal`, add none and copy nothing:
+     the notes stay in the contracts commit's message.
+   - **Exit 1, changed:** a later commit changed `tasks.md`, such as an
+     earlier session's hand-off. Copy no note. Your first commit that
+     ticks a task still ticks each shared-contracts task whose contracts
+     are committed and that is not yet ticked.
+   - **Any other exit:** show its stderr, build nothing, and stop.
+
+   Either way, tick a shared-contracts task only in your first commit
+   that ticks a task, never in Phase 1 as the apply instruction says,
+   and commit no edit to `tasks.md` before it. When every pending task
+   is a shared-contracts task, that commit is a commit of its own.
+4. Invoke the `openspec-apply-change` skill for the change `<branch>`.
+   The schema's apply instruction builds the change with the
+   `lets-verify-contracts` skill: every task's contracts first, then
+   every task's failing tests, then the code, task by task. When every
+   task is ticked, stop, and say that the `lets-review-build` skill
+   finishes the change.
+
+## The contracts round
+
+Follow these steps only when the prompt says `in its contracts round`.
+`lets-go` runs this round in a session of its own, before the code
+round, for a change whose delta specs add, change or remove a
+requirement. It overrides two rules of the apply instruction, for this
+round only: the shared-contracts tick in Phase 1, and that a phase that
+changes no file makes no commit.
+
+1. Invoke the `openspec-apply-change` skill for the change `<branch>`,
+   but do only Phase 1, Constrain, of the `lets-verify-contracts`
+   skill, for the pending tasks only. Write no test and no code.
+2. In this round, tick no task, not even a shared-contracts task, and
+   change nothing under `openspec/changes/<branch>/` or
+   `docs/decisions/`. The delta specs are already contracts, and a
+   change there changes the plan, which voids this round's record.
+3. Make exactly one commit, of its real type. Put
+   `Lets-Step: build-contracts` in its trailer block, the message's last
+   paragraph, beside the `Co-Authored-By` line from the prompt's
+   `## Author` section. When Phase 1 changes no file, make it with
+   `git commit --allow-empty`, as `chore:`, with a message that says the
+   specs are the only contracts.
+4. Put each Deviations Ledger note in that commit's message, never in
+   `tasks.md`: a paragraph whose first line is `Deviations Ledger:` and
+   whose other lines each start `- `, before the trailer block. The code
+   round copies the notes into `tasks.md`.
+5. Do not push. Stop with a `done` report whose evidence names the
+   commit.
+
+A contracts commit's message, with one note:
+
+```text
+feat: add the shared contracts for the records command
+
+Types, signatures and usage text only. No task is ticked.
+
+Deviations Ledger:
+- The record type is named StepRecord, as records.ts names the others.
+
+Lets-Step: build-contracts
+Co-Authored-By: claude/claude-opus-5-5
+```
 
 ## Rules
 
