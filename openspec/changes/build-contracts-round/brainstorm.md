@@ -21,10 +21,10 @@ https://github.com/sidereal-io/lets-spec/issues/411
 | D10 | Does `lets-build`, run alone outside `lets-go`, change? | No. Run alone, it still builds contracts, failing tests and code in one session. Only the step prompt from `lets-go` splits the build into rounds. | Assumption |
 | D11 | What happens to a change that is partly built, with ticked tasks but no contracts commit, when this ships? | The contracts round runs before the rest of the build. Phase 1 covers only pending tasks, so it writes their missing contracts or makes an empty commit. The same rule reruns the round after a plan changes mid-build. A change with every task ticked counts as done. | Assumption |
 | D12 | Where does a Deviations Ledger note from the contracts round go? | In the contracts commit's message. The code round copies it into the Deviations Ledger in its first commit that ticks a task, so no session edits `tasks.md` before a task is ticked. | Assumption |
-| D13 | Does `openspec/glossary.md` get a *Build round* entry? | Tentative, not yet written: add "Build round: one of the two sessions in which lets-go runs the build step, for a change whose delta specs add, change or remove a requirement. The contracts round commits the shared contracts only and ticks no task. The code round then builds the tasks, as the build step does when it runs once. A build round is not a step." The Step entry would gain "The build step can run in two build rounds, each in a session of its own." The glossary is written only once the user agrees. | Assumption |
+| D13 | Does `openspec/glossary.md` get a *Build round* entry? | Yes. The plan adds "Build round: one of the two sessions in which lets-go runs the build step, for a change whose delta specs add, change or remove a requirement. The contracts round commits the shared contracts only and ticks no task. The code round then builds the tasks, as the build step does when it runs once. A build round is not a step." The Step entry gains "The build step can run in two build rounds, each in a session of its own." | User: agreed when confirming the ledger |
 
 ## Changes from the story
 
 - The packet says a change gets a contracts round when its delta specs "add or change at least one requirement". D8 widens this to removals as well.
 
-Confirmed by user: no
+Confirmed by user: yes
