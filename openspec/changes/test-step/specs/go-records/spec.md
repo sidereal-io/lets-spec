@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Build contracts' record comes from the Tests section
-The command SHALL find, in the pull request's body, the first line that is `## Tests`, and read the section from there to the next line that starts `## `, or to the end of the body. Inside that section only, `<sha>` SHALL be the rest of the first line that starts `Contracts: `, without the spaces around it. The `build-contracts` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"authors":<authors>}`. `commit` SHALL be `<sha>` exactly as written. `<date>` SHALL be the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `<authors>` SHALL be a list of the `Co-Authored-By` trailer values of that commit, in the order the commit gives them, each once, and `[]` when it has none.
+The command SHALL find, in the pull request's body, the first line that is `## Tests`, and read the section from there to the next line that starts `## `, or to the end of the body. Inside that section only, `<sha>` SHALL be the rest of the first line that starts `Contracts: `, without the spaces around it. The `build-contracts` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"authors":<authors>}`. `commit` SHALL be `<sha>` exactly as written. `<date>` SHALL be the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `<authors>` SHALL be a list of the `Co-Authored-By` trailer values of that commit that are in the form `lets` writes, `<family>` or `<family>/<model>`: a value that holds no space or other whitespace and does not start with `/`. The list SHALL keep them in the order the commit gives them, each once, and SHALL be `[]` when none is in that form. A value in another form, such as a harness's `Claude Opus 5.5 <noreply@anthropic.com>`, names no model, so the list SHALL leave it out.
 
 The `build-contracts` record SHALL be `null` in each of these cases:
 
@@ -18,6 +18,14 @@ The `build-contracts` record SHALL be `null` in each of these cases:
 
 #### Scenario: A contracts commit with no trailer
 - **WHEN** the commit the `Contracts: ` line names has no `Co-Authored-By` line
+- **THEN** the record's `authors` is `[]`
+
+#### Scenario: A harness trailer beside the lets trailer
+- **WHEN** the commit the `Contracts: ` line names has the trailers `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Co-Authored-By: claude/claude-opus-5-5`, in that order
+- **THEN** the record's `authors` is `["claude/claude-opus-5-5"]`
+
+#### Scenario: Only a harness trailer
+- **WHEN** the commit the `Contracts: ` line names has only the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - **THEN** the record's `authors` is `[]`
 
 #### Scenario: A line outside the section

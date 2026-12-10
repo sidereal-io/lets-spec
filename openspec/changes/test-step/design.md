@@ -11,7 +11,11 @@
 - `lets delegate step run --for build` and `--for test` both add an
   `## Author` section, so every commit those sessions make carries
   `Co-Authored-By: <model>` (ADR-044). A model's family is the part
-  before its first `/`, as `lets-review-build` already reads it.
+  before its first `/`, as `lets-review-build` already reads it. A
+  harness can add a trailer of its own beside it, such as
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+  (`lets/src/delegate/report.ts`), so only a value in the form `lets`
+  writes names a model (decision 4).
 - The `lets-standard` apply instruction builds in three phases: every
   task's contracts, then every task's failing tests in one `test:`
   commit, then the code task by task (#372). It already resumes past
@@ -45,7 +49,10 @@
 - **Primary test seam:** `tests/go/records.test.ts`. It runs
   `lets go records` in a temporary git repository with a stand-in `gh`
   and a stand-in `openspec`. The new records, done answers and
-  disagreement rules are all observable there.
+  disagreement rules are all observable there. The new tests' names
+  start with what they check, `the build-contracts record`, `the test
+  record` or `the build-contracts and test done answer`, so each task
+  before the last runs only its own tests with `--test-name-pattern`.
 - **Existing seams reused:**
   - `tests/go/step-prompt.test.ts` for the contracts round's prompt and
     the help text.
@@ -115,8 +122,11 @@ only when the prompt says so:
 3. Push the branch, so the commit it names is on the remote.
 4. Write the `Contracts:` line of the pull request's **Tests** section
    (decision 3), and stop with a `done` report. When it replaces an
-   older `Contracts:` line, it also removes the test step's four lines:
-   tests written against the old contracts are not the change's tests.
+   older `Contracts:` line, it also removes the test step's four lines,
+   because tests written against the old contracts are not the change's
+   tests, and every `- **Held deviation:** ` line, because those notes
+   belong to the older round. It removes them before it writes a held
+   note of its own.
 
 The apply instruction holds a Phase 1 `## Deviations Ledger` note out of
 tasks.md until the first Phase 3 commit, because before a task is
@@ -125,10 +135,15 @@ contracts round ends before Phase 3, in a session that ends, so it
 writes such a note into the **Tests** section as a
 `- **Held deviation:** <note>` line.
 
-The code round's first commit ticks the shared-contracts tasks, moves
-each held note into the ledger, and removes its line from the section.
-That commit is its first Phase 3 commit, or a commit of its own when
-every task is a shared-contracts task. Because the contracts round
+The code round's first commit that ticks a task ticks the
+shared-contracts tasks, moves each held note into the ledger, and
+removes its line from the section. That commit is its first Phase 3
+commit that holds a task's code, or a commit of its own when every task
+is a shared-contracts task. Until then, the code round commits no edit
+to tasks.md. A `test:` commit for a user-approved change to a test
+writer's test can come first (decision 8). It ticks no task, so it
+writes its note as a `- **Held deviation:** ` line too, not into
+tasks.md. Because the contracts round
 ticks no task, every task is ticked only after the code round, so the
 `all_done` state never skips the test step or the code round
 (decision 4).
@@ -162,7 +177,8 @@ blank line between them, as the `contract-first-builds` spec says. The
 test step adds the other four lines below it. Each replaces its own
 lines if they are there, and leaves the rest of the body as it was. A
 contracts round that replaces a `Contracts:` line also removes the test
-step's four lines. Each session pushes its commit before it names it.
+step's four lines and every `- **Held deviation:** ` line (decision 2).
+Each session pushes its commit before it names it.
 
 `lets go records` reads the section as it reads **Plan review**: the
 lines after the first line `## Tests`, up to the next `## ` line. The
@@ -212,14 +228,22 @@ The output's keys become, in order: `plan`, `review-plan`,
 `disagreements`, `pull-request`. The records:
 
 - `build-contracts`: `commit`, `date`, `pr`, and `authors`, the
-  `Co-Authored-By` values on that commit, in order, without repeats.
+  `Co-Authored-By` values on that commit that are in the form `lets`
+  writes, in order, without repeats. That form is `<family>` or
+  `<family>/<model>`: no space or other whitespace, and no leading `/`.
+  A harness's trailer, such as `Claude Opus 5.5
+  <noreply@anthropic.com>`, is left out. Otherwise the text before its
+  first `/` would count as a family, here `Claude Opus 5.5
+  <noreply@anthropic.com>` itself, and a Claude test writer could record
+  that it was no fallback.
 - `test`: `commit`, `date`, `pr`, `writer`, `fallback`, the last two as
   the section's lines write them, or `null` when a line is missing.
 
 ### 5. `lets-go` ranks the test step's models away from the builder
 
 The builder's families are the families of the `authors` that the
-`build-contracts` record lists. For the test step, *Run a step* ranks
+`build-contracts` record lists. That list holds only values in the form
+`lets` writes (decision 4), so a harness's trailer adds no family. For the test step, *Run a step* ranks
 the options: the guidance first, then families outside the builder's,
 then the order the options came in. This matches how `lets-review-build`
 ranks a reviewer. When `authors` is empty, the ranking is as for any
@@ -238,7 +262,8 @@ honestly (decision 6).
 it: the `## Author` section names it. So `lets-test` writes the record:
 
 - **Builder's family:** the families of the `Co-Authored-By` values on
-  the contracts commit, or `unknown` when it has none.
+  the contracts commit that are in the form `lets` writes (decision 4),
+  or `unknown` when none is.
 - **Test writer:** the model the `## Author` section names, or `unknown`
   when the prompt has none. A model name with no `/` is its own family.
 - **Fallback:** `yes` when the writer's family is one of them, `no` when
@@ -254,8 +279,11 @@ line shows the fallback. The Skip line shows it from the record.
 `skills/lets-test/SKILL.md` runs the test step on `lets-standard`:
 
 1. Find where it is: the branch, the change, a `lets-standard` schema,
-   and a **Tests** section with a `Contracts:` line. Anything else
-   stops with `failed` and says why.
+   a **Tests** section with a `Contracts:` line, and a contracts commit
+   that is an ancestor of `HEAD`. Git still finds a commit that a rebase
+   dropped (decision 3), so without the ancestor check the test writer
+   would write tests that `lets go records` then discards. Anything
+   else writes nothing, and stops with `failed` naming the check.
 2. Read only these (D4): the change's delta specs and the main specs
    they change; `git show <contracts>` and the full current text of each
    file it changes; the project's existing tests and test helpers; the
@@ -291,8 +319,9 @@ that schema, so `lets-test` is not required in the minimal flow. They
 apply when the pull request's **Tests** section has a `Tests:` line:
 
 - Skip Phase 2. The test writer's commit holds the change's tests.
-- In the build's first commit, tick the shared-contracts tasks and move
-  each `- **Held deviation:** ` note into the ledger (decision 2).
+- In the build's first commit that ticks a task, tick the
+  shared-contracts tasks and move each `- **Held deviation:** ` note
+  into the ledger (decision 2). Commit no edit to tasks.md before it.
 - Never change, delete or weaken one of those tests on the builder's
   own judgment. The Phase 3 rule that lets the builder fix a mistake in
   its own test does not cover them.
@@ -302,8 +331,15 @@ apply when the pull request's **Tests** section has a `Tests:` line:
   recommendation (D12): at `auto`, `lets-go` answers any question that
   has one, so the builder would approve its own edit.
 - When a resumed build's answer approves a change, make only that
-  change, in its own `test:` commit, and record it under
-  `## Deviations Ledger` (D9). An answer that ends with "(lets-go
+  change, in its own `test:` commit (D9). When a task is already
+  ticked, record it under `## Deviations Ledger` in that commit. When
+  none is, the commit changes no line of tasks.md, and the note goes in
+  the **Tests** section as a `- **Held deviation:** ` line, which the
+  first commit that ticks a task moves into the ledger. Before a task is
+  ticked, `lets go records` reads any edit to tasks.md as a change to
+  the plan (`lets/src/go/plan-review.ts`), so a note there would send
+  the run back to review plan if the build stopped before its first
+  tick. An answer that ends with "(lets-go
   accepted the step's recommendation; the user did not decide)" is not
   the user's: change no test, and stop with a `failed` report whose
   reason names the test and says that `lets-go` accepted a
@@ -332,7 +368,14 @@ build runs in two rounds around the test step. *The step lines* gain:
 
 *The step table* says what `<writer>` and `<fallback>` stand for and
 how they are filled. No other section uses them, so `## Placeholders`
-gets no row for them. Its `<session>` row names the two new steps.
+gets no row for them. Its `<step>` row lists the seven steps,
+`build-contracts` and `test` included; its `<for>` row says `<for>` is
+`test` for the test step and `build` for build contracts; and its
+`<session>` row names the two new steps. The overview names build
+contracts and test among the steps and says that `lets-minimal` skips
+them too. *The step lines* says "seven steps" for "five steps", "the
+other six steps" for "the other four steps", and "all seven lines" for
+"all five lines".
 *Walk the step table*, which says how to fill the other rows' Skip
 lines, points to *The step table* for the build contracts and test
 lines.
@@ -347,9 +390,14 @@ reused worktree starts the new rows with no counted rounds.
 The main specs that count or list the rows say so too. The `lets-go`
 delta modifies the finished-run lines, the counts of `Skipped` lines,
 the null-record sentence, the fixed-lines list, `<session>`, the
-guidance keys, and *Review plan runs as a step, or is not in the route*,
-whose walk now goes on to build contracts. The `contract-first-builds`
-delta modifies "a phase that changes no file makes no commit". The
+guidance keys, *Review plan runs as a step, or is not in the route*,
+whose walk now goes on to build contracts, and *lets-go names a step in
+plain words in prose*, which lists the steps' plain names. The
+`contract-first-builds` delta modifies "a phase that changes no file
+makes no commit", *Tick a task when its test passes after its code*,
+whose shared-contracts tasks the code round now ticks, and *Describe the
+build's order the same way everywhere*, whose README rows now name the
+test writer on the `standard` flow. The
 README's step-skill count in *What is this thing?*, its step-skills
 table and its flow tables name `lets-test`, and its `lets-go` section
 names the test step.
@@ -380,6 +428,10 @@ names the test step.
   lines. The row then runs again while some task is unticked. Once
   every task is ticked, both rows stay done: the code is built, and
   their Skip lines say that no round is on record for the branch (D13).
+- [A contracts round runs again after an older round held a note] →
+  it removes every `- **Held deviation:** ` line before it writes its
+  own, so the code round moves only the current round's notes into the
+  ledger.
 - [A resumed build gets an answer about a test writer's test that
   `lets-go` accepted for the user] → the build changes no test and
   fails, naming the test. That can happen only if the builder gave the

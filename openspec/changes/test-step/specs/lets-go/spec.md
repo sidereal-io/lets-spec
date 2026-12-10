@@ -58,7 +58,7 @@ For a row that was done before this run, `lets-go` SHALL print the row's `not in
 - **THEN** `lets-go` prints `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.` and `Skipped test: no test step on record for this branch, and every task is ticked.`
 
 ### Requirement: lets-go ranks the test writer outside the builder's family
-For the test step, *Run a step* SHALL rank the options from `lets delegate step instructions --for test` in this order: the guidance first, then the models whose family is not a builder's family, then the order the options came in. A builder's family SHALL be the family of a value in the `authors` list of the `build-contracts` record, in the latest output of `lets go records <name>`. A model's family SHALL be the part of its name before the first `/`, or the whole name when it holds no `/`. When `authors` is empty, the test step's options SHALL be ranked as for any other step. The guidance SHALL only rank and filter the listed models, as for every step. `lets-go` SHALL pass every ranked option to `lets delegate step run`, the builder's family included, so that a fresh session of the builder's family writes the tests when no other family can run.
+For the test step, *Run a step* SHALL rank the options from `lets delegate step instructions --for test` in this order: the guidance first, then the models whose family is not a builder's family, then the order the options came in. A builder's family SHALL be the family of a value in the `authors` list of the `build-contracts` record, in the latest output of `lets go records <name>`. That list holds only the `Co-Authored-By` values in the form `lets` writes, as *Build contracts' record comes from the Tests section* in the `go-records` capability says, so a harness's trailer names no builder's family. A model's family SHALL be the part of its name before the first `/`, or the whole name when it holds no `/`. When `authors` is empty, the test step's options SHALL be ranked as for any other step. The guidance SHALL only rank and filter the listed models, as for every step. `lets-go` SHALL pass every ranked option to `lets delegate step run`, the builder's family included, so that a fresh session of the builder's family writes the tests when no other family can run.
 
 #### Scenario: Another family is listed
 - **WHEN** the `build-contracts` record's `authors` is `["claude/claude-opus-5-5"]`, `step instructions --for test` lists `claude/claude-opus-5-5` and `gpt/gpt-6-luna` in that order, and the guidance is `null`
@@ -220,6 +220,17 @@ Then `lets-go` SHALL walk the step table from the top: plan, review plan, build 
 #### Scenario: A lets-minimal change after plan
 - **WHEN** the change's `.openspec.yaml` says `schema: lets-minimal`, and `done` maps `plan`, `review-plan`, `build-contracts` and `test` to `true`, and `build` to `false`
 - **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.`, `Skipped build contracts: not in the lets-minimal route.` and `Skipped test: not in the lets-minimal route.`, then runs build
+
+### Requirement: lets-go names a step in plain words in prose
+In prose, `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/` SHALL name a step as *The step table* says: shape, plan, review plan, build contracts, test, build or review build, in plain words. Code font SHALL stay for a `--for` value, a file name, a config key and the step table's *Step* column.
+
+#### Scenario: The steps named in code font are plain
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** none of them says ``Run the `shape` step``, ``When `review-build` reports``, ``after `shape`, go on`` or ``When `build-contracts` reports``
+
+#### Scenario: The `--for` names stay in code font
+- **WHEN** a reader reads *The step table*
+- **THEN** it still says that `--name` and file names use `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`, and that a review step's own session runs with `--for plan` or `--for build`, and build contracts' with `--for build`
 
 ### Requirement: lets-go keeps its steps in one table
 `lets-go` SHALL keep its steps in one table, in `SKILL.md` or in one file in `skills/lets-go/references/`. The table SHALL have exactly one row for each of `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`, in that order, and each row's first cell SHALL be the step's name in code font, such as `` `plan` ``. The table SHALL have no `shape` row: the shape step runs before the walk.

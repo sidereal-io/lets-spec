@@ -28,7 +28,9 @@ change runs that step, as epic #370 asks.
   `skip_specs: true`, which has no delta specs, that commit is empty
   (D17).
 - **`lets-go` prefers a test writer from another family.** It ranks the
-  models of families outside the builder's first. When none of them can
+  models of families outside the builder's first. The builder's family
+  comes only from `Co-Authored-By` values in the form `lets` writes,
+  never from a harness's own trailer (D15). When none of them can
   run, a fresh session of the builder's family writes the tests, and the
   step line and the pull request say so (D7).
 - **The pull request records the round and the step.** A new
@@ -77,7 +79,10 @@ change runs that step, as epic #370 asks.
   already names.
 - `contract-first-builds`: the build's contracts round stops after its
   contracts, ticks no task, and commits even when it has none. The code
-  round ticks the shared-contracts tasks in its first commit. When a test writer
+  round ticks the shared-contracts tasks in its first commit that ticks
+  a task, and until then holds each deviation note in the **Tests**
+  section, not in tasks.md. The README describes the `standard` build
+  with the test writer between the contracts and the code. When a test writer
   wrote the change's tests, the builder skips writing its own and never
   changes them on its own judgment.
 

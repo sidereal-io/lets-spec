@@ -8,7 +8,7 @@ itself in the pull request.
 ## ADDED Requirements
 
 ### Requirement: The lets-test skill runs the test step
-Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`. It SHALL run the test step for the change named by the current branch. Before it writes anything, it SHALL check that the branch is not the default branch, that `openspec/changes/<branch>/` exists, that the change's `.openspec.yaml` says `schema: lets-standard`, and that the branch's pull request has a **Tests** section with a `Contracts: ` line, as *The contracts round records its commit* in the `contract-first-builds` capability says. When any check fails, it SHALL write nothing, and stop with a `failed` report whose reason names the check that failed.
+Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`. It SHALL run the test step for the change named by the current branch. Before it writes anything, it SHALL check that the branch is not the default branch, that `openspec/changes/<branch>/` exists, that the change's `.openspec.yaml` says `schema: lets-standard`, that the branch's pull request has a **Tests** section with a `Contracts: ` line, as *The contracts round records its commit* in the `contract-first-builds` capability says, and that the commit that line names is an ancestor of `HEAD`, so that `git merge-base --is-ancestor <sha> HEAD` succeeds. When any check fails, it SHALL write nothing, and stop with a `failed` report whose reason names the check that failed.
 
 #### Scenario: A change ready for its tests
 - **WHEN** the test writer runs `lets-test` on the branch `lets-go-story`, whose change says `schema: lets-standard`, and pull request #167's body has a `## Tests` line followed by `Contracts: 4e1a2b3`
@@ -17,6 +17,10 @@ Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`.
 #### Scenario: No contracts round yet
 - **WHEN** the test writer runs `lets-test` on a `lets-standard` change whose pull request has no `## Tests` line
 - **THEN** it commits nothing, leaves the pull request's body as it was, and reports `failed` with a reason that names the missing `Contracts: ` line
+
+#### Scenario: A contracts commit the branch no longer holds
+- **WHEN** the test writer runs `lets-test` on a `lets-standard` change whose **Tests** section says `Contracts: 4e1a2b3`, and a rebase left `4e1a2b3` out of the branch's history, though git can still find it
+- **THEN** it commits nothing, leaves the pull request's body as it was, and reports `failed` with a reason that names `4e1a2b3` and says it is not an ancestor of `HEAD`
 
 #### Scenario: A lets-minimal change
 - **WHEN** the test writer runs `lets-test` on a change whose `.openspec.yaml` says `schema: lets-minimal`
@@ -90,10 +94,10 @@ After its commit, the test writer SHALL push the branch, so that the commit it n
 
 - `Tests: <sha>`, the short hash of its commit;
 - `- **Test writer:** <model>`, the model the prompt's `## Author` section names, or `unknown` when the prompt has no `## Author` section;
-- `- **Builder's family:** <family>`, the families of the `Co-Authored-By` values on the commit the `Contracts: ` line names, joined with `, `, or `unknown` when that commit has none;
+- `- **Builder's family:** <family>`, the families of the model values among the `Co-Authored-By` values on the commit the `Contracts: ` line names, each once, joined with `, `, or `unknown` when that commit has no model value;
 - `- **Fallback:** <value>`, which is `yes` when the test writer's family is one of the builder's families, `no` when it is not, and `unknown` when the builder's family or the test writer is `unknown`.
 
-A model's family SHALL be the part of its name before the first `/`, or the whole name when it holds no `/`. When those lines are already there, the test writer SHALL replace them. It SHALL leave every other line of the body as it was.
+A model value SHALL be a `Co-Authored-By` value in the form `lets` writes, `<family>` or `<family>/<model>`: it holds no space or other whitespace, and does not start with `/`. A value in any other form, such as a harness's `Claude Opus 5.5 <noreply@anthropic.com>`, SHALL name no family. A model's family SHALL be the part of its name before the first `/`, or the whole name when it holds no `/`. When those lines are already there, the test writer SHALL replace them. It SHALL leave every other line of the body as it was.
 
 #### Scenario: A test writer from another family
 - **WHEN** the contracts commit's trailer is `Co-Authored-By: claude/claude-opus-5-5`, and the test writer's `## Author` section names `gpt/gpt-6-luna`
@@ -105,6 +109,14 @@ A model's family SHALL be the part of its name before the first `/`, or the whol
 
 #### Scenario: A contracts commit with no author
 - **WHEN** the contracts commit has no `Co-Authored-By` line
+- **THEN** the section holds `- **Builder's family:** unknown` and `- **Fallback:** unknown`
+
+#### Scenario: A harness trailer beside the lets trailer
+- **WHEN** the contracts commit's trailers are `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Co-Authored-By: claude/claude-opus-5-5`, and the test writer's `## Author` section names `claude/claude-sonnet-5-5`
+- **THEN** the section holds `- **Builder's family:** claude` and `- **Fallback:** yes`
+
+#### Scenario: Only a harness trailer
+- **WHEN** the contracts commit's only trailer is `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - **THEN** the section holds `- **Builder's family:** unknown` and `- **Fallback:** unknown`
 
 #### Scenario: A prompt with no Author section
