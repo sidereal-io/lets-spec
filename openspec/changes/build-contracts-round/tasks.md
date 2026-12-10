@@ -34,7 +34,7 @@ help, so the sections run in order.
 
 ## 5. Integration [depends-on: 4]
 
-- [ ] 5.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or verify command above: go-records by 2.1 to 2.4; go-step-prompt by 3.1; contract-first-builds by 4.1 (its first three requirements are skill text, checked by 4.1's searches and by review); lets-go by 4.2 and 4.3, the terms requirement by the existing `tests/contracts/terms.test.ts`, the first-use link and the story run's stop reasons by 4.2's searches, the requirements on the walk, the session and the done check being skill text checked by 4.2's searches and by review. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 5.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or verify command above: go-records by 2.1 to 2.4; go-step-prompt by 3.1; contract-first-builds by 4.1 (its first three requirements are skill text, checked by 4.1's searches and by review); lets-go by 4.2 and 4.3, the terms requirement by the existing `tests/contracts/terms.test.ts`, the first-use link and the story run's stop reasons by 4.2's searches, the requirements on the walk, the session and the done check being skill text checked by 4.2's searches and by review. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`) (✓ `pnpm test` passed: 1597 tests and the type check; `mise run check` passed: 27 items; `nix flake check` passed on its second run, after a first run failed one timing test in `tests/lets/io.test.ts`, which this change does not touch; every requirement maps to a task above, so no gap)
 
 ## Deviations Ledger
 
