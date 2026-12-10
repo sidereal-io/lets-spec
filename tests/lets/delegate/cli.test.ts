@@ -145,7 +145,13 @@ test('delegate --help says review-plan and review-build start a read-only review
 
 test('delegate --help names story among the intents', async () => {
   const text = (await lets('delegate', '--help')).stdout.replace(/\s+/g, ' ');
-  assert.match(text, /one of the five steps, or story for a story run/);
+  assert.match(text, /one of the six steps, or story for a story run/);
+});
+
+test('with no config, step instructions --for test prints one JSON line for test', async () => {
+  const { code, stdout } = await letsIn(repo(), 'delegate', 'step', 'instructions', '--for', 'test');
+  assert.equal(code, 0);
+  assert.deepEqual(JSON.parse(stdout), { for: 'test', resolver: 'subagent', options: [], guidance: null });
 });
 
 test('delegate --help lists the resolvers by name, not by path', async () => {
@@ -239,9 +245,13 @@ test('instructions --help names its output and exit codes', async () => {
 
 test('instructions --help names the guidance key for each intent', async () => {
   const lines = ['--for shape: delegate.shape.guidance', '--for plan: delegate.plan.guidance', '--for review-plan: delegate.review-plan.guidance',
-    '--for build: delegate.build.guidance', '--for review-build: delegate.review-build.guidance', '--for story: delegate.story.guidance'];
+    '--for build: delegate.build.guidance', '--for test: delegate.test.guidance', '--for review-build: delegate.review-build.guidance',
+    '--for story: delegate.story.guidance'];
   const text = (await lets('delegate', 'step', 'instructions', '--help')).stdout;
   for (const named of lines) assert.match(text, new RegExp(`^ +${named.replaceAll('.', '\\.')}$`, 'm'), named);
+  for (const key of ['shape', 'plan', 'review-plan', 'build', 'test', 'review-build', 'story']) {
+    assert.equal(text.split(`delegate.${key}.`).length - 1, 1, `delegate.${key} is named once`);
+  }
   assert.doesNotMatch(text, /delegate\.<strategy>/);
 });
 
@@ -256,9 +266,9 @@ test('step --help says review-plan and review-build start a read-only reviewer',
   assert.match(text, /review-plan and review-build start a reviewer: a read-only session/);
 });
 
-test('step --help names the five steps', async () => {
+test('step --help names the six steps, with test after build and before review-build', async () => {
   const text = (await lets('delegate', 'step', '--help')).stdout.replace(/\s+/g, ' ');
-  assert.match(text, /shape, plan, review-plan, build and review-build/);
+  assert.match(text, /the six steps: shape, plan, review-plan, build, test and review-build/);
 });
 
 test('step --help says story runs a story run, not a step', async () => {
@@ -266,9 +276,9 @@ test('step --help says story runs a story run, not a step', async () => {
   assert.match(text, /story runs a story run, not a step/);
 });
 
-test('step run and step instructions take the five steps and story as intents', async () => {
+test('step run and step instructions take the six steps and story as intents', async () => {
   for (const argv of [['delegate', 'step', 'run', '--help'], ['delegate', 'step', 'instructions', '--help']]) {
-    assert.match((await lets(...argv)).stdout.replace(/\s+/g, ' '), /choices: "shape", "plan", "review-plan", "build", "review-build", "story"/, argv.join(' '));
+    assert.match((await lets(...argv)).stdout.replace(/\s+/g, ' '), /choices: "shape", "plan", "review-plan", "build", "test", "review-build", "story"/, argv.join(' '));
   }
 });
 

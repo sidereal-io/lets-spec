@@ -19,13 +19,13 @@ import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Adapter, Handle, RunInput } from '../resolvers/kit/adapter.ts';
 import { parseModel } from '../resolvers/kit/families.ts';
 import type { Effort, Family } from '../resolvers/kit/families.ts';
-import { isReviewer, kindFor } from './intents.ts';
+import { isReviewer, kindFor, recordsAuthor } from './intents.ts';
 import type { Intent } from './intents.ts';
 
 // How long a step may run, in minutes, at every effort. A step such as
 // build runs far longer than a review.
 export const STEP_TIMEOUT_MINUTES = 120;
-// How long a story run may take: it runs up to five steps in turn.
+// How long a story run may take: it runs up to six steps in turn.
 export const STORY_TIMEOUT_MINUTES = 600;
 // How long a reviewer may run, in minutes, for each effort.
 export const REVIEW_TIMEOUT_MINUTES: Record<Effort, number> = { low: 30, medium: 30, high: 45 };
@@ -88,10 +88,9 @@ async function step(options: StepOptions, deps: Deps) {
   const written = readPromptFile(promptFile, deps);
   const answers = answersFile === undefined ? undefined : readAnswersFile(answersFile, deps);
   // Built for each model, so a prompt sent after a refusal never names the
-  // refused one. Only the steps that write the plan and the code record
-  // their author: review build reads it to pick a reviewer from another family.
+  // refused one.
   const promptFor = (model: string) => {
-    const authored = intent === 'plan' || intent === 'build' ? withAuthor(written, model) : written;
+    const authored = recordsAuthor(intent) ? withAuthor(written, model) : written;
     return answers === undefined ? authored : withAnswers(authored, answers);
   };
   const cwd = await repoRoot(deps.cwd, io);

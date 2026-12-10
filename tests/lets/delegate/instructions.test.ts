@@ -32,6 +32,13 @@ test('step instructions skip a resolver that runs no step', async () => {
   assert.equal(JSON.parse(r.stdout()).resolver, 'cli');
 });
 
+test('test instructions ask for a session that may write files, so skip a resolver that runs no step', async () => {
+  const t = commandDeps({ config: 'version: 4\ndelegate: { resolvers: [t3, subagent] }\n', adapters: { t3: { steps: false }, subagent: {} } });
+  assert.equal(await run({ for: 'test' }, t.deps), 0);
+  const read = JSON.parse(t.stdout());
+  assert.deepEqual([read.for, read.resolver], ['test', 'subagent']);
+});
+
 test('step instructions for a reviewer answer from a resolver that runs no step', async () => {
   for (const intent of ['review-plan', 'review-build'] as const) {
     const t = commandDeps({ config: 'version: 4\ndelegate: { resolvers: [cli, t3] }\n', adapters: { cli: { steps: false }, t3: {} } });

@@ -121,7 +121,7 @@ test('subagent lists no models and runs no program, even with every family CLI o
 });
 
 test('instructions run only the model listings, and start no session', async (t) => {
-  for (const intent of ['review-build', 'review-plan', 'build']) {
+  for (const intent of ['review-build', 'review-plan', 'build', 'test']) {
     let clis: ReturnType<typeof everyCli> | undefined;
     const run = await instructions(t, intent, { user: CLI, standIns: (dir) => { clis = everyCli(dir); } });
     assert.equal(line(run).resolver, 'cli', intent);
@@ -289,12 +289,18 @@ test('a step\'s guidance comes from its own key, and the story intent\'s from de
 
 // Each key holds its own name as guidance, so the guidance shows which key was read.
 test('each intent reads the guidance key of its own name', async (t) => {
-  const intents = ['shape', 'plan', 'review-plan', 'build', 'review-build', 'story'];
+  const intents = ['shape', 'plan', 'review-plan', 'build', 'test', 'review-build', 'story'];
   const user = delegate(intents.map((key) => `${key}:\n  guidance: ${key}\n`).join(''));
   for (const intent of intents) {
     const read = line(await instructions(t, intent, { user }));
     assert.deepEqual([read.for, read.guidance], [intent, intent], intent);
   }
+});
+
+test('the test writer\'s guidance comes from delegate.test, not delegate.build', async (t) => {
+  const both = delegate('test:\n  guidance: Prefer gpt.\nbuild:\n  guidance: Prefer claude.\n');
+  assert.deepEqual(line(await instructions(t, 'test', { user: both })), { for: 'test', resolver: 'subagent', options: [], guidance: 'Prefer gpt.' });
+  assert.equal(line(await instructions(t, 'test', { user: delegate('build:\n  guidance: Prefer claude.\n') })).guidance, null);
 });
 
 test('a step\'s guidance does not reach the story intent, nor the story\'s a step', async (t) => {

@@ -460,11 +460,11 @@ describe('the default', () => {
   });
 
   test('subagent saves the prompt for every intent that is not a reviewer', async (t) => {
-    for (const intent of ['shape', 'plan', 'build', 'story']) {
+    for (const intent of ['shape', 'plan', 'build', 'test', 'story']) {
       const repo = delegateRepo(t);
       failed(await repo.run(stepRun({ for: intent })), 3);
-      // A plan or build step's prompt also names the model lets asked for.
-      const expected = intent === 'plan' || intent === 'build' ? `${PROMPT}\n${authorSection('claude')}` : PROMPT;
+      // A plan, build or test step's prompt also names the model lets asked for.
+      const expected = ['plan', 'build', 'test'].includes(intent) ? `${PROMPT}\n${authorSection('claude')}` : PROMPT;
       assert.equal(readFileSync(savedPrompt(repo.cwd), 'utf8'), expected, intent);
     }
   });

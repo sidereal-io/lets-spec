@@ -72,7 +72,7 @@ The Nix wrapper sets WORKFLOW_RELEASE.`;
 
 const DELEGATE_HELP = `
 Every session starts with lets delegate step. Its --for value, the intent,
-says what the session is for: one of the five steps, or story for a story
+says what the session is for: one of the six steps, or story for a story
 run. The intent alone decides how the session runs. --for review-plan and
 --for review-build start a reviewer: a read-only session that reviews a
 plan or a branch's code, whose final message lets returns whole as its
@@ -119,7 +119,7 @@ delegation" in the lets-spec README for every key.
 Run lets delegate from the repo root.`;
 
 const STEP_GROUP_HELP = `
-The intents are the five steps: shape, plan, review-plan, build and
+The intents are the six steps: shape, plan, review-plan, build, test and
 review-build. review-plan and review-build start a reviewer: a read-only
 session that reviews a plan or a branch's code. The intent story runs a
 story run, not a step: a child lets-go session that walks one story's
@@ -395,7 +395,8 @@ The steps, the story run, and what each one takes:
   shape                  --branch, --questions, and --issue with --issue-url,
                          or --idea, with --searched when the search ran
   plan, review-plan,     --name, --issue, --issue-url, --schema, --route,
-  build, review-build    --questions
+  build, test,           --questions
+  review-build
   story                  the same, with --parent and --checkout
 
 Every step but shape, and story, takes --blocker, --blocker-branch and
@@ -597,8 +598,8 @@ go
   .command('step-prompt')
   .summary('print the prompt for a lets-go step')
   .description('Print the prompt for one step of a lets-go run, or for an epic run\'s story run, from the values given as flags.')
-  .option('--for <step>', 'the step, or story for a story run: shape, plan, review-plan, build, review-build or story')
-  .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build, review-build, story)')
+  .option('--for <step>', 'the step, or story for a story run: shape, plan, review-plan, build, test, review-build or story')
+  .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build, test, review-build, story)')
   .option('--issue <i>', 'the issue\'s key, as lets backlog prints it (every step and story; for shape, this or --idea)')
   .option('--issue-url <issue-url>', 'the issue\'s URL (every step, and story, that takes --issue)')
   .option('--branch <start-branch>', 'the branch the run started on (shape)')
@@ -606,8 +607,8 @@ go
   .option('--searched', 'the open issues were searched for the idea, and none is the same work (shape, with --idea)')
   .option('--parent <parent>', 'the epic\'s key (story)')
   .option('--checkout <path>', 'the story\'s worktree (story)')
-  .option('--schema <schema>', 'the change\'s schema (plan, review-plan, build, review-build, story)')
-  .option('--route <route line>', 'the route line, word for word (plan, review-plan, build, review-build, story)')
+  .option('--schema <schema>', 'the change\'s schema (plan, review-plan, build, test, review-build, story)')
+  .option('--route <route line>', 'the route line, word for word (plan, review-plan, build, test, review-build, story)')
   .option('--questions <mode>', 'the question mode, ask or auto (every step and story)')
   .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')

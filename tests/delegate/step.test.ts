@@ -125,6 +125,25 @@ describe('step run', () => {
     assert.deepEqual(stand.calls(), rows.map(({ args }) => args));
   });
 
+  test('a test step has 120 minutes at every effort, and --timeout-minutes sets another', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const model = 'gemini/gemini-3.8-flash';
+    // A test step's prompt carries its author section, which agy is given too.
+    const prompt = `${PROMPT}\n${authorSection(model)}`;
+    const cases: [StepArgs, string][] = [
+      [{ for: 'test', effort: 'low' }, '120m'],
+      [{ for: 'test', effort: 'medium' }, '120m'],
+      [{ for: 'test', effort: 'high' }, '120m'],
+      [{ for: 'test', effort: 'high', timeoutMinutes: 30 }, '30m'],
+    ];
+    const rows = cases.map(([over, timeout]) => ({ args: agyWrite(over.effort!, timeout, prompt, `gemini-3.8-flash-${over.effort}`), stdout: DONE }));
+    const stand = agy(repo.standIns, [], { rows });
+    for (const [over] of cases) {
+      assert.equal(reportOf(await repo.run(stepRun({ ...over, models: [model] }))).outcome, 'done', JSON.stringify(over));
+    }
+    assert.deepEqual(stand.calls(), rows.map(({ args }) => args));
+  });
+
   test('a done report is printed at exit 0 with its evidence and the date it was printed', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
@@ -400,6 +419,32 @@ describe('step run', () => {
     assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('gpt/gpt-6-luna')}`]);
   });
 
+  test('a test step sends the prompt, then the same author section a plan step sends', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-luna' }), files: { [lastMessage(repo.cwd)]: DONE } }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'test', models: ['gpt/gpt-6-luna'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('gpt/gpt-6-luna')}`]);
+  });
+
+  test('after a refused model, a test step\'s author section names only the next model', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-luna' }), stderr: 'model not available\n', code: 1 }] });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite('high', 'claude-opus-5-5'), stdout: DONE }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'test', models: ['gpt/gpt-6-luna', 'claude/claude-opus-5-5'] }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('claude/claude-opus-5-5')}`]);
+    assert.doesNotMatch(stand.inputs()[0], /gpt-6-luna/);
+  });
+
+  test('a resumed test step sends the prompt, then the author section, then the answers', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    writeFileSync(join(repo.cwd, 'a.yaml'), ANSWERS);
+    const stand = codex(repo.standIns, [], { rows: [{ args: codexWrite(repo.cwd, { model: 'gpt-6-luna' }), files: { [lastMessage(repo.cwd)]: DONE } }] });
+    assert.equal(reportOf(await repo.run(stepRun({ for: 'test', models: ['gpt/gpt-6-luna'], answersFile: 'a.yaml' }))).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [
+      `${PROMPT}\n${authorSection('gpt/gpt-6-luna')}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n- Q: Which schema?\n  A: lets-minimal\n`,
+    ]);
+  });
+
   for (const intent of ['shape', 'story']) {
     test(`--for ${intent} sends the prompt unchanged, with no author section`, async (t) => {
       const repo = delegateRepo(t, { user: CLI });
@@ -450,6 +495,16 @@ describe('step run', () => {
     const result = await repo.run(stepRun({ for: 'build', name: 'build-x', models: ['claude'] }));
     failed(result, 3);
     const saved = readFileSync(join(repo.cwd, '.workspace', 'lets-delegate', 'build-x.prompt.md'), 'utf8');
+    assert.match(saved, /^Co-Authored-By: claude$/m);
+    noCalls(clis);
+  });
+
+  test('with no lets config, the prompt subagent saves for a test step holds the author line', async (t) => {
+    const repo = delegateRepo(t);
+    const clis = everyCli(repo.standIns);
+    const result = await repo.run(stepRun({ for: 'test', name: 'test-x', models: ['claude'] }));
+    failed(result, 3);
+    const saved = readFileSync(join(repo.cwd, '.workspace', 'lets-delegate', 'test-x.prompt.md'), 'utf8');
     assert.match(saved, /^Co-Authored-By: claude$/m);
     noCalls(clis);
   });
@@ -632,6 +687,7 @@ describe('step run for a reviewer', () => {
       [{ for: 'review-build' }, /--source-family/],
       [{ for: 'review-plan' }, /--source-family/],
       [{ for: 'build', sourceFamily: 'claude' }, /--source-family/],
+      [{ for: 'test', sourceFamily: 'claude' }, /--source-family/],
       [{ for: 'story', sourceFamily: 'gpt' }, /--source-family/],
       [{ for: 'review-plan', sourceFamily: 'claude', answersFile: 'a.yaml' }, /--answers-file/],
     ];

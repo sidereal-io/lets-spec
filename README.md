@@ -802,8 +802,8 @@ and names the checkout and commit the session read.
 
 ### What a step returns
 
-`lets delegate step run --for shape`, `--for plan` or `--for build` runs
-one step's session. `lets-go` runs the review plan and review build
+`lets delegate step run --for shape`, `--for plan`, `--for build` or
+`--for test` runs one step's session. `lets-go` runs the review plan and review build
 steps' own sessions with `--for plan` and `--for build`. The session may change files,
 and has 120 minutes unless `--timeout-minutes` says otherwise. It ends its
 final message with a step report, a fenced `step-report` block of YAML,
@@ -883,6 +883,7 @@ value that is not a string makes `instructions` exit 2.
 | `delegate.plan` | The plan step's session, and the review plan step's own session | `lets delegate step instructions --for plan`, which `lets-go` runs for both | `lets-go` | The model you want planning. It also runs the review plan step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
 | `delegate.review-plan` | The read-only plan reviewer | `lets delegate step instructions --for review-plan` | `lets-review-plan`, and `lets-review-pr` for decisions | A family other than the one that writes the change. Guidance outranks the review skills' own rule to pick another family. |
 | `delegate.build` | The build step's session, and the review build step's own session | `lets delegate step instructions --for build`, which `lets-go` runs for both | `lets-go` | The model you want building. It also runs the review build step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
+| `delegate.test` | The test writer's session, which writes a change's tests before its code | `lets delegate step instructions --for test` | `lets-go` | A model family other than the builder's, so the tests and the code do not share one family's blind spots. |
 | `delegate.review-build` | The read-only code reviewer | `lets delegate step instructions --for review-build` | `lets-review-build`, and `lets-review-pr` for implementation | A family other than the one that writes the change. Guidance outranks the review skills' own rule to pick another family. |
 | `delegate.story` | The child `lets-go` session of a story run | `lets delegate step instructions --for story` | `lets-go`, in an epic run | The model that should run a child `lets-go` session. |
 
