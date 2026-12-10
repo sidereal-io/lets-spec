@@ -239,8 +239,8 @@ describe('a change merged in after archive', () => {
 });
 
 describe('done answer', () => {
-  const ALL = { plan: true, 'review-plan': true, build: true, 'review-build': true };
-  const NONE = { plan: false, 'review-plan': false, build: false, 'review-build': false };
+  const ALL = { plan: true, 'review-plan': true, 'build-contracts': true, build: true, 'review-build': true };
+  const NONE = { plan: false, 'review-plan': false, 'build-contracts': false, build: false, 'review-build': false };
 
   test('the done answer is false for every step with no change folder, and openspec is not called', async (t) => {
     const r = repo(t, [noPr()]);
@@ -291,6 +291,134 @@ describe('done answer', () => {
     const r = repo(t, [noPr('go-chore')]);
     r.commit('chore: archive', { [`${ARCHIVE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-06');
     assert.deepEqual(printed(await r.records('go-chore')).done, NONE);
+  });
+});
+
+describe('build-contracts done answer', () => {
+  /** A delta spec with `heading`, then one requirement under it. */
+  const spec = (heading: string) => `${heading}\n\n### Requirement: A thing\nThe thing SHALL work.\n\n#### Scenario: It works\n- **WHEN** x\n- **THEN** y\n`;
+  const SPEC = `${CHANGE}/specs/go-records/spec.md`;
+  const TRAILER = 'Lets-Step: build-contracts';
+  /** A repository whose change was planned in one commit that added `files` beside its tasks.md, with the change state `state`. */
+  function planned(t: TestContext, files: Record<string, string>, state = 'ready', tasks = '- [ ] 1.1 a\n- [ ] 1.2 b\n'): Repo {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/tasks.md`]: tasks, ...files }, '2026-11-03');
+    r.state([changeState(state)]);
+    return r;
+  }
+  /** The build-contracts answer under `done`. */
+  const answer = async (r: Repo) => (printed(await r.records()).done as Record<string, boolean>)['build-contracts'];
+
+  test('the build-contracts done answer is false for an added requirement with no contracts commit', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a removed requirement only', async (t) => {
+    const r = planned(t, { [SPEC]: '## REMOVED Requirements\n\n### Requirement: An old thing\n**Reason**: gone.\n**Migration**: none.\n' });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a delta spec at a nested path', async (t) => {
+    const r = planned(t, { [`${CHANGE}/specs/identity/user-auth/spec.md`]: spec('## MODIFIED Requirements') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a heading with a trailing space', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements ') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a delta spec with CRLF line ends', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements').replace(/\n/g, '\r\n') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is true for a rename only', async (t) => {
+    const r = planned(t, { [SPEC]: '## RENAMED Requirements\n\n- FROM: `### Requirement: Old name`\n- TO: `### Requirement: New name`\n' });
+    assert.equal(await answer(r), true);
+  });
+
+  test('the build-contracts done answer is true for a section with no requirement in it', async (t) => {
+    const r = planned(t, { [SPEC]: '## ADDED Requirements\n\n## MODIFIED Requirements\n\nNothing here.\n' });
+    assert.equal(await answer(r), true);
+  });
+
+  test('the build-contracts done answer: a requirement under another section after an ADDED heading does not count', async (t) => {
+    const r = planned(t, { [SPEC]: '## ADDED Requirements\n\n## RENAMED Requirements\n\n### Requirement: Renamed\n' });
+    assert.equal(await answer(r), true);
+  });
+
+  test('the build-contracts done answer is false for a lets-minimal change that adds a requirement', async (t) => {
+    const r = planned(t, { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-minimal\n', [SPEC]: spec('## ADDED Requirements') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer reads HEAD, not an uncommitted delta spec', async (t) => {
+    const r = planned(t, {});
+    mkdirSync(join(r.root, CHANGE, 'specs', 'go-records'), { recursive: true });
+    writeFileSync(join(r.root, SPEC), spec('## ADDED Requirements'));
+    const records = printed(await r.records());
+    assert.equal((records.done as Record<string, boolean>)['build-contracts'], true);
+    assert.ok((records.disagreements as { row: string }[]).some((entry) => entry.row === 'dirty-tree'), JSON.stringify(records.disagreements));
+  });
+
+  test('the build-contracts done answer for a ready plan that needs a contracts round', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    const done = printed(await r.records()).done as Record<string, boolean>;
+    assert.equal(done.plan, true);
+    assert.equal(done['build-contracts'], false);
+    assert.equal(done.build, false);
+  });
+
+  test('the build-contracts done answer for a ready plan after the contracts round', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    r.commit(['feat: the shared contracts', '', TRAILER].join('\n'), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const done = printed(await r.records()).done as Record<string, boolean>;
+    assert.equal(done['build-contracts'], true);
+    assert.equal(done.build, false);
+  });
+
+  test('the build-contracts done answer for a ready plan that needs no contracts round: true, with a null record and no null-record entry', async (t) => {
+    const r = planned(t, { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\nskip_specs: true\n' });
+    const records = printed(await r.records());
+    assert.equal((records.done as Record<string, boolean>)['build-contracts'], true);
+    assert.equal(records['build-contracts'], null);
+    const nulls = (records.disagreements as { row: string; found: string }[]).filter((entry) => entry.row === 'null-record');
+    assert.ok(nulls.every((entry) => !entry.found.split(', ').includes('build-contracts')), JSON.stringify(records.disagreements));
+  });
+
+  test('the build-contracts done answer is false for a change partly built before contracts rounds existed', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## MODIFIED Requirements') });
+    r.commit('feat: a', { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-05');
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a blocked plan', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') }, 'blocked');
+    const done = printed(await r.records()).done as Record<string, boolean>;
+    assert.equal(done.plan, false);
+    assert.equal(done['build-contracts'], false);
+    assert.equal(done.build, false);
+  });
+
+  for (const trailer of [false, true]) {
+    test(`the build-contracts done answer is true once every task is ticked, ${trailer ? 'with' : 'with no'} contracts commit`, async (t) => {
+      const r = planned(t, { [SPEC]: spec('## ADDED Requirements') }, 'all_done');
+      if (trailer) r.commit(['feat: the shared contracts', '', TRAILER].join('\n'), { 'src/a.ts': 'a\n' }, '2026-11-04');
+      r.commit('feat: a and b', { 'src/b.ts': 'b\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [x] 1.2 b\n' }, '2026-11-05');
+      const done = printed(await r.records()).done as Record<string, boolean>;
+      assert.equal(done.plan, true);
+      assert.equal(done['build-contracts'], true);
+      assert.equal(done.build, true);
+      assert.equal(done['review-build'], false);
+    });
+  }
+
+  test('the build-contracts done answer calls the stand-in openspec only with instructions apply', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    printed(await r.records());
+    assert.deepEqual(r.openspec.calls(), [['instructions', 'apply', '--change', NAME, '--json']]);
   });
 });
 

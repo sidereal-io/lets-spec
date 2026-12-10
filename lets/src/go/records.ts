@@ -184,6 +184,27 @@ async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   return { commit, date };
 }
 
+const OPERATIONS = new Set(['## ADDED Requirements', '## MODIFIED Requirements', '## REMOVED Requirements']);
+
+// Whether the change needs a contracts round: a spec.md at any depth under
+// the change's specs/ in HEAD's tree has an ADDED, MODIFIED or REMOVED
+// Requirements section that holds a ### Requirement: line before the next
+// ## line. Read from HEAD with git, not from the working tree or openspec,
+// so the schema does not matter and lets-minimal works too.
+async function needsContracts(git: Run, name: string): Promise<boolean> {
+  const listed = await git('git', ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', `openspec/changes/${name}/specs/`]);
+  const specs = listed.split('\0').filter((path) => path.endsWith('/spec.md'));
+  for (const path of specs) {
+    let inSection = false;
+    for (const raw of (await git('git', ['cat-file', 'blob', `HEAD:${path}`])).split(/\r?\n/)) {
+      const line = raw.trimEnd();
+      if (line.startsWith('## ')) inSection = OPERATIONS.has(line);
+      else if (inSection && line.startsWith('### Requirement:')) return true;
+    }
+  }
+  return false;
+}
+
 // The paths of HEAD's tree, among paths, that exist.
 async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
   const out = await git('git', ['ls-tree', '--name-only', '-z', 'HEAD', '--', ...paths]);
@@ -231,7 +252,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
-      needsContracts: null,
+      needsContracts: state === 'ready' ? await needsContracts(git, name) : null,
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
     const answers = done(facts);
