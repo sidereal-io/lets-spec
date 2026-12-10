@@ -16,11 +16,15 @@
 - **THEN** the build agent writes the contracts, then the failing tests, then the code, as before
 
 ### Requirement: The contracts round records its commit
-At the end of the contracts round, the build agent SHALL make sure the branch's pull request body has a line `## Tests`, adding it at the end of the body when it is missing. The line after it SHALL be `Contracts: <sha>`, the short hash of the round's commit. When a `Contracts: ` line is already in the section, the build agent SHALL replace it. It SHALL leave every other line of the body as it was. Then it SHALL stop with a `done` report.
+At the end of the contracts round, the build agent SHALL make sure the branch's pull request body has a line `## Tests`, adding it at the end of the body when it is missing. The line after it SHALL be `Contracts: <sha>`, the short hash of the round's commit. When a `Contracts: ` line is already in the section, the build agent SHALL replace it. When the round holds a `## Deviations Ledger` note from Phase 1, which the apply instruction keeps out of tasks.md until the first Phase 3 commit, it SHALL add the note to the section as a line that starts `- **Held deviation:** `. It SHALL leave every other line of the body as it was. Then it SHALL stop with a `done` report. The build round that writes the code SHALL move each `- **Held deviation:** ` note into `## Deviations Ledger` with its first Phase 3 commit, and then remove the line from the section.
 
 #### Scenario: The first contracts round
 - **WHEN** the contracts round commits `4e1a2b3`, and pull request #167's body has no `## Tests` line
 - **THEN** the body ends with a `## Tests` line, then a `Contracts: 4e1a2b3` line, and every line it held before is unchanged
+
+#### Scenario: A deviation found in the contracts round
+- **WHEN** the contracts round records a small departure from the plan during Phase 1
+- **THEN** it commits no edit to tasks.md for it, the **Tests** section gains a line that starts `- **Held deviation:** ` with the note, and the code round's first Phase 3 commit adds the note under `## Deviations Ledger` and the section no longer holds that line
 
 #### Scenario: A contracts round run again
 - **WHEN** the body's **Tests** section already holds `Contracts: 1111111`, and the round commits `4e1a2b3`

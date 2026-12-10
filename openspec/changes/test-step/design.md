@@ -69,7 +69,7 @@
 
 ### 1. Two build rows, one `--for` value
 
-Needs an ADR: `lets-go` itself runs the test step between two build
+ADR-045 records why `lets-go` itself runs the test step between two build
 rounds, rather than the build step starting the test writer (D1).
 
 The step table gets six rows: `plan`, `review-plan`, `build-contracts`,
@@ -103,6 +103,14 @@ only when the prompt says so:
 3. Write the `Contracts:` line of the pull request's **Tests** section
    (decision 3), and stop with a `done` report.
 
+The apply instruction holds a Phase 1 `## Deviations Ledger` note out of
+tasks.md until the first Phase 3 commit, because before a task is
+ticked `lets-go` reads an edit to tasks.md as a change to the plan. The
+contracts round ends before Phase 3, in a session that ends, so it
+writes such a note into the **Tests** section as a
+`- **Held deviation:** <note>` line. The code round moves it into the
+ledger with its first Phase 3 commit and removes the line.
+
 Each round ends with exactly one commit, so the record is always a
 commit and the Skip line has one form. The empty commit is the price:
 it appears only when a `lets-standard` change has no contract to write.
@@ -112,8 +120,8 @@ Without "contracts round" in the prompt, `lets-build` works as today
 
 ### 3. The pull request's **Tests** section is the record of both rows
 
-Needs an ADR: the **Tests** section is a record format that two skills
-write and `lets go records` reads.
+ADR-046 records why the **Tests** section is the record format that two
+skills write and `lets go records` reads.
 
 The contracts round and the test step each write lines of one section
 at the end of the pull request's body:
