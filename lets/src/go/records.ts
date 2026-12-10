@@ -11,6 +11,12 @@ import { disagreements, done, type Facts } from './walk.ts';
 
 const NO_PR = /no pull requests found/i;
 
+// The trailer the contracts round's commit carries, Lets-Step:
+// build-contracts (ADR-045). lets-build writes it; the build-contracts
+// record reads it.
+export const STEP_TRAILER_KEY = 'Lets-Step';
+export const CONTRACTS_TRAILER_VALUE = 'build-contracts';
+
 type PullRequest = { number: number; body: string; state: string; isDraft: boolean };
 
 // The branch's pull request, or null when gh finds none.
@@ -187,7 +193,8 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
-      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
+      needsContracts: null,
+      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': false, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
     const answers = done(facts);
     const line = { ...records, done: answers, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };

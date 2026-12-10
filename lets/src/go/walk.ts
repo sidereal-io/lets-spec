@@ -1,7 +1,7 @@
 // What lets-go's walk decides on: whether each step is done, and which
 // records disagree. Pure functions of the facts lets go records read.
 
-export const STEPS = ['plan', 'review-plan', 'build', 'review-build'] as const;
+export const STEPS = ['plan', 'review-plan', 'build-contracts', 'build', 'review-build'] as const;
 export type Step = typeof STEPS[number];
 
 export type Done = Record<Step, boolean>;
@@ -33,6 +33,10 @@ export type Facts = {
   pr: { isDraft: boolean; codeReview: boolean; planReview: boolean } | null;
   // HEAD's tree holds openspec/changes/<name>/brainstorm.md.
   brainstorm: boolean;
+  // Whether the change needs a contracts round: HEAD's delta specs add,
+  // change or remove a requirement. null when it was not read, because the
+  // change state is not ready.
+  needsContracts: boolean | null;
   // Each step's record is not null.
   recorded: Record<Step, boolean>;
 };
@@ -40,11 +44,12 @@ export type Facts = {
 // Each step's answer, by the first rule that matches: an archived change is
 // done; with no change folder nothing is; otherwise the change state says.
 export function done(facts: Facts): Done {
-  if (facts.archives.length > 0) return { plan: true, 'review-plan': true, build: true, 'review-build': true };
-  if (!facts.changeFolder) return { plan: false, 'review-plan': false, build: false, 'review-build': false };
+  if (facts.archives.length > 0) return { plan: true, 'review-plan': true, 'build-contracts': true, build: true, 'review-build': true };
+  if (!facts.changeFolder) return { plan: false, 'review-plan': false, 'build-contracts': false, build: false, 'review-build': false };
   return {
     plan: facts.state === 'ready' || facts.state === 'all_done',
     'review-plan': facts.changeSchema === 'lets-minimal' || facts.reviewPlan,
+    'build-contracts': false,
     build: facts.state === 'all_done',
     'review-build': false,
   };
@@ -75,7 +80,7 @@ export function disagreements(facts: Facts, answers: Done): Disagreement[] {
   const noPlanReview = archived && !minimal && (pr === null || !pr.planReview);
   if (noPlanReview) add('archive-without-plan-review', ['no Plan review section']);
   // On lets-minimal, review plan never runs, so it leaves no record.
-  const skip = (step: Step) => step === 'review-plan' && (minimal || noPlanReview);
+  const skip = (step: Step) => step === 'build-contracts' || (step === 'review-plan' && (minimal || noPlanReview));
   add('null-record', STEPS.filter((step) => answers[step] && !facts.recorded[step] && !skip(step)));
   return found;
 }
