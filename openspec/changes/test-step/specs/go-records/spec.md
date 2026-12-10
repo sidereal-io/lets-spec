@@ -9,7 +9,8 @@ The `build-contracts` record SHALL be `null` in each of these cases:
 - the body has no `## Tests` line;
 - the section has no `Contracts: ` line, or the line holds nothing after its start;
 - `<sha>` is not 4 to 40 hexadecimal characters;
-- git cannot find a commit by `<sha>` in the repository.
+- git cannot find a commit by `<sha>` in the repository;
+- that commit is not an ancestor of `HEAD`, so `git merge-base --is-ancestor <sha> HEAD` fails, as after a rebase or a reset that dropped it.
 
 #### Scenario: A contracts round
 - **WHEN** pull request #167's body holds `## Tests`, then `Contracts: 4e1a2b3`, and commit `4e1a2b3`, authored 2026-12-10, has the trailer `Co-Authored-By: claude/claude-opus-5-5`
@@ -27,8 +28,12 @@ The `build-contracts` record SHALL be `null` in each of these cases:
 - **WHEN** the section says `Contracts: deadbee`, and the repository has no such commit
 - **THEN** the `build-contracts` record is `null`
 
+#### Scenario: A commit the branch no longer holds
+- **WHEN** the section says `Contracts: 4e1a2b3`, and the branch was reset to the commit before `4e1a2b3`, which git can still find
+- **THEN** the `build-contracts` record is `null`
+
 ### Requirement: Test's record comes from the Tests section
-Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line that starts `Tests: `, `<writer>` the rest of the first line that starts `- **Test writer:** `, and `<fallback>` the rest of the first line that starts `- **Fallback:** `, each without the spaces around it. The `test` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"writer":<writer>,"fallback":<fallback>}`. `commit` SHALL be `<sha>` exactly as written, and `<date>` the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `writer` and `fallback` SHALL be as written, or `null` when their line is missing or holds nothing after its start. The `test` record SHALL be `null` in the cases *Build contracts' record comes from the Tests section* lists, read for the `Tests: ` line.
+Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line that starts `Tests: `, `<writer>` the rest of the first line that starts `- **Test writer:** `, and `<fallback>` the rest of the first line that starts `- **Fallback:** `, each without the spaces around it. The `test` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"writer":<writer>,"fallback":<fallback>}`. `commit` SHALL be `<sha>` exactly as written, and `<date>` the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `writer` and `fallback` SHALL be as written, or `null` when their line is missing or holds nothing after its start. The `test` record SHALL be `null` in the cases *Build contracts' record comes from the Tests section* lists, read for the `Tests: ` line. It SHALL also be `null` when the `build-contracts` record is `null`, and when the commit the `Contracts: ` line names is not an ancestor of the commit the `Tests: ` line names, because those tests were not written against the current contracts.
 
 #### Scenario: A test step
 - **WHEN** the section holds `Contracts: 4e1a2b3`, `Tests: 9c0ffee`, `- **Test writer:** gpt/gpt-6-luna` and `- **Fallback:** no`, and commit `9c0ffee` was authored 2026-12-10, in pull request #167
@@ -38,9 +43,34 @@ Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line t
 - **WHEN** the section holds `Contracts: 4e1a2b3` and no `Tests: ` line
 - **THEN** the `test` record is `null`, and the `build-contracts` record is not
 
+#### Scenario: Tests older than the contracts
+- **WHEN** the section holds `Contracts: 4e1a2b3` and `Tests: 9c0ffee`, both commits are on the branch, and `4e1a2b3` comes after `9c0ffee`
+- **THEN** the `test` record is `null`, and the `build-contracts` record is not
+
+#### Scenario: A tests commit the branch no longer holds
+- **WHEN** the section holds `Contracts: 4e1a2b3` and `Tests: 9c0ffee`, and the branch was reset to `4e1a2b3`
+- **THEN** the `test` record is `null`, and the `build-contracts` record is not
+
 #### Scenario: No writer line
 - **WHEN** the section holds `Tests: 9c0ffee` and no `- **Test writer:** ` line
 - **THEN** the `test` record's `writer` is `null`, and its `commit` is `9c0ffee`
+
+### Requirement: The skills write the Tests section in the form the command reads
+The skills that write the **Tests** section SHALL hold each line start that `lets go records` reads, exactly as the command reads it:
+
+- `skills/lets-build/SKILL.md`: `## Tests`, `Contracts: ` and `- **Held deviation:** `, and the four line starts its contracts round removes;
+- `skills/lets-test/SKILL.md`: `## Tests`, `Contracts: `, `Tests: `, `- **Test writer:** `, `- **Builder's family:** ` and `- **Fallback:** `;
+- the apply instruction of `schemas/lets-standard/schema.yaml`: `Tests: `.
+
+A contract test, `tests/contracts/test-step-lines.test.ts`, SHALL check each of these against the strings the command's code reads, so that a change on one side alone fails a test.
+
+#### Scenario: The skills hold the lines
+- **WHEN** the contract test reads `skills/lets-build/SKILL.md`, `skills/lets-test/SKILL.md` and `schemas/lets-standard/schema.yaml`
+- **THEN** each holds every line start this requirement lists for it
+
+#### Scenario: A renamed line
+- **WHEN** an edit changes `- **Test writer:** ` in `skills/lets-test/SKILL.md` to `- **Writer:** `, and leaves the command's code as it is
+- **THEN** `tests/contracts/test-step-lines.test.ts` fails, and names `skills/lets-test/SKILL.md` and `- **Test writer:** `
 
 ## MODIFIED Requirements
 
@@ -87,7 +117,7 @@ The `done` key SHALL hold an object with the keys `plan`, `review-plan`, `build-
 
 1. When an archive folder exists, every step SHALL be done.
 2. When `openspec/changes/<name>/` does not exist, no row SHALL be done.
-3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done. Build contracts SHALL be done when the change's schema is `lets-minimal`, when the change state is `all_done`, or when the `build-contracts` record is not `null`, and not done otherwise. Test SHALL be done when the change's schema is `lets-minimal`, when the change state is `all_done`, or when the `test` record is not `null`, and not done otherwise. The change's schema is the one *Review plan's done answer applies Check an earlier review* names.
+3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done. Build contracts SHALL be done when the change's schema is `lets-minimal`, when the change state is `all_done`, or when the `build-contracts` record is not `null`, and not done otherwise. Test SHALL be done when the change's schema is `lets-minimal`, when the `test` record is not `null`, or when the change state is `all_done` and the `build-contracts` record is `null`, and not done otherwise. So a contracts round that ticks every task, because every task is a shared-contracts task, still leaves test not done. The change's schema is the one *Review plan's done answer applies Check an earlier review* names.
 
 Review plan's answer SHALL follow *Review plan's done answer applies Check an earlier review* after rules 1 and 2.
 
@@ -130,6 +160,10 @@ Review plan's answer SHALL follow *Review plan's done answer applies Check an ea
 #### Scenario: After the test step
 - **WHEN** the change state is `ready`, and neither the `build-contracts` record nor the `test` record is `null`
 - **THEN** `done` maps `build-contracts` and `test` to `true`, and `build` to `false`
+
+#### Scenario: A contracts round that ticks every task
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the change state is `all_done`, the `build-contracts` record is not `null`, and the `test` record is `null`
+- **THEN** `done` maps `build-contracts` and `build` to `true`, and `test` to `false`
 
 #### Scenario: A lets-minimal change
 - **WHEN** the change's `.openspec.yaml` says `schema: lets-minimal`, the change state is `ready`, and the pull request has no **Tests** section

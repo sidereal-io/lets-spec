@@ -55,6 +55,11 @@ writes the test writer's prompt. On `lets-minimal`, neither new row runs.
 - Harder: the code review's own sessions still nest inside review
   build. The two patterns now live side by side until that step moves
   to `lets-go` too.
+- Harder: the test writer credits its model with a `Co-Authored-By`
+  trailer, so `lets-review-build` counts its family as an author family.
+  That is right, because the code review covers the tests too. But with
+  only two model families set up, no code review can then be
+  independent, and the review's report says so.
 
 ## Alternatives Considered
 

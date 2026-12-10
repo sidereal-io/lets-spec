@@ -35,8 +35,13 @@ commit that holds the contracts. The test step writes `Tests: <sha>`,
 the commit that holds the tests, then the test writer's model, the
 builder's family and whether the test writer is a fallback. Each round
 ends with exactly one commit, empty when it has nothing to write, so
-each line always names a commit. `lets go records` reads the section,
-and a row is done when its line names a commit git can find.
+each line always names a commit. Each session pushes its commit before
+it names it. `lets go records` reads the section, and a row is done
+when its line names a commit that is an ancestor of `HEAD`. The test
+row also needs the contracts commit to be an ancestor of the tests
+commit. A contracts round that replaces its line removes the test
+step's lines, because those tests were written against older
+contracts.
 
 ## Consequences
 
@@ -54,8 +59,10 @@ and a row is done when its line names a commit git can find.
   `lets-go` fails the step even though the commit exists.
 - Harder: an empty commit appears in the history when a change has no
   contract, or no behavior, to write.
-- Harder: a rebase that rewrites the named commits makes the rows run
-  again, as it does for **Plan review**.
+- Harder: git still finds a commit that a rebase or a reset dropped,
+  so `lets go records` must check that each named commit is an ancestor
+  of `HEAD`, as **Plan review**'s rule 3 does. A rebase that rewrites
+  the named commits then makes both rows run again.
 
 ## Alternatives Considered
 

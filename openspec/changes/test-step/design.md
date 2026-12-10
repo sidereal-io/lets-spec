@@ -49,11 +49,18 @@
 - **Existing seams reused:**
   - `tests/go/step-prompt.test.ts` for the contracts round's prompt and
     the help text.
-  - `tests/contracts/texts.test.ts` and its helpers for the fixed lines
-    in `lets-go`, `lets-build`, `lets-test` and the schema's apply
-    instruction.
+  - The contract test of `lets-go`'s fixed lines, for its new `Done`
+    and `Skipped` lines.
   - `tests/contracts/skills.test.ts` and `tests/release/build.test.ts`
-    for shipping `lets-test` in the standard flow only.
+    for shipping `lets-test` in the standard flow only. The skills test
+    fails when `lets-go` names `lets-test` and the minimal flow leaves it
+    out, unless a schema names the skill; the `lets-standard` apply
+    instruction names it (decision 8).
+- **New seam:** `tests/contracts/test-step-lines.test.ts`, modelled on
+  `tests/contracts/review-plan-rule.test.ts`. It checks that
+  `lets-build`, `lets-test` and the `lets-standard` apply instruction
+  hold each **Tests** line start that `lets go records` reads, so a
+  rename on one side fails a test.
 
 ## Scrutiny Tier & Blast Radius
 
@@ -100,8 +107,11 @@ only when the prompt says so:
 2. Commit the contracts in one commit. When Phase 1 changes no file,
    make that commit empty (`git commit --allow-empty`), with a message
    that says the specs are the only contracts.
-3. Write the `Contracts:` line of the pull request's **Tests** section
-   (decision 3), and stop with a `done` report.
+3. Push the branch, so the commit it names is on the remote.
+4. Write the `Contracts:` line of the pull request's **Tests** section
+   (decision 3), and stop with a `done` report. When it replaces an
+   older `Contracts:` line, it also removes the test step's four lines:
+   tests written against the old contracts are not the change's tests.
 
 The apply instruction holds a Phase 1 `## Deviations Ledger` note out of
 tasks.md until the first Phase 3 commit, because before a task is
@@ -128,7 +138,6 @@ at the end of the pull request's body:
 
 ```markdown
 ## Tests
-
 Contracts: <sha>
 Tests: <sha>
 - **Test writer:** <model>
@@ -136,16 +145,24 @@ Tests: <sha>
 - **Fallback:** <no|yes|unknown>
 ```
 
-The contracts round adds the heading and the `Contracts:` line. The test
-step adds the other four lines below it. Each replaces its own lines if
-they are there, and leaves the rest of the body as it was.
+The contracts round adds the heading and the `Contracts:` line, with no
+blank line between them, as the `contract-first-builds` spec says. The
+test step adds the other four lines below it. Each replaces its own
+lines if they are there, and leaves the rest of the body as it was. A
+contracts round that replaces a `Contracts:` line also removes the test
+step's four lines. Each session pushes its commit before it names it.
 
 `lets go records` reads the section as it reads **Plan review**: the
 lines after the first line `## Tests`, up to the next `## ` line. The
 `build-contracts` record is the commit the `Contracts:` line names. The
 `test` record is the commit the `Tests:` line names. A value that is not
-a hash, or names no commit git finds, gives a `null` record. The section
-reader in `plan-review.ts` becomes shared.
+a hash, names no commit git finds, or names a commit that is not an
+ancestor of `HEAD` gives a `null` record. Git still finds a commit that
+a rebase or a reset dropped, so the ancestor check is what makes the
+row run again. The `test` record is also `null` when the `build-contracts`
+record is, or when the contracts commit is not an ancestor of the tests
+commit. The section reader in `plan-review.ts` becomes shared, and so
+does its ancestor check (`git merge-base --is-ancestor`).
 
 *Alternatives:*
 
@@ -166,10 +183,15 @@ reader in `plan-review.ts` becomes shared.
 2. No change folder: no row is done.
 3. Otherwise `build-contracts` is done when the change's schema is
    `lets-minimal`, the change state is `all_done`, or its record is not
-   `null`. `test` follows the same rule with its own record.
+   `null`. `test` is done when the schema is `lets-minimal`, its record
+   is not `null`, or the change state is `all_done` and the
+   `build-contracts` record is `null`.
 
 The `all_done` clause keeps a change built before this ships from
-running a contracts round and a test step after its code. The
+running a contracts round and a test step after its code. For `test` it
+applies only with no contracts round on record: a contracts round
+ticks the shared-contracts tasks, and when every task is one of those,
+it leaves the change `all_done` before the test step has run. The
 `null-record` disagreement never names `build-contracts` or `test`:
 rules 1 and 3 make them done with no record on purpose.
 
@@ -189,8 +211,10 @@ The builder's families are the families of the `authors` that the
 the options: the guidance first, then families outside the builder's,
 then the order the options came in. This matches how `lets-review-build`
 ranks a reviewer. When `authors` is empty, the ranking is as for any
-other step. `lets delegate step run` tries the ranked models in order,
-so the builder's family runs only when no other can (D7).
+other step. A model name with no `/` is its own family. `lets delegate
+step run` tries the ranked models in order, so the builder's family runs
+only when no other can (D7). The test step reads
+`delegate.test.guidance`, the key `--for test` already has.
 
 On the subagent path (exit 3), the step runs in a subagent of
 `lets-go`'s own family. The test writer still records the relation
@@ -203,8 +227,11 @@ it: the `## Author` section names it. So `lets-test` writes the record:
 
 - **Builder's family:** the families of the `Co-Authored-By` values on
   the contracts commit, or `unknown` when it has none.
+- **Test writer:** the model the `## Author` section names, or `unknown`
+  when the prompt has none. A model name with no `/` is its own family.
 - **Fallback:** `yes` when the writer's family is one of them, `no` when
-  it is not, `unknown` when the builder's family is unknown.
+  it is not, `unknown` when the builder's family or the writer is
+  unknown.
 
 Its `done` report's first evidence line is
 `Tests: <sha> by <model>, fallback: <no|yes|unknown>`, so the `Done test`
@@ -217,10 +244,14 @@ line shows the fallback. The Skip line shows it from the record.
 1. Find where it is: the branch, the change, a `lets-standard` schema,
    and a **Tests** section with a `Contracts:` line. Anything else
    stops with `failed` and says why.
-2. Read only the change's specs, `git show <contracts>`, and the
-   project's existing tests and test helpers (D4). Read no
-   `design.md`, `tasks.md`, `brainstorm.md`, `proposal.md` and no other
-   code.
+2. Read only these (D4): the change's delta specs and the main specs
+   they change; `git show <contracts>` and the full current text of each
+   file it changes; the project's existing tests and test helpers; the
+   change's `.openspec.yaml`, the pull request body, `AGENTS.md`,
+   `CLAUDE.md`, the test-runner configuration and the glossaries. The
+   checks of step 1 and the test runs of step 4 need the last group.
+   Read no `design.md`, `tasks.md`, `brainstorm.md`, `proposal.md` and
+   no other source code.
 3. Write black-box and invariant tests at public boundaries, with at
    least one for every requirement in the change's specs. Take each
    expected value from a spec scenario or a worked example.
@@ -230,7 +261,7 @@ line shows the fallback. The Skip line shows it from the record.
 5. Commit them in one `test:` commit with the `## Author` line (D5),
    or one empty `test:` commit when no requirement has behavior to
    test. A refused commit hook stops the step, as in the build.
-6. Write the **Tests** section's lines, and report.
+6. Push the branch, write the **Tests** section's lines, and report.
 
 It never writes or changes code, contracts, specs or the plan. It ships
 in the standard flow only, because only `lets-standard` runs it.
@@ -239,8 +270,11 @@ in the standard flow only, because only `lets-standard` runs it.
 
 These rules go in the `lets-standard` apply instruction, beside the
 Phase 2 and Phase 3 rules they qualify, so they hold whether `lets-go`
-or a person runs the build. They apply when the pull request's
-**Tests** section has a `Tests:` line:
+or a person runs the build. They name the `lets-test` skill as the one
+that wrote the tests. That keeps `tests/contracts/skills.test.ts`
+passing: a skill a schema names is required only in the flows that ship
+that schema, so `lets-test` is not required in the minimal flow. They
+apply when the pull request's **Tests** section has a `Tests:` line:
 
 - Skip Phase 2. The test writer's commit holds the change's tests.
 - Never change, delete or weaken one of those tests on the builder's
@@ -248,10 +282,14 @@ or a person runs the build. They apply when the pull request's
   its own test does not cover them.
 - When the builder thinks one is wrong, or finds a requirement with no
   test, stop with `needs-input`. Name the test or requirement and the
-  spec scenario it reads against (D8).
+  spec scenario it reads against (D8). Give the question no
+  recommendation (D12): at `auto`, `lets-go` answers any question that
+  has one, so the builder would approve its own edit.
 - When a resumed build's answer approves a change, make only that
   change, in its own `test:` commit, and record it under
-  `## Deviations Ledger` (D9).
+  `## Deviations Ledger` (D9). An answer that ends with "(lets-go
+  accepted the step's recommendation; the user did not decide)" is not
+  the user's: change no test, and stop with `needs-input` again (D12).
 
 The glossary says the builder never edits the test writer's tests. D9's
 approved change is made on the user's instruction, not the builder's
@@ -270,8 +308,23 @@ build runs in two rounds around the test step. *The step lines* gain:
 - The same three forms for `test`. Its record line carries `<writer>`
   and `<fallback>`.
 
+*The step table* says what `<writer>` and `<fallback>` stand for and
+how they are filled. No other section uses them, so `## Placeholders`
+gets no row for them. Its `<session>` row names the two new steps.
+
 *The change's name* says `<for>` is `build` for build contracts and
-`test` for the test step. *Run a step* adds the ranking of decision 5.
+`test` for the test step. *Run a step* adds the ranking of decision 5,
+and names `delegate.test.guidance`. *Start the story run* in
+`references/epic-run.md` also removes
+`<name>-build-contracts-rounds.txt` and `<name>-test-rounds.txt`, so a
+reused worktree starts the new rows with no counted rounds.
+
+The main specs that count or list the rows say so too. The `lets-go`
+delta modifies the finished-run lines, the counts of `Skipped` lines,
+the null-record sentence, the fixed-lines list, `<session>` and the
+guidance keys. The `contract-first-builds` delta modifies "a phase that
+changes no file makes no commit". The README's step-skill count, its
+step-skills table and its flow tables name `lets-test`.
 
 ## Risks / Trade-offs
 
@@ -290,9 +343,18 @@ build runs in two rounds around the test step. *The step lines* gain:
 - [An empty commit looks odd in history] → it appears only when a
   `lets-standard` change has no contract or no behavior to test, and
   its message says why.
-- [A rebase changes the hashes the section names] → the same is true of
-  **Plan review** today. A rewritten hash gives a `null` record, so the
-  row runs again. Not a new risk.
+- [A rebase or a reset drops a commit the section names, or a rerun
+  contracts round leaves an old `Tests:` line] → git still finds a
+  dropped commit, so finding it is not enough. A record is `null` when
+  its commit is not an ancestor of `HEAD`, the test record is `null`
+  when the contracts commit is not an ancestor of the tests commit, and
+  a contracts round that replaces its line removes the test step's
+  lines. The row then runs again (D13).
+- [The test writer's `Co-Authored-By` trailer makes its family an
+  author family for review build] → accepted (D14). The code review
+  covers the tests too, so the test writer is an author. With only two
+  families set up, the code review then cannot be independent, and its
+  report says so. Changing `lets-review-build` is outside this story.
 
 ## Migration & Rollback
 
