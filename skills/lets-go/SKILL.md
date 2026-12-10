@@ -10,7 +10,10 @@ run. Start from its issue number, from an idea in words, or from
 nothing, which takes the next ready issue. The run claims the issue in
 this session. Then each [step](references/terms.md#step) runs in a
 fresh session: shape when the issue needs it, then plan, review plan,
-build and review build. `lets-minimal` skips review plan. An idea too
+build and review build. `lets-minimal` skips review plan. When the
+change's delta specs add, change or remove a requirement, build first
+runs a contracts round, build contracts, in a fresh session of its own,
+then the rest of the build in another. An idea too
 large for one issue runs discovery in the shape step, and the run builds
 every story discovery files, as an epic run on the parent. A step never
 asks the user: it ends with a
@@ -144,9 +147,9 @@ reads as it always has.
 | `<claim>` | The unique token of this session's claim | [Claim](#claim), from the command's `claim` field |
 | `<idea>` | The idea, in the user's words | [Read the request](#read-the-request), or, for an epic's stopped discovery, the epic's `Input:` line in [Find the input's discovery](references/shape.md#find-the-inputs-discovery) and [Run the shape step](#run-the-shape-step) |
 | `<word>` | The one word left of the request, before `lets backlog key` says whether it names an issue | [Read the request](#read-the-request) |
-| `<step>` | One step, as `--name`, file names and the *Step* column name it: `shape`, `plan`, `review-plan`, `build` or `review-build`. A review step's own session runs with `<for>`, not `<step>` | [The step table](#the-step-table), at the row the walk runs, or `shape` in [Run the shape step](#run-the-shape-step) |
-| `<for>` | The `--for` value that starts a step's own session: `<step>` for shape, plan and build, `plan` for review plan, and `build` for review build | [The change's name](#the-changes-name) |
-| `<session>` | A step's session label: `<name>`, a hyphen and `<step>`, or `<shape-name>-shape` for shape | [The change's name](#the-changes-name) |
+| `<step>` | One step or the contracts round, as `--name`, file names and the *Step* column name it: `shape`, `plan`, `review-plan`, `build-contracts`, `build` or `review-build`. A review step's own session and the contracts round run with `<for>`, not `<step>` | [The step table](#the-step-table), at the row the walk runs, or `shape` in [Run the shape step](#run-the-shape-step) |
+| `<for>` | The `--for` value that starts a step's own session: `<step>` for shape, plan and build, `plan` for review plan, and `build` for build contracts and for review build | [The change's name](#the-changes-name) |
+| `<session>` | A step's session label: `<name>`, a hyphen and `<step>` for plan, review plan, build contracts, build and review build, or `<shape-name>-shape` for shape | [The change's name](#the-changes-name) |
 | `<mode>` | The question mode, `ask` or `auto` | [Set the question mode](#set-the-question-mode), or [Run the shape step](#run-the-shape-step), before shape. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<schema>` | The change's schema | [Enter the branch](#enter-the-branch). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<route line>` | The line [Route](#route) says, such as `Route: lets-minimal, because #<i> is a Chore.` | [Route](#route). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
@@ -892,7 +895,8 @@ Act on the output in this order. These are the walk's three stops:
    [records disagree](references/records.md#records-that-disagree).
    Stop as that section says.
 
-Then walk [The step table](#the-step-table) from the top row.
+Then walk [The step table](#the-step-table) from the top row: plan,
+review plan, build contracts, build and review build.
 [Check the issue](#check-the-issue) has printed shape's line already. At
 each row, read the row's answer from `done`, in the latest output of
 `lets go records <name>`: the one from before the walk, or the one from
@@ -904,7 +908,9 @@ Then settle the row:
 
 - **Done (`true`):** the step was done before this run. Print its Skip
   line from the table, and run nothing. Review plan on `lets-minimal`
-  has a fixed line: print it, and fill nothing. For any other row, fill
+  has a fixed line: print it, and fill nothing. So does build contracts
+  with a `null` record: print the fixed line that the same output's
+  `build` answer picks, and fill nothing. For any other row, fill
   the line from the record under the row's *Step* key, in the same
   output: `<date>` from its `date`, `<sha>` from its `commit`, `<pr>`
   from its `pr` and `<verdict>` from its `verdict`. Do not run
@@ -1247,19 +1253,25 @@ Return to the part that ran it, with the result.
 ## The step table
 
 There are five steps, in this order: shape, plan, review plan, build
-and review build. Prose and printed lines use these names. `--name`, file
-names and the *Step* column use `shape`, `plan`, `review-plan`, `build`
-and `review-build`. `<step>` is one of these. A review step's own session
-runs with `--for plan` or `--for build`, as
+and review build. For a change whose delta specs add, change or remove a
+requirement, build runs in two
+[build rounds](references/terms.md#build-round): build contracts, the
+contracts round, then build, the code round. The walk gives each round a
+row. Prose and printed lines use these names. `--name`, file names and
+the *Step* column use `shape`, `plan`, `review-plan`, `build-contracts`,
+`build` and `review-build`. `<step>` is one of these. A review step's
+own session runs with `--for plan` or `--for build`, and the contracts
+round runs with `--for build`, as
 [The change's name](#the-changes-name) says.
 
 Shape runs only before the walk, as
 [Run the shape step](#run-the-shape-step) says, so this table has no row
 for it. Its skill is `lets-shape`, which the prompt that
 [Run a step](#run-a-step) writes names, and [Check the issue](#check-the-issue) prints its line. The
-walk runs the other four steps. Every other step runs in a fresh
-session, as [Run a step](#run-a-step) says. On `lets-minimal`, review
-plan never runs.
+walk runs the other four steps and the contracts round. Each runs in a
+fresh session, as [Run a step](#run-a-step) says. On `lets-minimal`,
+review plan never runs. Build contracts runs on every schema, and is
+done without a session for a change that needs no contracts round.
 
 Each row says which skill the step runs, which record shows the step
 was done, and the line to print when it was done before this run.
@@ -1271,6 +1283,7 @@ and says whether each step is done.
 |---|---|---|---|
 | `plan` | the `lets-plan` skill | The commit that added `tasks.md` | `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).` |
 | `review-plan` | the `lets-review-plan` skill | The section's `Reviewed:` commit | `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.` On `lets-minimal`: `Skipped review plan: not in the lets-minimal route.` |
+| `build-contracts` | the `lets-build` skill, in its contracts round | The newest commit with a `Lets-Step: build-contracts` trailer since the plan last changed | `Skipped build contracts: contracts committed <date> (<sha>).` When the record is `null`, a fixed line, picked by the same output's `build` answer: `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.` when it is `true`, and `Skipped build contracts: the delta specs add, change or remove no requirement.` when it is `false` |
 | `build` | the `lets-build` skill | The last commit that changed `tasks.md` | `Skipped build: every task is ticked, last task commit <date> (<sha>).` |
 | `review-build` | the `lets-review-build` skill | The commit that added the archive's `tasks.md`, and the pull request | `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.` |
 
@@ -1289,6 +1302,7 @@ A `Done` line is one of these. `<date>` is the report's `date`, and
 Done shape: <date>. <evidence>
 Done plan: <date>. <evidence>
 Done review plan: <date>. <evidence>
+Done build contracts: <date>. <evidence>
 Done build: <date>. <evidence>
 Done review build: <date>. <evidence>
 ```
@@ -1318,7 +1332,8 @@ neither date. Print this line instead:
 Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.
 ```
 
-When every step was already done, all five lines are `Skipped` lines.
+When every step was already done, all six lines are `Skipped` lines:
+shape's line, then one for each row of the step table.
 
 A `Failed` line is `Failed`, the step's name, a colon and the reason,
 `<reason>`, such as:
@@ -1345,16 +1360,21 @@ its shape step prints neither, even after a lost claim.
 `<name>` is the change's name.
 
 A step's session label, `<session>`, names its fresh session and its
-files. For every step but shape, it is `<name>`, a hyphen and `<step>`.
-For shape, it is `<shape-name>-shape`: the shape step runs with
+files. For build contracts and every step but shape, it is `<name>`, a
+hyphen and `<step>`. For shape, it is `<shape-name>-shape`: the shape step runs with
 `--for shape` and `--name <shape-name>-shape`, such as
 `--name idea-fix-letssync-quiet-output-ef93442d-shape`.
 
 `<for>` is the `--for` value that starts the step's own session: `<step>`
-for shape, plan and build, `plan` for review plan, and `build` for review
-build. So the review plan step runs with `--for plan` and
-`--name <name>-review-plan`, and the review build step with `--for build`
-and `--name <name>-review-build`. Never pass `--for review-plan` or
+for shape, plan and build, `plan` for review plan, and `build` for build
+contracts and for review build. So the review plan step runs with
+`--for plan` and `--name <name>-review-plan`, the contracts round with
+`--for build` and `--name <name>-build-contracts`, and the review build
+step with `--for build` and `--name <name>-review-build`. The contracts
+round reads `delegate.build.guidance` and credits the build model, as
+the code round does. Its prompt still comes from
+`lets go step-prompt --for build-contracts`, which is a value of
+`lets go step-prompt` only. Never pass `--for review-plan` or
 `--for review-build`: they start a read-only reviewer, which the review
 step's own skill starts.
 
@@ -1430,8 +1450,8 @@ says.
    run now, and `guidance` is the user's prose for this step, or `null`.
    It comes from `delegate.shape.guidance`, `delegate.plan.guidance` or
    `delegate.build.guidance` in the `lets` config. The review plan step
-   runs with `--for plan` and reads `delegate.plan.guidance`, and the
-   review build step runs with `--for build` and reads
+   runs with `--for plan` and reads `delegate.plan.guidance`. Build
+   contracts and the review build step run with `--for build` and read
    `delegate.build.guidance`. `delegate.review-plan` and
    `delegate.review-build` steer the reviewers those steps start, not the
    steps' own sessions. If it exits non-zero, show the user its stderr,

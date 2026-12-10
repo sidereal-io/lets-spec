@@ -5,10 +5,11 @@
 // from the repository, so no hash is hard-coded.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
-import { git, type LetsResult, pinnedEnv, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
+import { CONTRACTS_TRAILER_VALUE, STEP_TRAILER_KEY } from '../../lets/src/go/records.ts';
+import { git, type LetsResult, pinnedEnv, repo as repoRoot, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
 
 const NAME = 'lets-go-chore';
 
@@ -42,8 +43,8 @@ interface Repo {
   openspec: StandIn;
   /** Replaces the stand-in `openspec`'s table with `rows`. */
   state(rows: StandInRow[]): void;
-  /** Writes `files`, and commits them, authored on `author` and committed on `committer` (the author date when absent). Returns the short hash. */
-  commit(message: string, files: Record<string, string>, author: string, committer?: string): string;
+  /** Writes `files`, and commits them, authored on `author` and committed on `committer` (the author date when absent). With `empty`, the commit may change no file. Returns the short hash. */
+  commit(message: string, files: Record<string, string>, author: string, committer?: string, options?: { empty?: boolean }): string;
   /** Moves `from` to `to` with `git mv`, and commits it on `date`. Returns the short hash. */
   move(message: string, from: string, to: string, date: string): string;
   /** Runs `lets go records <args>`, `NAME` when absent. */
@@ -78,13 +79,13 @@ function repo(t: TestContext, rows: StandInRow[]): Repo {
     answer(next) { gh = standIn(bin, 'gh', next); },
     get openspec() { return openspec; },
     state(next) { openspec = standIn(bin, 'openspec', next); },
-    commit(message, files, author, committer) {
+    commit(message, files, author, committer, { empty = false } = {}) {
       for (const [path, text] of Object.entries(files)) {
         mkdirSync(dirname(join(root, path)), { recursive: true });
         writeFileSync(join(root, path), text);
       }
       run({}, 'add', '.');
-      run(dated(author, committer), 'commit', '--quiet', '-m', message);
+      run(dated(author, committer), 'commit', '--quiet', ...(empty ? ['--allow-empty'] : []), '-m', message);
       return run({}, 'log', '-1', '--format=%h');
     },
     move(message, from, to, date) {
@@ -107,13 +108,13 @@ function printed(result: LetsResult): Record<string, unknown> {
 }
 
 describe('a new change', () => {
-  test('a new change with no commit, no archive and no pull request prints four null records, nothing done and no disagreement', async (t) => {
+  test('a new change with no commit, no archive and no pull request prints five null records, nothing done and no disagreement', async (t) => {
     const r = repo(t, [noPr()]);
     const result = await r.records();
     assert.equal(result.code, 0, result.output);
     assert.equal(result.stderr, '');
-    assert.equal(result.stdout, '{"plan":null,"review-plan":null,"build":null,"review-build":null,'
-      + '"done":{"plan":false,"review-plan":false,"build":false,"review-build":false},"disagreements":[],"pull-request":null}\n');
+    assert.equal(result.stdout, '{"plan":null,"review-plan":null,"build-contracts":null,"build":null,"review-build":null,'
+      + '"done":{"plan":false,"review-plan":false,"build-contracts":false,"build":false,"review-build":false},"disagreements":[],"pull-request":null}\n');
   });
 
   test('a new change: the command leaves the tree, HEAD and the pull request as they were', async (t) => {
@@ -141,7 +142,8 @@ describe('pull-request key', () => {
       const r = repo(t, [pr(167, '', NAME, { state })]);
       const records = printed(await r.records());
       assert.equal(records['pull-request'], state);
-      assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build', 'review-build', 'done', 'disagreements', 'pull-request']);
+      assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'build', 'review-build', 'done', 'disagreements', 'pull-request']);
+      assert.deepEqual(Object.keys(records.done as object), ['plan', 'review-plan', 'build-contracts', 'build', 'review-build']);
     });
   }
 
@@ -239,8 +241,8 @@ describe('a change merged in after archive', () => {
 });
 
 describe('done answer', () => {
-  const ALL = { plan: true, 'review-plan': true, build: true, 'review-build': true };
-  const NONE = { plan: false, 'review-plan': false, build: false, 'review-build': false };
+  const ALL = { plan: true, 'review-plan': true, 'build-contracts': true, build: true, 'review-build': true };
+  const NONE = { plan: false, 'review-plan': false, 'build-contracts': false, build: false, 'review-build': false };
 
   test('the done answer is false for every step with no change folder, and openspec is not called', async (t) => {
     const r = repo(t, [noPr()]);
@@ -291,6 +293,134 @@ describe('done answer', () => {
     const r = repo(t, [noPr('go-chore')]);
     r.commit('chore: archive', { [`${ARCHIVE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-06');
     assert.deepEqual(printed(await r.records('go-chore')).done, NONE);
+  });
+});
+
+describe('build-contracts done answer', () => {
+  /** A delta spec with `heading`, then one requirement under it. */
+  const spec = (heading: string) => `${heading}\n\n### Requirement: A thing\nThe thing SHALL work.\n\n#### Scenario: It works\n- **WHEN** x\n- **THEN** y\n`;
+  const SPEC = `${CHANGE}/specs/go-records/spec.md`;
+  const TRAILER = 'Lets-Step: build-contracts';
+  /** A repository whose change was planned in one commit that added `files` beside its tasks.md, with the change state `state`. */
+  function planned(t: TestContext, files: Record<string, string>, state = 'ready', tasks = '- [ ] 1.1 a\n- [ ] 1.2 b\n'): Repo {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/tasks.md`]: tasks, ...files }, '2026-11-03');
+    r.state([changeState(state)]);
+    return r;
+  }
+  /** The build-contracts answer under `done`. */
+  const answer = async (r: Repo) => (printed(await r.records()).done as Record<string, boolean>)['build-contracts'];
+
+  test('the build-contracts done answer is false for an added requirement with no contracts commit', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a removed requirement only', async (t) => {
+    const r = planned(t, { [SPEC]: '## REMOVED Requirements\n\n### Requirement: An old thing\n**Reason**: gone.\n**Migration**: none.\n' });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a delta spec at a nested path', async (t) => {
+    const r = planned(t, { [`${CHANGE}/specs/identity/user-auth/spec.md`]: spec('## MODIFIED Requirements') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a heading with a trailing space', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements ') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a delta spec with CRLF line ends', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements').replace(/\n/g, '\r\n') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is true for a rename only', async (t) => {
+    const r = planned(t, { [SPEC]: '## RENAMED Requirements\n\n- FROM: `### Requirement: Old name`\n- TO: `### Requirement: New name`\n' });
+    assert.equal(await answer(r), true);
+  });
+
+  test('the build-contracts done answer is true for a section with no requirement in it', async (t) => {
+    const r = planned(t, { [SPEC]: '## ADDED Requirements\n\n## MODIFIED Requirements\n\nNothing here.\n' });
+    assert.equal(await answer(r), true);
+  });
+
+  test('the build-contracts done answer: a requirement under another section after an ADDED heading does not count', async (t) => {
+    const r = planned(t, { [SPEC]: '## ADDED Requirements\n\n## RENAMED Requirements\n\n### Requirement: Renamed\n' });
+    assert.equal(await answer(r), true);
+  });
+
+  test('the build-contracts done answer is false for a lets-minimal change that adds a requirement', async (t) => {
+    const r = planned(t, { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-minimal\n', [SPEC]: spec('## ADDED Requirements') });
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer reads HEAD, not an uncommitted delta spec', async (t) => {
+    const r = planned(t, {});
+    mkdirSync(join(r.root, CHANGE, 'specs', 'go-records'), { recursive: true });
+    writeFileSync(join(r.root, SPEC), spec('## ADDED Requirements'));
+    const records = printed(await r.records());
+    assert.equal((records.done as Record<string, boolean>)['build-contracts'], true);
+    assert.ok((records.disagreements as { row: string }[]).some((entry) => entry.row === 'dirty-tree'), JSON.stringify(records.disagreements));
+  });
+
+  test('the build-contracts done answer for a ready plan that needs a contracts round', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    const done = printed(await r.records()).done as Record<string, boolean>;
+    assert.equal(done.plan, true);
+    assert.equal(done['build-contracts'], false);
+    assert.equal(done.build, false);
+  });
+
+  test('the build-contracts done answer for a ready plan after the contracts round', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    r.commit(['feat: the shared contracts', '', TRAILER].join('\n'), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const done = printed(await r.records()).done as Record<string, boolean>;
+    assert.equal(done['build-contracts'], true);
+    assert.equal(done.build, false);
+  });
+
+  test('the build-contracts done answer for a ready plan that needs no contracts round: true, with a null record and no null-record entry', async (t) => {
+    const r = planned(t, { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\nskip_specs: true\n' });
+    const records = printed(await r.records());
+    assert.equal((records.done as Record<string, boolean>)['build-contracts'], true);
+    assert.equal(records['build-contracts'], null);
+    const nulls = (records.disagreements as { row: string; found: string }[]).filter((entry) => entry.row === 'null-record');
+    assert.ok(nulls.every((entry) => !entry.found.split(', ').includes('build-contracts')), JSON.stringify(records.disagreements));
+  });
+
+  test('the build-contracts done answer is false for a change partly built before contracts rounds existed', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## MODIFIED Requirements') });
+    r.commit('feat: a', { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-05');
+    assert.equal(await answer(r), false);
+  });
+
+  test('the build-contracts done answer is false for a blocked plan', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') }, 'blocked');
+    const done = printed(await r.records()).done as Record<string, boolean>;
+    assert.equal(done.plan, false);
+    assert.equal(done['build-contracts'], false);
+    assert.equal(done.build, false);
+  });
+
+  for (const trailer of [false, true]) {
+    test(`the build-contracts done answer is true once every task is ticked, ${trailer ? 'with' : 'with no'} contracts commit`, async (t) => {
+      const r = planned(t, { [SPEC]: spec('## ADDED Requirements') }, 'all_done');
+      if (trailer) r.commit(['feat: the shared contracts', '', TRAILER].join('\n'), { 'src/a.ts': 'a\n' }, '2026-11-04');
+      r.commit('feat: a and b', { 'src/b.ts': 'b\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [x] 1.2 b\n' }, '2026-11-05');
+      const done = printed(await r.records()).done as Record<string, boolean>;
+      assert.equal(done.plan, true);
+      assert.equal(done['build-contracts'], true);
+      assert.equal(done.build, true);
+      assert.equal(done['review-build'], false);
+    });
+  }
+
+  test('the build-contracts done answer calls the stand-in openspec only with instructions apply', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## ADDED Requirements') });
+    printed(await r.records());
+    assert.deepEqual(r.openspec.calls(), [['instructions', 'apply', '--change', NAME, '--json']]);
   });
 });
 
@@ -764,6 +894,180 @@ describe('required changes', () => {
   });
 });
 
+describe('build-contracts record', () => {
+  /** A contracts commit's message: a subject, a body, then `trailers` as its last paragraph. */
+  const contracts = (...trailers: string[]) => ['feat: the shared contracts', '', 'Types and signatures only.', '', ...trailers].join('\n');
+  const TRAILER = 'Lets-Step: build-contracts';
+  /** The build-contracts record a run printed. */
+  const record = async (r: Repo, name = NAME) => printed(await r.records(name))['build-contracts'];
+  /** A repository whose change was planned in one commit that added its design.md and tasks.md. */
+  function planned(t: TestContext, rows: StandInRow[] = [noPr()]): Repo {
+    const r = repo(t, rows);
+    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-03');
+    return r;
+  }
+
+  test('the build-contracts record is a contracts commit, with its date', async (t) => {
+    const r = planned(t);
+    const sha = r.commit(contracts(TRAILER, 'Co-Authored-By: claude/claude-opus-5-5'), { 'src/a.ts': 'export type A = 1;\n' }, '2026-12-11');
+    assert.deepEqual(await record(r), { commit: sha, date: '2026-12-11' });
+  });
+
+  test('the build-contracts record is an empty contracts commit', async (t) => {
+    const r = planned(t);
+    const sha = r.commit(['chore: the specs are the only contracts', '', TRAILER].join('\n'), {}, '2026-12-11', undefined, { empty: true });
+    assert.deepEqual(await record(r), { commit: sha, date: '2026-12-11' });
+  });
+
+  test('the build-contracts record is null with no contracts commit', async (t) => {
+    const r = planned(t);
+    r.commit('feat: a', { 'src/a.ts': 'a\n' }, '2026-12-11');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record is null when the line is not a trailer', async (t) => {
+    const r = planned(t);
+    r.commit(['feat: the shared contracts', '', TRAILER, '', 'A paragraph after it.'].join('\n'), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record: a trailer key in lower case counts', async (t) => {
+    const r = planned(t);
+    const sha = r.commit(contracts('lets-step: build-contracts'), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    assert.equal((await record(r) as { commit: string }).commit, sha);
+  });
+
+  test('the build-contracts record is null for a trailer value with a comma', async (t) => {
+    const r = planned(t);
+    r.commit(contracts('Lets-Step: plan, build-contracts'), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record: one of two Lets-Step trailers counts', async (t) => {
+    const r = planned(t);
+    const sha = r.commit(contracts('Lets-Step: plan', TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    assert.equal((await record(r) as { commit: string }).commit, sha);
+  });
+
+  test('the build-contracts record is null for another change\'s contracts commit', async (t) => {
+    const r = repo(t, [noPr()]);
+    // As on main before the branch started: another change's plan and contracts commit.
+    r.commit('docs: plan', { 'openspec/changes/other-chore/tasks.md': '- [ ] 1.1 a\n' }, '2026-11-02');
+    r.commit(contracts(TRAILER), { 'src/other.ts': 'o\n' }, '2026-11-03');
+    r.commit('feat: a', { 'src/a.ts': 'a\n' }, '2026-11-04');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record is the newer of two contracts commits', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const sha = r.commit(contracts(TRAILER), { 'src/b.ts': 'b\n' }, '2026-12-12');
+    assert.deepEqual(await record(r), { commit: sha, date: '2026-12-12' });
+  });
+
+  test('the build-contracts record is null when the design changes after the contracts commit', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record is null when the contracts commit edits the plan', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a, revised\n- [ ] 1.2 b\n' }, '2026-12-11');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record is null when the contracts commit ticks a task', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-12-11');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record is null after a decision record', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    r.commit('docs: a decision', { 'docs/decisions/ADR-050-a-new-decision.md': '# ADR-050\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record is null after an edit to the task list before any tick', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    r.commit('docs: revise the tasks', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a, revised\n- [ ] 1.2 b\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record stays after a tick and a Deviations Ledger note', async (t) => {
+    const r = planned(t);
+    const sha = r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    r.commit('feat: a', { 'src/a.ts': 'a2\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n\n## Deviations Ledger\n\n- 2026-12-12: a note.\n' }, '2026-12-12');
+    assert.deepEqual(await record(r), { commit: sha, date: '2026-12-11' });
+  });
+
+  test('the build-contracts record is null after a plan review fix', async (t) => {
+    const r = planned(t);
+    const reviewedSha = git(r.root, 'log', '-1', '--format=%h').stdout.trim();
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const fix = r.commit('docs: name the seam', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-12');
+    r.answer([pr(167, reviewBody(reviewedSha, 'APPROVE', '- **Rebuttals:**', `  1. Fixed in ${fix}: finding 2, design.md names the seam`))]);
+    assert.equal(await record(r), null);
+  });
+
+  test('the build-contracts record is the second contracts round after the plan changed', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-12');
+    const sha = r.commit(contracts(TRAILER), { 'src/b.ts': 'b\n' }, '2026-12-13');
+    assert.equal((await record(r) as { commit: string }).commit, sha);
+  });
+
+  test('the build-contracts record is null after archive', async (t) => {
+    const r = planned(t, [pr(167, '')]);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    r.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [x] 1.2 b\n' }, '2026-12-12');
+    r.move('chore: archive', CHANGE, ARCHIVE, '2026-12-13');
+    assert.equal(await record(r), null);
+  });
+
+  /** A stand-in git that answers `cat-file --batch-check` with `script`, and hands every other call to the real git. */
+  function catFile(t: TestContext, script: string): string {
+    const bin = tempDir(t);
+    standIn(bin, 'gh', [noPr()]);
+    standIn(bin, 'openspec', [changeState('ready')]);
+    const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nif [ "$1" = cat-file ] && [ "$2" = --batch-check ]; then ${script}; fi\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    return bin;
+  }
+
+  test('the build-contracts record: a failed git cat-file --batch-check exits 4', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const result = await runLets(['go', 'records', NAME], { cwd: r.root, standIns: catFile(t, 'echo "fatal: broken" >&2; exit 128') });
+    assert.equal(result.code, 4, result.output);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^lets go: git cat-file --batch-check[^\n]*fatal: broken[^\n]*\n$/);
+  });
+
+  test('the build-contracts record: a git cat-file --batch-check that prints fewer lines than it was given exits 4', async (t) => {
+    const r = planned(t);
+    r.commit(contracts(TRAILER), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const result = await runLets(['go', 'records', NAME], { cwd: r.root, standIns: catFile(t, 'cat >/dev/null; exit 0') });
+    assert.equal(result.code, 4, result.output);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^lets go: git cat-file --batch-check[^\n]*\n$/);
+  });
+});
+
+describe('lets-build and the trailer', () => {
+  test('lets-build writes the trailer lets go records reads', () => {
+    const file = 'skills/lets-build/SKILL.md';
+    const trailer = `${STEP_TRAILER_KEY}: ${CONTRACTS_TRAILER_VALUE}`;
+    const text = readFileSync(join(repoRoot, file), 'utf8');
+    assert.ok(text.includes(trailer), `${file} does not hold the trailer ${trailer} that lets go records reads`);
+  });
+});
+
 describe('disagreements', () => {
   /** The disagreements a run printed. */
   const found = async (r: Repo, name = NAME) => printed(await r.records(name)).disagreements as { row: string; found: string }[];
@@ -928,7 +1232,24 @@ describe('disagreements', () => {
     r.answer([pr(167, 'Closes #268\n')]);
     const records = printed(await r.records());
     assert.deepEqual(records.disagreements, []);
-    assert.deepEqual(records.done, { plan: true, 'review-plan': false, build: true, 'review-build': false });
+    assert.deepEqual(records.done, { plan: true, 'review-plan': false, 'build-contracts': true, build: true, 'review-build': false });
+  });
+
+  test('no null-record disagreement for a built change with no contracts commit', async (t) => {
+    const r = repo(t, []);
+    const sha = r.commit('docs: plan', {
+      [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n',
+      [`${CHANGE}/specs/go-records/spec.md`]: '## ADDED Requirements\n\n### Requirement: A thing\nThe thing SHALL work.\n',
+      [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n',
+    }, '2026-11-03');
+    r.commit('feat: a', { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    r.answer([pr(167, reviewBody(sha, 'APPROVE'))]);
+    r.state([changeState('all_done')]);
+    const records = printed(await r.records());
+    assert.equal(records['build-contracts'], null);
+    for (const step of ['plan', 'review-plan', 'build']) assert.notEqual(records[step], null, step);
+    assert.equal((records.done as Record<string, boolean>)['build-contracts'], true);
+    assert.deepEqual(records.disagreements, []);
   });
 });
 
@@ -1063,8 +1384,10 @@ describe('help', () => {
   test('lets go records --help names each record, its fields and the exit codes', async (t) => {
     const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
-    for (const text of ['plan', 'review-plan', 'build', 'review-build', 'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
-      assert.ok(result.stdout.includes(text), `${text} in ${result.stdout}`);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    for (const name of ['plan', 'review-plan', 'build-contracts', 'build', 'review-build', 'Lets-Step: build-contracts', 'ADDED', 'MODIFIED', 'REMOVED',
+      'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
+      assert.ok(text.includes(name), `${name} in ${result.stdout}`);
     }
     for (const code of ['0', '2', '4']) assert.match(result.stdout, new RegExp(`^ {2}${code} {2}`, 'm'), `exit code ${code}`);
   });

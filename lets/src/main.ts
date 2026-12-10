@@ -283,9 +283,9 @@ step left in the current branch's history and in the branch's pull
 request, whether each step is done, and which records disagree. It reads
 with git, gh pr view and openspec instructions apply, and writes nothing.
 
-stdout: one JSON line, an object with seven keys, in this order.
+stdout: one JSON line, an object with eight keys, in this order.
 
-The first four hold each step's record, or null when the step left none:
+The first five hold each step's record, or null when the step left none:
 
   plan          the last commit that added openspec/changes/<name>/tasks.md
   review-plan   the commit named by the Reviewed: line of the pull
@@ -293,6 +293,13 @@ The first four hold each step's record, or null when the step left none:
                 line. Only that section is read. null when there is no
                 pull request, no such section or line, or the value is
                 not a hash git can find
+  build-contracts
+                the newest commit with a Lets-Step: build-contracts
+                trailer whose tree holds openspec/changes/<name>/tasks.md,
+                since the plan last changed. null when there is none, or
+                when that commit or a later one changes
+                openspec/changes/<name>/ or docs/decisions/ (a later
+                change to tasks.md does not count once a task is ticked)
   build         the last commit that modified openspec/changes/<name>/tasks.md
   review-build  the last commit that added tasks.md in the one folder
                 openspec/changes/archive/<YYYY-MM-DD>-<name>/. null when
@@ -303,12 +310,18 @@ section writes it), and date, the commit's author date as YYYY-MM-DD.
 review-plan adds pr, the pull request's number, and verdict. review-build
 adds pr, which is null when the branch has no pull request.
 
-  done           maps plan, review-plan, build and review-build to true or
-                 false. Every step is done once an archive folder exists.
-                 With no openspec/changes/<name>/, none is. Otherwise the
-                 change state says: plan is done when it is ready or
-                 all_done, build when it is all_done. Review plan is done
-                 on a lets-minimal change; otherwise its answer applies
+  done           maps plan, review-plan, build-contracts, build and
+                 review-build to true or false. Every step is done once an
+                 archive folder exists. With no openspec/changes/<name>/,
+                 none is. Otherwise the change state says: plan is done
+                 when it is ready or all_done, build when it is all_done.
+                 Build contracts is done when it is all_done, or when it
+                 is ready and either the change needs no contracts round
+                 or its record is not null. A change needs a contracts
+                 round when a spec.md under openspec/changes/<name>/specs/
+                 in HEAD has an ADDED, MODIFIED or REMOVED Requirements
+                 section that holds a ### Requirement: line. Review plan
+                 is done on a lets-minimal change; otherwise its answer applies
                  Check an earlier review in the lets-review-plan skill,
                  mechanically, without reading a fix's diff
   disagreements  a list of {"row":<row>,"found":<what was found>}, one for
@@ -327,15 +340,18 @@ adds pr, which is null when the branch has no pull request.
                    archive-without-plan-review
                                      an archived change, not on lets-minimal,
                                      has no Plan review section
-                   null-record       a step is done and its record is null
+                   null-record       a step is done and its record is
+                                     null; build-contracts is never named
   pull-request   the pull request's state, such as OPEN, MERGED or CLOSED,
                  or null when the branch has none
 
   {"plan":{"commit":"2bbc7d0","date":"2026-11-03"},
    "review-plan":{"commit":"7d16565","date":"2026-11-04","pr":167,"verdict":"APPROVE"},
+   "build-contracts":{"commit":"5e1f0aa","date":"2026-11-04"},
    "build":{"commit":"3222c70","date":"2026-11-05"},
    "review-build":null,
-   "done":{"plan":true,"review-plan":true,"build":true,"review-build":false},
+   "done":{"plan":true,"review-plan":true,"build-contracts":true,"build":true,
+           "review-build":false},
    "disagreements":[],"pull-request":"OPEN"}
 
 Exit codes:
@@ -345,7 +361,8 @@ Exit codes:
      start; gh fails for a reason other than finding no pull request;
      openspec instructions apply fails, or prints a change state other
      than blocked, ready or all_done; or openspec/config.yaml or a
-     .openspec.yaml cannot be read. stderr names the command and its
+     .openspec.yaml cannot be read; or a git read fails, such as git
+     cat-file --batch-check. stderr names the command and its
      error, or the state and openspec's instruction.`;
 
 const GO_SHAPE_NAME_HELP = `
@@ -395,9 +412,14 @@ The steps, the story run, and what each one takes:
   shape                  --branch, --questions, and --issue with --issue-url,
                          or --idea, with --searched when the search ran
   plan, review-plan,     --name, --issue, --issue-url, --schema, --route,
-  build, test,           --questions
+  build-contracts,       --questions
+  build, test,
   review-build
   story                  the same, with --parent and --checkout
+
+build-contracts is the build step's contracts round: its prompt runs
+lets-build in its contracts round. It is no lets delegate intent, so
+lets-go starts its session with lets delegate step run --for build.
 
 Every step but shape, and story, takes --blocker, --blocker-branch and
 --blocker-pr, all three or none. With them, the prompt holds a ## Stack
@@ -598,8 +620,8 @@ go
   .command('step-prompt')
   .summary('print the prompt for a lets-go step')
   .description('Print the prompt for one step of a lets-go run, or for an epic run\'s story run, from the values given as flags.')
-  .option('--for <step>', 'the step, or story for a story run: shape, plan, review-plan, build, test, review-build or story')
-  .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build, test, review-build, story)')
+  .option('--for <step>', 'the step, or story for a story run: shape, plan, review-plan, build-contracts, build, test, review-build or story')
+  .option('--name <name>', 'the change, which is also its branch (plan, review-plan, build-contracts, build, test, review-build, story)')
   .option('--issue <i>', 'the issue\'s key, as lets backlog prints it (every step and story; for shape, this or --idea)')
   .option('--issue-url <issue-url>', 'the issue\'s URL (every step, and story, that takes --issue)')
   .option('--branch <start-branch>', 'the branch the run started on (shape)')
@@ -607,8 +629,8 @@ go
   .option('--searched', 'the open issues were searched for the idea, and none is the same work (shape, with --idea)')
   .option('--parent <parent>', 'the epic\'s key (story)')
   .option('--checkout <path>', 'the story\'s worktree (story)')
-  .option('--schema <schema>', 'the change\'s schema (plan, review-plan, build, test, review-build, story)')
-  .option('--route <route line>', 'the route line, word for word (plan, review-plan, build, test, review-build, story)')
+  .option('--schema <schema>', 'the change\'s schema (plan, review-plan, build-contracts, build, test, review-build, story)')
+  .option('--route <route line>', 'the route line, word for word (plan, review-plan, build-contracts, build, test, review-build, story)')
   .option('--questions <mode>', 'the question mode, ask or auto (every step and story)')
   .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')

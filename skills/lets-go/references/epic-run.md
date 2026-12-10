@@ -592,6 +592,7 @@ answers, report and meta files, stay in this checkout.
    rm -f .workspace/lets-go/<name>-story-answers.yaml \
      <path>/.workspace/lets-go/<name>-plan-rounds.txt \
      <path>/.workspace/lets-go/<name>-review-plan-rounds.txt \
+     <path>/.workspace/lets-go/<name>-build-contracts-rounds.txt \
      <path>/.workspace/lets-go/<name>-build-rounds.txt \
      <path>/.workspace/lets-go/<name>-review-build-rounds.txt
    ```

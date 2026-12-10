@@ -38,7 +38,16 @@ reviewer, while the step's own session starts with `--for plan` or
 `--for build`. `--for` also takes `story`, which runs a story run, not a
 step. A step runs in its own session and ends with a step report. A step
 may write several OpenSpec artifacts. It is not an artifact and not a
-task.
+task. The build step can run in two build rounds, each in a session of
+its own.
+
+## Build round
+
+One of the two sessions in which `lets-go` runs the build step, for a
+change whose delta specs add, change or remove a requirement. The
+contracts round commits the shared contracts only and ticks no task. The
+code round then builds the tasks, as the build step does when it runs
+once. A build round is not a step.
 
 ## Step report
 

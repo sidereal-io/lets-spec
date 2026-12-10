@@ -27,23 +27,31 @@ export const STEP_PROMPT_FLAGS = [
 export type StepPromptFlag = (typeof STEP_PROMPT_FLAGS)[number];
 export type StepPromptOptions = { for?: string } & Partial<Record<StepPromptFlag, string | boolean>>;
 
+// The values of --for, in the order help and errors list them: the lets
+// delegate intents, with build-contracts after review-plan. build-contracts
+// is the build step's contracts round. It is no intent: lets-go starts its
+// session with --for build.
+export const STEP_PROMPT_FOR = [...INTENTS.slice(0, INTENTS.indexOf('build')), 'build-contracts', ...INTENTS.slice(INTENTS.indexOf('build'))] as const;
+export type StepPromptFor = Intent | 'build-contracts';
+
 const STACK: StepPromptFlag[] = ['blocker', 'blocker-branch', 'blocker-pr'];
 const WALK: StepPromptFlag[] = ['name', 'issue', 'issue-url', 'schema', 'route', 'questions'];
 
 // For each step, the flags it must have and the flags it may have. Shape's
 // issue or idea is checked on its own, since it needs exactly one of them.
-export const STEP_FLAGS: Record<Intent, { required: StepPromptFlag[]; allowed: StepPromptFlag[] }> = {
+export const STEP_FLAGS: Record<StepPromptFor, { required: StepPromptFlag[]; allowed: StepPromptFlag[] }> = {
   shape: { required: ['branch', 'questions'], allowed: ['branch', 'questions', 'issue', 'issue-url', 'idea', 'searched'] },
   plan: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-plan': { required: WALK, allowed: [...WALK, ...STACK] },
+  'build-contracts': { required: WALK, allowed: [...WALK, ...STACK] },
   build: { required: WALK, allowed: [...WALK, ...STACK] },
   test: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-build': { required: WALK, allowed: [...WALK, ...STACK] },
   story: { required: [...WALK, 'parent', 'checkout'], allowed: [...WALK, 'parent', 'checkout', ...STACK] },
 };
 
-const SKILL: Record<Exclude<Intent, 'shape' | 'story'>, string> = {
-  plan: 'lets-plan', 'review-plan': 'lets-review-plan', build: 'lets-build', test: 'lets-test', 'review-build': 'lets-review-build',
+const SKILL: Record<Exclude<StepPromptFor, 'shape' | 'story'>, string> = {
+  plan: 'lets-plan', 'review-plan': 'lets-review-plan', 'build-contracts': 'lets-build', build: 'lets-build', test: 'lets-test', 'review-build': 'lets-review-build',
 };
 
 const MODES = ['ask', 'auto'];
@@ -72,10 +80,10 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
 }
 
 // The step, once the flags fit it. Throws a UsageError that names the flag.
-function checkedStep(options: StepPromptOptions): Intent {
-  const steps = `give one of ${list(INTENTS, 'or')}`;
+function checkedStep(options: StepPromptOptions): StepPromptFor {
+  const steps = `give one of ${list(STEP_PROMPT_FOR, 'or')}`;
   if (options.for === undefined) throw new UsageError(`--for is missing: ${steps}.`);
-  const step = INTENTS.find((name) => name === options.for);
+  const step = STEP_PROMPT_FOR.find((name) => name === options.for);
   if (step === undefined) throw new UsageError(`--for ${options.for} is not a step or story: ${steps}.`);
   const given = STEP_PROMPT_FLAGS.filter((flag) => options[flag] !== undefined);
   const { required, allowed } = STEP_FLAGS[step];
@@ -145,14 +153,15 @@ function stepPrompt(head: string[], stack: string | null, plainLanguage: string,
   return parts.join('\n\n');
 }
 
-// The header lines and ## What to run of a walk step.
+// The header lines and ## What to run of a walk step. Only the contracts
+// round's sentence names the round: lets-build reads it to pick the round.
 function walkHead(step: keyof typeof SKILL, value: (flag: StepPromptFlag) => string, flow: string): string[] {
   const name = value('name');
   const issue = value('issue');
   return [
     // The key alone, with no #, so the step can run lets backlog with it.
     `You run one step of a lets-go run: ${step}, for the change ${name}.\n${changeLine(value, flow)}\nKey: ${codeSpan(issue)}`,
-    `## What to run\n\nInvoke the \`${SKILL[step]}\` skill for the change \`${name}\`, for issue #${issue}, and stop where it stops.`,
+    `## What to run\n\nInvoke the \`${SKILL[step]}\` skill for the change \`${name}\`, for issue #${issue}, ${step === 'build-contracts' ? 'in its contracts round, ' : ''}and stop where it stops.`,
   ];
 }
 
