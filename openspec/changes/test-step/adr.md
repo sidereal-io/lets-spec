@@ -20,7 +20,7 @@ to change in code or skill text.
 - [ADR-020](../../../docs/decisions/ADR-020-lets-go-is-the-only-runner.md): `lets-go` is the only runner. ADR-045 builds on it.
 - [ADR-029](../../../docs/decisions/ADR-029-a-step-skill-owns-its-rules.md): a step skill owns its rules. The contracts round's rules live in `lets-build`, and its prompt names only the round.
 - [ADR-031](../../../docs/decisions/ADR-031-lets-code-applies-a-step-skills-done-rule.md): `lets go records` applies a step skill's done rule. The new done answers are mechanical reads of the **Tests** section.
-- [ADR-032](../../../docs/decisions/ADR-032-lets-names-the-plan-steps-author.md) and [ADR-044](../../../docs/decisions/ADR-044-the-build-step-records-its-author-too.md): the plan and build steps credit their model in a `Co-Authored-By` trailer. The test step's ranking and fallback read the builder's family from it.
+- [ADR-032](../../../docs/decisions/ADR-032-lets-names-the-plan-steps-author.md) and [ADR-044](../../../docs/decisions/ADR-044-the-build-step-records-its-author-too.md): the plan and build steps credit their model in a `Co-Authored-By` trailer. The test writer credits its model the same way, and the **Tests** section names it.
 - [ADR-038](../../../docs/decisions/ADR-038-a-code-review-fix-counts-as-a-plan-fix.md): a code review fix counts as a plan fix. Unaffected: the new commits change no plan path.
 
 ## New Durable ADRs Created

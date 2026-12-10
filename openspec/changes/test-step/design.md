@@ -10,12 +10,7 @@
   not exist yet.
 - `lets delegate step run --for build` and `--for test` both add an
   `## Author` section, so every commit those sessions make carries
-  `Co-Authored-By: <model>` (ADR-044). A model's family is the part
-  before its first `/`, as `lets-review-build` already reads it. A
-  harness can add a trailer of its own beside it, such as
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
-  (`lets/src/delegate/report.ts`), so only a value in the form `lets`
-  writes names a model (decision 4).
+  `Co-Authored-By: <model>` (ADR-044).
 - The `lets-standard` apply instruction builds in three phases: every
   task's contracts, then every task's failing tests in one `test:`
   commit, then the code task by task (#372). It already resumes past
@@ -33,8 +28,8 @@
   the test step, then the build's code round, each in its own session.
 - A rerun of `lets-go` finds where it stopped from Git and the pull
   request alone, as for every other row.
-- The test writer comes from another family whenever one can run, and
-  the record says when it did not.
+- The test writer runs in a session of its own, on a model chosen like
+  any step's, and the record names that model.
 - Changes planned or built before this ships go on without a new round.
 
 **Non-Goals:**
@@ -105,8 +100,9 @@ flags as `build`. Its first line names `build-contracts`, and its
 changes.
 
 *Alternative:* a new `--for build-contracts` intent in `lets delegate`.
-It would add a guidance key and make the two rounds' models differ by
-configuration, which breaks "the builder's family" as one thing.
+It would add a guidance key, a resolver entry and a time limit for what
+is still the build step, and let the two rounds run different models by
+configuration.
 
 ### 2. `lets-build` owns the contracts round's rules
 
@@ -122,7 +118,7 @@ only when the prompt says so:
 3. Push the branch, so the commit it names is on the remote.
 4. Write the `Contracts:` line of the pull request's **Tests** section
    (decision 3), and stop with a `done` report. When it replaces an
-   older `Contracts:` line, it also removes the test step's four lines,
+   older `Contracts:` line, it also removes the test step's two lines,
    because tests written against the old contracts are not the change's
    tests, and every `- **Held deviation:** ` line, because those notes
    belong to the older round. It removes them before it writes a held
@@ -171,16 +167,14 @@ at the end of the pull request's body:
 Contracts: <sha>
 Tests: <sha>
 - **Test writer:** <model>
-- **Builder's family:** <family>
-- **Fallback:** <no|yes|unknown>
 ```
 
 The contracts round adds the heading and the `Contracts:` line, with no
 blank line between them, as the `contract-first-builds` spec says. The
-test step adds the other four lines below it. Each replaces its own
+test step adds the other two lines below it. Each replaces its own
 lines if they are there, and leaves the rest of the body as it was. A
 contracts round that replaces a `Contracts:` line also removes the test
-step's four lines and every `- **Held deviation:** ` line (decision 2).
+step's two lines and every `- **Held deviation:** ` line (decision 2).
 Each session pushes its commit before it names it.
 
 `lets go records` reads the section as it reads **Plan review**: the
@@ -198,8 +192,8 @@ does its ancestor check (`git merge-base --is-ancestor`).
 *Alternatives:*
 
 - A commit trailer such as `Lets-Round: contracts`. It keeps the record
-  in Git, but the fallback must be in the pull request anyway (packet),
-  so there would be two records for one step. A future check on the
+  in Git, but the test writer's model belongs in the pull request,
+  where a reviewer sees it, so there would be two records for one step. A future check on the
   builder's commits also needs the tests commit's hash, which the
   section names directly.
 - Inferring the rounds from the commit pattern (a `test:` commit after a
@@ -230,60 +224,39 @@ The output's keys become, in order: `plan`, `review-plan`,
 `build-contracts`, `test`, `build`, `review-build`, `done`,
 `disagreements`, `pull-request`. The records:
 
-- `build-contracts`: `commit`, `date`, `pr`, and `authors`, the
-  `Co-Authored-By` values on that commit that are in the form `lets`
-  writes, in order, without repeats. That form is what `parseModel` in
-  `lets/src/resolvers/kit/families.ts` accepts: `gpt`, `claude` or
-  `gemini`, alone or followed by `/` and a model id that is not empty
-  and holds no whitespace. `lets go records` calls `parseModel`, so the
-  rule has one home. A harness's trailer, such as `Claude Opus 5.5
-  <noreply@anthropic.com>`, is left out, and so are `alice@example.com`
-  and `claude/`. Otherwise the text before its first `/` would count as
-  a family, and a Claude test writer could record that it was no
-  fallback.
-- `test`: `commit`, `date`, `pr`, `writer`, `fallback`, the last two as
-  the section's lines write them, or `null` when a line is missing.
+- `build-contracts`: `commit`, `date` and `pr`.
+- `test`: `commit`, `date`, `pr` and `writer`, the last as the
+  `- **Test writer:** ` line writes it, or `null` when the line is
+  missing.
 
-### 5. `lets-go` ranks the test step's models away from the builder
+### 5. `lets-go` ranks the test step's models like any other step's
 
-The builder's families are the families of the `authors` that the
-`build-contracts` record lists. That list holds only values in the form
-`lets` writes (decision 4), so a harness's trailer adds no family. For the test step, *Run a step* ranks
-the options: the guidance first, then families outside the builder's,
-then the order the options came in. This matches how `lets-review-build`
-ranks a reviewer. When `authors` is empty, the ranking is as for any
-other step. A model name with no `/` is its own family. `lets delegate
-step run` tries the ranked models in order, so the builder's family runs
-only when no other can (D7). The test step reads
-`delegate.test.guidance`, the key `--for test` already has.
+For the test step, *Run a step* ranks the options as for every step:
+the guidance first, then the order the options came in (D7). The test
+step reads `delegate.test.guidance`, the key `--for test` already has.
+A user who wants the tests written by another family than the
+builder's says so there. The skills add no family rule of their own:
+the user steers model choice through the configuration, which keeps
+the skills lean.
 
 On the subagent path (exit 3), the step runs in a subagent of
-`lets-go`'s own family. The test writer still records the relation
-honestly (decision 6).
+`lets-go`'s own family, as any step does.
 
-### 6. The test writer records its own family relation
+### 6. The test writer records its model
 
 `lets-go` keeps no state, and only the test writer knows which model ran
-it: the `## Author` section names it. So `lets-test` writes the record:
-
-- **Builder's family:** the families of the `Co-Authored-By` values on
-  the contracts commit that are in the form `lets` writes (decision 4),
-  or `unknown` when none is.
-- **Test writer:** the model the `## Author` section names, or `unknown`
-  when the prompt has none. Its family is read the same way as a
-  trailer's: `gemini` alone is the family `gemini`.
-- **Fallback:** `yes` when the writer's family is one of them, `no` when
-  it is not, `unknown` when the builder's family is unknown, or the
-  writer is unknown or not in the form `parseModel` accepts.
+it: the `## Author` section names it. So `lets-test` writes the
+`- **Test writer:** ` line: that model, or `unknown` when the prompt has
+no `## Author` section (D15).
 
 The test writer never reads the pull request body (decision 7). It
-writes these lines with a command that saves the body to a file in
+writes its lines with a command that saves the body to a file in
 `.workspace/`, edits the lines there and runs `gh pr edit --body-file`,
 and that prints none of the body.
 
-Its `done` report's first evidence line is
-`Tests: <sha> by <model>, fallback: <no|yes|unknown>`, so the `Done test`
-line shows the fallback. The Skip line shows it from the record.
+Its `done` report's first evidence line is `Tests: <sha> by <model>`,
+so the `Done test` line names the model. The Skip line names it from
+the record.
 
 ### 7. The new skill, `lets-test`
 
@@ -408,12 +381,10 @@ build runs in two rounds around the test step. *The step lines* gain:
   `lets-minimal`, and a fixed line for a row done with a `null` record
   and every task ticked: a change built before the round existed, or
   one rebased after its code round.
-- The same three forms for `test`. Its record line carries `<writer>`
-  and `<fallback>`.
+- The same three forms for `test`. Its record line carries `<writer>`.
 
-*The step table* says what `<writer>` and `<fallback>` stand for and
-how they are filled. No other section uses them, so `## Placeholders`
-gets no row for them. Its `<step>` row lists the six steps and the
+*The step table* says what `<writer>` stands for and how it is filled.
+No other section uses it, so `## Placeholders` gets no row for it. Its `<step>` row lists the six steps and the
 build contracts round, as `shape`, `plan`, `review-plan`,
 `build-contracts`, `test`, `build` and `review-build`; its `<for>` row
 says `<for>` is `test` for the test step and `build` for build
@@ -429,8 +400,8 @@ lines, points to *The step table* for the build contracts and test
 lines.
 
 *The change's name* says `<for>` is `build` for build contracts and
-`test` for the test step. *Run a step* adds the ranking of decision 5,
-and names `delegate.test.guidance`. *Start the story run* in
+`test` for the test step. *Run a step* names `delegate.test.guidance`,
+and ranks the test step's options as for every step (decision 5). *Start the story run* in
 `references/epic-run.md` also removes
 `<name>-build-contracts-rounds.txt` and `<name>-test-rounds.txt`, so a
 reused worktree starts the new rows with no counted rounds.
@@ -488,9 +459,15 @@ names the test step.
 - [The test writer's `Co-Authored-By` trailer makes its family an
   author family for review build] → accepted by the user (D14). The
   code review covers the tests too, so the test writer is an author.
-  With only two families set up, the code review then cannot be
-  independent, and its report says so. Changing `lets-review-build` is
-  outside this story.
+  When the test writer's family differs from the builder's and only two
+  families are set up, the code review then cannot be independent, and
+  its report says so. Changing `lets-review-build` is outside this
+  story.
+- [The guidance for the test step names nothing, so the test writer
+  can be of the builder's family] → accepted by the user (D7). The
+  test writer still runs in a fresh session from a prompt `lets`
+  writes, and the **Tests** section names its model. A user who wants
+  another family says so in `delegate.test.guidance`.
 
 ## Migration & Rollback
 

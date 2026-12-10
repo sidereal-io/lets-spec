@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Build contracts' record comes from the Tests section
-The command SHALL find, in the pull request's body, the first line that is `## Tests`, and read the section from there to the next line that starts `## `, or to the end of the body. Inside that section only, `<sha>` SHALL be the rest of the first line that starts `Contracts: `, without the spaces around it. The `build-contracts` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"authors":<authors>}`. `commit` SHALL be `<sha>` exactly as written. `<date>` SHALL be the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `<authors>` SHALL be a list of the `Co-Authored-By` trailer values of that commit that are in the form `lets` writes: each value that `parseModel` in `lets/src/resolvers/kit/families.ts` accepts, which is `gpt`, `claude` or `gemini`, alone or followed by `/` and a model id that is not empty and holds no whitespace. The list SHALL keep them in the order the commit gives them, each once, and SHALL be `[]` when none is in that form. A value in another form, such as a harness's `Claude Opus 5.5 <noreply@anthropic.com>`, `alice@example.com` or `claude/`, names no model, so the list SHALL leave it out.
+The command SHALL find, in the pull request's body, the first line that is `## Tests`, and read the section from there to the next line that starts `## `, or to the end of the body. Inside that section only, `<sha>` SHALL be the rest of the first line that starts `Contracts: `, without the spaces around it. The `build-contracts` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>}`. `commit` SHALL be `<sha>` exactly as written. `<date>` SHALL be the author date, as `YYYY-MM-DD`, of the commit `<sha>` names.
 
 The `build-contracts` record SHALL be `null` in each of these cases:
 
@@ -13,24 +13,8 @@ The `build-contracts` record SHALL be `null` in each of these cases:
 - that commit is not an ancestor of `HEAD`, so `git merge-base --is-ancestor <sha> HEAD` fails, as after a rebase or a reset that dropped it.
 
 #### Scenario: A contracts round
-- **WHEN** pull request #167's body holds `## Tests`, then `Contracts: 4e1a2b3`, and commit `4e1a2b3`, authored 2026-12-10, has the trailer `Co-Authored-By: claude/claude-opus-5-5`
-- **THEN** the `build-contracts` record is `{"commit":"4e1a2b3","date":"2026-12-10","pr":167,"authors":["claude/claude-opus-5-5"]}`
-
-#### Scenario: A contracts commit with no trailer
-- **WHEN** the commit the `Contracts: ` line names has no `Co-Authored-By` line
-- **THEN** the record's `authors` is `[]`
-
-#### Scenario: A harness trailer beside the lets trailer
-- **WHEN** the commit the `Contracts: ` line names has the trailers `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Co-Authored-By: claude/claude-opus-5-5`, in that order
-- **THEN** the record's `authors` is `["claude/claude-opus-5-5"]`
-
-#### Scenario: Only a harness trailer
-- **WHEN** the commit the `Contracts: ` line names has only the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
-- **THEN** the record's `authors` is `[]`
-
-#### Scenario: Trailers that name no model
-- **WHEN** the commit the `Contracts: ` line names has the trailers `Co-Authored-By: alice@example.com`, `Co-Authored-By: claude/` and `Co-Authored-By: gemini`, in that order
-- **THEN** the record's `authors` is `["gemini"]`
+- **WHEN** pull request #167's body holds `## Tests`, then `Contracts: 4e1a2b3`, and commit `4e1a2b3` was authored 2026-12-10
+- **THEN** the `build-contracts` record is `{"commit":"4e1a2b3","date":"2026-12-10","pr":167}`
 
 #### Scenario: A line outside the section
 - **WHEN** the body holds `Contracts: 4e1a2b3` under `## Plan review`, and no `## Tests` line
@@ -45,11 +29,11 @@ The `build-contracts` record SHALL be `null` in each of these cases:
 - **THEN** the `build-contracts` record is `null`
 
 ### Requirement: Test's record comes from the Tests section
-Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line that starts `Tests: `, `<writer>` the rest of the first line that starts `- **Test writer:** `, and `<fallback>` the rest of the first line that starts `- **Fallback:** `, each without the spaces around it. The `test` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"writer":<writer>,"fallback":<fallback>}`. `commit` SHALL be `<sha>` exactly as written, and `<date>` the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `writer` and `fallback` SHALL be as written, or `null` when their line is missing or holds nothing after its start. The `test` record SHALL be `null` in the cases *Build contracts' record comes from the Tests section* lists, read for the `Tests: ` line. It SHALL also be `null` when the `build-contracts` record is `null`, and when the commit the `Contracts: ` line names is not an ancestor of the commit the `Tests: ` line names, because those tests were not written against the current contracts.
+Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line that starts `Tests: `, and `<writer>` the rest of the first line that starts `- **Test writer:** `, each without the spaces around it. The `test` record SHALL be `{"commit":<sha>,"date":<date>,"pr":<number>,"writer":<writer>}`. `commit` SHALL be `<sha>` exactly as written, and `<date>` the author date, as `YYYY-MM-DD`, of the commit `<sha>` names. `writer` SHALL be as written, or `null` when its line is missing or holds nothing after its start. The `test` record SHALL be `null` in the cases *Build contracts' record comes from the Tests section* lists, read for the `Tests: ` line. It SHALL also be `null` when the `build-contracts` record is `null`, and when the commit the `Contracts: ` line names is not an ancestor of the commit the `Tests: ` line names, because those tests were not written against the current contracts.
 
 #### Scenario: A test step
-- **WHEN** the section holds `Contracts: 4e1a2b3`, `Tests: 9c0ffee`, `- **Test writer:** gpt/gpt-6-luna` and `- **Fallback:** no`, and commit `9c0ffee` was authored 2026-12-10, in pull request #167
-- **THEN** the `test` record is `{"commit":"9c0ffee","date":"2026-12-10","pr":167,"writer":"gpt/gpt-6-luna","fallback":"no"}`
+- **WHEN** the section holds `Contracts: 4e1a2b3`, `Tests: 9c0ffee`, and `- **Test writer:** gpt/gpt-6-luna`, and commit `9c0ffee` was authored 2026-12-10, in pull request #167
+- **THEN** the `test` record is `{"commit":"9c0ffee","date":"2026-12-10","pr":167,"writer":"gpt/gpt-6-luna"}`
 
 #### Scenario: Only the contracts line
 - **WHEN** the section holds `Contracts: 4e1a2b3` and no `Tests: ` line
@@ -70,8 +54,8 @@ Inside the same **Tests** section, `<sha>` SHALL be the rest of the first line t
 ### Requirement: The skills write the Tests section in the form the command reads
 The skills that write the **Tests** section SHALL hold each line start that `lets go records` reads, exactly as the command reads it:
 
-- `skills/lets-build/SKILL.md`: `## Tests`, `Contracts: ` and `- **Held deviation:** `, and the four line starts its contracts round removes;
-- `skills/lets-test/SKILL.md`: `## Tests`, `Contracts: `, `Tests: `, `- **Test writer:** `, `- **Builder's family:** ` and `- **Fallback:** `;
+- `skills/lets-build/SKILL.md`: `## Tests`, `Contracts: ` and `- **Held deviation:** `, and the two line starts its contracts round removes;
+- `skills/lets-test/SKILL.md`: `## Tests`, `Contracts: `, `Tests: ` and `- **Test writer:** `;
 - the apply instruction of `schemas/lets-standard/schema.yaml`: `Tests: ` and `- **Held deviation:** `.
 
 A contract test, `tests/contracts/test-step-lines.test.ts`, SHALL check each of these, so that a change on one side alone fails a test: each line start the command reads against the string its code reads, and `- **Held deviation:** `, which `lets-build` writes and the apply instruction reads, in both files.
@@ -95,8 +79,8 @@ A contract test, `tests/contracts/test-step-lines.test.ts`, SHALL check each of 
 
 - every record: `commit`, the commit's short hash as `git log`'s `%h` prints it, and `date`, the commit's author date as `YYYY-MM-DD`, as `git log`'s `%as` prints it;
 - `review-plan` also: `pr`, the pull request's number, and `verdict`, the plan review's verdict;
-- `build-contracts` also: `pr` and `authors`, as *Build contracts' record comes from the Tests section* says;
-- `test` also: `pr`, `writer` and `fallback`, as *Test's record comes from the Tests section* says;
+- `build-contracts` also: `pr`, as *Build contracts' record comes from the Tests section* says;
+- `test` also: `pr` and `writer`, as *Test's record comes from the Tests section* says;
 - `review-build` also: `pr`, the pull request's number, or `null`.
 
 The `done`, `disagreements` and `pull-request` keys hold what the requirements below say. The command SHALL write nothing to the repository, the branch or the pull request. The six records SHALL not depend on the schema, so on a `lets-minimal` change review plan's record is `null` unless the pull request holds a **Plan review** section, and the `build-contracts` and `test` records are `null` unless it holds a **Tests** section.
@@ -118,7 +102,7 @@ The `done`, `disagreements` and `pull-request` keys hold what the requirements b
 - **THEN** `git status --porcelain` prints nothing afterwards, `HEAD` is the same commit, the stand-in `gh` was called only with `pr view`, and the stand-in `openspec` was called only with `instructions apply`
 
 ### Requirement: The help says what each record holds
-`lets go --help` SHALL name `records`. `lets go records --help` SHALL name the six record keys `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`; say which commit each record names, and that the `build-contracts` and `test` records come from the pull request's **Tests** section; name the fields `commit`, `date`, `pr`, `verdict`, `authors`, `writer` and `fallback`; and say that a record is `null` when the step left none. It SHALL also name the keys `done`, `disagreements` and `pull-request`; say that `done` maps each step to `true` or `false`; name the entry keys `row` and `found` and the six rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`; cite *Check an earlier review* in the `lets-review-plan` skill as the rule review plan's answer applies; and name the exit codes 0, 2 and 4.
+`lets go --help` SHALL name `records`. `lets go records --help` SHALL name the six record keys `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`; say which commit each record names, and that the `build-contracts` and `test` records come from the pull request's **Tests** section; name the fields `commit`, `date`, `pr`, `verdict` and `writer`; and say that a record is `null` when the step left none. It SHALL also name the keys `done`, `disagreements` and `pull-request`; say that `done` maps each step to `true` or `false`; name the entry keys `row` and `found` and the six rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`; cite *Check an earlier review* in the `lets-review-plan` skill as the rule review plan's answer applies; and name the exit codes 0, 2 and 4.
 
 #### Scenario: The group's help
 - **WHEN** the user runs `lets go --help`
@@ -126,7 +110,7 @@ The `done`, `disagreements` and `pull-request` keys hold what the requirements b
 
 #### Scenario: The command's help
 - **WHEN** the user runs `lets go records --help`
-- **THEN** the output names `plan`, `review-plan`, `build-contracts`, `test`, `build`, `review-build`, `commit`, `date`, `pr`, `verdict`, `authors`, `writer`, `fallback`, `null`, `tasks.md`, `Plan review`, `Tests`, `done`, `disagreements`, `pull-request`, `row`, `found`, `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review`, `null-record`, `Check an earlier review`, `lets-review-plan`, and the exit codes `0`, `2` and `4`
+- **THEN** the output names `plan`, `review-plan`, `build-contracts`, `test`, `build`, `review-build`, `commit`, `date`, `pr`, `verdict`, `writer`, `null`, `tasks.md`, `Plan review`, `Tests`, `done`, `disagreements`, `pull-request`, `row`, `found`, `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review`, `null-record`, `Check an earlier review`, `lets-review-plan`, and the exit codes `0`, `2` and `4`
 
 ### Requirement: The done key says whether each step is done
 The `done` key SHALL hold an object with the keys `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`, in this order. Each SHALL be `true` when that step is done and `false` when it is not. In these requirements, an archive folder is a folder in `openspec/changes/archive/` in the working tree whose whole name is a date as `YYYY-MM-DD`, a hyphen, and `<name>`. One such folder or more counts. The change state is the `state` that `openspec instructions apply --change <name> --json` prints. The command SHALL run that command at most once, and only when `openspec/changes/<name>/` exists and no archive folder does. The first of these that matches SHALL decide:

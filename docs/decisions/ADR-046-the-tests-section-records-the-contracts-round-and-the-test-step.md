@@ -22,18 +22,15 @@ must leave a record that a program can read.
 
 Git alone cannot tell the rounds apart. A build that runs in one
 session makes the same commits: contracts, then a `test:` commit, then
-the code. The test step also has to record which model wrote the tests,
-and whether it was a fallback from the builder's own family, because no
-other model family could run. That fact belongs in the pull request,
-where a reviewer sees it.
+the code. The test step also has to record which model wrote the tests.
+That fact belongs in the pull request, where a reviewer sees it.
 
 ## Decision
 
 Both rows record in one section of the pull request description,
 headed `## Tests`. The contracts round writes `Contracts: <sha>`, the
 commit that holds the contracts. The test step writes `Tests: <sha>`,
-the commit that holds the tests, then the test writer's model, the
-builder's family and whether the test writer is a fallback. Each round
+the commit that holds the tests, then the test writer's model. Each round
 ends with exactly one commit, empty when it has nothing to write, so
 each line always names a commit. Each session pushes its commit before
 it names it. `lets go records` reads the section, and a row is done
@@ -47,8 +44,8 @@ contracts, and any deviation note an older round held there.
 
 ## Consequences
 
-- Easier: one section tells a reviewer which commit holds the tests,
-  who wrote them, and whether another family did. A later check that
+- Easier: one section tells a reviewer which commit holds the tests
+  and which model wrote them. A later check that
   stops the builder from changing those tests can read the tests
   commit from the same line.
 - Easier: the section has the shape of **Plan review**, a heading and
@@ -74,8 +71,8 @@ contracts, and any deviation note an older round held there.
 ### Alternative 1: A commit trailer on each round's commit
 - **Pros**: the record stays in Git, survives a move off GitHub, and
   needs no edit of the pull request.
-- **Cons**: the fallback must still be written in the pull request, so
-  the test step would keep two records; each session must add one more
+- **Cons**: the test writer's model must still be written in the pull
+  request, so the test step would keep two records; each session must add one more
   trailer by hand, and nothing in Git shows it to a reviewer.
 - **Why not**: two records for one row can disagree, and the pull
   request record is needed anyway.

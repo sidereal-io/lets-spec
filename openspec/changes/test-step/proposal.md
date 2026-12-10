@@ -31,15 +31,13 @@ change runs that step, as epic #370 asks.
   check (D5, D19). On a change with
   `skip_specs: true`, which has no delta specs, that commit is empty
   (D17).
-- **`lets-go` prefers a test writer from another family.** It ranks the
-  models of families outside the builder's first. The builder's family
-  comes only from `Co-Authored-By` values in the form `lets` writes,
-  never from a harness's own trailer (D15). When none of them can
-  run, a fresh session of the builder's family writes the tests, and the
-  step line and the pull request say so (D7).
+- **`lets-go` ranks the test step's models like any other step's,** by
+  the guidance in `delegate.test.guidance`, then the order the options
+  came in. No skill adds a family rule: a user who wants the tests
+  written by another family says so in the guidance (D7).
 - **The pull request records the round and the step.** A new
-  **Tests** section names the contracts commit, the tests commit, the
-  test writer's model and whether it was the fallback. Each session
+  **Tests** section names the contracts commit, the tests commit and the
+  test writer's model. Each session
   pushes its commit before it names it there (D16).
   `lets go records` reads that section, and prints a record and a done
   answer for each new row. A record whose commit is no longer on the
@@ -73,7 +71,7 @@ change runs that step, as epic #370 asks.
 
 - `lets-go`: the step table gains the `build-contracts` and `test` rows,
   with their step lines and Skip lines. The test step's models are
-  ranked with families outside the builder's first. The requirements
+  ranked like any other step's. The requirements
   that count or list the rows, their lines and their sessions name the
   new rows too, and review plan now leads to build contracts.
 - `go-records`: `lets go records` prints a record and a done answer for
@@ -114,5 +112,6 @@ change runs that step, as epic #370 asks.
   built or archived before this ships counts both new rows as done, so
   its run goes on as before.
 - **Review build:** the test writer's `Co-Authored-By` trailer makes its
-  family an author family, so with only two families set up the code
-  review cannot be independent. The user accepts this (D14).
+  family an author family. When that family differs from the builder's
+  and only two families are set up, the code review cannot be
+  independent. The user accepts this (D14).

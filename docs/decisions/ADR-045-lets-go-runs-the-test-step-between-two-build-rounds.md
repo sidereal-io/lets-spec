@@ -14,7 +14,7 @@ description: Architecture decision record (ADR) for running the test writer as a
 
 ## Context
 
-On the `lets-standard` schema, a test writer from another model family
+On the `lets-standard` schema, a test writer, in a session of its own,
 writes a change's failing tests after the build has written the
 change's public contracts, and before it writes the code. So something
 has to stop the build after its contracts, start the test writer in a
@@ -57,9 +57,10 @@ writes the test writer's prompt. On `lets-minimal`, neither new row runs.
   to `lets-go` too.
 - Harder: the test writer credits its model with a `Co-Authored-By`
   trailer, so `lets-review-build` counts its family as an author family.
-  That is right, because the code review covers the tests too. But with
-  only two model families set up, no code review can then be
-  independent, and the review's report says so.
+  That is right, because the code review covers the tests too. But when
+  the test writer's family differs from the builder's and only two
+  model families are set up, the code review cannot be independent, and
+  the review's report says so.
 
 ## Alternatives Considered
 

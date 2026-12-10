@@ -19,31 +19,31 @@ The step table SHALL have a `build-contracts` row and a `test` row, after `revie
 - `Skipped build contracts: the Tests section in pull request #<pr> names the contracts commit <sha>, committed <date>.`
 - `Skipped build contracts: not in the lets-minimal route.`
 - `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.`
-- `Skipped test: the Tests section in pull request #<pr> names the tests commit <sha>, committed <date>, by <writer>; fallback: <fallback>.`
+- `Skipped test: the Tests section in pull request #<pr> names the tests commit <sha>, committed <date>, by <writer>.`
 - `Skipped test: not in the lets-minimal route.`
 - `Skipped test: no test step on record for this branch, and every task is ticked.`
 
-For a row that was done before this run, `lets-go` SHALL print the row's `not in the lets-minimal route` line when the change's schema is `lets-minimal`. Otherwise, when the row's record is `null`, it SHALL print the row's `on record for this branch` line: the change was built before the round existed, or was rebased after every task was ticked, and either way the code is built. Otherwise it SHALL fill the first Skip line from the row's record: `<pr>` from its `pr`, `<sha>` from its `commit`, `<date>` from its `date`, and for test `<writer>` from its `writer` and `<fallback>` from its `fallback`. A `writer` or `fallback` that is `null` SHALL print as `unknown`. A `Failed` line SHALL name the row as `build contracts` or `test`. The section of the skill that holds the test row's Skip line SHALL say what `<writer>` and `<fallback>` stand for, the test writer's model and whether it was the fallback, and how they are filled. No other section SHALL use them, so `## Placeholders` has no row for them. *Walk the step table*, which says how to fill the other rows' Skip lines, SHALL say that *The step table* says how to fill the build contracts and test lines. `tests/contracts/test-step-lines.test.ts` SHALL check that `skills/lets-go/SKILL.md` holds each of the eight lines above, so that an edit to one fails a test.
+For a row that was done before this run, `lets-go` SHALL print the row's `not in the lets-minimal route` line when the change's schema is `lets-minimal`. Otherwise, when the row's record is `null`, it SHALL print the row's `on record for this branch` line: the change was built before the round existed, or was rebased after every task was ticked, and either way the code is built. Otherwise it SHALL fill the first Skip line from the row's record: `<pr>` from its `pr`, `<sha>` from its `commit`, `<date>` from its `date`, and for test `<writer>` from its `writer`. A `writer` that is `null` SHALL print as `unknown`. A `Failed` line SHALL name the row as `build contracts` or `test`. The section of the skill that holds the test row's Skip line SHALL say that `<writer>` stands for the test writer's model, and how it is filled. No other section SHALL use it, so `## Placeholders` has no row for it. *Walk the step table*, which says how to fill the other rows' Skip lines, SHALL say that *The step table* says how to fill the build contracts and test lines. `tests/contracts/test-step-lines.test.ts` SHALL check that `skills/lets-go/SKILL.md` holds each of the eight lines above, so that an edit to one fails a test.
 
 #### Scenario: A test step done before this run
-- **WHEN** the `test` record is `{"commit":"9c0ffee","date":"2026-12-10","pr":167,"writer":"gpt/gpt-6-luna","fallback":"no"}`, and `done` maps `test` to `true`
-- **THEN** `lets-go` prints `Skipped test: the Tests section in pull request #167 names the tests commit 9c0ffee, committed 2026-12-10, by gpt/gpt-6-luna; fallback: no.`
+- **WHEN** the `test` record is `{"commit":"9c0ffee","date":"2026-12-10","pr":167,"writer":"gpt/gpt-6-luna"}`, and `done` maps `test` to `true`
+- **THEN** `lets-go` prints `Skipped test: the Tests section in pull request #167 names the tests commit 9c0ffee, committed 2026-12-10, by gpt/gpt-6-luna.`
 
 #### Scenario: A contracts round done before this run
-- **WHEN** the `build-contracts` record is `{"commit":"4e1a2b3","date":"2026-12-10","pr":167,"authors":["claude/claude-opus-5-5"]}`
+- **WHEN** the `build-contracts` record is `{"commit":"4e1a2b3","date":"2026-12-10","pr":167}`
 - **THEN** `lets-go` prints `Skipped build contracts: the Tests section in pull request #167 names the contracts commit 4e1a2b3, committed 2026-12-10.`
 
 #### Scenario: A test step that ran in this run
-- **WHEN** the test step reports `done` with the date `2026-12-10T11:00:00Z` and the evidence `Tests: 9c0ffee by gpt/gpt-6-luna, fallback: no` and `pull request #167`
-- **THEN** `lets-go` prints `Done test: 2026-12-10T11:00:00Z. Tests: 9c0ffee by gpt/gpt-6-luna, fallback: no; pull request #167`
+- **WHEN** the test step reports `done` with the date `2026-12-10T11:00:00Z` and the evidence `Tests: 9c0ffee by gpt/gpt-6-luna` and `pull request #167`
+- **THEN** `lets-go` prints `Done test: 2026-12-10T11:00:00Z. Tests: 9c0ffee by gpt/gpt-6-luna; pull request #167`
 
-#### Scenario: The test writer's placeholders
-- **WHEN** a reader lists the sections of `skills/lets-go/SKILL.md` and its reference files that use `<writer>` or `<fallback>`
-- **THEN** exactly one section uses them, it says what each stands for before its first use, and `## Placeholders` has no row for either
+#### Scenario: The test writer's placeholder
+- **WHEN** a reader lists the sections of `skills/lets-go/SKILL.md` and its reference files that use `<writer>`
+- **THEN** exactly one section uses it, it says what it stands for before its first use, and `## Placeholders` has no row for it
 
 #### Scenario: The walk points to the step table
 - **WHEN** a reader reads *Walk the step table* in `skills/lets-go/SKILL.md`
-- **THEN** it says that *The step table* says how to fill the build contracts and test Skip lines, and holds neither `<writer>` nor `<fallback>`
+- **THEN** it says that *The step table* says how to fill the build contracts and test Skip lines, and does not hold `<writer>`
 
 #### Scenario: A renamed Skip line
 - **WHEN** an edit changes `Skipped test: not in the lets-minimal route.` in `skills/lets-go/SKILL.md` to `Skipped test: not in this route.`
@@ -57,33 +57,18 @@ For a row that was done before this run, `lets-go` SHALL print the row's `not in
 - **WHEN** the change says `schema: lets-standard`, `done` maps `build-contracts` and `test` to `true`, and both records are `null`
 - **THEN** `lets-go` prints `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.` and `Skipped test: no test step on record for this branch, and every task is ticked.`
 
-### Requirement: lets-go ranks the test writer outside the builder's family
-For the test step, *Run a step* SHALL rank the options from `lets delegate step instructions --for test` in this order: the guidance first, then the models whose family is not a builder's family, then the order the options came in. A builder's family SHALL be the family of a value in the `authors` list of the `build-contracts` record, in the latest output of `lets go records <name>`. That list holds only the `Co-Authored-By` values in the form `lets` writes, as *Build contracts' record comes from the Tests section* in the `go-records` capability says, so a harness's trailer names no builder's family. A model's family SHALL be the part of its name before the first `/`, or the whole name when it holds no `/`. When `authors` is empty, the test step's options SHALL be ranked as for any other step. The guidance SHALL only rank and filter the listed models, as for every step. `lets-go` SHALL pass every ranked option to `lets delegate step run`, the builder's family included, so that a fresh session of the builder's family writes the tests when no other family can run.
-
-#### Scenario: Another family is listed
-- **WHEN** the `build-contracts` record's `authors` is `["claude/claude-opus-5-5"]`, `step instructions --for test` lists `claude/claude-opus-5-5` and `gpt/gpt-6-luna` in that order, and the guidance is `null`
-- **THEN** `lets-go` runs `step run --for test` with `--model gpt/gpt-6-luna --model claude/claude-opus-5-5`
-
-#### Scenario: Only the builder's family is listed
-- **WHEN** the `authors` list is `["claude/claude-opus-5-5"]`, and `step instructions --for test` lists only `claude/claude-sonnet-5-5`
-- **THEN** `lets-go` runs `step run --for test` with `--model claude/claude-sonnet-5-5`
-
-#### Scenario: The guidance comes first
-- **WHEN** the `authors` list is `["claude/claude-opus-5-5"]`, the options are `gpt/gpt-6-luna` and `claude/claude-sonnet-5-5`, and the guidance prefers `claude`
-- **THEN** `lets-go` runs `step run --for test` with `--model claude/claude-sonnet-5-5 --model gpt/gpt-6-luna`
-
-#### Scenario: A contracts commit with no author
-- **WHEN** the `authors` list is `[]`, and the options are `claude/claude-opus-5-5` and `gpt/gpt-6-luna`, in that order, with no guidance
-- **THEN** `lets-go` runs `step run --for test` with `--model claude/claude-opus-5-5 --model gpt/gpt-6-luna`
-
 ## MODIFIED Requirements
 
 ### Requirement: Each step runs through lets delegate step
-`lets-go` SHALL run shape, when it is needed, then plan, review plan, build contracts, test, build and review build, in that order. On `lets-minimal`, review plan, build contracts and test never run. It SHALL run shape when *Check the issue* or *Start from an idea* sends the run to *Run the shape step*, before the walk. It SHALL run each other step when the walk of *lets-go walks the step table* reaches its row and finds it not done. For each step it SHALL write the prompt to `.workspace/lets-go/<session>-prompt.md`. `<step>` is `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. `<for>` is the `--for` value that starts the step's own session: `<step>` for shape, plan, test and build, `plan` for review plan, and `build` for build contracts and for review build. `lets-go` SHALL NOT pass `--for review-plan` or `--for review-build`, which start a read-only reviewer, as *delegate-step* says; the review step's own skill starts that reviewer. `<session>` is the step's session label: `<name>-<step>`, where `<name>` is the change's name, for every step but shape. For the shape step, it is `<shape-name>-shape`, where `<shape-name>` is the name `lets go shape-name` prints for the step's input, as *The shape step shapes an idea or an unshaped issue* says. It SHALL run `lets delegate step instructions --for <for>` and read `options` and `guidance`. So build contracts, like build and review build, reads `delegate.build.guidance`, and the test step reads `delegate.test.guidance`. It SHALL rank the options by the guidance first, then the order the options came in, except for the test step, which *lets-go ranks the test writer outside the builder's family* ranks. It SHALL leave out a model the guidance rules out. The guidance SHALL only rank and filter the listed models. When `options` is empty, it SHALL pass its own family as the one model. It SHALL then run `lets delegate step run --for <for> --name <session> --prompt-file <that file> --effort high`, with one `--model` per ranked option, best first. `.workspace/lets-go/<session>-answers.yaml` can exist before the step's first round. When it holds at least one pair, that round SHALL add `--answers-file` with that file, as a resumed round does. An empty or unreadable answers file SHALL count as absent. Stdout SHALL go to `.workspace/lets-go/<session>-report.json` and stderr to `.workspace/lets-go/<session>-meta.txt`. When `step instructions` exits non-zero, or `step run` exits non-zero other than 3, it SHALL show the user the command's stderr and stop.
+`lets-go` SHALL run shape, when it is needed, then plan, review plan, build contracts, test, build and review build, in that order. On `lets-minimal`, review plan, build contracts and test never run. It SHALL run shape when *Check the issue* or *Start from an idea* sends the run to *Run the shape step*, before the walk. It SHALL run each other step when the walk of *lets-go walks the step table* reaches its row and finds it not done. For each step it SHALL write the prompt to `.workspace/lets-go/<session>-prompt.md`. `<step>` is `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. `<for>` is the `--for` value that starts the step's own session: `<step>` for shape, plan, test and build, `plan` for review plan, and `build` for build contracts and for review build. `lets-go` SHALL NOT pass `--for review-plan` or `--for review-build`, which start a read-only reviewer, as *delegate-step* says; the review step's own skill starts that reviewer. `<session>` is the step's session label: `<name>-<step>`, where `<name>` is the change's name, for every step but shape. For the shape step, it is `<shape-name>-shape`, where `<shape-name>` is the name `lets go shape-name` prints for the step's input, as *The shape step shapes an idea or an unshaped issue* says. It SHALL run `lets delegate step instructions --for <for>` and read `options` and `guidance`. So build contracts, like build and review build, reads `delegate.build.guidance`, and the test step reads `delegate.test.guidance`. It SHALL rank the options by the guidance first, then the order the options came in, for every step, the test step included. It SHALL leave out a model the guidance rules out. The guidance SHALL only rank and filter the listed models. When `options` is empty, it SHALL pass its own family as the one model. It SHALL then run `lets delegate step run --for <for> --name <session> --prompt-file <that file> --effort high`, with one `--model` per ranked option, best first. `.workspace/lets-go/<session>-answers.yaml` can exist before the step's first round. When it holds at least one pair, that round SHALL add `--answers-file` with that file, as a resumed round does. An empty or unreadable answers file SHALL count as absent. Stdout SHALL go to `.workspace/lets-go/<session>-report.json` and stderr to `.workspace/lets-go/<session>-meta.txt`. When `step instructions` exits non-zero, or `step run` exits non-zero other than 3, it SHALL show the user the command's stderr and stop.
 
 #### Scenario: The skill names both commands
 - **WHEN** a reader reads `skills/lets-go/SKILL.md`
 - **THEN** the reader finds `lets delegate step instructions --for <for>`, `lets delegate step run --for <for>`, `delegate.plan.guidance`, `delegate.build.guidance`, `delegate.test.guidance`, `the guidance first, then the order the options came in`, `The guidance only ranks and filters the listed models` and `When \`options\` is empty, pass your own family`, and does not find `delegate.step.`
+
+#### Scenario: The test step ranks like any other step
+- **WHEN** the contracts commit credits `claude/claude-opus-5-5`, `step instructions --for test` lists `claude/claude-opus-5-5` and `gpt/gpt-6-luna` in that order, and the guidance is `null`
+- **THEN** `lets-go` runs `step run --for test` with `--model claude/claude-opus-5-5 --model gpt/gpt-6-luna`
 
 #### Scenario: The skill names the key each review step reads
 - **WHEN** a reader reads *Run a step* in `skills/lets-go/SKILL.md`
@@ -311,7 +296,7 @@ The review build step SHALL run the `lets-review-build` skill. When the flow's s
 - `Skipped build contracts: the Tests section in pull request #<pr> names the contracts commit <sha>, committed <date>.`
 - `Skipped build contracts: not in the lets-minimal route.`
 - `Skipped build contracts: no contracts round on record for this branch, and every task is ticked.`
-- `Skipped test: the Tests section in pull request #<pr> names the tests commit <sha>, committed <date>, by <writer>; fallback: <fallback>.`
+- `Skipped test: the Tests section in pull request #<pr> names the tests commit <sha>, committed <date>, by <writer>.`
 - `Skipped test: not in the lets-minimal route.`
 - `Skipped test: no test step on record for this branch, and every task is ticked.`
 - `Skipped build: every task is ticked, last task commit <date> (<sha>).`

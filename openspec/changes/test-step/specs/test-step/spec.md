@@ -1,9 +1,9 @@
 ## Purpose
 
-Says what the test step does on `lets-standard`: a test writer, preferably
-from another model family than the builder's, writes a change's failing
-tests from its specs and contracts, before the code exists, and records
-itself in the pull request.
+Says what the test step does on `lets-standard`: a test writer, in a
+session of its own, writes a change's failing tests from its specs and
+contracts, before the code exists, and records itself in the pull
+request.
 
 ## ADDED Requirements
 
@@ -90,7 +90,7 @@ The test writer SHALL commit all its tests in one commit whose message starts `t
 
 #### Scenario: A change with no delta specs
 - **WHEN** the change's `.openspec.yaml` says `schema: lets-standard` and `skip_specs: true`, and `openspec/changes/<name>/specs/` holds no spec
-- **THEN** the test writer makes one empty commit whose message starts `test:` and says that no requirement has behavior to test, and writes the **Tests** section's four lines
+- **THEN** the test writer makes one empty commit whose message starts `test:` and says that no requirement has behavior to test, and writes the **Tests** section's two lines
 
 #### Scenario: A hook runs the tests
 - **WHEN** the project's pre-commit hook runs the test suite and refuses the commit of failing tests
@@ -104,67 +104,41 @@ The skill SHALL tell the test writer to change only test files and test helpers.
 - **THEN** the test writer leaves the entry point as it is, and the test fails on it
 
 ### Requirement: The test writer records itself in the Tests section
-After its commit, the test writer SHALL push the branch, so that the commit it names is on the remote. Then it SHALL add these four lines to the pull request's **Tests** section, after the `Contracts: ` line, in this order:
+After its commit, the test writer SHALL push the branch, so that the commit it names is on the remote. Then it SHALL add these two lines to the pull request's **Tests** section, after the `Contracts: ` line, in this order:
 
 - `Tests: <sha>`, the short hash of its commit;
-- `- **Test writer:** <model>`, the model the prompt's `## Author` section names, or `unknown` when the prompt has no `## Author` section;
-- `- **Builder's family:** <family>`, the families of the model values among the `Co-Authored-By` values on the commit the `Contracts: ` line names, each once, joined with `, `, or `unknown` when that commit has no model value;
-- `- **Fallback:** <value>`, which is `yes` when the test writer's family is one of the builder's families, `no` when it is not, and `unknown` when the builder's family or the test writer is `unknown`.
+- `- **Test writer:** <model>`, the model the prompt's `## Author` section names, or `unknown` when the prompt has no `## Author` section.
 
-A model value SHALL be a value in the form `lets` writes, the form that `parseModel` in `lets/src/resolvers/kit/families.ts` accepts: `gpt`, `claude` or `gemini`, alone or followed by `/` and a model id that is not empty and holds no whitespace. A value in any other form, such as a harness's `Claude Opus 5.5 <noreply@anthropic.com>`, `alice@example.com` or `claude/`, SHALL name no family. A model value's family SHALL be the part before its first `/`, or the whole value when it holds no `/`. The test writer's family SHALL be read the same way from the model the `## Author` section names. When that model is not a model value, the `- **Fallback:** ` line SHALL say `unknown`. When those lines are already there, the test writer SHALL replace them. It SHALL leave every other line of the body as it was.
+When those lines are already there, the test writer SHALL replace them. It SHALL leave every other line of the body as it was.
 
 The test writer SHALL never read the pull request body. To write its lines, it SHALL run a command that saves the body to a file in `.workspace/`, edits the lines in that file and runs `gh pr edit --body-file` with it, and that prints none of the body.
 
-#### Scenario: A test writer from another family
-- **WHEN** the contracts commit's trailer is `Co-Authored-By: claude/claude-opus-5-5`, and the test writer's `## Author` section names `gpt/gpt-6-luna`
-- **THEN** the **Tests** section holds `Tests: <sha>`, `- **Test writer:** gpt/gpt-6-luna`, `- **Builder's family:** claude` and `- **Fallback:** no`, after the `Contracts: ` line
-
-#### Scenario: The fallback
-- **WHEN** the contracts commit's trailer is `Co-Authored-By: claude/claude-opus-5-5`, and the test writer's `## Author` section names `claude/claude-sonnet-5-5`
-- **THEN** the section holds `- **Builder's family:** claude` and `- **Fallback:** yes`
-
-#### Scenario: A contracts commit with no author
-- **WHEN** the contracts commit has no `Co-Authored-By` line
-- **THEN** the section holds `- **Builder's family:** unknown` and `- **Fallback:** unknown`
-
-#### Scenario: A harness trailer beside the lets trailer
-- **WHEN** the contracts commit's trailers are `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Co-Authored-By: claude/claude-opus-5-5`, and the test writer's `## Author` section names `claude/claude-sonnet-5-5`
-- **THEN** the section holds `- **Builder's family:** claude` and `- **Fallback:** yes`
-
-#### Scenario: Trailers that name no model family
-- **WHEN** the contracts commit's trailers are `Co-Authored-By: alice@example.com` and `Co-Authored-By: claude/`
-- **THEN** the section holds `- **Builder's family:** unknown` and `- **Fallback:** unknown`
-
-#### Scenario: Only a harness trailer
-- **WHEN** the contracts commit's only trailer is `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
-- **THEN** the section holds `- **Builder's family:** unknown` and `- **Fallback:** unknown`
+#### Scenario: A test writer records its model
+- **WHEN** the test writer's `## Author` section names `gpt/gpt-6-luna`
+- **THEN** the **Tests** section holds `Tests: <sha>` and `- **Test writer:** gpt/gpt-6-luna`, after the `Contracts: ` line
 
 #### Scenario: A prompt with no Author section
-- **WHEN** the contracts commit's trailer is `Co-Authored-By: claude/claude-opus-5-5`, and the test writer's prompt has no `## Author` section
-- **THEN** the section holds `- **Test writer:** unknown`, `- **Builder's family:** claude` and `- **Fallback:** unknown`
-
-#### Scenario: A model name with no slash
-- **WHEN** the contracts commit's trailer is `Co-Authored-By: claude/claude-opus-5-5`, and the test writer's `## Author` section names `gemini`
-- **THEN** the section holds `- **Test writer:** gemini` and `- **Fallback:** no`
+- **WHEN** the test writer's prompt has no `## Author` section
+- **THEN** the section holds `- **Test writer:** unknown`
 
 #### Scenario: The commit is pushed first
 - **WHEN** the test writer has committed `9c0ffee`
 - **THEN** it pushes the branch before it writes `Tests: 9c0ffee` in the pull request body
 
 #### Scenario: The body is never printed
-- **WHEN** the test writer writes its four lines
+- **WHEN** the test writer writes its two lines
 - **THEN** the command it runs saves the body to a file in `.workspace/`, edits that file and runs `gh pr edit --body-file`, and prints none of the body
 
 #### Scenario: Other sections stay
 - **WHEN** the body holds a **Plan review** section before the **Tests** section
 - **THEN** after the step, the **Plan review** section is unchanged
 
-### Requirement: The test step's report names its commit and the fallback
-The test step's `done` report SHALL have, as its first evidence line, `Tests: <sha> by <model>, fallback: <value>`, with the same values as the **Tests** section's lines. Its other evidence lines SHALL list the commit and the pull request, as for any step.
+### Requirement: The test step's report names its commit and its model
+The test step's `done` report SHALL have, as its first evidence line, `Tests: <sha> by <model>`, with the same values as the **Tests** section's lines. Its other evidence lines SHALL list the commit and the pull request, as for any step.
 
 #### Scenario: A done report
-- **WHEN** the test writer `gpt/gpt-6-luna` committed `9c0ffee` and wrote `- **Fallback:** no`
-- **THEN** its report's first evidence line is `Tests: 9c0ffee by gpt/gpt-6-luna, fallback: no`
+- **WHEN** the test writer `gpt/gpt-6-luna` committed `9c0ffee`
+- **THEN** its report's first evidence line is `Tests: 9c0ffee by gpt/gpt-6-luna`
 
 ### Requirement: lets-test ships in the standard flow only
 `flows.json` SHALL list `lets-test` in the standard flow's skills and not in the minimal flow's. The README's table of step skills SHALL have a `lets-test` row that says it writes a change's failing tests from its specs and contracts, before the code, on `lets-standard`. The README's *What is this thing?* section SHALL say that five step skills do one step each, where it now says four. In the README's table of flows, the `standard` column's *Skills it adds* cell SHALL name `lets-test`, and its *Building* cell SHALL say that a test writer writes the failing tests between the contracts and the code. In the `standard` flow's table of stages, the apply row SHALL say the same.
