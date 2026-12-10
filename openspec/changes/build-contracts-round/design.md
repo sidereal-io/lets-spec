@@ -139,16 +139,22 @@ trailers, and whose own tree holds `openspec/changes/<name>/tasks.md`
 Reading:
 
 1. Run
-   `git log -i --grep=Lets-Step: --format=%H%x00%h%x00%as%x00%(trailers:key=Lets-Step,valueonly,separator=%x2C) HEAD`.
+   `git log -i --grep=Lets-Step: --format=%H%x00%h%x00%as%x00%(trailers:key=Lets-Step,valueonly,unfold,separator=%x1F) HEAD`.
    `-i --grep` keeps only the commits whose message holds `Lets-Step:`
    in any case, so the output grows with the contracts commits, not
    with the whole history. It is only a filter: it also keeps a commit
    whose `Lets-Step:` line is in the body. `%(trailers:key=...)` then
    decides. It matches the key in any case, as `git interpret-trailers`
    does, and reads only the trailer block, so a `Lets-Step:` line in
-   the body gives no value.
-2. Walk the lines newest first. Keep a line whose values, split on `,`
-   and trimmed, hold `build-contracts`. When none is kept, the record
+   the body gives no value. `unfold` joins a folded trailer's
+   continuation lines into its value, so each commit prints one line,
+   and `separator=%x1F` puts the unit separator, which no commit
+   message holds, between two `Lets-Step` trailers of one commit.
+2. Walk the lines newest first. Split each line's values on `\x1F`,
+   never on `,`, and keep a line with a value that equals
+   `build-contracts` once trimmed. So `Lets-Step: plan, build-contracts`
+   is one value, `plan, build-contracts`, and does not count, as
+   `git interpret-trailers --parse` reads it. When none is kept, the record
    is `null`, and the command runs no step below.
 3. Check every kept commit's tree in one process: run
    `git cat-file --batch-check` with one line
@@ -158,8 +164,9 @@ Reading:
    `<input> missing` when it does not, and exits 0 either way. A
    non-zero exit, a timeout, a signal or a line count that differs from
    the input is a failed read, and the command exits 4, as for any
-   read that fails. Take the first kept commit whose line is not
-   `missing`. When every line is `missing`, the record is `null`.
+   read that fails. Take the first kept commit whose line's second
+   field is `blob`. A line `<input> missing`, or a `tree` at that path,
+   does not count. When no line has `blob`, the record is `null`.
    `records.ts` calls `io.execFile` with its `input` option for this
    one call, since `exec` and `runner` in `read.ts` pass no stdin.
 4. Void it when the commit itself changes a plan path, `tasks.md`
@@ -300,12 +307,31 @@ exits 0. Then its first commit that ticks a task also ticks the
 shared-contracts tasks, and, when `tasks.md` has a
 `## Deviations Ledger` heading, copies the contracts commit's
 `Deviations Ledger:` lines into it. That commit changes `tasks.md`, so
-in a later session the command exits 1, and the agent ticks and copies
-nothing more: a resumed code round never copies the notes twice. A
-`tasks.md` edit after the contracts commit and before any tick voids
-the record, so exit 1 with a record that is not `null` always means
-that a session already handed off. Any other exit is a failed read, and
-the agent shows its stderr and stops. A `lets-minimal`
+in a later session the command exits 1, and the agent copies nothing
+more: a resumed code round never copies the notes twice.
+
+Exit 1 can also mean an edit to `tasks.md` alone after the contracts
+commit, on a change that already had a ticked task: once a task is
+ticked, such an edit does not void the record (decision 3). So on exit
+1 the agent copies no note, which stays in the contracts commit's
+message, and its first commit that ticks a task still ticks each
+shared-contracts task whose contracts are committed and that is not yet
+ticked. After a hand-off that ticks nothing, so no shared-contracts task
+is ever left unticked. Any other exit is a failed read, and the agent
+shows its stderr and stops.
+
+The code round overrides one rule of the apply instruction: it ticks a
+shared-contracts task only in its first commit that ticks a task, never
+in Phase 1. Its contracts are already committed, and a Phase 1 tick
+would commit an edit to `tasks.md` before a behavior task is ticked.
+
+`skills/lets-build/SKILL.md` names the change `<branch>`, from
+`git branch --show-current` in *Find where you are*, so its new
+commands use `<branch>`: `lets go records <branch>` and
+`git diff --quiet <commit> HEAD -- openspec/changes/<branch>/tasks.md`.
+The `ready` row of *Find where you are* sends a prompt that says
+`in its contracts round` to *The contracts round*, and any other prompt
+to *Apply*. A `lets-minimal`
 `tasks.md` has no such heading, so on `lets-minimal` the notes stay in
 the contracts commit's message, as that schema keeps its notes in commit
 messages. When every pending task is a shared-contracts task, that is a
@@ -378,6 +404,10 @@ after a contracts round gets the same hand-off.
   changes the plan. `lets-build` takes its contracts commit from that
   record (decision 5), so its code round copies no old note, inside
   `lets-go` or run by hand.
+- [Someone edits `tasks.md` alone after the contracts commit, on a
+  change with a ticked task] → the record stays, and the code round
+  does not hand off the notes, which stay in the contracts commit's
+  message. It still ticks the shared-contracts tasks (decision 5).
 - [A code round stops after its hand-off commit and a new session
   resumes it] → `tasks.md` has changed since the contracts commit, so
   the new session hands off no more and copies no note twice (decision

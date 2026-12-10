@@ -24,6 +24,10 @@ The record SHALL be `null` when no such commit exists. It SHALL also be `null` w
 - **WHEN** commit `5e1f0aa` carries the trailer `lets-step: build-contracts` in its message's last paragraph, and no later commit changes the plan
 - **THEN** the `build-contracts` record's `commit` is `5e1f0aa`
 
+#### Scenario: A trailer value with a comma
+- **WHEN** the only commit with a `Lets-Step` trailer carries `Lets-Step: plan, build-contracts` in its message's last paragraph, and its tree holds `openspec/changes/lets-go-chore/tasks.md`
+- **THEN** the `build-contracts` record is `null`, because the trailer's one value is `plan, build-contracts`
+
 #### Scenario: Another change's contracts commit
 - **WHEN** the branch `lets-go-chore` starts from `main`, `main`'s history holds commit `5e1f0aa`, which carries the trailer `Lets-Step: build-contracts` and whose tree holds `openspec/changes/other-chore/tasks.md` but no `openspec/changes/lets-go-chore/tasks.md`, and no other commit carries the trailer
 - **THEN** the `build-contracts` record of `lets go records lets-go-chore` is `null`
