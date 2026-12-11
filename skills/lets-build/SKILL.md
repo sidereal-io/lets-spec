@@ -45,9 +45,9 @@ Follow these steps for any prompt that does not say
 1. Run `lets go records <branch>` from the repo root. When it exits
    non-zero, show its stderr, build nothing, and stop.
 2. Read the `build-contracts` record in its output. When the record is
-   `null`, the branch holds no contracts round of this change. Go to
-   step 4: the build runs in this one session, as the apply instruction
-   says.
+   `null`, the branch holds no contracts round of this change, and so
+   no test step either. Go to step 5: the build runs in this one
+   session, as the apply instruction says.
 3. When the record is not `null`, a contracts round ran. The record's
    `commit` is the contracts commit, `<commit>` below, and the contracts
    it holds are already committed. Run
@@ -72,11 +72,44 @@ Follow these steps for any prompt that does not say
    that ticks a task, never in Phase 1 as the apply instruction says,
    and commit no edit to `tasks.md` before it. When every pending task
    is a shared-contracts task, that commit is a commit of its own.
-4. Invoke the `openspec-apply-change` skill for the change `<branch>`.
+4. Read the `test` record in the same output. When it is `null`, no
+   test step ran since the contracts round: go to step 5 and build as
+   the apply instruction says. When it is not `null`, a test writer
+   has committed failing tests for this change. The record's `commit`
+   is the test commit, `<test>` below. Read its message with
+   `git log -1 --format=%B <test>`, and its full diff with
+   `git show --format= <test>`. The diff shows each test, helper and
+   fixture it adds or changes, even in a file that also holds the
+   project's own.
+
+   The test writer's tests are each test that the message's `Tested:`
+   paragraph names, and every test, helper and fixture that the test
+   commit adds or changes. Build with these overrides of the apply
+   instruction:
+   - **Phase 2:** write no test for a requirement that the `Tested:`
+     paragraph names. Write failing tests, as the apply instruction
+     says, for every other requirement that the pending tasks build,
+     such as one the `No test:` paragraph names. You may add them to
+     the same files as the test writer's tests.
+   - **Keep their tests:** never change, delete, skip or weaken a test,
+     helper or fixture of the test writer's. The apply instruction's
+     rule for fixing a mistake in a Phase 2 test applies only to your
+     own tests. When one of their tests fails, change the code until
+     it passes.
+   - **A test you think is wrong:** change nothing in it, and stop with
+     a `failed` report whose reason names the test and its file.
+   - **Ticks:** tick a behavior task only when, after the task's code,
+     the test writer's tests for the requirements the task builds pass,
+     and your own tests for its other requirements pass too. Match the
+     task's requirements to the `Tested:` lines by name. The
+     integration task's check that every requirement has a test counts
+     the test writer's tests.
+5. Invoke the `openspec-apply-change` skill for the change `<branch>`.
    The schema's apply instruction builds the change with the
    `lets-verify-contracts` skill: every task's contracts first, then
-   every task's failing tests, then the code, task by task. When every
-   task is ticked, stop, and say that the `lets-review-build` skill
+   every task's failing tests, then the code, task by task, with the
+   overrides of step 4 when a test step ran. When every task is
+   ticked, stop, and say that the `lets-review-build` skill
    finishes the change.
 
 ## The contracts round
