@@ -1059,6 +1059,136 @@ describe('build-contracts record', () => {
   });
 });
 
+describe('test record', () => {
+  const CONTRACTS = 'Lets-Step: build-contracts';
+  const TRAILER = 'Lets-Step: test';
+  /** A commit message: a subject, a body, then `trailers` as its last paragraph. */
+  const message = (subject: string, ...trailers: string[]) => [subject, '', 'The body.', '', ...trailers].join('\n');
+  const tests = (...trailers: string[]) => message('test: add the failing tests', ...trailers);
+  /** The test record a run printed. */
+  const record = async (r: Repo) => printed(await r.records()).test;
+  /** A repository whose change was planned in one commit, then gained a contracts commit on 2026-12-11. Returns it and the contracts commit. */
+  function contracted(t: TestContext): { r: Repo; contracts: string } {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-03');
+    const contracts = r.commit(message('feat: the shared contracts', CONTRACTS), { 'src/a.ts': 'export type A = 1;\n' }, '2026-12-11');
+    return { r, contracts };
+  }
+
+  test('the test record: a test commit after the contracts commit, with its date', async (t) => {
+    const { r } = contracted(t);
+    const sha = r.commit(tests(TRAILER, 'Co-Authored-By: gpt/gpt-6-luna'), { 'tests/go/records.test.ts': 'test\n' }, '2026-12-12');
+    assert.deepEqual(await record(r), { commit: sha, date: '2026-12-12' });
+  });
+
+  test('the test record is null with no test commit after the contracts commit', async (t) => {
+    const { r } = contracted(t);
+    r.commit('feat: a', { 'src/a.ts': 'a\n' }, '2026-12-12');
+    const records = printed(await r.records());
+    assert.notEqual(records['build-contracts'], null);
+    assert.equal(records.test, null);
+  });
+
+  test('the test record is null with no contracts record, after a later design change', async (t) => {
+    const { r } = contracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-13');
+    const records = printed(await r.records());
+    assert.equal(records['build-contracts'], null);
+    assert.equal(records.test, null);
+  });
+
+  test('the test record is null for a test commit before the contracts commit', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-11');
+    r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-12');
+    const contracts = r.commit(message('feat: the shared contracts', CONTRACTS), { 'src/a.ts': 'a\n' }, '2026-12-13');
+    const records = printed(await r.records());
+    assert.equal((records['build-contracts'] as { commit: string }).commit, contracts);
+    assert.equal(records.test, null);
+  });
+
+  test('the test record is null for a test commit on another branch of history, merged in from main', async (t) => {
+    const r = repo(t, [noPr()]);
+    const g = (...args: string[]) => {
+      const result = git(r.root, ...args);
+      assert.equal(result.code, 0, `git ${args.join(' ')}: ${result.stderr}`);
+    };
+    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    g('branch', 'main');
+    const contracts = r.commit(message('feat: the shared contracts', CONTRACTS), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    g('checkout', '--quiet', 'main');
+    r.commit(tests(TRAILER), { 'tests/other.test.ts': 'test\n' }, '2026-12-12');
+    g('checkout', '--quiet', NAME);
+    g('merge', '--quiet', '--no-edit', 'main');
+    const records = printed(await r.records());
+    assert.equal((records['build-contracts'] as { commit: string }).commit, contracts);
+    assert.equal(records.test, null);
+  });
+
+  test('the test record is null when the line is not a trailer', async (t) => {
+    const { r } = contracted(t);
+    r.commit(['test: add the failing tests', '', TRAILER, '', 'A paragraph after it.'].join('\n'), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the test record: a trailer key in lower case counts', async (t) => {
+    const { r } = contracted(t);
+    const sha = r.commit(tests('lets-step: test'), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    assert.equal((await record(r) as { commit: string }).commit, sha);
+  });
+
+  test('the test record is null for a trailer value with a comma', async (t) => {
+    const { r } = contracted(t);
+    r.commit(tests('Lets-Step: plan, test'), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the test record is the newer of two test commits', async (t) => {
+    const { r } = contracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    const sha = r.commit(tests(TRAILER), { 'tests/b.test.ts': 'test\n' }, '2026-12-13');
+    assert.deepEqual(await record(r), { commit: sha, date: '2026-12-13' });
+  });
+
+  test('the test record is null when the test commit edits a delta spec', async (t) => {
+    const { r } = contracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n', [`${CHANGE}/specs/go-records/spec.md`]: '## ADDED Requirements\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the test record is null when the test commit ticks a task, though the contracts record stays', async (t) => {
+    const { r } = contracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-12-12');
+    const records = printed(await r.records());
+    assert.notEqual(records['build-contracts'], null);
+    assert.equal(records.test, null);
+  });
+
+  test('the test record stays after a later commit ticks a task', async (t) => {
+    const { r } = contracted(t);
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('feat: a', { 'src/a.ts': 'a2\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-12-13');
+    assert.deepEqual(await record(r), { commit: sha, date: '2026-12-12' });
+  });
+
+  test('the test record: a failed git read exits 4', async (t) => {
+    const { r } = contracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    const bin = tempDir(t);
+    standIn(bin, 'gh', [noPr()]);
+    standIn(bin, 'openspec', [changeState('ready')]);
+    const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    const failing = 'for a in "$@"; do if [ "$a" = --ancestry-path ]; then echo "fatal: broken" >&2; exit 128; fi; done';
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\n${failing}\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    const result = await runLets(['go', 'records', NAME], { cwd: r.root, standIns: bin });
+    assert.equal(result.code, 4, result.output);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^lets go: git log[^\n]*fatal: broken[^\n]*\n$/);
+  });
+});
+
 describe('lets-build and the trailer', () => {
   test('lets-build writes the trailer lets go records reads', () => {
     const file = 'skills/lets-build/SKILL.md';
