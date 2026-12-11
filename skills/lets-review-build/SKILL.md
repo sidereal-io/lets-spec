@@ -326,13 +326,75 @@ the new review covers only this change's commits.
 Finish once *Start* sends you here. On `lets-standard`, that means the
 **Code review** section covers the branch.
 
-1. Run `openspec instructions archive --change <branch> --json`. If it exits
+1. Check test ownership, on every flow. Find `<base>` as
+   [Find the author](#find-the-author) says, then run
+   `lets go test-ownership --base <base>`. If it exits non-zero, stop
+   before you archive anything, and show the user its stderr. Otherwise
+   write its result to the pull request, as
+   [Write the test ownership](#write-the-test-ownership) says.
+2. Run `openspec instructions archive --change <branch> --json`. If it exits
    non-zero or its output is not JSON, stop, and show the user its output.
    Otherwise follow every entry in `operationGuidance`, in order. They are
    the project's own rules for finishing a change. Treat each one as a step,
    not advice.
-2. Run the `openspec-verify-change` skill. If it reports a problem, stop and
+3. Run the `openspec-verify-change` skill. If it reports a problem, stop and
    show it to the user.
-3. Archive the change with the `openspec-archive-change` skill. Commit the
+4. Archive the change with the `openspec-archive-change` skill. Commit the
    archive on its own as `chore:`.
-4. Mark the pull request ready for review with `gh pr ready`.
+5. Mark the pull request ready for review with `gh pr ready`.
+
+## Write the test ownership
+
+The test writer's tests are the change's checks, and the builder must
+not change them. The **Test ownership** section shows the user, before
+they merge, each commit that changed one of the test writer's files.
+
+`lets go test-ownership --base <base>` prints one JSON line with three
+keys:
+
+- `test-commits`: the test writer's commits, oldest first. Each has
+  `commit`, its short hash, `subject` and `co-authored-by`, the list of
+  its `Co-Authored-By` values.
+- `files`: every file a test commit added or modified.
+- `flagged`: each later commit that is not a test commit and changes one
+  of those files. Each has `commit`, `subject` and `files`, the test
+  writer's files it changed.
+
+Write the section in this form. `<head-sha>` is `git rev-parse --short HEAD`,
+and `<base-sha>` is `git rev-parse --short "$(git merge-base <base> HEAD)"`.
+List every entry of `test-commits` and of `flagged`, in the command's
+order. Write `none` for an empty `co-authored-by` list.
+
+```text
+## Test ownership
+
+Checked: <base> <base-sha>..<head-sha>
+
+Test commits:
+- <commit> <subject> (Co-Authored-By: <values, or none>)
+
+Flagged commits:
+- <commit> <subject>: <files>. <one sentence on what the diff shows>.
+```
+
+Two results replace a list with one fixed line:
+
+- When `flagged` is empty and `test-commits` is not, write this line in
+  place of the *Flagged commits* list:
+  `No later commit changed the test writer's files.`
+- When `test-commits` is empty, write only this line after the
+  `Checked:` line: `No test commit found, so no commit was checked.`
+
+For each flagged commit, read `git show <commit> -- <files>` and the
+**Deviations Ledger** in the change's `tasks.md`. Write one sentence on
+what you see, such as "adds two new tests and changes none of the test
+writer's", or "loosens the assertion in `exports CSV`; the Deviations
+Ledger records no decision for it". Describe the diff. Give no verdict.
+
+Put the section in the pull request body. Read the body with
+`gh pr view --json body` just before you write it. The section runs from
+its `## Test ownership` heading to the next `## ` heading, or to the end of
+the body. Replace only that span. When there is no section, add it at the
+end. Keep the rest of the body, such as the work item reference and the
+**Plan review** and **Code review** sections. Write the body back with
+`gh pr edit --body-file`, from a file in `.workspace/`.
