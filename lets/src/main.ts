@@ -17,6 +17,7 @@ import type { StepOptions } from './delegate/step.ts';
 import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
 import { run as shapeName } from './go/shape-name.ts';
+import { run as testOwnership } from './go/test-ownership.ts';
 import type { ShapeNameOptions } from './go/shape-name.ts';
 import { PLAIN_LANGUAGE, run as stepPrompt, STEP_PROMPT_FLAGS } from './go/step-prompt.ts';
 import type { StepPromptOptions } from './go/step-prompt.ts';
@@ -612,6 +613,16 @@ go
   .addHelpText('after', GO_RECORDS_HELP)
   .action(async (name: string) => {
     process.exitCode = await records(name, realDeps());
+  });
+
+// --base is optional to commander, so a missing flag exits 2 from run.
+go
+  .command('test-ownership')
+  .summary('print the test writer\'s commits and files, and later commits that change them')
+  .description('Print the test writer\'s commits since a base, the files they added or modified, and each later commit that changes one of those files, as one JSON line.')
+  .option('--base <ref>', 'the branch or commit the branch started from')
+  .action(async (options: { base?: string }) => {
+    process.exitCode = await testOwnership(options.base, realDeps());
   });
 
 go
