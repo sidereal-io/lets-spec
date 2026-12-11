@@ -38,4 +38,4 @@ https://github.com/sidereal-io/lets-spec/issues/374
 - **Added:** the glossary's *Test writer* entry changes (D21), so it no longer promises a family rule the packet drops. The packet names `openspec/glossary.md` but not this entry.
 - **Done during planning:** the *Step* entry (D20, commit fc7c6977) and the *Test writer* entry (D21, commit c4e953ef) are committed on this branch as `docs:` commits of their own.
 
-Confirmed by user: no
+Confirmed by user: yes
