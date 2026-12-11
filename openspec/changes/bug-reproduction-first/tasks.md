@@ -26,7 +26,7 @@ in order.
 
 ## 3. OpenSpec compatibility [depends-on: 1]
 
-- [ ] 3.1 [parallel] [easy] A new test in `tests/openspec/compat.test.ts`, `issue_kind in .openspec.yaml is ignored by openspec`, runs the real OpenSpec CLI, for each schema, on a change whose `.openspec.yaml` holds `issue_kind: Bug`, and checks that `openspec status`, `openspec instructions apply` and `openspec validate --strict` succeed as they do without the line (design.md, *Risks*; ADR-047) (verify: `node --test --test-name-pattern="issue_kind" tests/openspec/compat.test.ts`)
+- [x] 3.1 [parallel] [easy] A new test in `tests/openspec/compat.test.ts`, `issue_kind in .openspec.yaml is ignored by openspec`, runs the real OpenSpec CLI, for each schema, on a change whose `.openspec.yaml` holds `issue_kind: Bug`, and checks that `openspec status`, `openspec instructions apply` and `openspec validate --strict` succeed as they do without the line (design.md, *Risks*; ADR-047) (verify: `node --test --test-name-pattern="issue_kind" tests/openspec/compat.test.ts`) (✓ the issue_kind compat test passed for both schemas)
 
 ## 4. Skills and README [depends-on: 2]
 
