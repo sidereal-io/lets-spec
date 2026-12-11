@@ -11,11 +11,13 @@ import { disagreements, done, type Facts } from './walk.ts';
 
 const NO_PR = /no pull requests found/i;
 
-// The trailer the contracts round's commit carries, Lets-Step:
-// build-contracts (ADR-045). lets-build writes it; the build-contracts
-// record reads it.
+// The trailers a step's commit carries: Lets-Step: build-contracts on the
+// contracts round's commit (ADR-045), which lets-build writes, and
+// Lets-Step: test on the test step's commit (ADR-046), which lets-test
+// writes. The build-contracts and test records read them.
 export const STEP_TRAILER_KEY = 'Lets-Step';
 export const CONTRACTS_TRAILER_VALUE = 'build-contracts';
+export const TEST_TRAILER_VALUE = 'test';
 
 type PullRequest = { number: number; body: string; state: string; isDraft: boolean };
 
@@ -153,8 +155,8 @@ function hasCodeReview(body: string): boolean {
 // change's tasks.md, or null when there is none, when it changes the plan
 // itself, tasks.md included, or when a later commit changes the plan
 // (ADR-045). The tree ties the commit to this change, since the trailer
-// names none.
-async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<StepRecord | null> {
+// names none. oid is the commit's full hash, which the test record reads from.
+async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
   // --grep only filters, keeping a body line too; %(trailers) decides, and
   // reads only the trailer block, matching the key in any case as Git does.
   // The unit separator splits two trailers of one commit; a value is never
@@ -181,7 +183,7 @@ async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   const own = await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]);
   if (own !== '') return null;
   if ((await planCommits(git, name, oid, ticked)).length > 0) return null;
-  return { commit, date };
+  return { oid, record: { commit, date } };
 }
 
 const OPERATIONS = new Set(['## ADDED Requirements', '## MODIFIED Requirements', '## REMOVED Requirements']);
@@ -241,10 +243,11 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
       && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
     const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
+    const contracts = await contractsRecord(deps.io, root, git, name, ticked);
     const records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
-      'build-contracts': await contractsRecord(deps.io, root, git, name, ticked),
+      'build-contracts': contracts?.record ?? null,
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
@@ -253,7 +256,9 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
       needsContracts: state === 'ready' ? await needsContracts(git, name) : null,
-      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
+      needsTests: null,
+      ticked,
+      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: false, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
     const answers = done(facts);
     const line = { ...records, done: answers, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };

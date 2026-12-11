@@ -14,7 +14,7 @@ records help, so the sections run in order.
 
 ## 1. Shared contracts
 
-- [ ] 1.1 [medium] The types name the new row, and the type check passes: `STEPS` in `lets/src/go/walk.ts` is `plan`, `review-plan`, `build-contracts`, `test`, `build`, `review-build`, so `Step`, `Done` and `Facts.recorded` gain `test`; `Facts` gains `needsTests: boolean | null`, whether the change needs a test step, `null` when it was not read, and `ticked: boolean`, whether `HEAD`'s `tasks.md` holds a ticked task; `lets/src/go/records.ts` exports `TEST_TRAILER_VALUE = 'test'` beside `STEP_TRAILER_KEY` and `CONTRACTS_TRAILER_VALUE`, and the `build-contracts` record's reader also returns the commit's full hash for later use. `done` and `disagreements` keep today's answers for the old keys, with `test` mapped to `false` and left out of `null-record` for now (design.md decisions 1 to 3) (verify: `pnpm check`)
+- [x] 1.1 [medium] The types name the new row, and the type check passes: `STEPS` in `lets/src/go/walk.ts` is `plan`, `review-plan`, `build-contracts`, `test`, `build`, `review-build`, so `Step`, `Done` and `Facts.recorded` gain `test`; `Facts` gains `needsTests: boolean | null`, whether the change needs a test step, `null` when it was not read, and `ticked: boolean`, whether `HEAD`'s `tasks.md` holds a ticked task; `lets/src/go/records.ts` exports `TEST_TRAILER_VALUE = 'test'` beside `STEP_TRAILER_KEY` and `CONTRACTS_TRAILER_VALUE`, and the `build-contracts` record's reader also returns the commit's full hash for later use. `done` and `disagreements` keep today's answers for the old keys, with `test` mapped to `false` and left out of `null-record` for now (design.md decisions 1 to 3) (verify: `pnpm check`) (✓ `pnpm check` passed)
 
 ## 2. lets go records [depends-on: 1]
 
