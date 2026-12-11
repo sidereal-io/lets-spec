@@ -247,6 +247,17 @@ async function deltaNeeds(git: Run, name: string): Promise<{ contracts: boolean;
   return needs;
 }
 
+// Whether HEAD's tree records the change as a bug: its .openspec.yaml holds
+// the line issue_kind: Bug once trailing spaces and tabs are removed. Read
+// from HEAD, line by line and not as YAML, as the delta specs are, so an
+// uncommitted edit does not change a step's answer (ADR-047).
+async function recordedBug(git: Run, name: string, own: boolean): Promise<boolean> {
+  if (!own) return false;
+  const line = `${ISSUE_KIND_KEY}: ${BUG_KIND}`;
+  return (await git('git', ['cat-file', 'blob', `HEAD:openspec/changes/${name}/.openspec.yaml`]))
+    .split(/\r?\n/).some((raw) => raw.replace(/[ \t]+$/, '') === line);
+}
+
 // The paths of HEAD's tree, among paths, that exist.
 async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
   const out = await git('git', ['ls-tree', '--name-only', '-z', 'HEAD', '--', ...paths]);
@@ -277,7 +288,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const archived = archives.length === 1 ? await lastCommit(git, 'A', `${ARCHIVE}/${archives[0]}/tasks.md`) : null;
     const review = pr === null ? null : planReview(pr.body);
     const reviewed = await reviewPlanRecord(git, read, pr, review);
-    const head = await inHead(git, [`${change}/tasks.md`, `${change}/brainstorm.md`]);
+    const head = await inHead(git, [`${change}/tasks.md`, `${change}/brainstorm.md`, ownSchema]);
     // Only a change folder with no archive folder, on a schema other than
     // lets-minimal, needs the rules; the walk decides every other case.
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
@@ -293,12 +304,13 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
     const needs = state === 'ready' ? await deltaNeeds(git, name) : null;
+    const bug = state === 'ready' && await recordedBug(git, name, head.has(ownSchema));
     const facts: Facts = {
       name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
       needsContracts: needs?.contracts ?? null,
-      needsTests: needs?.tests ?? null,
+      needsTests: needs === null ? null : needs.tests || bug,
       ticked,
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };

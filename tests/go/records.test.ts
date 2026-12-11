@@ -577,6 +577,82 @@ describe('test done answer', () => {
   }
 });
 
+describe('bug test done answer', () => {
+  const BUG = 'lets-go-bug';
+  const BUG_CHANGE = `openspec/changes/${BUG}`;
+  const OWN = `${BUG_CHANGE}/.openspec.yaml`;
+  const SPEC = `${BUG_CHANGE}/specs/go-records/spec.md`;
+  const spec = (heading: string) => `${heading}\n\n### Requirement: A thing\nThe thing SHALL work.\n\n#### Scenario: It works\n- **WHEN** x\n- **THEN** y\n`;
+  const CONTRACTS = ['feat: the shared contracts', '', 'Lets-Step: build-contracts'].join('\n');
+  /** A repository on the branch lets-go-bug whose change was planned in one commit that added `files` beside its tasks.md. */
+  function planned(t: TestContext, files: Record<string, string>, tasks = '- [ ] 1.1 a\n- [ ] 1.2 b\n'): Repo {
+    const r = repo(t, [noPr(BUG)]);
+    r.commit('docs: plan', { [`${BUG_CHANGE}/tasks.md`]: tasks, ...files }, '2026-11-03');
+    return r;
+  }
+  const run = async (r: Repo) => printed(await r.records(BUG));
+  const answers = async (r: Repo) => (await run(r)).done as Record<string, boolean>;
+
+  test('the bug test done answer for a bug with no delta spec: build contracts done, test and build not', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nskip_specs: true\nissue_kind: Bug\n' });
+    const done = await answers(r);
+    assert.equal(done['build-contracts'], true);
+    assert.equal(done.test, false);
+    assert.equal(done.build, false);
+  });
+
+  test('the bug test done answer for a bug whose delta specs only remove a requirement: test is not done', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-standard\nissue_kind: Bug\n', [SPEC]: spec('## REMOVED Requirements') });
+    r.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const done = await answers(r);
+    assert.equal(done['build-contracts'], true);
+    assert.equal(done.test, false);
+  });
+
+  test('the bug test done answer for a bug on lets-standard with no delta spec: test is not done', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-standard\nissue_kind: Bug\n' });
+    assert.equal((await answers(r)).test, false);
+  });
+
+  test('the bug test done answer counts an issue_kind line with trailing spaces and tabs', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nissue_kind: Bug \t\n' });
+    assert.equal((await answers(r)).test, false);
+  });
+
+  test('the bug test done answer for a chore with no delta spec: test done, with a null record', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nskip_specs: true\nissue_kind: Chore\n' });
+    const records = await run(r);
+    assert.equal((records.done as Record<string, boolean>).test, true);
+    assert.equal(records.test, null);
+  });
+
+  test('the bug test done answer reads HEAD: a Kind only in the working tree changes nothing', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\n' });
+    writeFileSync(join(r.root, OWN), 'schema: lets-minimal\nissue_kind: Bug\n');
+    assert.equal((await answers(r)).test, true);
+  });
+
+  test('the bug test done answer for a bug with a ticked task: test done, with a null record', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nissue_kind: Bug\n' }, '- [x] 1.1 a\n- [ ] 1.2 b\n');
+    const records = await run(r);
+    assert.equal((records.done as Record<string, boolean>).test, true);
+    assert.equal(records.test, null);
+  });
+
+  test('the bug test done answer for a removed requirement only, when the change is not recorded as a bug: test done, build contracts not', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-standard\nissue_kind: Story\n', [SPEC]: spec('## REMOVED Requirements') });
+    const done = await answers(r);
+    assert.equal(done.test, true);
+    assert.equal(done['build-contracts'], false);
+  });
+
+  test('the bug test done answer calls the stand-in openspec only with instructions apply', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nissue_kind: Bug\n' });
+    await run(r);
+    assert.deepEqual(r.openspec.calls(), [['instructions', 'apply', '--change', BUG, '--json']]);
+  });
+});
+
 describe('review-build record', () => {
   /** A repository whose change was planned, built and archived into `ARCHIVE`. Returns it and the archive commit. */
   function archived(t: TestContext, rows: StandInRow[]): { r: Repo; sha: string } {
