@@ -12,6 +12,7 @@ https://github.com/sidereal-io/lets-spec/issues/377
 | D3 | What does review build do with a flagged commit? | It lists each flagged commit and file in the pull request, with what the commit's diff shows, such as only the builder's own new tests, or a change the Deviations Ledger records as the user's. It changes no test and does not stop; the user decides before merging. | Assumption |
 | D4 | On which flows does the check run? | On every flow, whatever its schema. The check reads no schema name and does not depend on a code review running: review build runs it on any change branch, and D5 covers a branch with no test commit. The test step itself runs on any schema (#374, D1). | User |
 | D5 | What does review build report when the branch has no test commit? | It says that no test commit was found, so no commit was checked. | Assumption |
+| D6 | Where does review build write the result of the check? | In a section of its own in the pull request body, headed `## Test ownership`, on every flow, before it finishes the change. It is one place for the user to check before merging, and depends on neither the schema nor the code review. | Assumption |
 
 ## Changes from the story
 
@@ -20,4 +21,4 @@ https://github.com/sidereal-io/lets-spec/issues/377
 - **Report form:** the packet reports each flagged commit as a finding. D3 lists it for the user instead, with no verdict and no fix by the author, because #370's shared decision says the builder never changes a disputed test itself.
 - **Flows:** the packet puts the check in code review, which review build runs only on `lets-standard`. D4 runs the check on every flow instead, so it is not tied to a schema.
 
-Confirmed by user: no
+Confirmed by user: yes
