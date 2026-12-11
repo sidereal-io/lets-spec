@@ -19,6 +19,12 @@ export const STEP_TRAILER_KEY = 'Lets-Step';
 export const CONTRACTS_TRAILER_VALUE = 'build-contracts';
 export const TEST_TRAILER_VALUE = 'test';
 
+// The line of a change's .openspec.yaml that records its issue's Kind, which
+// the plan step writes (ADR-047). Only BUG_KIND changes a rule: a change
+// recorded as a bug needs a test step, whatever its delta specs hold.
+export const ISSUE_KIND_KEY = 'issue_kind';
+export const BUG_KIND = 'Bug';
+
 type PullRequest = { number: number; body: string; state: string; isDraft: boolean };
 
 // The branch's pull request, or null when gh finds none.
@@ -169,14 +175,15 @@ async function changesPlan(git: Run, name: string, oid: string): Promise<boolean
   return await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]) !== '';
 }
 
-// The build-contracts record: the newest commit reachable from HEAD whose
-// trailers hold Lets-Step: build-contracts and whose own tree holds the
-// change's tasks.md, or null when there is none, when it changes the plan
-// itself, tasks.md included, or when a later commit changes the plan
-// (ADR-045). The tree ties the commit to this change, since the trailer
-// names none. oid is the commit's full hash, which the test record reads from.
-async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
-  const kept = await trailerCommits(git, CONTRACTS_TRAILER_VALUE, ['HEAD']);
+// The newest commit reachable from HEAD whose trailers hold
+// Lets-Step: value and whose own tree holds the change's tasks.md, or null
+// when there is none, when it changes the plan itself, tasks.md included, or
+// when a later commit changes the plan. The tree ties the commit to this
+// change, since the trailer names none. oid is the commit's full hash. The
+// build-contracts record (ADR-045) comes from it, and so does the test record
+// when there is no contracts commit (ADR-048).
+async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
+  const kept = await trailerCommits(git, value, ['HEAD']);
   if (kept.length === 0) return null;
   const tasks = `openspec/changes/${name}/tasks.md`;
   const input = kept.map(([oid]) => `${oid}:${tasks}\n`).join('');
@@ -190,8 +197,8 @@ async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   const index = lines.findIndex((line) => line.split(' ')[1] === 'blob');
   if (index === -1) return null;
   const [oid, commit, date] = kept[index];
-  // The contracts round ticks no task, so the tasks.md exception never
-  // applies to its own commit.
+  // Neither the contracts round nor the test step ticks a task, so the
+  // tasks.md exception never applies to the step's own commit.
   if (await changesPlan(git, name, oid)) return null;
   if ((await planCommits(git, name, oid, ticked)).length > 0) return null;
   return { oid, record: { commit, date } };
@@ -276,7 +283,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
       && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
     const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
-    const contracts = await contractsRecord(deps.io, root, git, name, ticked);
+    const contracts = await sincePlanRecord(deps.io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
     const records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,

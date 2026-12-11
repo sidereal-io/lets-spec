@@ -16,7 +16,7 @@ in order.
 
 ## 1. Shared contracts
 
-- [ ] 1.1 [medium] `lets/src/go/records.ts` exports `ISSUE_KIND_KEY = 'issue_kind'` and `BUG_KIND = 'Bug'` beside the trailer constants, and `contractsRecord` becomes a helper that takes the trailer value, the newest trailer commit whose tree holds the change's `tasks.md`, voided by a plan change, with no change in behavior: the `build-contracts` record still comes from it (design.md D-3) (verify: `pnpm check && node --test --test-name-pattern="build-contracts record" tests/go/records.test.ts`)
+- [x] 1.1 [medium] `lets/src/go/records.ts` exports `ISSUE_KIND_KEY = 'issue_kind'` and `BUG_KIND = 'Bug'` beside the trailer constants, and `contractsRecord` becomes a helper that takes the trailer value, the newest trailer commit whose tree holds the change's `tasks.md`, voided by a plan change, with no change in behavior: the `build-contracts` record still comes from it (design.md D-3) (verify: `pnpm check && node --test --test-name-pattern="build-contracts record" tests/go/records.test.ts`) (✓ `pnpm check` and the build-contracts record tests passed, 20 of 20)
 
 ## 2. lets go records [depends-on: 1]
 
