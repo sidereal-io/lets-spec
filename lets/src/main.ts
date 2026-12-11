@@ -302,10 +302,13 @@ The first six hold each step's record, or null when the step left none:
                 change to tasks.md does not count once a task is ticked)
   test          the newest commit with a Lets-Step: test trailer that
                 comes after the build-contracts record's commit: that
-                commit is its ancestor, and is not it. null when the
-                build-contracts record is null, when there is none, or
-                when that commit itself changes openspec/changes/<name>/
-                or docs/decisions/
+                commit is its ancestor, and is not it. null when there
+                is none, or when that commit itself changes
+                openspec/changes/<name>/ or docs/decisions/. When the
+                build-contracts record is null, the newest commit with a
+                Lets-Step: test trailer whose tree holds
+                openspec/changes/<name>/tasks.md, since the plan last
+                changed, by the same rule as build-contracts
   build         the last commit that modified openspec/changes/<name>/tasks.md
   review-build  the last commit that added tasks.md in the one folder
                 openspec/changes/archive/<YYYY-MM-DD>-<name>/. null when
@@ -330,7 +333,10 @@ adds pr, which is null when the branch has no pull request.
                  when it is all_done, or when it is ready and the change
                  needs no test step, a task in HEAD's tasks.md is ticked,
                  or its record is not null. A change needs a test step
-                 when such a section is ADDED or MODIFIED. Review plan
+                 when such a section is ADDED or MODIFIED, or when
+                 openspec/changes/<name>/.openspec.yaml in HEAD holds the
+                 line issue_kind: Bug, whatever its delta specs hold: a
+                 bug gets a test step that reproduces it. Review plan
                  is done on a lets-minimal change; otherwise its answer applies
                  Check an earlier review in the lets-review-plan skill,
                  mechanically, without reading a fix's diff

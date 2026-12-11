@@ -1816,7 +1816,7 @@ describe('help', () => {
     assert.equal(result.code, 0, result.output);
     const text = result.stdout.replace(/\s+/g, ' ');
     for (const name of ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'Lets-Step: build-contracts', 'Lets-Step: test', 'ADDED', 'MODIFIED', 'REMOVED',
-      'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
+      'issue_kind: Bug', '.openspec.yaml', 'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
       assert.ok(text.includes(name), `${name} in ${result.stdout}`);
     }
     for (const code of ['0', '2', '4']) assert.match(result.stdout, new RegExp(`^ {2}${code} {2}`, 'm'), `exit code ${code}`);
