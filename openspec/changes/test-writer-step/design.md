@@ -271,8 +271,10 @@ follow, and `lets go step-prompt` already names `lets-test`.
 hand-off: read the `test` record in the same output. When it is not
 `null`, its `commit` is the test commit, `<test>` below. The agent
 reads `git log -1 --format=%B <test>` and
-`git show --name-only --format= <test>`. Then it builds with these
-overrides of the apply instruction:
+`git show --format= <test>`. It reads the full diff, not only the
+paths, because a file can hold both the test writer's helpers and the
+project's own, and only the diff shows which are the test writer's.
+Then it builds with these overrides of the apply instruction:
 
 - Phase 2 writes no test for a requirement that the `Tested:` paragraph
   names, and writes failing tests, as today, for the others (D17). The
