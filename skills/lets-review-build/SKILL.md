@@ -1,13 +1,14 @@
 ---
 name: lets-review-build
-description: End a change. On the standard flow, a model from another family reviews the branch's commits first. Then the change is verified, archived and marked ready. Use for the author's finishing workflow when every task is done or the author requests branch code review. A full collaborator review of an existing PR uses lets-review-pr.
+description: End a change. On the standard flow, a model from another family reviews the branch's commits first. On every flow, the pull request then reports test ownership, the later commits that changed the test writer's files, and the change is verified, archived and marked ready. Use for the author's finishing workflow when every task is done or the author requests branch code review. A full collaborator review of an existing PR uses lets-review-pr.
 ---
 
 # Review build
 
 End a change. On `lets-standard`, a different model family reviews the
 branch's code first. A reviewer from the author's family shares its blind
-spots.
+spots. On every flow, the pull request then reports test ownership: each
+later commit that changed a file the test writer wrote.
 
 Read [Plain language](../lets-shape/references/plain-language.md) before
 writing.
@@ -390,6 +391,12 @@ For each flagged commit, read `git show <commit> -- <files>` and the
 what you see, such as "adds two new tests and changes none of the test
 writer's", or "loosens the assertion in `exports CSV`; the Deviations
 Ledger records no decision for it". Describe the diff. Give no verdict.
+
+A flagged commit is the user's to decide before they merge. For a flagged
+commit, this skill changes no test, reverts no commit, lists no finding
+under **Code review** and asks the user no question. In a `lets-go` step,
+do not end with `needs-input` for it. Write the section, then go on to
+finish the change.
 
 Put the section in the pull request body. Read the body with
 `gh pr view --json body` just before you write it. The section runs from
