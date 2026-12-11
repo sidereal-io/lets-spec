@@ -159,6 +159,14 @@ fix.
 - [A merge commit that resolves a conflict in a test file is left out]
   → Branches in this workflow rebase rather than merge; the help says
   merges are left out, so the user knows the limit.
+- [A test commit from before a later contracts round still counts] →
+  ADR-046 ties the test step's record in `lets go records` to the
+  newest contracts commit, because that record decides whether the
+  step must run again. Ownership is a different question: the old
+  tests were still written by the test writer, and a builder's edit to
+  one that a newer test commit left in place is what the user must
+  see. Counting it costs at most one line per flag; leaving it out
+  would hide the edit.
 - [A builder could add `Lets-Step: test` to its own commit to hide an
   edit] → Out of scope: the check catches a mistake, not an attacker.
   The `Co-Authored-By` values beside each test commit let the user spot

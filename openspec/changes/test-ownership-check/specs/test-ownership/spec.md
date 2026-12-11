@@ -9,7 +9,7 @@ the builder never edits the test writer's tests can be checked.
 ### Requirement: lets go test-ownership prints the test writer's commits and files
 `lets go test-ownership --base <base>` SHALL read the commits that are reachable from `HEAD` and not from `<base>`, leaving out merge commits, and SHALL print one JSON line to stdout: an object with the keys `test-commits`, `files` and `flagged`, in this order.
 
-A commit is a **test commit** when its trailers hold `Lets-Step: test`, read as `lets go records` reads that trailer: from the message's trailer block only, matching the key in any case, and with the value exactly `test`. The command SHALL not use the `Co-Authored-By` family to decide.
+A commit is a **test commit** when its trailers hold `Lets-Step: test`, read as `lets go records` reads that trailer: from the message's trailer block only, matching the key in any case, and with the value exactly `test`. The command SHALL not use the `Co-Authored-By` family to decide. Every test commit in the range SHALL count, including one that a later commit carrying `Lets-Step: build-contracts` follows: unlike `lets go records`, the command does not tie a test commit to the contracts round.
 
 - `test-commits` SHALL list each test commit, oldest first, as an object with `commit`, its short hash; `subject`, its subject line; and `co-authored-by`, the list of its `Co-Authored-By` trailer values in the order the message holds them, or an empty list.
 - `files` SHALL list, sorted and without repeats, every path that a test commit added or modified. A path a test commit only deleted SHALL not be listed.
@@ -35,6 +35,10 @@ The command SHALL read no schema name, no change folder and no pull request, and
 #### Scenario: A deleted file
 - **WHEN** test commit `9c0ffee` adds `tests/new.test.ts` and deletes `tests/old.test.ts`
 - **THEN** `files` is `["tests/new.test.ts"]`
+
+#### Scenario: A test commit before a later contracts round
+- **WHEN** test commit `9c0ffee` adds `tests/export.test.ts`, and a later commit `4b8e2d1`, which carries `Lets-Step: build-contracts` and no `Lets-Step: test`, changes only `src/export.ts`
+- **THEN** `test-commits` holds `9c0ffee`, and `files` is `["tests/export.test.ts"]`
 
 #### Scenario: A commit before the base
 - **WHEN** `<base>` is `main`, and the only commit that carries `Lets-Step: test` is reachable from `main`
