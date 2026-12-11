@@ -1416,6 +1416,50 @@ describe('test record', () => {
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^lets go: git log[^\n]*fatal: broken[^\n]*\n$/);
   });
+
+  /** A repository whose change was planned in one commit, with no contracts commit. */
+  function uncontracted(t: TestContext): Repo {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-minimal\nskip_specs: true\nissue_kind: Bug\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-03');
+    return r;
+  }
+
+  test('the test record: a test commit with no contracts round, with its date', async (t) => {
+    const r = uncontracted(t);
+    const sha = r.commit(tests(TRAILER), { 'tests/go/records.test.ts': 'test\n' }, '2026-12-12');
+    const records = printed(await r.records());
+    assert.equal(records['build-contracts'], null);
+    assert.deepEqual(records.test, { commit: sha, date: '2026-12-12' });
+  });
+
+  test('the test record is null for another change\'s test commit with no contracts round', async (t) => {
+    const r = repo(t, [noPr()]);
+    // As on main before the branch started: another change's plan and test commit.
+    r.commit('docs: plan', { 'openspec/changes/other-bug/tasks.md': '- [ ] 1.1 a\n' }, '2026-11-02');
+    r.commit(tests(TRAILER), { 'tests/other.test.ts': 'test\n' }, '2026-11-03');
+    r.commit('docs: plan', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-04');
+    assert.equal(await record(r), null);
+  });
+
+  test('the test record stays after a tick that follows a test commit with no contracts round', async (t) => {
+    const r = uncontracted(t);
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('fix: a', { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-12-13');
+    assert.equal((await record(r) as { commit: string }).commit, sha);
+  });
+
+  test('the test record is null when a test commit with no contracts round edits the plan', async (t) => {
+    const r = uncontracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a, revised\n- [ ] 1.2 b\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the test record is null when the plan changes after a test commit with no contracts round', async (t) => {
+    const r = uncontracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('docs: a decision', { 'docs/decisions/ADR-050-a-new-decision.md': '# ADR-050\n' }, '2026-12-13');
+    assert.equal(await record(r), null);
+  });
 });
 
 describe('lets-build and the trailer', () => {

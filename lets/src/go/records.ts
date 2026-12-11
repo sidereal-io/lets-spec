@@ -204,15 +204,17 @@ async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   return { oid, record: { commit, date } };
 }
 
-// The test record: the newest commit with the trailer Lets-Step: test that
-// has the contracts commit as an ancestor and is not it, or null when the
-// build-contracts record is null, when there is none, or when it changes the
-// plan itself, tasks.md included (ADR-046). --ancestry-path leaves out a test
-// commit from before a newer contracts round, and one a merge brought in from
-// another line of history. A later plan change already voids the
-// build-contracts record, so it needs no check of its own here.
-async function testRecord(git: Run, name: string, contracts: string | null): Promise<StepRecord | null> {
-  if (contracts === null) return null;
+// The test record. After a contracts commit: the newest commit with the
+// trailer Lets-Step: test that has the contracts commit as an ancestor and is
+// not it, or null when there is none or when it changes the plan itself,
+// tasks.md included (ADR-046). --ancestry-path leaves out a test commit from
+// before a newer contracts round, and one a merge brought in from another
+// line of history. A later plan change already voids the build-contracts
+// record, so it needs no check of its own here. With no contracts commit, as
+// for a bug that needs no contracts round, the newest test commit since the
+// plan last changed, as for the build-contracts record (ADR-048).
+async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, contracts: string | null, ticked: boolean): Promise<StepRecord | null> {
+  if (contracts === null) return (await sincePlanRecord(io, root, git, name, TEST_TRAILER_VALUE, ticked))?.record ?? null;
   const [newest] = await trailerCommits(git, TEST_TRAILER_VALUE, ['--ancestry-path', `${contracts}..HEAD`]);
   if (newest === undefined) return null;
   const [oid, commit, date] = newest;
@@ -299,7 +301,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
       'build-contracts': contracts?.record ?? null,
-      test: await testRecord(git, name, contracts?.oid ?? null),
+      test: await testRecord(deps.io, root, git, name, contracts?.oid ?? null, ticked),
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
