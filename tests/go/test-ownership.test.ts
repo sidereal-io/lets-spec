@@ -298,3 +298,22 @@ describe('flagged', () => {
     assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, [{ commit: after, subject: 'feat: after the merge', files: ['tests/support/fixtures.ts'] }]);
   });
 });
+
+describe('help', () => {
+  test('help: lets go test-ownership --help names the flag, the trailer, every key, the limits and the exit codes', async (t) => {
+    const result = await runLets(['go', 'test-ownership', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    for (const word of ['--base', TEST_TRAILER, 'test-commits', 'files', 'flagged', 'commit', 'subject', 'co-authored-by']) {
+      assert.ok(result.stdout.includes(word), `the help names ${word}`);
+    }
+    assert.match(result.stdout, /Merge commits are left out/);
+    assert.match(result.stdout, /rename counts as\s+deleting the old path and adding the new one/);
+    for (const code of ['0', '2', '4']) assert.match(result.stdout, new RegExp(`^  ${code}  `, 'm'), `the help names exit code ${code}`);
+  });
+
+  test('help: lets go --help names test-ownership', async (t) => {
+    const result = await runLets(['go', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, /^\s+test-ownership\b/m);
+  });
+});

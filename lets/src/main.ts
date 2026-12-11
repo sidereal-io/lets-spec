@@ -278,6 +278,48 @@ Exit codes:
   2  the config is not valid, go is not a mapping, or go.questions is not
      ask or auto. stderr names the file and the key.`;
 
+const GO_TEST_OWNERSHIP_HELP = `
+Reads, for lets-review-build, which commits the test writer made on the
+current branch, the files they added or modified, and each later commit
+that changes one of those files. It reads the commits reachable from HEAD
+and not from --base, with git log and git diff-tree, and writes nothing.
+It reads no schema, change folder or pull request, so its output is the
+same on every flow.
+
+A test commit is one whose trailer block holds Lets-Step: test, read as
+lets go records reads it: the key in any case, the value exactly test. A
+Lets-Step: test line elsewhere in the message does not count, and neither
+does the Co-Authored-By family. Merge commits are left out.
+
+stdout: one JSON line, an object with three keys, in this order.
+
+  test-commits  each test commit, oldest first: commit, its short hash;
+                subject, its subject line; and co-authored-by, the list
+                of its Co-Authored-By trailer values, or []
+  files         every path a test commit added or modified, sorted. A path
+                a test commit only deleted is not listed
+  flagged       each commit that is not a test commit and changes, in any
+                way, a path that a test commit which is its ancestor added
+                or modified, oldest first: commit, subject, and files, the
+                sorted list of those paths it changed. A rename counts as
+                deleting the old path and adding the new one, so renaming
+                a test file away is flagged on its old path
+
+  {"test-commits":[{"commit":"9c0ffee","subject":"test: cover the export",
+                    "co-authored-by":["gpt/gpt-6-luna"]}],
+   "files":["tests/export.test.ts"],
+   "flagged":[{"commit":"7c2d9b4","subject":"feat: export as CSV",
+               "files":["tests/export.test.ts"]}]}
+
+With no test commit, it prints {"test-commits":[],"files":[],"flagged":[]}.
+
+Exit codes:
+  0  ok
+  2  --base is missing, starts with -, or names nothing git can resolve to
+     a commit. stderr names the flag or the value
+  4  a read failed: not in a Git repository, git cannot start, or a git
+     command fails. stderr names the command and git's error`;
+
 const GO_RECORDS_HELP = `
 Reads where the change <name> stands, for lets-go's walk: the record each
 step left in the current branch's history and in the branch's pull
@@ -620,7 +662,8 @@ go
   .command('test-ownership')
   .summary('print the test writer\'s commits and files, and later commits that change them')
   .description('Print the test writer\'s commits since a base, the files they added or modified, and each later commit that changes one of those files, as one JSON line.')
-  .option('--base <ref>', 'the branch or commit the branch started from')
+  .option('--base <ref>', 'the branch or commit this branch started from, such as main (required)')
+  .addHelpText('after', GO_TEST_OWNERSHIP_HELP)
   .action(async (options: { base?: string }) => {
     process.exitCode = await testOwnership(options.base, realDeps());
   });
