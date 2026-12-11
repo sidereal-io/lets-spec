@@ -402,6 +402,6 @@ Put the section in the pull request body. Read the body with
 `gh pr view --json body` just before you write it. The section runs from
 its `## Test ownership` heading to the next `## ` heading, or to the end of
 the body. Replace only that span. When there is no section, add it at the
-end. Keep the rest of the body, such as the work item reference and the
-**Plan review** and **Code review** sections. Write the body back with
-`gh pr edit --body-file`, from a file in `.workspace/`.
+end. Change nothing else in the body: the work item reference and the
+**Plan review** and **Code review** sections stay as they are. Write the
+body back with `gh pr edit --body-file`, from a file in `.workspace/`.
