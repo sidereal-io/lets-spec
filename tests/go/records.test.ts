@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
-import { CONTRACTS_TRAILER_VALUE, STEP_TRAILER_KEY, TEST_TRAILER_VALUE } from '../../lets/src/go/records.ts';
+import { CONTRACTS_TRAILER_VALUE, ISSUE_KIND_KEY, STEP_TRAILER_KEY, TEST_TRAILER_VALUE } from '../../lets/src/go/records.ts';
 import { git, type LetsResult, pinnedEnv, repo as repoRoot, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
 
 const NAME = 'lets-go-chore';
@@ -1477,6 +1477,15 @@ describe('lets-test and the trailer', () => {
     const trailer = `${STEP_TRAILER_KEY}: ${TEST_TRAILER_VALUE}`;
     const text = readFileSync(join(repoRoot, file), 'utf8');
     assert.ok(text.includes(trailer), `${file} does not hold the trailer ${trailer} that lets go records reads`);
+  });
+});
+
+describe('the plan step and the issue_kind key', () => {
+  test('the schemas write the issue_kind key lets go records reads', () => {
+    const line = `${ISSUE_KIND_KEY}: <kind>`;
+    const lacking = ['schemas/lets-standard/schema.yaml', 'schemas/lets-minimal/schema.yaml']
+      .filter((file) => !readFileSync(join(repoRoot, file), 'utf8').includes(line));
+    assert.deepEqual(lacking, [], `these files do not tell the plan step to write ${line}, the ${ISSUE_KIND_KEY} key that lets go records reads: ${lacking.join(', ')}`);
   });
 });
 
