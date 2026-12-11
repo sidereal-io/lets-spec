@@ -50,7 +50,9 @@ export type Facts = {
 // Each step's answer, by the first rule that matches: an archived change is
 // done; with no change folder nothing is; otherwise the change state says.
 // Build contracts is done once every task is ticked, and on a ready plan
-// when the change needs no contracts round or one is on record.
+// when the change needs no contracts round or one is on record. Test is
+// done once every task is ticked, and on a ready plan when the change needs
+// no test step, when a task is ticked, or when one is on record.
 export function done(facts: Facts): Done {
   if (facts.archives.length > 0) return { plan: true, 'review-plan': true, 'build-contracts': true, test: true, build: true, 'review-build': true };
   if (!facts.changeFolder) return { plan: false, 'review-plan': false, 'build-contracts': false, test: false, build: false, 'review-build': false };
@@ -59,7 +61,8 @@ export function done(facts: Facts): Done {
     'review-plan': facts.changeSchema === 'lets-minimal' || facts.reviewPlan,
     'build-contracts': facts.state === 'all_done'
       || (facts.state === 'ready' && (facts.needsContracts === false || facts.recorded['build-contracts'])),
-    test: false,
+    test: facts.state === 'all_done'
+      || (facts.state === 'ready' && (facts.needsTests === false || facts.ticked || facts.recorded.test)),
     build: facts.state === 'all_done',
     'review-build': false,
   };

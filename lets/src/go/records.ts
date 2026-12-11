@@ -213,25 +213,31 @@ async function testRecord(git: Run, name: string, contracts: string | null): Pro
   return { commit, date };
 }
 
-const OPERATIONS = new Set(['## ADDED Requirements', '## MODIFIED Requirements', '## REMOVED Requirements']);
+const CHANGES = new Set(['## ADDED Requirements', '## MODIFIED Requirements']);
+const REMOVED = '## REMOVED Requirements';
 
-// Whether the change needs a contracts round: a spec.md at any depth under
-// the change's specs/ in HEAD's tree has an ADDED, MODIFIED or REMOVED
-// Requirements section that holds a ### Requirement: line before the next
-// ## line. Read from HEAD with git, not from the working tree or openspec,
-// so the schema does not matter and lets-minimal works too.
-async function needsContracts(git: Run, name: string): Promise<boolean> {
+// What the change's delta specs need, from one read: a contracts round when
+// a spec.md at any depth under the change's specs/ in HEAD's tree has an
+// ADDED, MODIFIED or REMOVED Requirements section that holds a
+// ### Requirement: line before the next ## line; a test step when such a
+// section is ADDED or MODIFIED. Read from HEAD with git, not from the working
+// tree or openspec, so the schema does not matter and lets-minimal works too.
+async function deltaNeeds(git: Run, name: string): Promise<{ contracts: boolean; tests: boolean }> {
   const listed = await git('git', ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', `openspec/changes/${name}/specs/`]);
   const specs = listed.split('\0').filter((path) => path.endsWith('/spec.md'));
+  const needs = { contracts: false, tests: false };
   for (const path of specs) {
-    let inSection = false;
+    let section: 'tests' | 'contracts' | null = null;
     for (const raw of (await git('git', ['cat-file', 'blob', `HEAD:${path}`])).split(/\r?\n/)) {
       const line = raw.trimEnd();
-      if (line.startsWith('## ')) inSection = OPERATIONS.has(line);
-      else if (inSection && line.startsWith('### Requirement:')) return true;
+      if (line.startsWith('## ')) section = CHANGES.has(line) ? 'tests' : line === REMOVED ? 'contracts' : null;
+      else if (section !== null && line.startsWith('### Requirement:')) {
+        needs.contracts = true;
+        if (section === 'tests') return { contracts: true, tests: true };
+      }
     }
   }
-  return false;
+  return needs;
 }
 
 // The paths of HEAD's tree, among paths, that exist.
@@ -279,12 +285,13 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
+    const needs = state === 'ready' ? await deltaNeeds(git, name) : null;
     const facts: Facts = {
       name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
-      needsContracts: state === 'ready' ? await needsContracts(git, name) : null,
-      needsTests: null,
+      needsContracts: needs?.contracts ?? null,
+      needsTests: needs?.tests ?? null,
       ticked,
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
