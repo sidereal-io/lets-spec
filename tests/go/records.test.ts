@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
-import { CONTRACTS_TRAILER_VALUE, STEP_TRAILER_KEY } from '../../lets/src/go/records.ts';
+import { CONTRACTS_TRAILER_VALUE, STEP_TRAILER_KEY, TEST_TRAILER_VALUE } from '../../lets/src/go/records.ts';
 import { git, type LetsResult, pinnedEnv, repo as repoRoot, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
 
 const NAME = 'lets-go-chore';
@@ -1346,6 +1346,15 @@ describe('lets-build and the trailer', () => {
   test('lets-build writes the trailer lets go records reads', () => {
     const file = 'skills/lets-build/SKILL.md';
     const trailer = `${STEP_TRAILER_KEY}: ${CONTRACTS_TRAILER_VALUE}`;
+    const text = readFileSync(join(repoRoot, file), 'utf8');
+    assert.ok(text.includes(trailer), `${file} does not hold the trailer ${trailer} that lets go records reads`);
+  });
+});
+
+describe('lets-test and the trailer', () => {
+  test('lets-test writes the trailer lets go records reads', () => {
+    const file = 'skills/lets-test/SKILL.md';
+    const trailer = `${STEP_TRAILER_KEY}: ${TEST_TRAILER_VALUE}`;
     const text = readFileSync(join(repoRoot, file), 'utf8');
     assert.ok(text.includes(trailer), `${file} does not hold the trailer ${trailer} that lets go records reads`);
   });

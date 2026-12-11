@@ -4,6 +4,7 @@
       "schemas": ["lets-standard", "lets-minimal"],
       "skills": [
         "lets-build",
+        "lets-test",
         "lets-go",
         "lets-plan",
         "lets-brainstorm",
@@ -22,6 +23,7 @@
       "schemas": ["lets-minimal"],
       "skills": [
         "lets-build",
+        "lets-test",
         "lets-go",
         "lets-plan",
         "lets-brainstorm",
