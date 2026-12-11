@@ -204,3 +204,97 @@ describe('test commits', () => {
     printed(result);
   });
 });
+
+describe('flagged', () => {
+  /** A branch with test commit `test: cover the export`, which adds `tests/export.test.ts`. Returns its short hash. */
+  const tested = (r: Repo) => r.commit(message('test: cover the export', TEST_TRAILER), { 'tests/export.test.ts': 'test\n' });
+
+  test('flagged: a builder commit that edits a test is flagged with that file only', async (t) => {
+    const r = repo(t);
+    tested(r);
+    const sha = r.commit('feat: export as CSV', { 'src/export.ts': 'csv\n', 'tests/export.test.ts': 'weaker\n' });
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, [{ commit: sha, subject: 'feat: export as CSV', files: ['tests/export.test.ts'] }]);
+  });
+
+  test('flagged: a builder that adds to a shared file the test commit modified is flagged', async (t) => {
+    const r = repo(t);
+    r.commit('chore: fixtures', { 'tests/support/fixtures.ts': 'a\n' });
+    r.commit(message('test: cover the export', TEST_TRAILER), { 'tests/support/fixtures.ts': 'a\nb\n' });
+    const sha = r.commit('feat: a helper', { 'tests/support/fixtures.ts': 'a\nb\nhelper\n' });
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, [{ commit: sha, subject: 'feat: a helper', files: ['tests/support/fixtures.ts'] }]);
+  });
+
+  test('flagged: a builder that renames a test file is flagged on its old path', async (t) => {
+    const r = repo(t);
+    tested(r);
+    const sha = r.move('refactor: rename the test', 'tests/export.test.ts', 'tests/csv.test.ts');
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, [{ commit: sha, subject: 'refactor: rename the test', files: ['tests/export.test.ts'] }]);
+  });
+
+  test('flagged: a builder that deletes a test file is flagged', async (t) => {
+    const r = repo(t);
+    tested(r);
+    const sha = r.commit('feat: drop the test', {}, ['tests/export.test.ts']);
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, [{ commit: sha, subject: 'feat: drop the test', files: ['tests/export.test.ts'] }]);
+  });
+
+  test('flagged: files are sorted, and commits are oldest first', async (t) => {
+    const r = repo(t);
+    r.commit(message('test: two files', TEST_TRAILER), { 'tests/b.test.ts': 'b\n', 'tests/a.test.ts': 'a\n' });
+    const first = r.commit('feat: one', { 'tests/b.test.ts': 'b2\n', 'tests/a.test.ts': 'a2\n' });
+    const second = r.commit('feat: two', { 'tests/a.test.ts': 'a3\n' });
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, [
+      { commit: first, subject: 'feat: one', files: ['tests/a.test.ts', 'tests/b.test.ts'] },
+      { commit: second, subject: 'feat: two', files: ['tests/a.test.ts'] },
+    ]);
+  });
+
+  test('flagged: a commit before the test commit is not flagged', async (t) => {
+    const r = repo(t);
+    r.commit('feat: fixtures', { 'tests/support/fixtures.ts': 'a\n' });
+    r.commit(message('test: cover the export', TEST_TRAILER), { 'tests/support/fixtures.ts': 'b\n' });
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, []);
+  });
+
+  test('flagged: a second test commit that changes the first one\'s file is not flagged', async (t) => {
+    const r = repo(t);
+    const first = tested(r);
+    const second = r.commit(message('test: more cases', TEST_TRAILER), { 'tests/export.test.ts': 'more\n' });
+    const line = printed(await r.ownership('--base', 'main'));
+    assert.deepEqual(line.flagged, []);
+    assert.deepEqual((line['test-commits'] as { commit: string }[]).map(({ commit }) => commit), [first, second]);
+  });
+
+  test('flagged: later commits that change only source files are not flagged', async (t) => {
+    const r = repo(t);
+    tested(r);
+    r.commit('feat: export', { 'src/export.ts': 'a\n' });
+    r.commit('fix: export', { 'src/export.ts': 'b\n', 'src/csv.ts': 'c\n' });
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, []);
+  });
+
+  test('flagged: with no test commit, changes under tests/ print three empty lists and exit 0', async (t) => {
+    const r = repo(t);
+    r.commit('feat: export', { 'tests/export.test.ts': 'a\n' });
+    r.commit('fix: export', { 'tests/export.test.ts': 'b\n' });
+    const result = await r.ownership('--base', 'main');
+    assert.equal(result.code, 0, result.output);
+    assert.equal(result.stdout, '{"test-commits":[],"files":[],"flagged":[]}\n');
+  });
+
+  test('flagged: a commit on a side line that the test commit is not an ancestor of is not flagged, and one after the merge is', async (t) => {
+    const r = repo(t);
+    r.commit('chore: fixtures', { 'tests/support/fixtures.ts': 'a\n' });
+    r.git('switch', '--quiet', '-c', 'side');
+    const side = r.commit('feat: the side line', { 'tests/support/fixtures.ts': 'side\n' });
+    r.git('switch', '--quiet', 'change');
+    r.commit(message('test: cover the export', TEST_TRAILER), { 'tests/support/fixtures.ts': 'test\n' });
+    // -s ours keeps the test commit's tree, so the merge has no conflict.
+    r.git('merge', '--quiet', '-s', 'ours', '-m', 'Merge side', 'side');
+    // The side commit comes after the test commit in the log, so only ancestry keeps it out.
+    const order = r.git('log', '--format=%h', '--no-merges', '--reverse', '--topo-order', 'main..HEAD').split('\n');
+    assert.equal(order.at(-1), side);
+    const after = r.commit('feat: after the merge', { 'tests/support/fixtures.ts': 'after\n' });
+    assert.deepEqual(printed(await r.ownership('--base', 'main')).flagged, [{ commit: after, subject: 'feat: after the merge', files: ['tests/support/fixtures.ts'] }]);
+  });
+});
