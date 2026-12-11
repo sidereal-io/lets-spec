@@ -108,13 +108,13 @@ function printed(result: LetsResult): Record<string, unknown> {
 }
 
 describe('a new change', () => {
-  test('a new change with no commit, no archive and no pull request prints five null records, nothing done and no disagreement', async (t) => {
+  test('a new change with no commit, no archive and no pull request prints six null records, nothing done and no disagreement', async (t) => {
     const r = repo(t, [noPr()]);
     const result = await r.records();
     assert.equal(result.code, 0, result.output);
     assert.equal(result.stderr, '');
-    assert.equal(result.stdout, '{"plan":null,"review-plan":null,"build-contracts":null,"build":null,"review-build":null,'
-      + '"done":{"plan":false,"review-plan":false,"build-contracts":false,"build":false,"review-build":false},"disagreements":[],"pull-request":null}\n');
+    assert.equal(result.stdout, '{"plan":null,"review-plan":null,"build-contracts":null,"test":null,"build":null,"review-build":null,'
+      + '"done":{"plan":false,"review-plan":false,"build-contracts":false,"test":false,"build":false,"review-build":false},"disagreements":[],"pull-request":null}\n');
   });
 
   test('a new change: the command leaves the tree, HEAD and the pull request as they were', async (t) => {
@@ -142,8 +142,8 @@ describe('pull-request key', () => {
       const r = repo(t, [pr(167, '', NAME, { state })]);
       const records = printed(await r.records());
       assert.equal(records['pull-request'], state);
-      assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'build', 'review-build', 'done', 'disagreements', 'pull-request']);
-      assert.deepEqual(Object.keys(records.done as object), ['plan', 'review-plan', 'build-contracts', 'build', 'review-build']);
+      assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'done', 'disagreements', 'pull-request']);
+      assert.deepEqual(Object.keys(records.done as object), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build']);
     });
   }
 
@@ -1515,7 +1515,7 @@ describe('disagreements', () => {
     r.answer([pr(167, 'Closes #268\n')]);
     const records = printed(await r.records());
     assert.deepEqual(records.disagreements, []);
-    assert.deepEqual(records.done, { plan: true, 'review-plan': false, 'build-contracts': true, build: true, 'review-build': false });
+    assert.deepEqual(records.done, { plan: true, 'review-plan': false, 'build-contracts': true, test: true, build: true, 'review-build': false });
   });
 
   test('no null-record disagreement for a built change with no contracts commit', async (t) => {
@@ -1532,6 +1532,24 @@ describe('disagreements', () => {
     assert.equal(records['build-contracts'], null);
     for (const step of ['plan', 'review-plan', 'build']) assert.notEqual(records[step], null, step);
     assert.equal((records.done as Record<string, boolean>)['build-contracts'], true);
+    assert.deepEqual(records.disagreements, []);
+  });
+
+  test('no null-record disagreement for a built change with no test commit', async (t) => {
+    const r = repo(t, []);
+    const sha = r.commit('docs: plan', {
+      [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n',
+      [`${CHANGE}/specs/go-records/spec.md`]: '## ADDED Requirements\n\n### Requirement: A thing\nThe thing SHALL work.\n',
+      [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n',
+    }, '2026-11-03');
+    r.commit(['feat: the shared contracts', '', 'Lets-Step: build-contracts'].join('\n'), { 'src/a.ts': 'a\n' }, '2026-11-04');
+    r.commit('feat: a', { 'src/a.ts': 'a2\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    r.answer([pr(167, reviewBody(sha, 'APPROVE'))]);
+    r.state([changeState('all_done')]);
+    const records = printed(await r.records());
+    assert.equal(records.test, null);
+    for (const step of ['plan', 'review-plan', 'build-contracts', 'build']) assert.notEqual(records[step], null, step);
+    assert.equal((records.done as Record<string, boolean>).test, true);
     assert.deepEqual(records.disagreements, []);
   });
 });
