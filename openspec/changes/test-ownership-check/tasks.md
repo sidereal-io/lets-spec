@@ -17,6 +17,6 @@
 
 ## 4. Check the whole change [depends-on: 3]
 
-- [ ] 4.1 [medium] Every requirement in `specs/test-ownership/spec.md` has at least one test, or a verify search for the two review build requirements, and the project's three checks pass (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 4.1 [medium] Every requirement in `specs/test-ownership/spec.md` has at least one test, or a verify search for the two review build requirements, and the project's three checks pass (verify: `pnpm test && nix flake check && mise run check`) (✓ `pnpm test` passed, 1657 tests; `nix flake check` passed; `mise run check` passed, 28 items; tests cover the four command requirements, and the 3.1 and 3.2 verify searches cover the two review build requirements)
 
 ## Deviations Ledger
