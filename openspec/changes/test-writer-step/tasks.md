@@ -32,8 +32,10 @@ records help, so the sections run in order.
 
 ## 4. Integration [depends-on: 3]
 
-- [ ] 4.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or verify command above: go-records by 2.1 to 2.4; test-step by 3.1 (the trailer test, the flows check, and searches for the skill's rules, which review also checks); contract-first-builds by 3.2's searches and by review; lets-go by 3.3 and 3.4, the walk, the session and the done check being skill text checked by 3.3's searches and by review. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 4.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or verify command above: go-records by 2.1 to 2.4; test-step by 3.1 (the trailer test, the flows check, and searches for the skill's rules, which review also checks); contract-first-builds by 3.2's searches and by review; lets-go by 3.3 and 3.4, the walk, the session and the done check being skill text checked by 3.3's searches and by review. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`) (✓ `pnpm test` passed, 1629 tests and the type check; `nix flake check` passed; `mise run check` passed, 27 items; every requirement has the test or verify command named above, no gap)
 
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
+
+- 2026-12-10: The sections ran in order, so some intermediate commits fail tests that a later task fixes: after 1.1 and 2.1, the tests that expect eight keys or a five-key `done`, fixed by 2.2 and 2.3; after 3.1, `skills.test.ts`'s reach check for `lets-test`, fixed by 3.3. Every check passes at the last commit.
