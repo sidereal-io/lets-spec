@@ -150,17 +150,48 @@ function hasCodeReview(body: string): boolean {
   return body.split(/\r?\n/).some((line) => line.trimEnd() === '## Code review');
 }
 
+// The git log placeholder for the values of the trailer key: read only from
+// the trailer block, with the key matched in any case as Git does. The unit
+// separator splits two trailers of one commit; a value is never split on a
+// comma.
+const trailerFormat = (key: string) => `%(trailers:key=${key},valueonly,unfold,separator=%x1F)`;
+
+// The trimmed values that trailerFormat printed, in the message's order.
+const trailerList = (values = '') => values.split('\x1F').map((found) => found.trim()).filter((found) => found !== '');
+
 // The commits in range, newest first, whose trailers hold Lets-Step: value,
 // each as its full hash, short hash and author date. --grep only filters,
-// keeping a body line too; %(trailers) decides, and reads only the trailer
-// block, matching the key in any case as Git does. The unit separator
-// splits two trailers of one commit; a value is never split on a comma.
+// keeping a body line too; %(trailers) decides.
 async function trailerCommits(git: Run, value: string, range: string[]): Promise<[string, string, string][]> {
-  const format = `%H%x00%h%x00%as%x00%(trailers:key=${STEP_TRAILER_KEY},valueonly,unfold,separator=%x1F)`;
+  const format = `%H%x00%h%x00%as%x00${trailerFormat(STEP_TRAILER_KEY)}`;
   const out = await git('git', ['log', '-i', `--grep=${STEP_TRAILER_KEY}:`, `--format=${format}`, ...range]);
   return out.split('\n').filter((line) => line !== '').map((line) => line.split('\0'))
-    .filter(([, , , values = '']) => values.split('\x1F').some((found) => found.trim() === value))
+    .filter(([, , , values]) => trailerList(values).includes(value))
     .map(([oid, commit, date]) => [oid, commit, date]);
+}
+
+export type CommitTrailers = {
+  oid: string;
+  commit: string;
+  subject: string;
+  /** The Lets-Step trailer values. */
+  steps: string[];
+  /** The Co-Authored-By trailer values, in the message's order. */
+  coAuthors: string[];
+};
+
+// Every commit git log lists for args, in its order, with its full and
+// short hash, its subject and the Lets-Step and Co-Authored-By trailer
+// values. args holds the options and the range; the caller vouches that
+// no revision in it starts with -. One line is one commit: %s and
+// unfolded trailers hold no newline, and NUL never appears in a message.
+export async function commitTrailers(git: Run, args: string[]): Promise<CommitTrailers[]> {
+  const format = `%H%x00%h%x00%s%x00${trailerFormat(STEP_TRAILER_KEY)}%x00${trailerFormat('Co-Authored-By')}`;
+  const out = await git('git', ['log', `--format=${format}`, ...args]);
+  return out.split('\n').filter((line) => line !== '').map((line) => {
+    const [oid, commit, subject, steps, coAuthors] = line.split('\0');
+    return { oid, commit, subject, steps: trailerList(steps), coAuthors: trailerList(coAuthors) };
+  });
 }
 
 // Whether commit itself changes the plan of change name, tasks.md included.
