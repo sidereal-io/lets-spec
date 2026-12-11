@@ -38,7 +38,7 @@ in order.
 
 ## 5. Integration [depends-on: 3, 4]
 
-- [ ] 5.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or verify command above: go-records by 2.1 to 2.3; test-step by 4.2's searches and review; contract-first-builds by 4.3's searches and review; lets-go by 4.1, 4.4 and 4.5. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 5.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or verify command above: go-records by 2.1 to 2.3; test-step by 4.2's searches and review; contract-first-builds by 4.3's searches and review; lets-go by 4.1, 4.4 and 4.5. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`) (✓ `pnpm test` passed, 1645 of 1645; `nix flake check` passed; `mise run check` passed, 28 of 28 with no warning; every requirement of the four delta specs has a test, a verify command or matching skill text, so no gap)
 
 ## Deviations Ledger
 
