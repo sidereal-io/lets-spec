@@ -1686,7 +1686,7 @@ describe('help', () => {
     const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
     const text = result.stdout.replace(/\s+/g, ' ');
-    for (const name of ['plan', 'review-plan', 'build-contracts', 'build', 'review-build', 'Lets-Step: build-contracts', 'ADDED', 'MODIFIED', 'REMOVED',
+    for (const name of ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'Lets-Step: build-contracts', 'Lets-Step: test', 'ADDED', 'MODIFIED', 'REMOVED',
       'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
       assert.ok(text.includes(name), `${name} in ${result.stdout}`);
     }
