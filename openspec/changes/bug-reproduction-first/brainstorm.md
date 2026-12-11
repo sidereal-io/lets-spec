@@ -31,4 +31,4 @@ https://github.com/sidereal-io/lets-spec/issues/375
 - **Added:** what the test writer does when the bug does not reproduce (D7) or cannot be tested automatically (D8). The packet does not say.
 - **Changed:** every bug gets a reproduction, whatever its schema (D1). The packet scopes it to `lets-minimal` and leaves `lets-standard` out, because the test step was meant to be `lets-standard`'s; #374 shipped the test step on every schema instead, and the user wants neither step tied to a schema's name. The issue's title still says "on lets-minimal".
 
-Confirmed by user: no
+Confirmed by user: yes
