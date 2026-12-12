@@ -187,7 +187,7 @@ The `done` key SHALL hold an object with the keys `plan`, `review-plan`, `build-
 
 1. When an archive folder exists, every step SHALL be done.
 2. When `openspec/changes/<name>/` does not exist, no step SHALL be done.
-3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build contracts SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no contracts round, as *A change needs a contracts round when its delta specs add, change or remove a requirement* says; and when it is `ready` and the `build-contracts` record is not `null`. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a contracts round and the record is `null`. Test SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no test step, as *A change needs a test step when its delta specs add or change a requirement* says; when it is `ready` and `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `; and when it is `ready` and the `test` record is not `null`. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a test step, no task is ticked and the record is `null`. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done.
+3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build contracts SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no contracts round, as *A change needs a contracts round when its delta specs add, change or remove a requirement* says; and when it is `ready` and the `build-contracts` record is not `null`. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a contracts round and the record is `null`. Test SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no test step, as *A change needs a test step when its delta specs add, change or remove a requirement* says; when it is `ready` and `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `; and when it is `ready` and the `test` record is not `null`. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a test step, no task is ticked and the record is `null`. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done.
 
 Review plan's answer SHALL follow *Review plan's done answer applies Check an earlier review* after rules 1 and 2.
 
@@ -240,8 +240,8 @@ Review plan's answer SHALL follow *Review plan's done answer applies Check an ea
 - **THEN** `done` maps `build-contracts` and `test` to `true`, and `build` to `false`
 
 #### Scenario: A ready plan whose delta specs only remove a requirement
-- **WHEN** the change state is `ready`, the change's only delta spec has a `## REMOVED Requirements` section with one `### Requirement:` line, commit `5e1f0aa` carries the trailer `Lets-Step: build-contracts`, and no commit carries a `Lets-Step: test` trailer
-- **THEN** `done` maps `build-contracts` and `test` to `true` and `build` to `false`, and the `test` record is `null`
+- **WHEN** the change state is `ready`, the change's only delta spec has a `## REMOVED Requirements` section with one `### Requirement:` line, commit `5e1f0aa` carries the trailer `Lets-Step: build-contracts`, no task is ticked, and no commit carries a `Lets-Step: test` trailer
+- **THEN** `done` maps `build-contracts` to `true` and `test` and `build` to `false`, and the `test` record is `null`
 
 #### Scenario: A task ticked before the test step
 - **WHEN** the change state is `ready`, the change's delta specs add a requirement, commit `5e1f0aa` carries the trailer `Lets-Step: build-contracts`, `openspec/changes/lets-go-chore/tasks.md` in `HEAD` holds one ticked task and one unticked task, and no commit carries a `Lets-Step: test` trailer
@@ -601,8 +601,8 @@ The record SHALL be `null` when the `build-contracts` record is `null`, as *Buil
 - **WHEN** commit `9c0ffee`, after the contracts commit, carries the trailer `Lets-Step: test`, and a later commit ticks a task in `openspec/changes/lets-go-chore/tasks.md`
 - **THEN** the `test` record's `commit` is `9c0ffee`
 
-### Requirement: A change needs a test step when its delta specs add or change a requirement
-A change SHALL need a test step when the tree of `HEAD` holds a file named `spec.md` at any depth under `openspec/changes/<name>/specs/` that has an `## ADDED Requirements` or `## MODIFIED Requirements` section holding at least one `### Requirement:` line before the next `## ` line. A heading line SHALL count with its trailing spaces and tabs removed. Any other change SHALL need none: one with no such file, as with `skip_specs: true`, one whose delta specs only remove requirements, and one whose delta specs only rename them. The change's schema SHALL not decide it, so a `lets-minimal` change can need a test step. The command SHALL read the delta specs from the tree of `HEAD` with `git`, not from the working tree, and only when the change state is `ready`.
+### Requirement: A change needs a test step when its delta specs add, change or remove a requirement
+A change SHALL need a test step exactly when it needs a contracts round, as *A change needs a contracts round when its delta specs add, change or remove a requirement* says: when the tree of `HEAD` holds a file named `spec.md` at any depth under `openspec/changes/<name>/specs/` that has an `## ADDED Requirements`, `## MODIFIED Requirements` or `## REMOVED Requirements` section holding at least one `### Requirement:` line before the next `## ` line. A heading line SHALL count with its trailing spaces and tabs removed. Any other change SHALL need none: one with no such file, as with `skip_specs: true`, and one whose delta specs only rename requirements. The change's schema SHALL not decide it, so a `lets-minimal` change can need a test step. The command SHALL read the delta specs from the tree of `HEAD` with `git`, not from the working tree, and only when the change state is `ready`.
 
 #### Scenario: An added requirement
 - **WHEN** the change state is `ready`, and `HEAD` holds `openspec/changes/lets-go-chore/specs/go-records/spec.md` with an `## ADDED Requirements` section that holds one `### Requirement:` line
@@ -613,12 +613,16 @@ A change SHALL need a test step when the tree of `HEAD` holds a file named `spec
 - **THEN** the change needs a test step
 
 #### Scenario: A removed requirement only
-- **WHEN** the change state is `ready`, and the change's only delta spec has a `## REMOVED Requirements` section with one `### Requirement:` line
-- **THEN** the change needs no test step, though it needs a contracts round
+- **WHEN** the change state is `ready`, the change's only delta spec has a `## REMOVED Requirements` section with one `### Requirement:` line, and no commit carries a `Lets-Step: build-contracts` trailer
+- **THEN** the change needs a test step, and `done` maps `build-contracts` and `test` to `false`
 
 #### Scenario: A heading with a trailing space
-- **WHEN** the change state is `ready`, and the change's only delta spec has the line `## MODIFIED Requirements ` with a trailing space, followed by one `### Requirement:` line
+- **WHEN** the change state is `ready`, and the change's only delta spec has the line `## REMOVED Requirements ` with a trailing space, followed by one `### Requirement:` line
 - **THEN** the change needs a test step
+
+#### Scenario: A rename only
+- **WHEN** the change state is `ready`, and the change's only delta spec has a `## RENAMED Requirements` section with `FROM:` and `TO:` lines, and no other section
+- **THEN** the change needs no test step, and `done` maps `test` to `true`
 
 #### Scenario: A lets-minimal change
 - **WHEN** the change's `.openspec.yaml` says `schema: lets-minimal`, the change state is `ready`, its delta spec adds one requirement, commit `5e1f0aa` carries the trailer `Lets-Step: build-contracts`, no task is ticked, and no commit carries a `Lets-Step: test` trailer
