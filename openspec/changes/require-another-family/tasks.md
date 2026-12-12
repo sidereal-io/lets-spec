@@ -2,7 +2,7 @@
 
 ## 1. Shared contract
 
-- [ ] 1.1 [medium] `lets/src/go/records.ts` exports `stepCommits(io, root, name)`, which returns the full hashes of the change's contracts commit and test commit, each or `null`, by the same rules as the `build-contracts` record and the `test` record (design D1). `lets go records` keeps using the same helpers, and its output does not change (verify: node --test tests/go/records.test.ts)
+- [x] 1.1 [medium] `lets/src/go/records.ts` exports `stepCommits(io, root, name)`, which returns the full hashes of the change's contracts commit and test commit, each or `null`, by the same rules as the `build-contracts` record and the `test` record (design D1). `lets go records` keeps using the same helpers, and its output does not change (verify: node --test tests/go/records.test.ts) (✓ node --test tests/go/records.test.ts passed, 195 tests; tsc --noEmit passed)
 
 ## 2. The family order [depends-on: 1]
 
