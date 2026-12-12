@@ -56,14 +56,25 @@ test('the README\'s guidance table has a row for each key lets reads, and no oth
   assert.deepEqual(guidanceTableFindings(repo), []);
 });
 
-test('the test writer\'s row names its session, the command that reads it, lets-go, and another family than the builder\'s', () => {
+test('the test writer\'s row names its session, the command that reads it, lets-go, and a value that no longer asks for another family', () => {
   const row = readText(repo, README).source.split('\n').find((line) => line.startsWith('| `delegate.test` |'));
   assert.ok(row !== undefined, 'the README has a delegate.test row');
   const [, , session, readBy, runBy, value] = row.split('|').map((cell) => cell.trim());
   assert.match(session, /test writer's session/);
   assert.equal(readBy, '`lets delegate step instructions --for test`');
   assert.equal(runBy, '`lets-go`');
-  assert.match(value, /family other than the builder's/);
+  assert.match(value, /already lists another family's models first/);
+  assert.doesNotMatch(value, /family other than the builder's/);
+});
+
+test('after the guidance table, the README says --for test and --for build list another family first, and the guidance still ranks first', () => {
+  const source = readText(repo, README).source;
+  const table = source.indexOf('| `delegate.story` |');
+  assert.notEqual(table, -1, 'the README has a delegate.story row');
+  const after = source.slice(table).split('\n\n')[1].replace(/\s+/g, ' ');
+  assert.match(after, /`--for test` and `--for build` list the models of another family first/);
+  assert.match(after, /No model is left out/);
+  assert.match(after, /Guidance still ranks first/);
 });
 
 test('the guidance table check passes a small README with every key', (t) => {

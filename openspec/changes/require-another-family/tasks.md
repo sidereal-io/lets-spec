@@ -14,7 +14,7 @@
 ## 3. The texts [depends-on: 2]
 
 - [x] 3.1 [parallel] [easy] In `skills/lets-go/SKILL.md`, *The change's name*, the sentence "Rank its models as for any other step: no rule here ties them to the build model's family." becomes one no longer than it, saying that `options` already lists the models outside the builder's family first (design D7). A contract test checks the delta's *The skill leaves the family order to the command* scenario (verify: node --test tests/contracts/skills.test.ts) (✓ node --test tests/contracts/skills.test.ts passed, 17 tests; the sentence went from 90 to 84 characters)
-- [ ] 3.2 [parallel] [easy] `README.md`, *Set up delegation*, says after the guidance table that `--for test` and `--for build` list another family's models first and that the guidance still ranks first; the `delegate.test` row's sensible value no longer asks for another family, since that is now the default. `tests/contracts/guidance-table.test.ts`'s `delegate.test` row test checks the new value (verify: node --test tests/contracts/guidance-table.test.ts)
+- [x] 3.2 [parallel] [easy] `README.md`, *Set up delegation*, says after the guidance table that `--for test` and `--for build` list another family's models first and that the guidance still ranks first; the `delegate.test` row's sensible value no longer asks for another family, since that is now the default. `tests/contracts/guidance-table.test.ts`'s `delegate.test` row test checks the new value (verify: node --test tests/contracts/guidance-table.test.ts) (✓ node --test tests/contracts/guidance-table.test.ts passed, 8 tests)
 
 ## 4. Integration [depends-on: 3]
 
