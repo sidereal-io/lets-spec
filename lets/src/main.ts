@@ -330,7 +330,7 @@ adds pr, which is null when the branch has no pull request.
                  when it is all_done, or when it is ready and the change
                  needs no test step, a task in HEAD's tasks.md is ticked,
                  or its record is not null. A change needs a test step
-                 when such a section is ADDED or MODIFIED. Review plan
+                 exactly when it needs a contracts round. Review plan
                  is done on a lets-minimal change; otherwise its answer applies
                  Check an earlier review in the lets-review-plan skill,
                  mechanically, without reading a fix's diff

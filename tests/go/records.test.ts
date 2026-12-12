@@ -1717,4 +1717,12 @@ describe('help', () => {
     }
     for (const gone of ['does not read the change\'s schema', 'not say whether a step is done']) assert.ok(!text.includes(gone), `no ${gone} in ${result.stdout}`);
   });
+
+  test('lets go records --help says a change needs a test step exactly when it needs a contracts round', async (t) => {
+    const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    assert.ok(text.includes('A change needs a test step exactly when it needs a contracts round'), result.stdout);
+    assert.ok(!text.includes('when such a section is ADDED or MODIFIED'), result.stdout);
+  });
 });
