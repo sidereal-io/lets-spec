@@ -25,8 +25,10 @@ first if `node_modules/` is missing.
 
 ## 3. Integration [depends-on: 1, 2]
 
-- [ ] 3.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or a verify command above, except each requirement that the test commit's `No test:` paragraph names as about wording: go-records by 1.1 and 1.2; test-step by 2.1 to 2.3 and the test that both skills hold `about wording that no test can check`; contract-first-builds by 2.4; lets-go by 2.5 and 2.6. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 3.1 [easy] The project's three checks pass, and every requirement in the change's four delta specs has a test or a verify command above, except each requirement that the test commit's `No test:` paragraph names as about wording: go-records by 1.1 and 1.2; test-step by 2.1 to 2.3 and the test that both skills hold `about wording that no test can check`; contract-first-builds by 2.4; lets-go by 2.5 and 2.6. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`) (✓ `pnpm test` passed, 1632 tests; `nix flake check` passed; `mise run check` passed, 28 items)
 
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
+
+- 2026-12-12, task 3.1: no test step ran for this change, so no test commit names a wording requirement, and the coverage check counted every requirement. go-records and the test-step wording reason have black-box tests in `tests/go/records.test.ts`. The other test-step requirements, contract-first-builds and lets-go are covered only by the planned verify commands of 2.1 to 2.6, which check the skill and README text; no Node test reads the lets-go fixed lines.
