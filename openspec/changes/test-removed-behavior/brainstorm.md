@@ -24,4 +24,4 @@ https://github.com/sidereal-io/lets-spec/issues/413
 
 - **Added:** D2 and D3 widen the paths beyond the packet's *Changed paths*, which name only `skills/lets-test/SKILL.md` and `skills/lets-build/SKILL.md`. The change also edits `lets/src/go/records.ts`, the `lets go records` help in `lets/src/main.ts`, `tests/go/records.test.ts`, `skills/lets-go/SKILL.md`, `README.md`, and adds delta specs for `go-records` and `lets-go`. The story stays Size S.
 
-Confirmed by user: no
+Confirmed by user: yes
