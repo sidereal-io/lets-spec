@@ -102,9 +102,11 @@ unchanged. Give no test to a requirement under
 `## RENAMED Requirements`. A MODIFIED requirement with no new or changed
 scenario gets no test: name it under `No test:`, with that reason.
 
-Run your tests. Each must fail because the behavior it checks is
-missing, or, for a removed requirement, because the behavior is still
-there:
+Then [rewrite the existing tests of old behavior](#rewrite-the-existing-tests-of-old-behavior).
+
+Run your tests, the rewritten ones included. Each must fail because the
+behavior it checks is missing, or, for a removed requirement, because
+the behavior is still there:
 
 - A test that passes before the code exists is wrong. Rewrite it until
   it fails for that reason.
@@ -138,9 +140,25 @@ before any code changes, the behavior is already gone: commit nothing,
 and stop with a `failed` report whose reason names the requirement and
 the test.
 
+### Rewrite the existing tests of old behavior
+
+Search the project's tests for each test that asserts behavior a
+MODIFIED requirement changes or a REMOVED requirement takes away. For
+example, when a MODIFIED requirement changes the output of a command
+from seven keys to nine, find each test that expects seven keys.
+
+In your one `test:` commit, rewrite each such test to check the new
+behavior, or that the old behavior is gone, so it fails until the code
+changes. Never delete it and never skip it: a deleted test leaves no
+failing test, and the code round cannot tell a deleted test from a lost
+one. A rewritten test counts as one of your tests, which the code round
+never changes. Name it on the `Tested:` line of the requirement it
+checks.
+
 ## What to change
 
-Add or change only test files, test helpers and fixtures. Never change:
+Add or change only test files, test helpers and fixtures. Never delete
+or skip an existing test. Never change:
 
 - source code, including the contracts the contracts commit holds;
 - the specs, `tasks.md`, or any other path under
@@ -166,7 +184,8 @@ then writes that requirement's test itself.
    - the subject line;
    - a paragraph whose first line is `Tested:`, with one `- ` line for
      each requirement you gave a test: the capability, the
-     requirement's name, and the names of its tests with their files;
+     requirement's name, and the names of its tests with their files,
+     the existing tests you rewrote included;
    - a paragraph whose first line is `No test:`, with one `- ` line for
      each ADDED or MODIFIED requirement you gave no test: the
      capability, the requirement's name, and the reason;
