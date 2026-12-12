@@ -100,7 +100,10 @@ with the `lets-verify-contracts` skill's Phase 3 rules, for:
 Give no new test to a scenario that a MODIFIED requirement carries
 unchanged. Give no test to a requirement under
 `## RENAMED Requirements`. A MODIFIED requirement with no new or changed
-scenario gets no test: name it under `No test:`, with that reason.
+scenario gets no test: name it under `No test:`, with that reason. A
+requirement about wording gets no test either, as
+[Name each requirement about wording](#name-each-requirement-about-wording)
+says.
 
 Then [rewrite the existing tests of old behavior](#rewrite-the-existing-tests-of-old-behavior).
 
@@ -155,6 +158,25 @@ one. A rewritten test counts as one of your tests, which the code round
 never changes. Name it on the `Tested:` line of the requirement it
 checks.
 
+### Name each requirement about wording
+
+A requirement is about wording that no test can check only when its
+scenarios describe how a document or a skill reads to a person, and
+name no output and no exact text that a test can observe. For example,
+a scenario that says the README's `lets-go` section names the test step
+between the contracts round and the code round, and quotes no text, is
+about wording.
+
+A requirement with a scenario that names exact text a file must hold,
+or must not hold, is not about wording. Write a test that reads the file
+and checks for that text.
+
+Give a requirement about wording no test, whether it is ADDED, MODIFIED
+or REMOVED. Name it on its own `- ` line under `No test:`, with a reason
+that starts `about wording that no test can check`. The code round looks
+for exactly that text: it writes no test for such a requirement, and
+writes one for every other requirement under `No test:`.
+
 ## What to change
 
 Add or change only test files, test helpers and fixtures. Never delete
@@ -187,8 +209,11 @@ then writes that requirement's test itself.
      requirement's name, and the names of its tests with their files,
      the existing tests you rewrote included;
    - a paragraph whose first line is `No test:`, with one `- ` line for
-     each ADDED or MODIFIED requirement you gave no test: the
-     capability, the requirement's name, and the reason;
+     each requirement under `## ADDED Requirements`,
+     `## MODIFIED Requirements` or `## REMOVED Requirements` that you
+     gave no test: the capability, the requirement's name, and the
+     reason. For a requirement about wording, the reason starts
+     `about wording that no test can check`;
    - the trailer block, the message's last paragraph: `Lets-Step: test`,
      beside the `Co-Authored-By` line from the prompt's `## Author`
      section when the prompt has one.
@@ -214,7 +239,7 @@ Tested:
 - go-records, Test's record is the newest test commit after the contracts commit: tests/go/records.test.ts "the test record: a test commit", "the test record: no contracts record"
 
 No test:
-- lets-go, The README names the test step and lets-test: wording in README.md that no test reads
+- lets-go, The README names the test step and lets-test: about wording that no test can check, how README.md's lets-go section reads
 
 Lets-Step: test
 Co-Authored-By: gpt/gpt-6-luna
