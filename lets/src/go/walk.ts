@@ -33,14 +33,10 @@ export type Facts = {
   pr: { isDraft: boolean; codeReview: boolean; planReview: boolean } | null;
   // HEAD's tree holds openspec/changes/<name>/brainstorm.md.
   brainstorm: boolean;
-  // Whether the change needs a contracts round: HEAD's delta specs add,
-  // change or remove a requirement. null when it was not read, because the
-  // change state is not ready.
-  needsContracts: boolean | null;
-  // Whether the change needs a test step: HEAD's delta specs add or change a
-  // requirement. null when it was not read, because the change state is not
-  // ready.
-  needsTests: boolean | null;
+  // Whether HEAD's delta specs add, change or remove a requirement, which
+  // decides both the contracts round and the test step. null when it was not
+  // read, because the change state is not ready.
+  changesRequirements: boolean | null;
   // HEAD's tasks.md holds a ticked task.
   ticked: boolean;
   // Each step's record is not null.
@@ -50,9 +46,10 @@ export type Facts = {
 // Each step's answer, by the first rule that matches: an archived change is
 // done; with no change folder nothing is; otherwise the change state says.
 // Build contracts is done once every task is ticked, and on a ready plan
-// when the change needs no contracts round or one is on record. Test is
-// done once every task is ticked, and on a ready plan when the change needs
-// no test step, when a task is ticked, or when one is on record.
+// when the delta specs change no requirement or a contracts round is on
+// record. Test is done once every task is ticked, and on a ready plan when the
+// delta specs change no requirement, when a task is ticked, or when a test
+// step is on record.
 export function done(facts: Facts): Done {
   if (facts.archives.length > 0) return { plan: true, 'review-plan': true, 'build-contracts': true, test: true, build: true, 'review-build': true };
   if (!facts.changeFolder) return { plan: false, 'review-plan': false, 'build-contracts': false, test: false, build: false, 'review-build': false };
@@ -60,9 +57,9 @@ export function done(facts: Facts): Done {
     plan: facts.state === 'ready' || facts.state === 'all_done',
     'review-plan': facts.changeSchema === 'lets-minimal' || facts.reviewPlan,
     'build-contracts': facts.state === 'all_done'
-      || (facts.state === 'ready' && (facts.needsContracts === false || facts.recorded['build-contracts'])),
+      || (facts.state === 'ready' && (facts.changesRequirements === false || facts.recorded['build-contracts'])),
     test: facts.state === 'all_done'
-      || (facts.state === 'ready' && (facts.needsTests === false || facts.ticked || facts.recorded.test)),
+      || (facts.state === 'ready' && (facts.changesRequirements === false || facts.ticked || facts.recorded.test)),
     build: facts.state === 'all_done',
     'review-build': false,
   };

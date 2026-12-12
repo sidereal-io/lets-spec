@@ -450,11 +450,16 @@ describe('test done answer', () => {
     assert.equal((await answers(r)).test, false);
   });
 
-  test('the test done answer is true for a removed requirement only, though build contracts is not', async (t) => {
+  test('the test done answer is false for a removed requirement only: the change needs a test step, as it needs a contracts round', async (t) => {
     const r = planned(t, { [SPEC]: spec('## REMOVED Requirements') });
     const done = await answers(r);
-    assert.equal(done.test, true);
+    assert.equal(done.test, false);
     assert.equal(done['build-contracts'], false);
+  });
+
+  test('the test done answer is false for a REMOVED heading with a trailing space', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## REMOVED Requirements ') });
+    assert.equal((await answers(r)).test, false);
   });
 
   test('the test done answer is false for a MODIFIED heading with a trailing space', async (t) => {
@@ -516,13 +521,13 @@ describe('test done answer', () => {
     assert.equal(done.build, false);
   });
 
-  test('the test done answer for a ready plan whose delta specs only remove a requirement: true, with a null record', async (t) => {
+  test('the test done answer for a ready plan whose delta specs only remove a requirement: false, with a null record', async (t) => {
     const r = planned(t, { [SPEC]: spec('## REMOVED Requirements') });
     r.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
     const records = printed(await r.records());
     const done = records.done as Record<string, boolean>;
     assert.equal(done['build-contracts'], true);
-    assert.equal(done.test, true);
+    assert.equal(done.test, false);
     assert.equal(done.build, false);
     assert.equal(records.test, null);
   });
