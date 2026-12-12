@@ -1,7 +1,7 @@
 // The GitHub adapter: the backlog is the one open Project linked to the
 // repository. Each primitive calls gh in the current checkout.
 import type { Io } from '../io.ts';
-import type { Adapter, Candidate, Claim, Field, Item, ListedIssue, Parent, Ref, Related, Status, Thread, ThreadComment, WaveItem } from './adapter.ts';
+import type { Adapter, Candidate, Claim, Field, ListedIssue, Parent, Ref, Related, Status, Thread, ThreadComment, WaveItem } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 import type { Settings } from './settings.ts';
 
@@ -169,7 +169,7 @@ export function compareGithubKeys(a: string, b: string): number {
 const NOT_FOUND = /could not resolve to an? (issue|issueorpullrequest)/i;
 
 // input, when given, is written to gh's standard input.
-type Gh = (args: string[], timeoutMs: number, input?: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string; timedOut: boolean }>;
+type Gh = (args: string[], timeoutMs: number, input?: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string; stdout?: string; timedOut: boolean }>;
 
 function ghRunner(io: Pick<Io, 'execFile'>, cwd: string): Gh {
   return async (args, timeoutMs, input) => {
@@ -178,15 +178,33 @@ function ghRunner(io: Pick<Io, 'execFile'>, cwd: string): Gh {
     if (result.timedOut) return { ok: false, message: `${command} timed out after ${timeoutMs / 1000} seconds`, timedOut: true };
     if (result.code === 0) return { ok: true, stdout: result.stdout };
     const message = result.stderr.trim() || (result.code === null ? 'gh could not start' : `${command} exited ${result.code}`);
-    return { ok: false, message, timedOut: false };
+    return { ok: false, message, stdout: result.stdout, timedOut: false };
   };
+}
+
+// gh can put the failing field's path only in the GraphQL response on
+// stdout. With --slurp the response is a list of pages.
+function failedParent(stdout: string | undefined): boolean {
+  if (!stdout) return false;
+  try {
+    const response = JSON.parse(stdout);
+    const pages = Array.isArray(response) ? response : [response];
+    return pages.some((page) => Array.isArray(page?.errors) && page.errors.some(({ path }: { path?: unknown }) =>
+      Array.isArray(path) && path[0] === 'repository' && path[1] === 'issue' && path[2] === 'parent'));
+  } catch {
+    // Network errors and other gh failures need not include JSON.
+    return false;
+  }
 }
 
 // A read: its JSON, or backend-failed. A missing issue is not-found.
 async function read(gh: Gh, args: string[], timeoutMs = READ_TIMEOUT_MS): Promise<unknown> {
   const result = await gh(args, timeoutMs);
   if (!result.ok) {
-    if (NOT_FOUND.test(result.message) && !result.message.includes('repository.issue.parent')) throw new BacklogError('not-found', result.message);
+    if (result.message.includes('repository.issue.parent') || failedParent(result.stdout)) {
+      throw new BacklogError('backend-failed', `Could not read the parent: ${result.message}`);
+    }
+    if (NOT_FOUND.test(result.message)) throw new BacklogError('not-found', result.message);
     throw new BacklogError('backend-failed', result.message);
   }
   try {

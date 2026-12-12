@@ -194,3 +194,13 @@ test('an unreadable parent names its URL and fails the item', async (t) => {
   assert.equal(out.error, 'backend-failed');
   assert.ok(out.message.includes(parent.url));
 });
+
+test('a missing parent identified only in GraphQL stdout does not make the child missing', async (t) => {
+  const { out } = await item(t, [...LOOKUP_ONE, {
+    args: ['api', 'graphql', '-F', 'number=136'], prefix: true,
+    ...fail('gh: Could not resolve to an issue with the number of 52.'),
+    stdout: JSON.stringify([{ errors: [{ path: ['repository', 'issue', 'parent'] }] }]),
+  }], '136', 1);
+  assert.equal(out.error, 'backend-failed');
+  assert.match(out.message, /parent.*52/);
+});
