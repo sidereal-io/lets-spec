@@ -20,6 +20,7 @@ export type InstructionsOptions = { for: Intent };
 // an intent's options move behind (ADR-047). Every other intent reads none.
 const BUILDER_COMMIT: Partial<Record<Intent, keyof StepCommits>> = {
   test: 'contracts',
+  build: 'test',
 };
 
 // The families the builder commit's Co-Authored-By trailers name, for the

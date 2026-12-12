@@ -599,6 +599,19 @@ describe('the family order for the test step and the build step', () => {
     assert.deepEqual(line(run), { for: 'test', resolver: 'cli', options: ['claude', GPT], guidance: 'Prefer gpt.' });
   });
 
+  test('--for build lists the models outside the test writer\'s family first, not the contracts round\'s', async (t) => {
+    const history = change('demo', [GPT], ['claude']);
+    const build = await instructions(t, 'build', { user: CLI, standIns: threeFamilies, history });
+    assert.deepEqual(options(build), [GPT, GEMINI_MODEL, 'claude']);
+    const tests = await instructions(t, 'test', { user: CLI, standIns: threeFamilies, history });
+    assert.deepEqual(options(tests), ['claude', GEMINI_MODEL, GPT]);
+  });
+
+  test('--for build keeps the resolver\'s order before the test step, even after the contracts round', async (t) => {
+    const run = await instructions(t, 'build', { user: CLI, standIns: twoFamilies, history: change('demo', [GPT]) });
+    assert.deepEqual(options(run), [GPT, 'claude']);
+  });
+
   test('--for test moves every family a trailer names behind the rest, each group in the resolver\'s order', async (t) => {
     const run = await instructions(t, 'test', { user: CLI, standIns: threeFamilies, history: change('demo', [GPT, 'claude']) });
     assert.deepEqual(options(run), [GEMINI_MODEL, GPT, 'claude']);
