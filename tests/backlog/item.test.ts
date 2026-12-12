@@ -24,9 +24,9 @@ async function item(t: TestContext, table: StandInRow[], key: string, code = 0) 
 
 test('item reads a shaped story with its Project fields, parent and blockers', async (t) => {
   const { out, calls } = await item(t, rows(issue(136, {
-      parent: { id: 'I_52', number: 52, title: 'backlog-providers — epic', body: '## Shared decisions\n- D1', url: url(52), state: 'OPEN' },
-      blockedBy: { nodes: [{ id: 'I_135', number: 135, title: 'contract', url: url(135), state: 'CLOSED', repository: { nameWithOwner: REPO } }], totalCount: 1 },
-    }), [
+    parent: { id: 'I_52', number: 52, title: 'backlog-providers — epic', body: '## Shared decisions\n- D1', url: url(52), state: 'OPEN' },
+    blockedBy: { nodes: [{ id: 'I_135', number: 135, title: 'contract', url: url(135), state: 'CLOSED', repository: { nameWithOwner: REPO } }], totalCount: 1 },
+  }), [
     membership({ kind: 'Story', priority: 'Must', size: 'M', status: 'In Progress' }),
     membership({ kind: 'Chore', priority: 'Could', status: 'Todo' }, 'https://github.com/users/other/projects/7'),
   ]), '136');
@@ -55,23 +55,23 @@ test('item returns each assignee\'s login', async (t) => {
 
 test('item returns an epic\'s open sub-issues only', async (t) => {
   const { out } = await item(t, rows(issue(52, {
-      subIssues: { nodes: [
-        { number: 135, title: 'closed one', state: 'CLOSED', url: url(135) },
-        { number: 136, title: 'open one', state: 'OPEN', url: url(136) },
-        { number: 137, title: 'open two', state: 'OPEN', url: url(137) },
-      ], totalCount: 3 },
-    }), [membership({ kind: 'Epic', priority: 'Must', status: 'Todo' })]), '52');
+    subIssues: { nodes: [
+      { number: 135, title: 'closed one', state: 'CLOSED', url: url(135) },
+      { number: 136, title: 'open one', state: 'OPEN', url: url(136) },
+      { number: 137, title: 'open two', state: 'OPEN', url: url(137) },
+    ], totalCount: 3 },
+  }), [membership({ kind: 'Epic', priority: 'Must', status: 'Todo' })]), '52');
   assert.equal(out.kind, 'Epic');
   assert.deepEqual(out.subIssues, [{ key: '136', label: '#136', title: 'open one', url: url(136) }, { key: '137', label: '#137', title: 'open two', url: url(137) }]);
 });
 
 test('item returns an epic\'s closed sub-issues apart from its open ones', async (t) => {
   const { out } = await item(t, rows(issue(52, {
-      subIssues: { nodes: [
-        { number: 135, title: 'closed one', state: 'CLOSED', url: url(135) },
-        { number: 136, title: 'open one', state: 'OPEN', url: url(136) },
-      ], totalCount: 2 },
-    }), [membership({ kind: 'Epic', priority: 'Must', status: 'Todo' })]), '52');
+    subIssues: { nodes: [
+      { number: 135, title: 'closed one', state: 'CLOSED', url: url(135) },
+      { number: 136, title: 'open one', state: 'OPEN', url: url(136) },
+    ], totalCount: 2 },
+  }), [membership({ kind: 'Epic', priority: 'Must', status: 'Todo' })]), '52');
   assert.deepEqual(out.closedSubIssues, [{ key: '135', label: '#135', title: 'closed one', url: url(135) }]);
 });
 
@@ -82,11 +82,11 @@ test('an epic with no sub-issues returns two empty lists', async (t) => {
 
 test('an epic whose sub-issues are all closed lists them as closed only', async (t) => {
   const { out } = await item(t, rows(issue(61, {
-      subIssues: { nodes: [
-        { number: 62, title: 'first', state: 'CLOSED', url: url(62) },
-        { number: 63, title: 'second', state: 'CLOSED', url: url(63) },
-      ], totalCount: 2 },
-    }), [membership({ kind: 'Epic', priority: 'Must', status: 'Todo' })]), '61');
+    subIssues: { nodes: [
+      { number: 62, title: 'first', state: 'CLOSED', url: url(62) },
+      { number: 63, title: 'second', state: 'CLOSED', url: url(63) },
+    ], totalCount: 2 },
+  }), [membership({ kind: 'Epic', priority: 'Must', status: 'Todo' })]), '61');
   assert.deepEqual([out.subIssues, out.closedSubIssues], [[], [
     { key: '62', label: '#62', title: 'first', url: url(62) },
     { key: '63', label: '#63', title: 'second', url: url(63) },
@@ -135,16 +135,16 @@ test('a parent in another repository keeps its URL and body', async (t) => {
 test('a blocker or sub-issue in another repository keeps its URL', async (t) => {
   const other = (n: number) => `https://github.com/acme/lib/issues/${n}`;
   const { out } = await item(t, rows(issue(52, {
-      blockedBy: { nodes: [{ number: 7, title: 'lib fix', state: 'OPEN', url: other(7) }], totalCount: 1 },
-      subIssues: { nodes: [{ number: 8, title: 'lib story', state: 'OPEN', url: other(8) }], totalCount: 1 },
-    }), [membership({ kind: 'Epic' })]), '52');
+    blockedBy: { nodes: [{ number: 7, title: 'lib fix', state: 'OPEN', url: other(7) }], totalCount: 1 },
+    subIssues: { nodes: [{ number: 8, title: 'lib story', state: 'OPEN', url: other(8) }], totalCount: 1 },
+  }), [membership({ kind: 'Epic' })]), '52');
   assert.deepEqual(out.blockedBy, [{ key: '7', label: 'acme/lib#7', title: 'lib fix', state: 'OPEN', url: other(7) }]);
   assert.deepEqual(out.subIssues, [{ key: '8', label: 'acme/lib#8', title: 'lib story', url: other(8) }]);
 });
 
 test('a failed GraphQL read of the parent fails the whole item', async (t) => {
   const { out } = await item(t, [...LOOKUP_ONE, {
-    args: ['api', 'graphql', '-F', 'number=136'], prefix: true, ...fail('Forbidden (repository.issue.parent)'),
+    args: ['api', 'graphql', '-F', 'number=136'], prefix: true, ...fail('Could not resolve to an issue with the number of 52. (repository.issue.parent)'),
   }], '136', 1);
   assert.equal(out.error, 'backend-failed');
   assert.match(out.message, /parent/);
@@ -169,9 +169,9 @@ test('item #149 reads issue 149', async (t) => {
 test('a blocker in another repository on a GitHub Enterprise host is labelled with its repository', async (t) => {
   const ghe = (repo: string, n: number) => `https://acme.ghe.com/${repo}/issues/${n}`;
   const { out } = await item(t, rows(issue(52, {
-      url: ghe(REPO, 52),
-      blockedBy: { nodes: [{ number: 7, title: 'lib fix', state: 'OPEN', url: ghe('acme/lib', 7) }, { number: 6, title: 'own fix', state: 'OPEN', url: ghe(REPO, 6) }], totalCount: 2 },
-    }), [membership({ kind: 'Epic' })]), '52');
+    url: ghe(REPO, 52),
+    blockedBy: { nodes: [{ number: 7, title: 'lib fix', state: 'OPEN', url: ghe('acme/lib', 7) }, { number: 6, title: 'own fix', state: 'OPEN', url: ghe(REPO, 6) }], totalCount: 2 },
+  }), [membership({ kind: 'Epic' })]), '52');
   assert.deepEqual(out.blockedBy.map((b: { label: string }) => b.label), ['acme/lib#7', '#6']);
 });
 
@@ -186,4 +186,11 @@ test('item returns the work item reference of an issue whose URL names another r
   const { out } = await item(t, rows(issue(12, { url: 'https://github.com/acme/lib/issues/12' }), [membership({ kind: 'Story' })]), '12');
   assert.equal(out.label, 'acme/lib#12');
   assert.equal(out.reference, 'Closes acme/lib#12');
+});
+
+test('an unreadable parent names its URL and fails the item', async (t) => {
+  const parent = { number: 52, url: 'https://github.com/acme/private/issues/52' };
+  const { out } = await item(t, rows(issue(136, { parent }), []), '136', 1);
+  assert.equal(out.error, 'backend-failed');
+  assert.ok(out.message.includes(parent.url));
 });

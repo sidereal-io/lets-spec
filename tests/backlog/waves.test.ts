@@ -8,9 +8,9 @@ const url = (n: number, repo = REPO) => `https://github.com/${repo}/issues/${n}`
 const blocker = (n: number, { state = 'OPEN', repo = REPO } = {}) => ({ number: n, title: `story-${n}`, state, url: url(n, repo), repository: { nameWithOwner: repo } });
 const spans = (paths: string[]) => paths.map((path) => `\`${path}\``).join(', ');
 const view = (n: number, paths: string[], blockedBy: unknown[] = [], changed?: string[]) => ({
-    number: n, url: url(n), blockedBy: { nodes: blockedBy },
-    body: `## Context\n\n- **Relevant code**: ${paths.length === 0 ? 'new' : spans(paths)} (*a section*)\n`
-      + (changed === undefined ? '' : `- **Changed paths**: ${spans(changed)}\n`),
+  number: n, url: url(n), blockedBy: { nodes: blockedBy },
+  body: `## Context\n\n- **Relevant code**: ${paths.length === 0 ? 'new' : spans(paths)} (*a section*)\n`
+    + (changed === undefined ? '' : `- **Changed paths**: ${spans(changed)}\n`),
 });
 const keysOf = (out: { waves: { stories: { key: string }[] }[] }) => out.waves.map(({ stories }) => stories.map(({ key }) => key));
 
@@ -111,4 +111,13 @@ test('waves puts two items that only read the same file in one wave', async (t) 
 test('waves compares an item\'s Changed paths with another item\'s Relevant code', async (t) => {
   const { out } = await waves(t, [view(5, ['lets/src/other.ts'], [], ['lets/src/main.ts']), view(6, ['lets/src/main.ts'])], '--only', '5,6');
   assert.deepEqual(out().waves[1].stories[0].reason, 'both name lets/src/main.ts');
+});
+
+test('waves batches the eight stories of #370 without reading Project items', async (t) => {
+  const keys = [374, 375, 376, 377, 378, 379, 412, 413];
+  const { result, calls, out } = await waves(t, keys.map((n) => view(n, [`src/${n}.ts`])), '--only', keys.join(','));
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(keysOf(out()), [keys.map(String)]);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(calls[1].join(' '), /project/i);
 });

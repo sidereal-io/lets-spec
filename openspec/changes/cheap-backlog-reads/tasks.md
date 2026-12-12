@@ -4,8 +4,8 @@
 
 ## 2. GitHub adapter
 
-- [ ] 2.1 Read issue fields and ready candidates with narrow GraphQL selections.
-- [ ] 2.2 Batch wave inputs and retain sequential reads for plugins.
+- [x] 2.1 Read issue fields and ready candidates with narrow GraphQL selections.
+- [x] 2.2 Batch wave inputs and retain sequential reads for plugins.
 
 ## 3. Verification
 

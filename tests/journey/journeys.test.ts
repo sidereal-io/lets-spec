@@ -42,8 +42,8 @@ const STORY_GH: StandInRow[] = [
 ];
 
 const waveStory = (n: number, path: string, blockedBy: number[] = []) => viewed(n, {
-    body: `## Context\n\n- **Relevant code**: \`${path}\` (*a section*)\n`,
-    blockedBy: blockedBy.map((b) => ({ number: b, title: title(b), state: 'OPEN', url: url(b), repository: { nameWithOwner: REPO } })),
+  body: `## Context\n\n- **Relevant code**: \`${path}\` (*a section*)\n`,
+  blockedBy: { nodes: blockedBy.map((b) => ({ number: b, state: 'OPEN', url: url(b) })) },
 });
 
 // The stand-in gh of the epic-wave journey: epic 52, whose open stories
@@ -54,9 +54,11 @@ const EPIC_GH: StandInRow[] = [
   itemRead(52, viewed(52, {
     subIssues: { nodes: [53, 54, 55].map((n) => ({ number: n, title: title(n), state: 'OPEN', url: url(n) })), totalCount: 3 },
   }), [{ project: PROJECT, ...selectFields({ ...story(52, 'Must'), kind: 'Epic' }) }]),
-  waveRead([waveStory(53, 'lets/src/one.ts'),
-  waveStory(54, 'lets/src/two.ts'),
-  waveStory(55, 'lets/src/three.ts', [53])]),
+  waveRead([
+    waveStory(53, 'lets/src/one.ts'),
+    waveStory(54, 'lets/src/two.ts'),
+    waveStory(55, 'lets/src/three.ts', [53]),
+  ]),
 ];
 
 // A final message whose step report is done, with evidence naming what.
