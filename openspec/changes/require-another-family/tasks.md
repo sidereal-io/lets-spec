@@ -18,7 +18,7 @@
 
 ## 4. Integration [depends-on: 3]
 
-- [ ] 4.1 [easy] Every requirement in the change's delta specs has at least one black-box test, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 4.1 [easy] Every requirement in the change's delta specs has at least one black-box test, and the project's checks pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test passed, 1640 tests and tsc; nix flake check passed; mise run check passed, 28 items; both delta specs' requirements have black-box tests in tests/delegate/instructions.test.ts, tests/contracts/skills.test.ts and tests/lets/delegate/cli.test.ts)
 
 ## Deviations Ledger
 
