@@ -47,7 +47,7 @@
 - **Existing seams reused:** the same file already reads
   `skills/lets-test/SKILL.md` to check the `Lets-Step: test` trailer. A
   test that reads both skills for `about wording that no test can check`
-  can sit beside it. The skill-text requirements about how a skill reads
+  sits beside it. The skill-text requirements about how a skill reads
   have no seam: they are wording, and review build checks them.
 
 ## Scrutiny Tier & Blast Radius
