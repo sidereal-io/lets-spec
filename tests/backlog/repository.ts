@@ -123,21 +123,28 @@ export const answerRepository: StandInAnswer = ({ args, state, data, stdin }) =>
     return { stdout: `${urlOf(issue.number)}\n` };
   }
 
+  if (args.slice(0, 3).join(' ') === 'api graphql -F' && args[3]?.startsWith('number=')) {
+    const number = args[3].slice(7);
+    const issue = byNumber(number);
+    if (!issue) return notFound(number);
+    const parent = repo.issues.find((p) => p.number === issue.parent);
+    const nodes = issue.project === null ? [] : [{
+      project: { url: 'https://github.com/users/acme/projects/7' },
+      ...Object.fromEntries(Object.entries(issue.project).map(([key, name]) => [key, { name }])),
+    }];
+    return json([{ data: { repository: { issue: {
+      ...row(issue), body: issue.body, state: issue.state,
+      assignees: issue.assignees.map((login) => ({ login })),
+      parent: parent ? { ...row(parent), body: parent.body } : null,
+      blockedBy: issue.blockedBy, subIssues: repo.issues.filter((s) => s.parent === issue.number).map(link),
+      projectItems: { nodes, pageInfo: { hasNextPage: false } },
+    } } } }]);
+  }
+
   if (args[0] === 'issue' && args[1] === 'view') {
     const issue = byNumber(args[2] ?? '');
     if (issue === undefined) return notFound(args[2]);
     const fields = args[4];
-    if (is('issue', 'view', args[2], '--json', 'number,title,body,url,state,assignees,parent,blockedBy,subIssues')) {
-      const parent = repo.issues.find((p) => p.number === issue.parent);
-      return json({
-        ...row(issue), body: issue.body, state: issue.state,
-        assignees: issue.assignees.map((user) => ({ login: user })),
-        parent: parent === undefined ? null : { number: parent.number, url: urlOf(parent.number) },
-        blockedBy: issue.blockedBy,
-        subIssues: repo.issues.filter((s) => s.parent === issue.number).map(link),
-      });
-    }
-    if (is('issue', 'view', args[2], '--json', 'number,title,body')) return json({ number: issue.number, title: issue.title, body: issue.body });
     if (is('issue', 'view', args[2], '--json', 'url')) return json({ url: urlOf(issue.number) });
     if (is('issue', 'view', args[2], '--json', 'labels')) {
       return json({ labels: issue.labels.map((name) => ({ id: `label-${name}`, name, description: '', color: 'ededed' })) });
@@ -198,13 +205,6 @@ export const answerRepository: StandInAnswer = ({ args, state, data, stdin }) =>
     return { stdout: `✓ Label "${name}" created in ${REPO}\n` };
   }
 
-  if (is('project', 'item-list', PROJECT, '--owner', OWNER, '--format', 'json', '--limit', '500')) {
-    const items = repo.issues.filter((issue) => issue.project !== null).map((issue) => ({
-      content: { type: 'Issue', number: issue.number, title: issue.title, url: urlOf(issue.number), repository: REPO },
-      ...issue.project,
-    }));
-    return json({ items, totalCount: items.length });
-  }
   if (is('project', 'item-add', PROJECT, '--owner', OWNER, '--url', args[6] ?? '')) {
     const issue = byNumber(args[6]);
     if (issue === undefined) return fail(`the stand-in has no issue at ${args[6]}`);

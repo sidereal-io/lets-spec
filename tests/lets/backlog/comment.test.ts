@@ -9,9 +9,10 @@ const ISSUE_149 = { number: 149, title: 'issue 149', body: '', url: 'https://git
 
 test('a post that times out says the write may have happened, and runs the post once', async () => {
   const t = backlogDeps([
+    ['api graphql -F number=149', json([{ data: { repository: { issue: {
+      ...ISSUE_149, projectItems: { nodes: [], pageInfo: { hasNextPage: false } },
+    } } } }])],
     ...LOOKUP_ONE,
-    ['issue view 149 --json', json(ISSUE_149)],
-    ['project item-list', json({ items: [] })],
     ['issue comment 149', TIMED_OUT],
   ], { files: { '/repo/reply.md': 'lets-shape read this thread.\n' } });
   assert.equal(await run(['comment', '149', '--body-file', 'reply.md'], t.deps), 0);

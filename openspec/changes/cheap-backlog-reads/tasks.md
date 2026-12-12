@@ -1,6 +1,6 @@
 ## 1. Regression coverage
 
-- [ ] 1.1 Exercise narrow reads, Project selection and wave ordering with the stand-in.
+- [x] 1.1 Exercise narrow reads, Project selection and wave ordering with the stand-in.
 
 ## 2. GitHub adapter
 
