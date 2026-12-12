@@ -21,6 +21,8 @@ interface Setup {
   notInRepo?: boolean;
   /** Writes the stand-ins into the folder it is given. */
   standIns?: (dir: string) => void;
+  /** Makes commits in the new repository, after `git init`. */
+  history?: (cwd: string) => void;
   env?: EnvChanges;
   timeoutMs?: number;
 }
@@ -49,6 +51,7 @@ async function instructions(t: TestContext, intent: string, setup: Setup = {}): 
     env.GIT_CEILING_DIRECTORIES = dirname(cwd);
   } else {
     git(cwd, 'init', '-q');
+    setup.history?.(cwd);
   }
   const repoConfig = join(cwd, '.lets', 'config.yaml');
   if (setup.repo !== undefined) {
@@ -534,5 +537,141 @@ describe('an old guidance key in a version 4 file', () => {
   test('a null old entry is no old key', async (t) => {
     const run = await instructions(t, 'review-build', { user: delegate('review: null\nreview-build:\n  guidance: Prefer gpt.\n') });
     assert.equal(line(run).guidance, 'Prefer gpt.');
+  });
+});
+
+// lets delegate step instructions --for test and --for build list the models
+// outside the builder families first: the families the Co-Authored-By
+// trailers of the change's contracts commit, or test commit, name. The change
+// is the current branch. cli lists gpt, claude, gemini in that order, and
+// claude bare, so each case picks a builder that the order visibly moves.
+describe('the family order for the test step and the build step', () => {
+  const GEMINI = ['gemini-3.8-flash-high'];
+  const GPT = 'gpt/gpt-6-luna';
+  const GEMINI_MODEL = 'gemini/gemini-3.8-flash';
+  // Each family's CLI on PATH, so cli lists gpt/gpt-6-luna, claude and gemini/gemini-3.8-flash.
+  const threeFamilies = (dir: string) => { codex(dir, [...LUNA]); claude(dir); agy(dir, GEMINI); };
+  const twoFamilies = (dir: string) => { codex(dir, [...LUNA]); claude(dir); };
+
+  // A commit with message subject, then trailers in their own paragraph,
+  // that writes each of files. The repository must be on its branch.
+  function commit(cwd: string, subject: string, files: Record<string, string>, trailers: string[] = []) {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(cwd, path)), { recursive: true });
+      writeFileSync(join(cwd, path), text);
+    }
+    git(cwd, 'add', '-A');
+    const message = trailers.length === 0 ? subject : `${subject}\n\n${trailers.join('\n')}`;
+    const result = git(cwd, 'commit', '-q', '--allow-empty', '-m', message);
+    assert.equal(result.code, 0, result.stderr);
+  }
+
+  // On branch, the change's plan, then its contracts commit with those
+  // Co-Authored-By values, then, when test is given, its test commit with those.
+  const change = (branch: string, contracts: string[], test?: string[]) => (cwd: string) => {
+    git(cwd, 'checkout', '-q', '-b', branch);
+    commit(cwd, 'docs: plan', { [`openspec/changes/${branch}/tasks.md`]: '- [ ] 1.1 a task\n' });
+    commit(cwd, 'feat: contracts', { 'src/a.ts': 'export {};\n' }, ['Lets-Step: build-contracts', ...contracts.map((value) => `Co-Authored-By: ${value}`)]);
+    if (test !== undefined) commit(cwd, 'test: tests', { 'tests/a.test.ts': '\n' }, ['Lets-Step: test', ...test.map((value) => `Co-Authored-By: ${value}`)]);
+  };
+
+  // The options of a run, which must exit 0 with nothing on stderr.
+  function options(run: Run): unknown {
+    const value = line(run).options;
+    assert.equal(run.result.stderr, '');
+    return value;
+  }
+
+  test('--for test lists the models outside the contracts round\'s family first', async (t) => {
+    const run = await instructions(t, 'test', { user: CLI, standIns: twoFamilies, history: change('demo', [GPT]) });
+    assert.deepEqual(options(run), ['claude', GPT]);
+  });
+
+  test('--for test keeps a model of the builder\'s family when it is the only one', async (t) => {
+    const run = await instructions(t, 'test', { user: CLI, standIns: (dir) => codex(dir, [...LUNA]), history: change('demo', [GPT]) });
+    assert.deepEqual(options(run), [GPT]);
+  });
+
+  test('--for test orders the options under guidance too, and leaves the guidance as it is', async (t) => {
+    const run = await instructions(t, 'test', {
+      user: cliDelegate('test:\n  guidance: Prefer gpt.\n'), standIns: twoFamilies, history: change('demo', [GPT]),
+    });
+    assert.deepEqual(line(run), { for: 'test', resolver: 'cli', options: ['claude', GPT], guidance: 'Prefer gpt.' });
+  });
+
+  test('--for build lists the models outside the test writer\'s family first, not the contracts round\'s', async (t) => {
+    const history = change('demo', [GPT], ['claude']);
+    const build = await instructions(t, 'build', { user: CLI, standIns: threeFamilies, history });
+    assert.deepEqual(options(build), [GPT, GEMINI_MODEL, 'claude']);
+    const tests = await instructions(t, 'test', { user: CLI, standIns: threeFamilies, history });
+    assert.deepEqual(options(tests), ['claude', GEMINI_MODEL, GPT]);
+  });
+
+  test('--for build keeps the resolver\'s order before the test step, even after the contracts round', async (t) => {
+    const run = await instructions(t, 'build', { user: CLI, standIns: twoFamilies, history: change('demo', [GPT]) });
+    assert.deepEqual(options(run), [GPT, 'claude']);
+  });
+
+  test('with no builder family, --for test keeps the resolver\'s order, exits 0 and warns of nothing', async (t) => {
+    const cases: { what: string; setup: Setup }[] = [
+      {
+        what: 'no contracts round yet: a commit credits gpt, but has no Lets-Step trailer',
+        setup: { history: (cwd) => {
+          git(cwd, 'checkout', '-q', '-b', 'demo');
+          commit(cwd, 'docs: plan', { 'openspec/changes/demo/tasks.md': '- [ ] 1.1 a task\n' }, [`Co-Authored-By: ${GPT}`]);
+        } },
+      },
+      {
+        what: 'another change\'s contracts round, on the branch this one starts from',
+        setup: { history: (cwd) => {
+          change('base', [GPT])(cwd);
+          git(cwd, 'checkout', '-q', '-b', 'demo');
+          commit(cwd, 'docs: plan', { 'openspec/changes/demo/tasks.md': '- [ ] 1.1 a task\n' });
+        } },
+      },
+      { what: 'a trailer that names no family', setup: { history: change('demo', ['A Person <person@example.com>']) } },
+      { what: 'a detached HEAD', setup: { history: (cwd) => { change('demo', [GPT])(cwd); git(cwd, 'checkout', '-q', '--detach'); } } },
+      {
+        what: 'a branch whose name is not a change\'s name',
+        setup: { history: (cwd) => {
+          git(cwd, 'checkout', '-q', '-b', 'Demo');
+          commit(cwd, 'docs: plan', { 'openspec/changes/Demo/tasks.md': '- [ ] 1.1 a task\n' });
+          commit(cwd, 'feat: contracts', {}, ['Lets-Step: build-contracts', `Co-Authored-By: ${GPT}`]);
+        } },
+      },
+      { what: 'a Git read that fails: a repository with no commit', setup: {} },
+      { what: 'no Git repository', setup: { notInRepo: true } },
+    ];
+    for (const { what, setup } of cases) {
+      const run = await instructions(t, 'test', { user: CLI, standIns: twoFamilies, ...setup });
+      assert.equal(run.result.code, 0, `${what}: ${run.result.output}`);
+      assert.equal(run.result.stderr, '', what);
+      assert.deepEqual(JSON.parse(run.result.stdout).options, [GPT, 'claude'], what);
+    }
+  });
+
+  test('every intent but test and build keeps the resolver\'s order', async (t) => {
+    const history = change('demo', [GPT], [GPT]);
+    for (const intent of ['shape', 'plan', 'review-plan', 'review-build', 'story']) {
+      const run = await instructions(t, intent, { user: CLI, standIns: twoFamilies, history });
+      assert.deepEqual(options(run), [GPT, 'claude'], intent);
+    }
+  });
+
+  test('the help names the family order for --for test and --for build, read from Co-Authored-By, leaving no model out', async (t) => {
+    const result = await runLets(['delegate', 'step', 'instructions', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    for (const said of [
+      '--for test lists the models outside the contracts round\'s family first',
+      '--for build the models outside the test step\'s family first',
+      'Co-Authored-By trailers of the commit that lets go records <current branch> names',
+      'no model is left out',
+    ]) assert.ok(text.includes(said), said);
+  });
+
+  test('--for test moves every family a trailer names behind the rest, each group in the resolver\'s order', async (t) => {
+    const run = await instructions(t, 'test', { user: CLI, standIns: threeFamilies, history: change('demo', [GPT, 'claude']) });
+    assert.deepEqual(options(run), [GEMINI_MODEL, GPT, 'claude']);
   });
 });

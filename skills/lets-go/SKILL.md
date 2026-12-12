@@ -1386,8 +1386,8 @@ the code round does. Its prompt still comes from
 `lets go step-prompt --for build-contracts`, which is a value of
 `lets go step-prompt` only. The test step runs with `--for test` and
 `--name <name>-test`, reads `delegate.test.guidance` and credits its own
-model. Rank its models as for any other step: no rule here ties them to
-the build model's family. Never pass `--for review-plan` or
+model. Rank its models as usual: `options` lists models outside the
+builder's family first. Never pass `--for review-plan` or
 `--for review-build`: they start a read-only reviewer, which the review
 step's own skill starts.
 

@@ -110,7 +110,7 @@ function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, path: str
   return /^schema:\s*(\S+)/m.exec(text)?.[1] ?? null;
 }
 
-const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+export const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const HASH = /^[0-9a-f]{4,40}$/;
 
 // The review plan record: the reviewed commit as written, its author date,
@@ -204,13 +204,31 @@ async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
 // commit from before a newer contracts round, and one a merge brought in from
 // another line of history. A later plan change already voids the
 // build-contracts record, so it needs no check of its own here.
-async function testRecord(git: Run, name: string, contracts: string | null): Promise<StepRecord | null> {
+async function testRecord(git: Run, name: string, contracts: string | null): Promise<{ oid: string; record: StepRecord } | null> {
   if (contracts === null) return null;
   const [newest] = await trailerCommits(git, TEST_TRAILER_VALUE, ['--ancestry-path', `${contracts}..HEAD`]);
   if (newest === undefined) return null;
   const [oid, commit, date] = newest;
   if (await changesPlan(git, name, oid)) return null;
-  return { commit, date };
+  return { oid, record: { commit, date } };
+}
+
+export type StepCommits = { contracts: string | null; test: string | null };
+
+/**
+ * The full hashes of change name's contracts commit and test commit, read
+ * from the Git repository at root, each null when its record in
+ * `lets go records` is null. Same rules as those records, so the two never
+ * disagree. name must already be lower-case kebab-case. Throws a SpawnError
+ * when a Git read fails.
+ */
+export async function stepCommits(io: Pick<Io, 'execFile'>, root: string, name: string): Promise<StepCommits> {
+  const git = runner(io, root);
+  const tasks = `openspec/changes/${name}/tasks.md`;
+  const ticked = await tasksTicked(git, name, (await inHead(git, [tasks])).has(tasks));
+  const contracts = await contractsRecord(io, root, git, name, ticked);
+  const test = await testRecord(git, name, contracts?.oid ?? null);
+  return { contracts: contracts?.oid ?? null, test: test?.oid ?? null };
 }
 
 const CHANGES = new Set(['## ADDED Requirements', '## MODIFIED Requirements']);
@@ -281,7 +299,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
       'build-contracts': contracts?.record ?? null,
-      test: await testRecord(git, name, contracts?.oid ?? null),
+      test: (await testRecord(git, name, contracts?.oid ?? null))?.record ?? null,
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
