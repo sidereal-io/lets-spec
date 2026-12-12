@@ -612,6 +612,52 @@ describe('the family order for the test step and the build step', () => {
     assert.deepEqual(options(run), [GPT, 'claude']);
   });
 
+  test('with no builder family, --for test keeps the resolver\'s order, exits 0 and warns of nothing', async (t) => {
+    const cases: { what: string; setup: Setup }[] = [
+      {
+        what: 'no contracts round yet: a commit credits gpt, but has no Lets-Step trailer',
+        setup: { history: (cwd) => {
+          git(cwd, 'checkout', '-q', '-b', 'demo');
+          commit(cwd, 'docs: plan', { 'openspec/changes/demo/tasks.md': '- [ ] 1.1 a task\n' }, [`Co-Authored-By: ${GPT}`]);
+        } },
+      },
+      {
+        what: 'another change\'s contracts round, on the branch this one starts from',
+        setup: { history: (cwd) => {
+          change('base', [GPT])(cwd);
+          git(cwd, 'checkout', '-q', '-b', 'demo');
+          commit(cwd, 'docs: plan', { 'openspec/changes/demo/tasks.md': '- [ ] 1.1 a task\n' });
+        } },
+      },
+      { what: 'a trailer that names no family', setup: { history: change('demo', ['A Person <person@example.com>']) } },
+      { what: 'a detached HEAD', setup: { history: (cwd) => { change('demo', [GPT])(cwd); git(cwd, 'checkout', '-q', '--detach'); } } },
+      {
+        what: 'a branch whose name is not a change\'s name',
+        setup: { history: (cwd) => {
+          git(cwd, 'checkout', '-q', '-b', 'Demo');
+          commit(cwd, 'docs: plan', { 'openspec/changes/Demo/tasks.md': '- [ ] 1.1 a task\n' });
+          commit(cwd, 'feat: contracts', {}, ['Lets-Step: build-contracts', `Co-Authored-By: ${GPT}`]);
+        } },
+      },
+      { what: 'a Git read that fails: a repository with no commit', setup: {} },
+      { what: 'no Git repository', setup: { notInRepo: true } },
+    ];
+    for (const { what, setup } of cases) {
+      const run = await instructions(t, 'test', { user: CLI, standIns: twoFamilies, ...setup });
+      assert.equal(run.result.code, 0, `${what}: ${run.result.output}`);
+      assert.equal(run.result.stderr, '', what);
+      assert.deepEqual(JSON.parse(run.result.stdout).options, [GPT, 'claude'], what);
+    }
+  });
+
+  test('every intent but test and build keeps the resolver\'s order', async (t) => {
+    const history = change('demo', [GPT], [GPT]);
+    for (const intent of ['shape', 'plan', 'review-plan', 'review-build', 'story']) {
+      const run = await instructions(t, intent, { user: CLI, standIns: twoFamilies, history });
+      assert.deepEqual(options(run), [GPT, 'claude'], intent);
+    }
+  });
+
   test('--for test moves every family a trailer names behind the rest, each group in the resolver\'s order', async (t) => {
     const run = await instructions(t, 'test', { user: CLI, standIns: threeFamilies, history: change('demo', [GPT, 'claude']) });
     assert.deepEqual(options(run), [GEMINI_MODEL, GPT, 'claude']);
