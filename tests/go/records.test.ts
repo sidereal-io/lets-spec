@@ -1365,6 +1365,16 @@ describe('lets-test and the trailer', () => {
   });
 });
 
+describe('the wording reason', () => {
+  test('both skills hold the reason that marks a requirement about wording, so the builder finds what the test writer writes', () => {
+    const reason = 'about wording that no test can check';
+    for (const file of ['skills/lets-test/SKILL.md', 'skills/lets-build/SKILL.md']) {
+      const text = readFileSync(join(repoRoot, file), 'utf8').replace(/\s+/g, ' ');
+      assert.ok(text.includes(reason), `${file} does not hold ${reason}`);
+    }
+  });
+});
+
 describe('disagreements', () => {
   /** The disagreements a run printed. */
   const found = async (r: Repo, name = NAME) => printed(await r.records(name)).disagreements as { row: string; found: string }[];
