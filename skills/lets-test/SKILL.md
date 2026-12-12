@@ -92,23 +92,51 @@ with the `lets-verify-contracts` skill's Phase 3 rules, for:
   specs;
 - each scenario of a requirement under `## MODIFIED Requirements` that
   the main spec's requirement of the same name does not hold, or holds
-  with other text. Compare the two to find them.
+  with other text. Compare the two to find them;
+- each requirement under `## REMOVED Requirements`, with a test that its
+  behavior is gone, as [Test a removed requirement](#test-a-removed-requirement)
+  says.
 
 Give no new test to a scenario that a MODIFIED requirement carries
-unchanged. Give no test to a requirement under `## REMOVED Requirements`
-or `## RENAMED Requirements`. A MODIFIED requirement with no new or
-changed scenario gets no test: name it under `No test:`, with that
-reason.
+unchanged. Give no test to a requirement under
+`## RENAMED Requirements`. A MODIFIED requirement with no new or changed
+scenario gets no test: name it under `No test:`, with that reason.
 
 Run your tests. Each must fail because the behavior it checks is
-missing:
+missing, or, for a removed requirement, because the behavior is still
+there:
 
 - A test that passes before the code exists is wrong. Rewrite it until
-  it fails because the behavior is missing.
-- When the behavior turns out to exist already, commit nothing and stop
-  with a `failed` report whose reason names the requirement and the
-  test. The plan assumed the behavior was missing, so the plan needs a
-  look before anyone builds on it.
+  it fails for that reason.
+- When the behavior turns out to exist already, or a removed
+  requirement's behavior turns out to be gone already, commit nothing
+  and stop with a `failed` report whose reason names the requirement and
+  the test. The plan assumed the code still had to change, so the plan
+  needs a look before anyone builds on it.
+
+### Test a removed requirement
+
+For each requirement under `## REMOVED Requirements`:
+
+1. Read the requirement of the same name in the main spec, under
+   `openspec/specs/`, with its scenarios. They say what behavior the
+   change takes away.
+2. Read the delta's **Reason** and **Migration** for that requirement.
+   They say what replaces the behavior, if anything.
+3. Write a test that checks the behavior is gone. Take its expected
+   values from that main spec requirement and its scenarios, and from
+   the **Reason** and **Migration**, never from code. For example, when
+   the removed requirement says `lets go --help` names `questions`, the
+   test checks that `lets go --help` does not name `questions`.
+4. Pair each check that something is absent with a check that the
+   boundary still runs: the command exits as the specs say, or the
+   output holds a part that stays. A test of "the output does not name
+   X" must not pass on an empty output or a crash.
+
+The test fails while the project still has the behavior. When it passes
+before any code changes, the behavior is already gone: commit nothing,
+and stop with a `failed` report whose reason names the requirement and
+the test.
 
 ## What to change
 
