@@ -245,6 +245,14 @@ config, or null:
 
 ${Object.entries(GUIDANCE_KEYS).map(([intent, key]) => `  --for ${intent}: delegate.${key}.guidance`).join('\n')}
 
+--for test lists the models outside the contracts round's family first,
+and --for build the models outside the test step's family first. Each
+family comes from the Co-Authored-By trailers of the commit that
+lets go records <current branch> names for that step: build-contracts or
+test. The rest follow, each group in the resolver's order, and no model is
+left out. With no such commit or trailer, options keep the resolver's
+order.
+
 It starts no session.
 
 Exit codes:

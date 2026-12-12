@@ -658,6 +658,18 @@ describe('the family order for the test step and the build step', () => {
     }
   });
 
+  test('the help names the family order for --for test and --for build, read from Co-Authored-By, leaving no model out', async (t) => {
+    const result = await runLets(['delegate', 'step', 'instructions', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    for (const said of [
+      '--for test lists the models outside the contracts round\'s family first',
+      '--for build the models outside the test step\'s family first',
+      'Co-Authored-By trailers of the commit that lets go records <current branch> names',
+      'no model is left out',
+    ]) assert.ok(text.includes(said), said);
+  });
+
   test('--for test moves every family a trailer names behind the rest, each group in the resolver\'s order', async (t) => {
     const run = await instructions(t, 'test', { user: CLI, standIns: threeFamilies, history: change('demo', [GPT, 'claude']) });
     assert.deepEqual(options(run), [GEMINI_MODEL, GPT, 'claude']);
