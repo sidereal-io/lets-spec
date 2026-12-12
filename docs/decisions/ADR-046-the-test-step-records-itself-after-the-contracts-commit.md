@@ -12,6 +12,8 @@ description: Architecture decision record (ADR) for recording the test step as a
 
 > Builds on [ADR-045](ADR-045-the-contracts-round-records-itself-in-a-commit-trailer.md): the contracts round records itself with the trailer `Lets-Step: build-contracts`, and that record counts only while the plan has not changed since.
 
+> Partly superseded by [ADR-048](ADR-048-without-a-contracts-commit-the-test-record-counts-since-the-plan-changed.md): when the contracts record is `null`, the test record is no longer always `null`. It is the newest test commit whose tree holds the change's `tasks.md`, since the plan last changed. With a contracts commit, this record's rule still holds.
+
 ## Context
 
 `lets-go` runs a test step between the build step's two build rounds.

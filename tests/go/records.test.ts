@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
-import { CONTRACTS_TRAILER_VALUE, STEP_TRAILER_KEY, TEST_TRAILER_VALUE } from '../../lets/src/go/records.ts';
+import { CONTRACTS_TRAILER_VALUE, ISSUE_KIND_KEY, STEP_TRAILER_KEY, TEST_TRAILER_VALUE } from '../../lets/src/go/records.ts';
 import { git, type LetsResult, pinnedEnv, repo as repoRoot, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
 
 const NAME = 'lets-go-chore';
@@ -575,6 +575,82 @@ describe('test done answer', () => {
       assert.equal(done['review-build'], false);
     });
   }
+});
+
+describe('bug test done answer', () => {
+  const BUG = 'lets-go-bug';
+  const BUG_CHANGE = `openspec/changes/${BUG}`;
+  const OWN = `${BUG_CHANGE}/.openspec.yaml`;
+  const SPEC = `${BUG_CHANGE}/specs/go-records/spec.md`;
+  const spec = (heading: string) => `${heading}\n\n### Requirement: A thing\nThe thing SHALL work.\n\n#### Scenario: It works\n- **WHEN** x\n- **THEN** y\n`;
+  const CONTRACTS = ['feat: the shared contracts', '', 'Lets-Step: build-contracts'].join('\n');
+  /** A repository on the branch lets-go-bug whose change was planned in one commit that added `files` beside its tasks.md. */
+  function planned(t: TestContext, files: Record<string, string>, tasks = '- [ ] 1.1 a\n- [ ] 1.2 b\n'): Repo {
+    const r = repo(t, [noPr(BUG)]);
+    r.commit('docs: plan', { [`${BUG_CHANGE}/tasks.md`]: tasks, ...files }, '2026-11-03');
+    return r;
+  }
+  const run = async (r: Repo) => printed(await r.records(BUG));
+  const answers = async (r: Repo) => (await run(r)).done as Record<string, boolean>;
+
+  test('the bug test done answer for a bug with no delta spec: build contracts done, test and build not', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nskip_specs: true\nissue_kind: Bug\n' });
+    const done = await answers(r);
+    assert.equal(done['build-contracts'], true);
+    assert.equal(done.test, false);
+    assert.equal(done.build, false);
+  });
+
+  test('the bug test done answer for a bug whose delta specs only remove a requirement: test is not done', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-standard\nissue_kind: Bug\n', [SPEC]: spec('## REMOVED Requirements') });
+    r.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const done = await answers(r);
+    assert.equal(done['build-contracts'], true);
+    assert.equal(done.test, false);
+  });
+
+  test('the bug test done answer for a bug on lets-standard with no delta spec: test is not done', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-standard\nissue_kind: Bug\n' });
+    assert.equal((await answers(r)).test, false);
+  });
+
+  test('the bug test done answer counts an issue_kind line with trailing spaces and tabs', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nissue_kind: Bug \t\n' });
+    assert.equal((await answers(r)).test, false);
+  });
+
+  test('the bug test done answer for a chore with no delta spec: test done, with a null record', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nskip_specs: true\nissue_kind: Chore\n' });
+    const records = await run(r);
+    assert.equal((records.done as Record<string, boolean>).test, true);
+    assert.equal(records.test, null);
+  });
+
+  test('the bug test done answer reads HEAD: a Kind only in the working tree changes nothing', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\n' });
+    writeFileSync(join(r.root, OWN), 'schema: lets-minimal\nissue_kind: Bug\n');
+    assert.equal((await answers(r)).test, true);
+  });
+
+  test('the bug test done answer for a bug with a ticked task: test done, with a null record', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nissue_kind: Bug\n' }, '- [x] 1.1 a\n- [ ] 1.2 b\n');
+    const records = await run(r);
+    assert.equal((records.done as Record<string, boolean>).test, true);
+    assert.equal(records.test, null);
+  });
+
+  test('the bug test done answer for a removed requirement only, when the change is not recorded as a bug: test done, build contracts not', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-standard\nissue_kind: Story\n', [SPEC]: spec('## REMOVED Requirements') });
+    const done = await answers(r);
+    assert.equal(done.test, true);
+    assert.equal(done['build-contracts'], false);
+  });
+
+  test('the bug test done answer calls the stand-in openspec only with instructions apply', async (t) => {
+    const r = planned(t, { [OWN]: 'schema: lets-minimal\nissue_kind: Bug\n' });
+    await run(r);
+    assert.deepEqual(r.openspec.calls(), [['instructions', 'apply', '--change', BUG, '--json']]);
+  });
 });
 
 describe('review-build record', () => {
@@ -1340,6 +1416,50 @@ describe('test record', () => {
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^lets go: git log[^\n]*fatal: broken[^\n]*\n$/);
   });
+
+  /** A repository whose change was planned in one commit, with no contracts commit. */
+  function uncontracted(t: TestContext): Repo {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-minimal\nskip_specs: true\nissue_kind: Bug\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-03');
+    return r;
+  }
+
+  test('the test record: a test commit with no contracts round, with its date', async (t) => {
+    const r = uncontracted(t);
+    const sha = r.commit(tests(TRAILER), { 'tests/go/records.test.ts': 'test\n' }, '2026-12-12');
+    const records = printed(await r.records());
+    assert.equal(records['build-contracts'], null);
+    assert.deepEqual(records.test, { commit: sha, date: '2026-12-12' });
+  });
+
+  test('the test record is null for another change\'s test commit with no contracts round', async (t) => {
+    const r = repo(t, [noPr()]);
+    // As on main before the branch started: another change's plan and test commit.
+    r.commit('docs: plan', { 'openspec/changes/other-bug/tasks.md': '- [ ] 1.1 a\n' }, '2026-11-02');
+    r.commit(tests(TRAILER), { 'tests/other.test.ts': 'test\n' }, '2026-11-03');
+    r.commit('docs: plan', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-04');
+    assert.equal(await record(r), null);
+  });
+
+  test('the test record stays after a tick that follows a test commit with no contracts round', async (t) => {
+    const r = uncontracted(t);
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('fix: a', { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-12-13');
+    assert.equal((await record(r) as { commit: string }).commit, sha);
+  });
+
+  test('the test record is null when a test commit with no contracts round edits the plan', async (t) => {
+    const r = uncontracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a, revised\n- [ ] 1.2 b\n' }, '2026-12-12');
+    assert.equal(await record(r), null);
+  });
+
+  test('the test record is null when the plan changes after a test commit with no contracts round', async (t) => {
+    const r = uncontracted(t);
+    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('docs: a decision', { 'docs/decisions/ADR-050-a-new-decision.md': '# ADR-050\n' }, '2026-12-13');
+    assert.equal(await record(r), null);
+  });
 });
 
 describe('lets-build and the trailer', () => {
@@ -1357,6 +1477,15 @@ describe('lets-test and the trailer', () => {
     const trailer = `${STEP_TRAILER_KEY}: ${TEST_TRAILER_VALUE}`;
     const text = readFileSync(join(repoRoot, file), 'utf8');
     assert.ok(text.includes(trailer), `${file} does not hold the trailer ${trailer} that lets go records reads`);
+  });
+});
+
+describe('the plan step and the issue_kind key', () => {
+  test('the schemas write the issue_kind key lets go records reads', () => {
+    const line = `${ISSUE_KIND_KEY}: <kind>`;
+    const lacking = ['schemas/lets-standard/schema.yaml', 'schemas/lets-minimal/schema.yaml']
+      .filter((file) => !readFileSync(join(repoRoot, file), 'utf8').includes(line));
+    assert.deepEqual(lacking, [], `these files do not tell the plan step to write ${line}, the ${ISSUE_KIND_KEY} key that lets go records reads: ${lacking.join(', ')}`);
   });
 });
 
@@ -1696,7 +1825,7 @@ describe('help', () => {
     assert.equal(result.code, 0, result.output);
     const text = result.stdout.replace(/\s+/g, ' ');
     for (const name of ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'Lets-Step: build-contracts', 'Lets-Step: test', 'ADDED', 'MODIFIED', 'REMOVED',
-      'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
+      'issue_kind: Bug', '.openspec.yaml', 'commit', 'date', 'pr', 'verdict', 'null', 'tasks.md', 'Plan review']) {
       assert.ok(text.includes(name), `${name} in ${result.stdout}`);
     }
     for (const code of ['0', '2', '4']) assert.match(result.stdout, new RegExp(`^ {2}${code} {2}`, 'm'), `exit code ${code}`);

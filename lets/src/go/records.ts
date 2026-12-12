@@ -19,6 +19,12 @@ export const STEP_TRAILER_KEY = 'Lets-Step';
 export const CONTRACTS_TRAILER_VALUE = 'build-contracts';
 export const TEST_TRAILER_VALUE = 'test';
 
+// The line of a change's .openspec.yaml that records its issue's Kind, which
+// the plan step writes (ADR-047). Only BUG_KIND changes a rule: a change
+// recorded as a bug needs a test step, whatever its delta specs hold.
+export const ISSUE_KIND_KEY = 'issue_kind';
+export const BUG_KIND = 'Bug';
+
 type PullRequest = { number: number; body: string; state: string; isDraft: boolean };
 
 // The branch's pull request, or null when gh finds none.
@@ -169,14 +175,15 @@ async function changesPlan(git: Run, name: string, oid: string): Promise<boolean
   return await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]) !== '';
 }
 
-// The build-contracts record: the newest commit reachable from HEAD whose
-// trailers hold Lets-Step: build-contracts and whose own tree holds the
-// change's tasks.md, or null when there is none, when it changes the plan
-// itself, tasks.md included, or when a later commit changes the plan
-// (ADR-045). The tree ties the commit to this change, since the trailer
-// names none. oid is the commit's full hash, which the test record reads from.
-async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
-  const kept = await trailerCommits(git, CONTRACTS_TRAILER_VALUE, ['HEAD']);
+// The newest commit reachable from HEAD whose trailers hold
+// Lets-Step: value and whose own tree holds the change's tasks.md, or null
+// when there is none, when it changes the plan itself, tasks.md included, or
+// when a later commit changes the plan. The tree ties the commit to this
+// change, since the trailer names none. oid is the commit's full hash. The
+// build-contracts record (ADR-045) comes from it, and so does the test record
+// when there is no contracts commit (ADR-048).
+async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
+  const kept = await trailerCommits(git, value, ['HEAD']);
   if (kept.length === 0) return null;
   const tasks = `openspec/changes/${name}/tasks.md`;
   const input = kept.map(([oid]) => `${oid}:${tasks}\n`).join('');
@@ -190,22 +197,24 @@ async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   const index = lines.findIndex((line) => line.split(' ')[1] === 'blob');
   if (index === -1) return null;
   const [oid, commit, date] = kept[index];
-  // The contracts round ticks no task, so the tasks.md exception never
-  // applies to its own commit.
+  // Neither the contracts round nor the test step ticks a task, so the
+  // tasks.md exception never applies to the step's own commit.
   if (await changesPlan(git, name, oid)) return null;
   if ((await planCommits(git, name, oid, ticked)).length > 0) return null;
   return { oid, record: { commit, date } };
 }
 
-// The test record: the newest commit with the trailer Lets-Step: test that
-// has the contracts commit as an ancestor and is not it, or null when the
-// build-contracts record is null, when there is none, or when it changes the
-// plan itself, tasks.md included (ADR-046). --ancestry-path leaves out a test
-// commit from before a newer contracts round, and one a merge brought in from
-// another line of history. A later plan change already voids the
-// build-contracts record, so it needs no check of its own here.
-async function testRecord(git: Run, name: string, contracts: string | null): Promise<StepRecord | null> {
-  if (contracts === null) return null;
+// The test record. After a contracts commit: the newest commit with the
+// trailer Lets-Step: test that has the contracts commit as an ancestor and is
+// not it, or null when there is none or when it changes the plan itself,
+// tasks.md included (ADR-046). --ancestry-path leaves out a test commit from
+// before a newer contracts round, and one a merge brought in from another
+// line of history. A later plan change already voids the build-contracts
+// record, so it needs no check of its own here. With no contracts commit, as
+// for a bug that needs no contracts round, the newest test commit since the
+// plan last changed, as for the build-contracts record (ADR-048).
+async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, contracts: string | null, ticked: boolean): Promise<StepRecord | null> {
+  if (contracts === null) return (await sincePlanRecord(io, root, git, name, TEST_TRAILER_VALUE, ticked))?.record ?? null;
   const [newest] = await trailerCommits(git, TEST_TRAILER_VALUE, ['--ancestry-path', `${contracts}..HEAD`]);
   if (newest === undefined) return null;
   const [oid, commit, date] = newest;
@@ -240,6 +249,17 @@ async function deltaNeeds(git: Run, name: string): Promise<{ contracts: boolean;
   return needs;
 }
 
+// Whether HEAD's tree records the change as a bug: its .openspec.yaml holds
+// the line issue_kind: Bug once trailing spaces and tabs are removed. Read
+// from HEAD, line by line and not as YAML, as the delta specs are, so an
+// uncommitted edit does not change a step's answer (ADR-047).
+async function recordedBug(git: Run, name: string, own: boolean): Promise<boolean> {
+  if (!own) return false;
+  const line = `${ISSUE_KIND_KEY}: ${BUG_KIND}`;
+  return (await git('git', ['cat-file', 'blob', `HEAD:openspec/changes/${name}/.openspec.yaml`]))
+    .split(/\r?\n/).some((raw) => raw.replace(/[ \t]+$/, '') === line);
+}
+
 // The paths of HEAD's tree, among paths, that exist.
 async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
   const out = await git('git', ['ls-tree', '--name-only', '-z', 'HEAD', '--', ...paths]);
@@ -270,28 +290,29 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const archived = archives.length === 1 ? await lastCommit(git, 'A', `${ARCHIVE}/${archives[0]}/tasks.md`) : null;
     const review = pr === null ? null : planReview(pr.body);
     const reviewed = await reviewPlanRecord(git, read, pr, review);
-    const head = await inHead(git, [`${change}/tasks.md`, `${change}/brainstorm.md`]);
+    const head = await inHead(git, [`${change}/tasks.md`, `${change}/brainstorm.md`, ownSchema]);
     // Only a change folder with no archive folder, on a schema other than
     // lets-minimal, needs the rules; the walk decides every other case.
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
       && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
     const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
-    const contracts = await contractsRecord(deps.io, root, git, name, ticked);
+    const contracts = await sincePlanRecord(deps.io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
     const records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
       'build-contracts': contracts?.record ?? null,
-      test: await testRecord(git, name, contracts?.oid ?? null),
+      test: await testRecord(deps.io, root, git, name, contracts?.oid ?? null, ticked),
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
     const needs = state === 'ready' ? await deltaNeeds(git, name) : null;
+    const bug = state === 'ready' && await recordedBug(git, name, head.has(ownSchema));
     const facts: Facts = {
       name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
       needsContracts: needs?.contracts ?? null,
-      needsTests: needs?.tests ?? null,
+      needsTests: needs === null ? null : needs.tests || bug,
       ticked,
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };

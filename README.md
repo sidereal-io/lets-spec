@@ -561,8 +561,13 @@ the tasks. Any other change builds in one round. For a change whose
 delta specs add or change a requirement, `lets-go` runs the test step
 between the contracts round and the code round: a test writer, in a
 fresh session, commits failing tests from the specs and the contracts,
-and the code round makes them pass without editing them. The test step
-runs only while no task is ticked. A
+and the code round makes them pass without editing them. For a change
+whose issue's Kind is Bug, on every schema, the test step also writes a
+failing test that reproduces the bug before the fix, from the issue's
+**Expected**, **Actual** and **How to reproduce** lines. It runs even
+when the fix changes no spec, and so has no contracts round. The code
+round then fixes the bug until that test passes. A chore gets no
+reproduction. The test step runs only while no task is ticked. A
 step never asks you anything in its own session. It
 reports its questions, and `lets-go` handles them in one of two
 question modes:
