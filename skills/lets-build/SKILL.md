@@ -92,12 +92,15 @@ Follow these steps for any prompt that does not say
      such as one the `No test:` paragraph names. You may add them to
      the same files as the test writer's tests.
    - **Keep their tests:** never change, delete, skip or weaken a test,
-     helper or fixture of the test writer's. The apply instruction's
-     rule for fixing a mistake in a Phase 2 test applies only to your
-     own tests. When one of their tests fails, change the code until
-     it passes.
-   - **A test you think is wrong:** change nothing in it, and stop with
-     a `failed` report whose reason names the test and its file.
+     helper or fixture of the test writer's on your own judgment.
+     Change one only as the user's answer to your question says. The
+     apply instruction's rule for fixing a mistake in a Phase 2 test
+     applies only to your own tests. When one of their tests fails,
+     change the code until it passes.
+   - **A test you think is wrong:** change nothing in it, and ask the
+     user, as
+     [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
+     says.
    - **Ticks:** tick a behavior task only when, after the task's code,
      the test writer's tests for the requirements the task builds pass,
      and your own tests for its other requirements pass too. Match the
@@ -111,6 +114,52 @@ Follow these steps for any prompt that does not say
    overrides of step 4 when a test step ran. When every task is
    ticked, stop, and say that the `lets-review-build` skill
    finishes the change.
+
+### Ask the user about a test writer's test
+
+Read this when a test step ran and you think a test, helper or fixture
+of the test writer's is wrong. Change nothing in it. Ask the user one
+question for each such test, and make no change to it before the
+answer.
+
+Each question names:
+
+- the test and its file;
+- the requirement the test checks;
+- the spec scenario you read the test against;
+- the exact change you would make to the test.
+
+Then a bare yes is enough for the resumed build to act on. Say what
+each answer leads to: yes approves that exact change, an answer may
+name another change instead, and no keeps the test while you change the
+code until it passes. For example:
+
+```text
+The test writer's test `records print the plan key` in
+tests/go/records.test.ts expects the key `planned`. The scenario
+*A plan commit* of the requirement *Records name each step* expects
+`plan`. May I change `planned` to `plan` in that test, and nothing
+else? Yes approves that change. No keeps the test, and I change the
+code until it passes. You may also name another change.
+```
+
+Give each question no recommendation. Whether a test writer's test
+changes is the user's decision, and a question with no recommendation
+reaches the user at either question mode of `lets-go`.
+
+How you ask depends on where you run:
+
+- **In a `lets-go` step:** stop with a `needs-input` report that lists
+  every such question, as the prompt's *Questions* section says.
+- **Run alone, outside `lets-go`:** ask the user the same questions in
+  this session, and wait for the answers.
+
+Before you stop with a `needs-input` report, discard your uncommitted
+edits for the task you have not finished: restore each file you changed
+with `git restore --staged --worktree -- <path>`, and delete each file
+you added. Then `git status --short` must list no path outside
+`.workspace/`, so that `lets-go` finds a clean tree when it resumes the
+step. The resumed build writes that task's code again.
 
 ## The contracts round
 
