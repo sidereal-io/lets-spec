@@ -1797,4 +1797,6 @@ and each question that a gap replaced. Read them again from
 `.workspace/lets-go/<name>-build-report.json`, in its order. Relay them
 as action 5 of [Relay the questions](#relay-the-questions) says, append
 their pairs as its action 6 says, and run the build step again as its
-action 7 says.
+action 7 says. In a story run's child,
+[Pass the questions up](references/story-run.md#pass-the-questions-up)
+says what to do after the rounds instead.
