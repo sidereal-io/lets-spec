@@ -104,7 +104,8 @@ Follow these steps for any prompt that does not say
      `No test:` paragraph. Write no test for it yet: ask the user
      whether to write one, as
      [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
-     says.
+     says, unless an earlier answer already settled it, as that
+     section says.
    - **Keep their tests:** never change, delete, skip or weaken a test,
      helper or fixture of the test writer's on your own judgment.
      Change one only as the user's answer to your question says. The
@@ -161,7 +162,11 @@ nothing it is about before the answer.
   and asks whether to write a test for it. Say that yes means you write
   a failing test as your own, and no means you write none and record
   that the user chose to leave it untested. Ask this before you build,
-  when you first read the test commit.
+  when you first read the test commit. Do not ask when the answer is
+  already settled: a Deviations Ledger note, in `tasks.md` or in a
+  commit after `<test>` whose message starts `test:`, says the user
+  chose to leave it untested, or a test of your own for it is already
+  committed after `<test>`.
 
 A requirement that the `No test:` paragraph names is no unnamed
 requirement: write your own failing test for it, and ask nothing.
