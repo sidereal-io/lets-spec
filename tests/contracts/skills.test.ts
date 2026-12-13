@@ -361,3 +361,120 @@ test('the marker check names lets-go when Relay the questions holds no marker', 
     '## Run a step', '', `Elsewhere: \`${marker()}\`.`]);
   assert.deepEqual(markerFindings(dir), [{ file: GO, name: 'no marker in Relay the questions' }]);
 });
+
+const TEST = 'skills/lets-test/SKILL.md';
+const OUTCOME_SECTION = 'Act on the round\'s outcome';
+
+/** The strings a dispute round's three skills share, as lets-go writes them. */
+interface DisputeStrings {
+  marker: string[];
+  gap: string[];
+  outcomes: string[];
+}
+
+/**
+ * The dispute strings in lets-go's *Act on the round's outcome* section,
+ * read from its code spans with whitespace folded:
+ * - each outcome line start, from a span such as `word words: <placeholder>`
+ *   or `word words: word <placeholder>` that starts in lower case;
+ * - the marker, the last `( … )` of each span that ends with `)`;
+ * - the gap line, from a span that starts `The `, ends with
+ *   `: <placeholder>`, and holds no `(`.
+ */
+function disputeStrings(root: string): DisputeStrings {
+  const text = readText(root, GO);
+  const at = text.headings.findIndex((heading) => heading.text === OUTCOME_SECTION);
+  if (at === -1) return { marker: [], gap: [], outcomes: [] };
+  const next = text.headings.find((heading, index) => index > at && heading.level <= text.headings[at].level);
+  const spans = text.spans
+    .filter((span) => span.line > text.headings[at].line && (next === undefined || span.line < next.line))
+    .map((span) => fold(span.text).trim());
+  const distinct = (found: (string | undefined)[]) => [...new Set(found.filter((item): item is string => item !== undefined))];
+  return {
+    outcomes: distinct(spans.map((span) => /^([a-z][a-z ]*: (?:[a-z]+ )?)<[a-z]+>$/.exec(span)?.[1])),
+    marker: distinct(spans.map((span) => /(\([^()]*\))$/.exec(span)?.[1])),
+    gap: distinct(spans.map((span) => /^(The [^(<>]*:) <[a-z]+>$/.exec(span)?.[1])),
+  };
+}
+
+/**
+ * lets-build must hold the dispute-round marker and the gap line, and
+ * lets-test the three outcome line starts, each as lets-go writes it, with
+ * line breaks counted as spaces. A finding names the skill that lacks a
+ * string and the string, or lets-go when its section does not give one
+ * marker, one gap line and three outcome line starts, so a reworded
+ * string cannot pass by matching nothing.
+ */
+function disputeFindings(root: string): Finding[] {
+  const { marker, gap, outcomes } = disputeStrings(root);
+  const counts: [string, string[], number][] = [['marker', marker, 1], ['gap line', gap, 1], ['outcome line start', outcomes, 3]];
+  const wrong = counts.filter(([, found, wanted]) => found.length !== wanted);
+  if (wrong.length > 0) return wrong.map(([kind, found, wanted]) => ({ file: GO, name: `${found.length} ${kind}s in ${OUTCOME_SECTION}, not ${wanted}` }));
+  const missing = (path: string, strings: string[]) => {
+    const source = fold(readText(root, path).source);
+    return strings.filter((string) => !source.includes(string)).map((name) => ({ file: path, name }));
+  };
+  return [...missing(BUILD, [...marker, ...gap]), ...missing(TEST, outcomes)];
+}
+
+// The repository's strings, so no test types one of its own.
+const shared = () => disputeStrings(repo);
+
+// A lets-go whose Act on the round's outcome section holds the strings,
+// the marker broken across two lines, a lets-build holding buildStrings
+// and a lets-test holding testStrings.
+function disputeProject(dir: string, go: DisputeStrings, buildStrings: string[], testStrings: string[]) {
+  const [first, second, third] = go.outcomes;
+  const words = go.marker[0].split(' ');
+  const half = Math.ceil(words.length / 2);
+  smallText(dir, GO, ['---', 'name: lets-go', '---', '# lets-go', '', '## Run a dispute round', '', '### Act on the round\'s outcome', '',
+    `- **\`${first}<sha>\`:** append \`Changed in <sha>. ${words.slice(0, half).join(' ')}`, `  ${words.slice(half).join(' ')}\`.`,
+    `- **\`${second}<reason>\`:** keep it.`,
+    `- **\`${third}<note>\`:** ask \`${go.gap[0]} <note>\`.`, '', '### After the rounds']);
+  smallText(dir, BUILD, ['---', 'name: lets-build', '---', '# lets-build', '', ...buildStrings.map((string) => `Read \`${string}\`.`)]);
+  smallText(dir, TEST, ['---', 'name: lets-test', '---', '# lets-test', '', ...testStrings.map((string) => `- \`${string}<x>\``)]);
+}
+
+test('the dispute strings check finds lets-go\'s marker and gap line in lets-build, and its outcome lines in lets-test', () => {
+  const strings = shared();
+  assert.equal(strings.outcomes.length, 3, JSON.stringify(strings));
+  assert.deepEqual(disputeFindings(repo), []);
+});
+
+test('the dispute strings check passes a project whose skills hold the strings', (t) => {
+  const dir = tempDir(t);
+  const strings = shared();
+  disputeProject(dir, strings, [...strings.marker, ...strings.gap], strings.outcomes);
+  assert.deepEqual(disputeFindings(dir), []);
+});
+
+test('the dispute strings check names the changed marker and lets-build when lets-go changes the marker', (t) => {
+  const dir = tempDir(t);
+  const strings = shared();
+  const changed = '(the test writer decided this; the user did not decide)';
+  disputeProject(dir, { ...strings, marker: [changed] }, [...strings.marker, ...strings.gap], strings.outcomes);
+  assert.deepEqual(disputeFindings(dir), [{ file: BUILD, name: changed }]);
+});
+
+test('the dispute strings check names the gap line and lets-build when lets-build drops it', (t) => {
+  const dir = tempDir(t);
+  const strings = shared();
+  disputeProject(dir, strings, strings.marker, strings.outcomes);
+  assert.deepEqual(disputeFindings(dir), [{ file: BUILD, name: strings.gap[0] }]);
+});
+
+test('the dispute strings check names the kept outcome and lets-test when lets-test drops it', (t) => {
+  const dir = tempDir(t);
+  const strings = shared();
+  const kept = strings.outcomes[1];
+  disputeProject(dir, strings, [...strings.marker, ...strings.gap], strings.outcomes.filter((outcome) => outcome !== kept));
+  assert.deepEqual(disputeFindings(dir), [{ file: TEST, name: kept }]);
+});
+
+test('the dispute strings check names lets-go when its section gives no marker', (t) => {
+  const dir = tempDir(t);
+  const strings = shared();
+  disputeProject(dir, strings, [...strings.marker, ...strings.gap], strings.outcomes);
+  smallText(dir, GO, ['---', 'name: lets-go', '---', '# lets-go', '', '### Act on the round\'s outcome', '', 'Nothing here.']);
+  assert.deepEqual(disputeFindings(dir).map((finding) => finding.file), [GO, GO, GO]);
+});
