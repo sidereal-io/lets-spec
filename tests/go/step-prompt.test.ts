@@ -625,6 +625,12 @@ describe('a dispute round\'s test prompt', () => {
     rejected(await repo.run([...walk('test'), '--dispute-file', 'missing.md']), '--dispute-file', 'missing.md');
   });
 
+  test('the dispute file that is a folder exits 2 and names --dispute-file and the path', async (t) => {
+    const repo = promptRepo(t);
+    mkdirSync(join(repo.cwd, 'folder'));
+    rejected(await repo.run([...walk('test'), '--dispute-file', 'folder']), '--dispute-file', 'folder');
+  });
+
   test('the dispute file of only white space exits 2 and names --dispute-file', async (t) => {
     const repo = promptRepo(t);
     disputeFile(repo, '\n');

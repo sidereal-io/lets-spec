@@ -251,7 +251,12 @@ another base, fix it with \`gh pr edit ${name} --base ${branch}\`.`;
 // lets delegate step run takes --answers-file. The question quotes code, so
 // its fence is longer than any run of backticks in it.
 function disputeSection(path: string, { cwd, io }: Pick<Deps, 'cwd' | 'io'>): string {
-  const text = io.readFile(resolve(cwd, path));
+  let text: string | null;
+  try {
+    text = io.readFile(resolve(cwd, path));
+  } catch (error) {
+    throw new UsageError(`cannot read --dispute-file ${path}: ${(error as Error).message}`);
+  }
   if (text === null) throw new UsageError(`cannot read --dispute-file ${path}.`);
   if (text.trim() === '') throw new UsageError(`--dispute-file ${path} holds only white space: give the build agent's question.`);
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
