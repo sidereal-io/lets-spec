@@ -51,8 +51,9 @@
 - **Primary test seam:** `tests/contracts/skills.test.ts`, which reads
   skill text from the repository and from fixture projects. The new
   marker check is one findings function, run against the repository and
-  against two fixture projects: one whose lets-build holds lets-go's
-  marker, and one whose does not.
+  against four fixture projects: one whose lets-build holds lets-go's
+  marker, one whose lets-go holds a changed marker, one whose lets-build
+  drops the marker, and one whose lets-go holds no marker span.
 - **Existing seams reused:** `readText` and `tempDir` from
   `tests/contracts/texts.ts` and `tests/support/lets.ts`. The rest of
   the change is instruction text, which plan and build review read
@@ -127,7 +128,9 @@ questions* section whose text, trimmed, starts with `(lets-go` and
 ends with `)`. Today that span begins with a space and breaks across
 two lines. The check folds each run of whitespace to one space, and looks for it in lets-build with line breaks
 folded the same way. It fails naming the marker and
-`skills/lets-build/SKILL.md`. This follows *The contracts round's
+`skills/lets-build/SKILL.md`. When *Relay the questions* holds no such
+span, or more than one, it fails naming `skills/lets-go/SKILL.md`, so a
+reworded marker cannot pass by matching nothing. This follows *The contracts round's
 words and trailer match on both sides*, which reads its words from the
 producing side.
 

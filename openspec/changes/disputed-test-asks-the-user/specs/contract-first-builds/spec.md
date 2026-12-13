@@ -8,7 +8,7 @@ When `lets-build` runs without the words `contracts round` in its prompt, it rea
 - in Phase 2, to write no test for a requirement that the `Tested:` paragraph names, and to write failing tests, as the apply instruction says, for every other requirement that the pending tasks build. It may add these tests to the same files as the test writer's tests. A requirement with new or changed behavior that the test commit names in neither its `Tested:` nor its `No test:` paragraph is the exception: the build agent asks the user about it first, as *The code round asks the user about a test writer's test* says;
 - never to change, delete, skip or weaken a test writer's test, helper or fixture on its own judgment. The apply instruction's rule that lets the build agent fix a mistake in a Phase 2 test SHALL apply only to its own tests. It changes one of the test writer's only as *The code round acts only on the user's own answer* says;
 - when it thinks a test writer's test is wrong, to change nothing in that test, and to ask the user, as *The code round asks the user about a test writer's test* says;
-- to tick a behavior task only when, after the task's code, the test writer's tests for the requirements that the task builds pass, and its own tests for the task's other requirements pass too. The integration task's check that every requirement has a test SHALL count the test writer's tests, and SHALL count as covered a requirement for which a Deviations Ledger note records that the user chose to leave it untested.
+- to tick a behavior task only when, after the task's code, the test writer's tests for the requirements that the task builds pass, and its own tests for the task's other requirements pass too. The integration task's check that every requirement has a test SHALL count the test writer's tests. That check, and a behavior task's check of its own requirements' coverage, SHALL count as covered a requirement for which a Deviations Ledger note records that the user chose to leave it untested: a note under `## Deviations Ledger` in `tasks.md`, or a line of the `Deviations Ledger:` paragraph of a commit after the test commit whose message starts `test:`.
 
 When the `test` record is `null`, the build agent SHALL build as the apply instruction says, with no override from this requirement. This holds inside `lets-go` and when someone runs `lets-build` alone.
 
@@ -32,6 +32,10 @@ When the `test` record is `null`, the build agent SHALL build as the apply instr
 - **WHEN** the integration task checks that every requirement has a test, and the Deviations Ledger holds a note that the user chose to leave the requirement *Records print as JSON* untested
 - **THEN** the check counts *Records print as JSON* as covered
 
+#### Scenario: A requirement left untested in a change with no Deviations Ledger
+- **WHEN** the change's `tasks.md` has no `## Deviations Ledger` heading, task 2.1 builds the requirement *Records print as JSON*, and a commit after the test commit whose message starts `test:` holds a `Deviations Ledger:` paragraph that says the user chose to leave *Records print as JSON* untested
+- **THEN** the coverage check of task 2.1 and the integration task's check both count *Records print as JSON* as covered
+
 #### Scenario: A helper the test writer added
 - **WHEN** the test commit adds a helper function to `tests/support/lets.ts`, and the code round wants to change its arguments
 - **THEN** the skill forbids the change unless the user's answer approves it, because the helper is one of the test writer's
@@ -54,9 +58,11 @@ When the `test` record is not `null`, `skills/lets-build/SKILL.md` SHALL tell th
 
 The question SHALL carry no recommendation, so that `lets-go` asks the user at either question mode. In a `lets-go` step, the build agent asks it by stopping with a `needs-input` report, as the step prompt's *Questions* section says. When someone runs `lets-build` alone, the build agent asks the user the same question in its own session.
 
+Before it stops with the `needs-input` report, the build agent SHALL leave no uncommitted change outside `.workspace/`: it discards its uncommitted edits for the task it has not finished, so that `git status` lists no path outside `.workspace/`, and the resumed build writes that task's code again.
+
 #### Scenario: A disputed test in a lets-go step
 - **WHEN** the code round thinks the test writer's test `records print the plan key` in `tests/go/records.test.ts` is wrong, because the scenario *A plan commit* expects `plan` and the test expects `planned`
-- **THEN** the build agent changes no file, and stops with a `needs-input` report whose one question names `records print the plan key`, `tests/go/records.test.ts`, the requirement, the scenario *A plan commit*, and the change from `planned` to `plan`, and has no `recommendation`
+- **THEN** the build agent changes no test, leaves `git status` with no path outside `.workspace/`, and stops with a `needs-input` report whose one question names `records print the plan key`, `tests/go/records.test.ts`, the requirement, the scenario *A plan commit*, and the change from `planned` to `plan`, and has no `recommendation`
 
 #### Scenario: An unnamed requirement
 - **WHEN** the change's delta specs add the requirement *Records print as JSON*, a pending task builds it, and the test commit's message names it in neither its `Tested:` nor its `No test:` paragraph
@@ -67,16 +73,18 @@ The question SHALL carry no recommendation, so that `lets-go` asks the user at e
 - **THEN** the build agent asks the person the same question in its own session, and changes nothing in the test before the answer
 
 ### Requirement: The code round acts only on the user's own answer
-When a resumed build's `## Answers` section answers a question that *The code round asks the user about a test writer's test* describes, `skills/lets-build/SKILL.md` SHALL tell the build agent to act on the answer as follows:
+When the user answers a question that *The code round asks the user about a test writer's test* describes, in the build agent's own session or in a resumed build's `## Answers` section, `skills/lets-build/SKILL.md` SHALL tell the build agent to act on the answer as follows:
 
-- **The answer ends with `(lets-go accepted the step's recommendation; the user did not decide)`:** change no test and write no test for it, and stop with a `failed` report whose reason names the test or the requirement and says that the user did not decide the question. It SHALL not ask the question again.
+- **The answer, in a resumed build's `## Answers` section, ends with `(lets-go accepted the step's recommendation; the user did not decide)`:** change no test and write no test for it, and stop with a `failed` report whose reason names the test or the requirement, says that the user did not decide the question, and tells the user to remove that question's pair from the build step's answers file in `.workspace/lets-go/` before running `lets-go` again. It SHALL not ask the question again.
 - **Yes, about a disputed test:** make exactly the change the question named, and no other.
 - **An answer that names another change to a disputed test:** make that change instead, and no other.
 - **No, about a disputed test:** keep the test as it is, and change the code until the test passes.
 - **Yes, about an unnamed requirement:** write a failing test for it in Phase 2, as the build agent's own test.
 - **No, about an unnamed requirement:** write no test for it, and record a Deviations Ledger note that the user chose to leave it untested.
 
-The build agent SHALL make each approved change to a test writer's test in a commit of its own, whose message starts `test:`, that changes only that test, helper or fixture, and that records the change as a Deviations Ledger note. The commit SHALL carry no `Lets-Step: test` trailer, so that the `test` record still names the test writer's commit. A no about an unnamed requirement SHALL be recorded the same way, in an empty commit whose message starts `test:`, made with `git commit --allow-empty`.
+The build agent SHALL make each approved change to a test writer's test in a commit of its own, whose message starts `test:`, that changes only that test, helper or fixture, and `tasks.md` when the note goes there, and that records the change as a Deviations Ledger note, placed as *A test change's Deviations Ledger note waits for the first tick* says. The commit SHALL carry no `Lets-Step: test` trailer, so that the `test` record still names the test writer's commit. A no about an unnamed requirement SHALL be recorded the same way, in a commit whose message starts `test:`; when its note goes in the commit's message, the commit changes no file and is made with `git commit --allow-empty`.
+
+A resumed build's `## Answers` section keeps the answers of earlier rounds. The build agent SHALL act on each answer only once: it skips an answer that a commit after the test commit, whose message starts `test:`, already records.
 
 #### Scenario: The user approves the named change
 - **WHEN** a resumed build's answer to the question about `records print the plan key` is `yes`, with no marker
@@ -92,7 +100,7 @@ The build agent SHALL make each approved change to a test writer's test in a com
 
 #### Scenario: An answer lets-go accepted for the user
 - **WHEN** a resumed build's answer to the question about `records print the plan key` ends with `(lets-go accepted the step's recommendation; the user did not decide)`
-- **THEN** the build agent changes no test, makes no commit, and stops with a `failed` report whose reason names `records print the plan key` and says that the user did not decide, not with a `needs-input` report
+- **THEN** the build agent changes no test, makes no commit, and stops with a `failed` report whose reason names `records print the plan key` says that the user did not decide, and tells the user to remove that question's pair from the build step's answers file, not with a `needs-input` report
 
 #### Scenario: The user wants a test for an unnamed requirement
 - **WHEN** a resumed build's answer to the question about *Records print as JSON* is `yes`
@@ -101,6 +109,14 @@ The build agent SHALL make each approved change to a test writer's test in a com
 #### Scenario: The user leaves an unnamed requirement untested
 - **WHEN** a resumed build's answer to the question about *Records print as JSON* is `no`, and no task is ticked yet
 - **THEN** the build agent writes no test for it, and makes an empty commit whose message starts `test:` and holds a `Deviations Ledger:` paragraph that says the user chose to leave *Records print as JSON* untested
+
+#### Scenario: The user leaves an unnamed requirement untested after a tick
+- **WHEN** a resumed build's answer to the question about *Records print as JSON* is `no`, the change's `tasks.md` has a `## Deviations Ledger` heading, and task 2.1 is already ticked
+- **THEN** the build agent writes no test for it, and makes a commit whose message starts `test:` and that changes only `tasks.md`, adding under `## Deviations Ledger` a note that the user chose to leave *Records print as JSON* untested
+
+#### Scenario: An answer an earlier round already acted on
+- **WHEN** a resumed build's `## Answers` section holds an earlier round's `no` about *Records print as JSON*, and a commit after the test commit whose message starts `test:` already records that note
+- **THEN** the build agent makes no second commit for that answer
 
 ### Requirement: A test change's Deviations Ledger note waits for the first tick
 `skills/lets-build/SKILL.md` SHALL tell the build agent where the Deviations Ledger note of a `test:` commit from *The code round acts only on the user's own answer* goes, so that no edit to `tasks.md` comes before the first tick:
