@@ -224,8 +224,8 @@ step. The resumed build writes that task's code again.
 Read this in a `lets-go` step, for each question about a disputed test.
 `lets-go` sends the first dispute of each test back to the test writer,
 in a dispute round, before the user is asked. The test writer settles
-it from the specs alone: it changes the test, keeps it with a reason,
-or finds a gap in the specs. Its outcome comes back in the
+it from the specs and the contracts alone: it changes the test, keeps
+it with a reason, or finds a gap in the specs. Its outcome comes back in the
 `## Answers` section of the resumed build, as
 [Act on the user's answer](#act-on-the-users-answer) says.
 

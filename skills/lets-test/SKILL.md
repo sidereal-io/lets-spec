@@ -197,7 +197,8 @@ disputes one of the test step's tests, and this session is the dispute
 round for that test. The section holds the build agent's question: the
 test and its file, the requirement, the spec scenario, the line of the
 spec it reads, its evidence, and the change it would make. Your job is
-to decide, from the specs alone, whether the test is right.
+to decide, from the specs and the contracts alone, whether the test is
+right.
 
 ### What the round reads
 
