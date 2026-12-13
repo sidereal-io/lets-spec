@@ -19,6 +19,7 @@ https://github.com/sidereal-io/lets-spec/issues/412
 | D8 | When someone runs lets-build by hand, outside `lets-go`, how does the builder ask? | The same question, asked of the user in the builder's own session. Only a `lets-go` step turns the question into a `needs-input` report, through its prompt's *Questions* section. | Evidence: the step prompt's *Questions* section, from `lets go step-prompt` |
 | D9 | The glossary's Test writer entry says the builder never edits its tests. What does it say now? | "It writes tests only, never the code they test. The builder never changes its tests on its own judgment, only as the user's answer to the builder's question says." Committed to `openspec/glossary.md`. | User |
 | D10 | Does a disputed test go back to the test writer before the user? | No. That dispute round is #378. | Evidence: #412 packet, *Scope* |
+| D11 | For a requirement with new or changed behavior that the test commit names in neither `Tested:` nor `No test:`, what happens when the user answers no to writing a test for it? | The builder writes no test for it. It records a Deviations Ledger note, placed as D5 says, that the user chose to leave it untested, and the integration task's coverage check counts the requirement as covered by that note. | Assumption |
 
 ## Changes from the story
 
@@ -26,4 +27,4 @@ https://github.com/sidereal-io/lets-spec/issues/412
 - **Added:** `openspec/glossary.md` (D9) and the `contract-first-builds` spec join the changed paths. The spec's requirement *The code round keeps the test writer's tests* says the builder stops with `failed`, and this change replaces that rule.
 - **Changed from the closed plan (`3d0dcca`, row D9):** a note held before the first tick goes in the `test:` commit's message, not in a `Held deviation` line of tasks.md, because that line would be an edit to tasks.md before the first tick.
 
-Confirmed by user: no
+Confirmed by user: yes
