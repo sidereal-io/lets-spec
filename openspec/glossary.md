@@ -170,6 +170,13 @@ writes tests only, never the code they test. The builder never changes
 its tests on its own judgment, only as the user's answer to the
 builder's question says.
 
+## Dispute round
+
+The one round in which `lets-go` sends a test the builder disputes back
+to the test writer, before the user is asked. The test writer changes
+the test, or keeps it with a reason taken from the specs. A second
+dispute of the same test, or a gap in the specs, goes to the user.
+
 ## Question mode
 
 How `lets-go` handles a step's questions. `ask` puts every question to
