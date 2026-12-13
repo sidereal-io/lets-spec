@@ -26,7 +26,7 @@ The verify commands fold line breaks with `tr`, so wrapped text matches.
 
 ## 3. Integration [depends-on: 2]
 
-- [ ] 3.1 [easy] The project's three checks pass, and every requirement in the change's `contract-first-builds` delta has a test or verify command above: *The code round keeps the test writer's tests* by 1.1 and 1.2; *The code round asks the user about a test writer's test* by 1.1 and 1.2; *The code round acts only on the user's own answer* by 1.3; *A test change's Deviations Ledger note waits for the first tick* by 1.4; *The accepted-answer marker is the same in lets-build and lets-go* by 2.1 and 2.2. The skill-text requirements are checked by the searches and by review. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 3.1 [easy] The project's three checks pass, and every requirement in the change's `contract-first-builds` delta has a test or verify command above: *The code round keeps the test writer's tests* by 1.1 and 1.2; *The code round asks the user about a test writer's test* by 1.1 and 1.2; *The code round acts only on the user's own answer* by 1.3; *A test change's Deviations Ledger note waits for the first tick* by 1.4; *The accepted-answer marker is the same in lets-build and lets-go* by 2.1 and 2.2. The skill-text requirements are checked by the searches and by review. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`) (✓ pnpm test: 1634 tests passed and tsc --noEmit passed; nix flake check: all checks passed; mise run check: 28 passed, 0 failed)
 
 ## Deviations Ledger
 
