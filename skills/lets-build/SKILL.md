@@ -114,10 +114,11 @@ Follow these steps for any prompt that does not say
      apply instruction's rule for fixing a mistake in a Phase 2 test
      applies only to your own tests. When one of their tests fails,
      change the code until it passes.
-   - **A test you think is wrong:** change nothing in it, and ask the
-     user, as
+   - **A test you think is wrong:** change nothing in it, and ask, as
      [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
-     says.
+     says. In a `lets-go` step, the first dispute of a test goes to the
+     test writer, in a dispute round, before the user is asked, as
+     [Mark a first dispute](#mark-a-first-dispute) says.
    - **Ticks:** tick a behavior task only when, after the task's code,
      the test writer's tests for the requirements the task builds pass,
      and your own tests for its other requirements pass too. Match the
@@ -151,9 +152,11 @@ nothing it is about before the answer.
 
 - **A disputed test:** you think a test, helper or fixture of the test
   writer's is wrong. Change nothing in it. The question names the test
-  and its file, the requirement the test checks, the spec scenario you
-  read the test against, and the exact change you would make to the
-  test. Then a bare yes is enough for the resumed build to act on. Say
+  and its file, the requirement the test checks, and the spec scenario
+  you read the test against. It quotes the line of the spec that you
+  read, gives your evidence that the test does not match that line, and
+  names the exact change you would make to the test. Then a bare yes is
+  enough for the resumed build to act on. Say
   what each answer leads to: yes approves that exact change, an answer
   may name another change instead, and no keeps the test while you
   change the code until it passes.
@@ -178,8 +181,10 @@ For example:
 ```text
 The test writer's test `records print the plan key` in
 tests/go/records.test.ts expects the key `planned`. The scenario
-*A plan commit* of the requirement *Records name each step* expects
-`plan`. May I change `planned` to `plan` in that test, and nothing
+*A plan commit* of the requirement *Records name each step* says:
+"THEN the record's key is `plan`". The test asserts
+`assert.equal(record.key, 'planned')`, and no scenario names
+`planned`. May I change `planned` to `plan` in that test, and nothing
 else? Yes approves that change. No keeps the test, and I change the
 code until it passes. You may also name another change.
 ```
@@ -200,9 +205,12 @@ either question mode of `lets-go`.
 How you ask depends on where you run:
 
 - **In a `lets-go` step:** stop with a `needs-input` report that lists
-  every such question, as the prompt's *Questions* section says.
+  every such question, as the prompt's *Questions* section says. Mark a
+  question about a disputed test that has had no dispute round, as
+  [Mark a first dispute](#mark-a-first-dispute) says.
 - **Run alone, outside `lets-go`:** ask the user the same questions in
-  this session, and wait for the answers.
+  this session, and wait for the answers. No dispute round runs outside
+  `lets-go`, so the user answers every disputed test.
 
 Before you stop with a `needs-input` report, discard your uncommitted
 edits for the task you have not finished: restore each file you changed
@@ -210,6 +218,44 @@ with `git restore --staged --worktree -- <path>`, and delete each file
 you added. Then `git status --short` must list no path outside
 `.workspace/`, so that `lets-go` finds a clean tree when it resumes the
 step. The resumed build writes that task's code again.
+
+### Mark a first dispute
+
+Read this in a `lets-go` step, for each question about a disputed test.
+`lets-go` sends the first dispute of each test back to the test writer,
+in a dispute round, before the user is asked. The test writer settles
+it from the specs alone: it changes the test, keeps it with a reason,
+or finds a gap in the specs. Its outcome comes back in the
+`## Answers` section of the resumed build, as
+[Act on the user's answer](#act-on-the-users-answer) says.
+
+1. Look in the prompt's `## Answers` section for a pair about the same
+   test in the same file. The test has had its dispute round when that
+   pair's answer ends with
+   `(the test writer settled this in a dispute round; the user did not decide)`,
+   or its question holds `The test writer found a gap in the specs:`.
+2. **No round yet:** give the question a `dispute` key: a mapping whose
+   `test` is the test's name and whose `file` is the test's file. Give
+   it no recommendation, as for every disputed test.
+3. **The round already ran:** give the question no `dispute` key. Name
+   the round's outcome in it: the commit that changed the test, the test
+   writer's reason for keeping it, or the test writer's note on the gap.
+   That question goes to the user.
+
+Never give a `dispute` key to a question about an unnamed requirement:
+it goes to the user, not to the test writer.
+
+A first dispute in the report:
+
+```yaml
+questions:
+  - question: >-
+      The test writer's test `records print the plan key` in
+      tests/go/records.test.ts expects the key `planned`. ...
+    dispute:
+      test: records print the plan key
+      file: tests/go/records.test.ts
+```
 
 ### Act on the user's answer
 
