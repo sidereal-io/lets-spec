@@ -89,8 +89,14 @@ Follow these steps for any prompt that does not say
    - **Phase 2:** write no test for a requirement that the `Tested:`
      paragraph names. Write failing tests, as the apply instruction
      says, for every other requirement that the pending tasks build,
-     such as one the `No test:` paragraph names. You may add them to
-     the same files as the test writer's tests.
+     such as one the `No test:` paragraph names, and ask nothing about
+     it. You may add them to the same files as the test writer's tests.
+     The one exception is a requirement with new or changed behavior
+     that the test commit names in neither its `Tested:` nor its
+     `No test:` paragraph. Write no test for it yet: ask the user
+     whether to write one, as
+     [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
+     says.
    - **Keep their tests:** never change, delete, skip or weaken a test,
      helper or fixture of the test writer's on your own judgment.
      Change one only as the user's answer to your question says. The
@@ -106,7 +112,12 @@ Follow these steps for any prompt that does not say
      and your own tests for its other requirements pass too. Match the
      task's requirements to the `Tested:` lines by name. The
      integration task's check that every requirement has a test counts
-     the test writer's tests.
+     the test writer's tests. That check, and a behavior task's check
+     of its own requirements' coverage, count as covered a requirement
+     that a Deviations Ledger note says the user chose to leave
+     untested. The note may be under `## Deviations Ledger` in
+     `tasks.md`, or a `- ` line of the `Deviations Ledger:` paragraph
+     of a commit after `<test>` whose message starts `test:`.
 5. Invoke the `openspec-apply-change` skill for the change `<branch>`.
    The schema's apply instruction builds the change with the
    `lets-verify-contracts` skill: every task's contracts first, then
@@ -117,22 +128,31 @@ Follow these steps for any prompt that does not say
 
 ### Ask the user about a test writer's test
 
-Read this when a test step ran and you think a test, helper or fixture
-of the test writer's is wrong. Change nothing in it. Ask the user one
-question for each such test, and make no change to it before the
-answer.
+Read this when a test step ran and you need the user's decision in one
+of two cases. Ask one question for each test or requirement, and change
+nothing it is about before the answer.
 
-Each question names:
+- **A disputed test:** you think a test, helper or fixture of the test
+  writer's is wrong. Change nothing in it. The question names the test
+  and its file, the requirement the test checks, the spec scenario you
+  read the test against, and the exact change you would make to the
+  test. Then a bare yes is enough for the resumed build to act on. Say
+  what each answer leads to: yes approves that exact change, an answer
+  may name another change instead, and no keeps the test while you
+  change the code until it passes.
+- **An unnamed requirement:** a requirement with new or changed
+  behavior that the pending tasks build, and that the test commit names
+  in neither its `Tested:` nor its `No test:` paragraph. Write no test
+  for it. The question names the requirement and its spec scenarios,
+  and asks whether to write a test for it. Say that yes means you write
+  a failing test as your own, and no means you write none and record
+  that the user chose to leave it untested. Ask this before you build,
+  when you first read the test commit.
 
-- the test and its file;
-- the requirement the test checks;
-- the spec scenario you read the test against;
-- the exact change you would make to the test.
+A requirement that the `No test:` paragraph names is no unnamed
+requirement: write your own failing test for it, and ask nothing.
 
-Then a bare yes is enough for the resumed build to act on. Say what
-each answer leads to: yes approves that exact change, an answer may
-name another change instead, and no keeps the test while you change the
-code until it passes. For example:
+For example:
 
 ```text
 The test writer's test `records print the plan key` in
@@ -143,8 +163,17 @@ else? Yes approves that change. No keeps the test, and I change the
 code until it passes. You may also name another change.
 ```
 
+```text
+The requirement *Records print as JSON*, with the scenarios *One
+record* and *No records*, adds behavior that the test commit names in
+neither its Tested: nor its No test: paragraph. Should I write a test
+for it? Yes: I write a failing test as my own. No: I write none, and a
+Deviations Ledger note records that you chose to leave it untested.
+```
+
 Give each question no recommendation. Whether a test writer's test
-changes is the user's decision, and a question with no recommendation
+changes, and whether a requirement goes untested, is the user's
+decision, and a question with no recommendation
 reaches the user at either question mode of `lets-go`.
 
 How you ask depends on where you run:
