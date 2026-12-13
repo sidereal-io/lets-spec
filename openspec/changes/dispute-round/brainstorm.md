@@ -18,10 +18,13 @@ https://github.com/sidereal-io/lets-spec/issues/378
 | D7 | At the `ask` question mode, does the user see the dispute as a question before the round? | No. The round runs as at `auto`, with the same lines. The question mode governs questions to the user, and a dispute goes to the test writer first. The user is asked only on a second dispute or a gap. | Assumption |
 | D8 | What does this replace? | #370's shared decision that a disputed test goes to the user until the dispute round ships, and #412's rule that the code round asks the user about every disputed test in a `lets-go` step. | Evidence: #370 *Shared decisions*; `contract-first-builds` spec, *The code round asks the user about a test writer's test* |
 | D9 | Add *Dispute round* to `openspec/glossary.md`? The definition: the one round in which `lets-go` sends a test the builder disputes back to the test writer, before the user is asked. The test writer changes the test, or keeps it with a reason taken from the specs. A second dispute of the same test, or a gap in the specs, goes to the user. | Yes. Committed to `openspec/glossary.md`. | User |
+| D10 | Plan review, required change 7: add to the end of the glossary's *Question mode* entry, and to its copy in `skills/lets-go/references/terms.md`, the sentence "At either mode, a question in which the builder disputes a test goes to its dispute round first."? Today the entry says `ask` puts every question to the user, which D7 contradicts. | Yes. Committed to `openspec/glossary.md` and `skills/lets-go/references/terms.md` in 0d5de018. | User |
+| D11 | Plan review, required change 7: change the first sentence of the glossary's *Test writer* entry from "The session that runs the test step." to "The session that runs the test step, or a dispute round for one of its tests."? A dispute round runs `lets-test` in a session of its own. | Yes. Committed to `openspec/glossary.md` in 0d5de018. | User |
 
 ## Changes from the story
 
 - **Added:** `openspec/glossary.md` joins the changed paths, for the *Dispute round* entry (D9).
+- **Added:** `skills/lets-go/references/terms.md` joins the changed paths, and `openspec/glossary.md` changes its *Question mode* and *Test writer* entries (D10, D11).
 - **Added:** the `contract-first-builds` spec joins the changed paths. Its requirement *The code round asks the user about a test writer's test* sends every disputed test to the user, and this change sends a first dispute in a `lets-go` step to the test writer instead (D8).
 
 Confirmed by user: yes

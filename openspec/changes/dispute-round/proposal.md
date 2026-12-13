@@ -79,7 +79,10 @@ None.
   help text of both commands.
 - **Contract tests:** the fixed lines and markers that the builder,
   the test writer and `lets-go` share are checked to match.
-- **Docs:** `openspec/glossary.md` already holds *Dispute round* (D9).
+- **Docs:** `openspec/glossary.md` already holds *Dispute round* (D9),
+  and its *Question mode* and *Test writer* entries, with the
+  *Question mode* copy in `skills/lets-go/references/terms.md`, already
+  cover the round (D10, D11).
   The README's test step description gains one sentence on the round.
 - **Stack:** builds on #412 (pull request #423), whose rules this
   change narrows.
