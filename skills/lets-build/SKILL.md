@@ -50,18 +50,26 @@ Follow these steps for any prompt that does not say
    session, as the apply instruction says.
 3. When the record is not `null`, a contracts round ran. The record's
    `commit` is the contracts commit, `<commit>` below, and the contracts
-   it holds are already committed. Run
+   it holds are already committed. When the `test` record in the same
+   output is not `null`, its `commit` is the test commit, `<test>`
+   below. Run
    `git diff --quiet <commit> HEAD -- openspec/changes/<branch>/tasks.md`
    to see whether `tasks.md` changed since that commit:
    - **Exit 0, unchanged:** hand off from the contracts round. Your
      first commit that ticks a task also ticks each shared-contracts
      task whose contracts are committed, with its evidence on the same
      line. When `tasks.md` has a `## Deviations Ledger` heading, that
-     commit also copies each `- ` line of the `Deviations Ledger:`
-     paragraph of the contracts commit's message
-     (`git log -1 --format=%B <commit>`) under that heading. When it has
-     no such heading, as on `lets-minimal`, add none and copy nothing:
-     the notes stay in the contracts commit's message.
+     commit also copies notes under that heading, in this order:
+     1. each `- ` line of the `Deviations Ledger:` paragraph of the
+        contracts commit's message (`git log -1 --format=%B <commit>`);
+     2. when there is a `<test>`, each `- ` line of the
+        `Deviations Ledger:` paragraph of every commit in
+        `git log --reverse --format=%H <test>..HEAD` whose subject
+        starts `test:`, oldest first. These are the notes of
+        [Act on the user's answer](#act-on-the-users-answer).
+
+     When `tasks.md` has no such heading, add none and copy nothing:
+     the notes stay in the commit messages.
    - **Exit 1, changed:** a later commit changed `tasks.md`, such as an
      earlier session's hand-off. Copy no note. Your first commit that
      ticks a task still ticks each shared-contracts task whose contracts
@@ -76,7 +84,7 @@ Follow these steps for any prompt that does not say
    test step ran since the contracts round: go to step 5 and build as
    the apply instruction says. When it is not `null`, a test writer
    has committed failing tests for this change. The record's `commit`
-   is the test commit, `<test>` below. Read its message with
+   is the test commit, `<test>`, as step 3 says. Read its message with
    `git log -1 --format=%B <test>`, and its full diff with
    `git show --format= <test>`. The diff shows each test, helper and
    fixture it adds or changes, even in a file that also holds the
@@ -177,8 +185,8 @@ Deviations Ledger note records that you chose to leave it untested.
 
 Give each question no recommendation. Whether a test writer's test
 changes, and whether a requirement goes untested, is the user's
-decision, and a question with no recommendation
-reaches the user at either question mode of `lets-go`.
+decision, and a question with no recommendation reaches the user at
+either question mode of `lets-go`.
 
 How you ask depends on where you run:
 
@@ -241,12 +249,48 @@ about an unnamed requirement, in a commit of its own:
 - It changes only that test, helper or fixture, and `tasks.md` when the
   note goes there.
 - It records a Deviations Ledger note that names the test or the
-  requirement, the answer, and that the user decided it.
+  requirement, the answer, and that the user decided it. The note goes
+  where [Where a test commit's note goes](#where-a-test-commits-note-goes)
+  says.
 - It carries no `Lets-Step: test` trailer, so that the `test` record
   still names the test writer's commit. Keep the `Co-Authored-By` line,
   as [Rules](#rules) says.
 - For a no about an unnamed requirement whose note goes in the message,
   the commit changes no file: make it with `git commit --allow-empty`.
+
+### Where a test commit's note goes
+
+A `test:` commit from [Act on the user's answer](#act-on-the-users-answer)
+puts its Deviations Ledger note where no edit to `tasks.md` comes
+before the first tick. Before that tick, `lets go records` reads an
+edit to `tasks.md` as a change to the plan, which voids the contracts
+and test records. Use the first case that fits:
+
+1. **`tasks.md` has no `## Deviations Ledger` heading:** put the note
+   in the commit's message, as in case 2. No commit adds the heading or
+   copies the note.
+2. **No task is ticked yet:** the commit changes no line of `tasks.md`.
+   Its message holds the note in a paragraph whose first line is
+   `Deviations Ledger:` and whose other lines each start `- `, before
+   the trailer block. Keep each note to one line, because only the
+   `- ` lines are copied. Your first commit that ticks a task copies it
+   under `## Deviations Ledger`, as step 3 says.
+3. **A task is already ticked:** the commit adds the note under
+   `## Deviations Ledger` in `tasks.md` itself.
+
+A `test:` commit's message before the first tick, with one note:
+
+```text
+test: change the plan key the records test expects
+
+The user approved changing `planned` to `plan` in the test writer's
+test `records print the plan key`.
+
+Deviations Ledger:
+- records print the plan key: the user approved `planned` to `plan`.
+
+Co-Authored-By: claude/claude-opus-5-5
+```
 
 ## The contracts round
 
