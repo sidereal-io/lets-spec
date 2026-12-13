@@ -439,6 +439,14 @@ Every step but shape, and story, takes --blocker, --blocker-branch and
 --blocker-pr, all three or none. With them, the prompt holds a ## Stack
 section.
 
+The test step also takes --dispute-file <path>, for a dispute round: the
+file holds the build agent's question about a test it disputes. A
+relative path is taken from the working directory. The prompt then holds
+a ## Dispute section, after ## Stack, with the file's text in a fenced
+block. lets reads the file and writes none. Another step with
+--dispute-file, a file lets cannot read, or one of only white space is a
+usage error.
+
 Every prompt but story's names the installed plain-language reference,
 which is this file under the repository root:
   ${PLAIN_LANGUAGE}
@@ -649,6 +657,7 @@ go
   .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')
   .option('--blocker-pr <blocker-pr>', 'for a stacked story, the blocker\'s pull request number (every step but shape, and story)')
+  .option('--dispute-file <path>', 'for a dispute round, the file that holds the build agent\'s question about the disputed test (test)')
   .addHelpText('after', GO_STEP_PROMPT_HELP)
   .action(async (options: Record<string, string | boolean | undefined>) => {
     const flags: StepPromptOptions = { for: options.for as string | undefined };

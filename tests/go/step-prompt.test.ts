@@ -550,3 +550,103 @@ describe('the help', () => {
     assert.match(help, /^\s+2\s/m);
   });
 });
+
+describe('a dispute round\'s test prompt', () => {
+  const QUESTION = 'The test `records print the plan key` in tests/go/records.test.ts expects `planned`.\n';
+  /** Writes text to file under the repository, and returns the file's path. */
+  const disputeFile = (repo: DelegateRepo, text: string, file = 'd.md') => {
+    const path = join(repo.cwd, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+    return path;
+  };
+  /** The fenced block in section: its opening fence and the text inside it. */
+  const fenced = (text: string) => {
+    const match = /^(`{3,})\n([\s\S]*?)\n\1$/m.exec(text);
+    assert.ok(match !== null, `a fenced block in ${text}`);
+    return { fence: match[1], body: match[2] };
+  };
+
+  test('the dispute file: its question, unchanged, in a fenced ## Dispute section, with ## What to run unchanged', async (t) => {
+    const repo = promptRepo(t);
+    disputeFile(repo, QUESTION);
+    const prompt = printed(await repo.run([...walk('test', { name: 'lets-go-story', issue: '152' }), '--dispute-file', 'd.md']));
+    assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-test` skill for the change `lets-go-story`, for issue #152, and stop where it stops.');
+    const dispute = section(prompt, '## Dispute');
+    const flat = dispute.replace(/\s+/g, ' ');
+    for (const text of ['build step disputes one of the test step\'s tests', 'dispute round', 'question follows']) assert.ok(flat.includes(text), `${text} in ${dispute}`);
+    assert.equal(`${fenced(dispute).body}\n`, QUESTION);
+    assert.deepEqual(headings(prompt), ['## What to run', '## Dispute', '## Writing', '## Questions', '## The report']);
+  });
+
+  test('the dispute file in a stacked prompt: ## Dispute after ## Stack and before ## Writing', async (t) => {
+    const repo = promptRepo(t);
+    disputeFile(repo, QUESTION);
+    const prompt = printed(await repo.run([...walk('test'), ...stacked('140', 'base-change', '141'), '--dispute-file', 'd.md']));
+    assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Dispute', '## Writing', '## Questions', '## The report']);
+  });
+
+  test('the dispute file quotes a fence: the section\'s fence is longer, and the quoted fence is inside the block', async (t) => {
+    const repo = promptRepo(t);
+    const text = 'The test reads:\n```ts\nassert.equal(key, \'planned\');\n```\n';
+    disputeFile(repo, text);
+    const prompt = printed(await repo.run([...walk('test'), '--dispute-file', 'd.md']));
+    const lines = prompt.split('\n');
+    const start = lines.indexOf('## Dispute');
+    const open = lines.findIndex((line, i) => i > start && /^`{3,}$/.test(line));
+    const fence = lines[open];
+    assert.ok(fence.length >= 4, fence);
+    const close = lines.indexOf(fence, open + 1);
+    assert.equal(`${lines.slice(open + 1, close).join('\n')}\n`, text);
+  });
+
+  test('the dispute file is read from the working directory when its path is relative', async (t) => {
+    const repo = promptRepo(t);
+    disputeFile(repo, QUESTION, 'sub/d.md');
+    mkdirSync(join(repo.cwd, 'sub'), { recursive: true });
+    const prompt = printed(await repo.run([...walk('test'), '--dispute-file', 'd.md'], { cwd: join(repo.cwd, 'sub') }));
+    assert.ok(prompt.includes(QUESTION), prompt);
+  });
+
+  test('the dispute file is absent: a test prompt with no --dispute-file holds no ## Dispute', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('test')));
+    assert.ok(!prompt.includes('## Dispute'), prompt);
+  });
+
+  test('the dispute file for another step exits 2 and names --dispute-file', async (t) => {
+    const repo = promptRepo(t);
+    disputeFile(repo, QUESTION);
+    for (const step of ['build', 'plan', 'build-contracts', 'review-build']) rejected(await repo.run([...walk(step), '--dispute-file', 'd.md']), '--dispute-file');
+  });
+
+  test('the dispute file that is missing exits 2 and names --dispute-file and the path', async (t) => {
+    const repo = promptRepo(t);
+    rejected(await repo.run([...walk('test'), '--dispute-file', 'missing.md']), '--dispute-file', 'missing.md');
+  });
+
+  test('the dispute file of only white space exits 2 and names --dispute-file', async (t) => {
+    const repo = promptRepo(t);
+    disputeFile(repo, '\n');
+    rejected(await repo.run([...walk('test'), '--dispute-file', 'd.md']), '--dispute-file');
+    disputeFile(repo, '  \n\t\n');
+    rejected(await repo.run([...walk('test'), '--dispute-file', 'd.md']), '--dispute-file');
+  });
+
+  test('the dispute file is read and nothing is written', async (t) => {
+    const repo = promptRepo(t);
+    const path = disputeFile(repo, QUESTION, '.workspace/lets-go/lets-go-story-test-dispute.md');
+    const before = git(repo.cwd, 'status', '--porcelain').stdout;
+    printed(await repo.run([...walk('test'), '--dispute-file', '.workspace/lets-go/lets-go-story-test-dispute.md']));
+    assert.equal(git(repo.cwd, 'status', '--porcelain').stdout, before);
+    assert.equal(readFileSync(path, 'utf8'), QUESTION);
+  });
+
+  test('the dispute file is named in lets go step-prompt --help, for the test step', async (t) => {
+    const repo = promptRepo(t);
+    const help = printed(await repo.run(['go', 'step-prompt', '--help']));
+    const entry = help.replace(/\s+/g, ' ').match(/--dispute-file <path> [^(]*\(([^)]*)\)/);
+    assert.ok(entry !== null, help);
+    assert.equal(entry[1], 'test');
+  });
+});

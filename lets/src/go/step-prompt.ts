@@ -3,9 +3,9 @@
 // text is the frame the lets-go skill used to copy by hand, so a slip in a
 // copy can no longer change what a step does. It only prints: it runs no
 // command but git rev-parse, and reads only openspec/config.yaml, for the
-// flow's schema, and whether the plain-language reference exists. No
-// process access here; everything comes through deps.
-import { join } from 'node:path';
+// flow's schema, whether the plain-language reference exists, and the file
+// --dispute-file names. No process access here; everything comes through deps.
+import { join, resolve } from 'node:path';
 import { findRepoRoot } from '../delegate/git.ts';
 import { guarded } from '../delegate/guarded.ts';
 import { INTENTS, type Intent } from '../delegate/intents.ts';
@@ -22,7 +22,7 @@ export const FLOW_CONFIG = join('openspec', 'config.yaml');
 // Every flag but --for, in the order help and errors list them.
 export const STEP_PROMPT_FLAGS = [
   'name', 'issue', 'issue-url', 'branch', 'idea', 'searched', 'parent', 'checkout',
-  'schema', 'route', 'questions', 'blocker', 'blocker-branch', 'blocker-pr',
+  'schema', 'route', 'questions', 'blocker', 'blocker-branch', 'blocker-pr', 'dispute-file',
 ] as const;
 export type StepPromptFlag = (typeof STEP_PROMPT_FLAGS)[number];
 export type StepPromptOptions = { for?: string } & Partial<Record<StepPromptFlag, string | boolean>>;
@@ -45,7 +45,8 @@ export const STEP_FLAGS: Record<StepPromptFor, { required: StepPromptFlag[]; all
   'review-plan': { required: WALK, allowed: [...WALK, ...STACK] },
   'build-contracts': { required: WALK, allowed: [...WALK, ...STACK] },
   build: { required: WALK, allowed: [...WALK, ...STACK] },
-  test: { required: WALK, allowed: [...WALK, ...STACK] },
+  // A dispute round reruns the test step, with the build agent's question.
+  test: { required: WALK, allowed: [...WALK, ...STACK, 'dispute-file'] },
   'review-build': { required: WALK, allowed: [...WALK, ...STACK] },
   story: { required: [...WALK, 'parent', 'checkout'], allowed: [...WALK, 'parent', 'checkout', ...STACK] },
 };
@@ -64,6 +65,7 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     const stack = STACK.every((flag) => options[flag] !== undefined)
       ? stackSection(value('name'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
       : null;
+    const dispute = options['dispute-file'] === undefined ? null : disputeSection(value('dispute-file'), deps);
     const root = await repoRoot(deps);
     let prompt: string;
     if (step === 'story') {
@@ -72,7 +74,7 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     } else {
       // Shape has no change yet, so it names no schema and reads no config.
       const head = step === 'shape' ? shapeHead(value) : walkHead(step, value, flowSchema(root, deps));
-      prompt = stepPrompt(head, stack, plainLanguagePath(root, deps), value('questions'));
+      prompt = stepPrompt(head, [stack, dispute], plainLanguagePath(root, deps), value('questions'));
     }
     deps.stdout(`${prompt}\n`);
     return EXIT.ok;
@@ -146,9 +148,10 @@ function plainLanguagePath(root: string, deps: Pick<Deps, 'io'>): string {
   return path;
 }
 
-function stepPrompt(head: string[], stack: string | null, plainLanguage: string, mode: string): string {
-  const parts = [...head];
-  if (stack !== null) parts.push(stack);
+// extra: the sections between ## What to run and ## Writing, in order, null
+// for one the step does not have.
+function stepPrompt(head: string[], extra: (string | null)[], plainLanguage: string, mode: string): string {
+  const parts = [...head, ...extra.filter((section) => section !== null)];
   parts.push(writing(plainLanguage), questions(mode), REPORT);
   return parts.join('\n\n');
 }
@@ -241,6 +244,26 @@ draft pull request with \`--base ${branch}\`, and put the line
 \`Stacked on #${pr}; merge that first.\` on its own line after
 the work item reference in its description. If the pull request exists with
 another base, fix it with \`gh pr edit ${name} --base ${branch}\`.`;
+}
+
+// ## Dispute: the build agent's question about a test it disputes, read
+// from path, a relative path being taken from the working directory as
+// lets delegate step run takes --answers-file. The question quotes code, so
+// its fence is longer than any run of backticks in it.
+function disputeSection(path: string, { cwd, io }: Pick<Deps, 'cwd' | 'io'>): string {
+  const text = io.readFile(resolve(cwd, path));
+  if (text === null) throw new UsageError(`cannot read --dispute-file ${path}.`);
+  if (text.trim() === '') throw new UsageError(`--dispute-file ${path} holds only white space: give the build agent's question.`);
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  const body = text.endsWith('\n') ? text : `${text}\n`;
+  return `## Dispute
+
+The build step disputes one of the test step's tests, and this session
+is the dispute round for that test. The build agent's question follows.
+
+${fence}
+${body}${fence}`;
 }
 
 function writing(plainLanguage: string): string {
