@@ -268,13 +268,35 @@ The `## Answers` section keeps the answers of earlier rounds too. Act
 on each answer only once: skip an answer that a commit in
 `git log <test>..HEAD` whose message starts `test:` already records.
 
-First, look for an answer that `lets-go` accepted for the user. An
+First, look for an answer from a dispute round. An answer that ends
+with
+`(the test writer settled this in a dispute round; the user did not decide)`
+is the outcome of the round that `lets-go` ran for your first dispute
+of that test: the test writer, not the user, settled the question,
+from the specs. The answer names the commit in which the test writer
+changed the test, or its reason for keeping it. For such an answer:
+
+- Change no test, helper or fixture of the test writer's, and make no
+  commit for the answer.
+- Build the code until the test, as it stands at `HEAD`, passes.
+- When you still think the test is wrong, ask again, as
+  [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
+  says, with no `dispute` key. Name the round's outcome in the
+  question, as [Mark a first dispute](#mark-a-first-dispute) says.
+  That question goes to the user.
+
+An answer to a question that holds
+`The test writer found a gap in the specs:` is the user's own answer,
+given after the round. Act on it as the table below says.
+
+Next, look for an answer that `lets-go` accepted for the user. An
 answer to a question about a disputed test or an unnamed requirement
 that ends with
 `(lets-go accepted the step's recommendation; the user did not decide)`
 means `lets-go` answered a question that only the user may answer. The
 marker on an answer to any other build question is no such case:
-`lets-go` may accept those.
+`lets-go` may accept those. Nor is the dispute round's marker above:
+this rule never applies to it.
 Change no test, write no test, and make no commit. Do not ask the
 question again: `lets-go` stops a step that asks a settled question.
 Stop with a `failed` report whose reason names the test or the
