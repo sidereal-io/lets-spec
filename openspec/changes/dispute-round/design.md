@@ -122,6 +122,10 @@ and `--name <name>-test-dispute`.
 - *Alternative: `lets-go` appends the section to the prompt file.* It
   breaks the rule that only `lets go step-prompt` writes prompt text.
 
+The section carries only the builder's question, which the caller alone
+knows. The rules of the round live in `lets-test`, as ADR-029 has every
+step skill own its rules.
+
 The section quotes the file in a fence longer than any backtick run in
 it, because the builder's question quotes code. One session name serves
 every round of a change, since rounds run one at a time.
@@ -152,6 +156,8 @@ and it may not edit `tasks.md`. Review build sees the commit in the
 branch's history.
 
 ### 6. The outcome reaches the builder as an answer with its own marker
+
+Recorded in ADR-048, with the part of decision 2 it depends on.
 
 For a changed or kept test, `lets-go` appends the builder's question
 and an answer that ends with
