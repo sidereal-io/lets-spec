@@ -66,7 +66,9 @@ Follow these steps for any prompt that does not say
         `Deviations Ledger:` paragraph of every commit in
         `git log --reverse --format=%H <test>..HEAD` whose subject
         starts `test:`, oldest first. These are the notes of
-        [Act on the user's answer](#act-on-the-users-answer).
+        [Act on the user's answer](#act-on-the-users-answer). Run
+        this command when you make the ticking commit, not now, so
+        that it finds the `test:` commits that step 4 makes too.
 
      When `tasks.md` has no such heading, add none and copy nothing:
      the notes stay in the commit messages.
