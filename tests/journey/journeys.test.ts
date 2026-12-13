@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { itemList, issue, issueState, json, LOOKUP_ONE, REPO } from '../backlog/github.ts';
+import { itemRead, waveRead, selectFields, PROJECT, itemList, issue, issueState, json, LOOKUP_ONE, REPO } from '../backlog/github.ts';
 import { type DelegateRepo, delegateRepo, PROMPT } from '../delegate/repo.ts';
 import { agyWrite, assertClockDate, authorSection, claudeWrite, cleanUpStep, codexWrite, ending, stepRun, stepStart, untilGone } from '../delegate/steps.ts';
 import { agy, claude, codex, type LetsResult, sharedState, type StandInReply, type StandInRow, standIn, tempDir } from '../support/lets.ts';
@@ -21,17 +21,12 @@ const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
 const url = (n: number) => `https://github.com/${REPO}/issues/${n}`;
 const title = (n: number) => `story-${n} — outcome`;
 
-// A story on the Project, Todo, as gh project item-list prints it.
+// A story on the Project, Todo, with the four selected fields.
 const story = (n: number, priority: string) => ({
   id: `PVTI_${n}`, title: title(n), kind: 'Story', priority, size: 'S', status: 'Todo',
   content: { type: 'Issue', number: n, title: title(n), url: url(n), repository: REPO, body: '' },
 });
 
-// The exact call lets backlog item makes, so the row never answers the
-// other issue view calls on the same issue.
-const itemView = (n: number) => ['issue', 'view', String(n), '--json', 'number,title,body,url,state,assignees,parent,blockedBy,subIssues'];
-
-// gh issue view's JSON for an open issue with no assignee, parent or blocker.
 const viewed = (n: number, extra: Record<string, unknown> = {}) => ({
   number: n, title: title(n), body: `body of ${n}`, url: url(n), state: 'OPEN', assignees: [], parent: null, blockedBy: [], subIssues: [], ...extra,
 });
@@ -42,17 +37,13 @@ const STORY_GH: StandInRow[] = [
   ...LOOKUP_ONE,
   itemList([story(149, 'Must'), story(150, 'Should')]),
   { args: ['issue', 'list', '--search', 'is:open no:assignee -is:blocked'], prefix: true, ...json([149, 150].map((n) => ({ number: n, createdAt: new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString() }))) },
-  { args: itemView(149), ...json(viewed(149)) },
+  itemRead(149, viewed(149), [{ project: PROJECT, ...selectFields(story(149, 'Must')) }]),
   issue({ number: 149 }),
 ];
 
-// gh issue view's JSON for a story whose Relevant code names path, as
-// lets backlog waves reads it.
-const waveStory = (n: number, path: string, blockedBy: number[] = []): StandInRow => ({
-  args: ['issue', 'view', String(n)], prefix: true, ...json(viewed(n, {
-    body: `## Context\n\n- **Relevant code**: \`${path}\` (*a section*)\n`,
-    blockedBy: blockedBy.map((b) => ({ number: b, title: title(b), state: 'OPEN', url: url(b), repository: { nameWithOwner: REPO } })),
-  })),
+const waveStory = (n: number, path: string, blockedBy: number[] = []) => viewed(n, {
+  body: `## Context\n\n- **Relevant code**: \`${path}\` (*a section*)\n`,
+  blockedBy: { nodes: blockedBy.map((b) => ({ number: b, state: 'OPEN', url: url(b) })) },
 });
 
 // The stand-in gh of the epic-wave journey: epic 52, whose open stories
@@ -60,13 +51,14 @@ const waveStory = (n: number, path: string, blockedBy: number[] = []): StandInRo
 // 53, so the first wave is 53 and 54.
 const EPIC_GH: StandInRow[] = [
   ...LOOKUP_ONE,
-  itemList([{ ...story(52, 'Must'), kind: 'Epic' }]),
-  { args: itemView(52), ...json(viewed(52, {
+  itemRead(52, viewed(52, {
     subIssues: { nodes: [53, 54, 55].map((n) => ({ number: n, title: title(n), state: 'OPEN', url: url(n) })), totalCount: 3 },
-  })) },
-  waveStory(53, 'lets/src/one.ts'),
-  waveStory(54, 'lets/src/two.ts'),
-  waveStory(55, 'lets/src/three.ts', [53]),
+  }), [{ project: PROJECT, ...selectFields({ ...story(52, 'Must'), kind: 'Epic' }) }]),
+  waveRead([
+    waveStory(53, 'lets/src/one.ts'),
+    waveStory(54, 'lets/src/two.ts'),
+    waveStory(55, 'lets/src/three.ts', [53]),
+  ]),
 ];
 
 // A final message whose step report is done, with evidence naming what.
