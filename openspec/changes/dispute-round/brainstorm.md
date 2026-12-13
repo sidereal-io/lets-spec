@@ -24,4 +24,4 @@ https://github.com/sidereal-io/lets-spec/issues/378
 - **Added:** `openspec/glossary.md` joins the changed paths, for the *Dispute round* entry (D9).
 - **Added:** the `contract-first-builds` spec joins the changed paths. Its requirement *The code round asks the user about a test writer's test* sends every disputed test to the user, and this change sends a first dispute in a `lets-go` step to the test writer instead (D8).
 
-Confirmed by user: no
+Confirmed by user: yes
