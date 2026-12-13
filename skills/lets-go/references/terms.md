@@ -64,7 +64,8 @@ step that ran in a subagent.
 How `lets-go` handles a step's questions. `ask` puts every question to
 the user, with the step's recommendation as the suggested answer. `auto`
 answers each question that has a recommendation, tells the user what it
-chose, and asks the user the rest.
+chose, and asks the user the rest. At either mode, a question in which
+the builder disputes a test goes to its dispute round first.
 
 ## Checkout at the default branch
 

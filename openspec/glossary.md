@@ -164,10 +164,11 @@ verify, which review build runs before it archives a change.
 
 ## Test writer
 
-The session that runs the test step. Its model is picked by the test
-step's guidance, `delegate.test.guidance`, like any other step's. It
-writes tests only, never the code they test. The builder never changes
-its tests on its own judgment, only as the user's answer to the
+The session that runs the test step, or a dispute round for one of
+its tests. Its model is picked by the test step's guidance,
+`delegate.test.guidance`, like any other step's. It writes tests only,
+never the code they test. The builder never changes its tests on its
+own judgment, only as the user's answer to the
 builder's question says.
 
 ## Dispute round
@@ -182,7 +183,8 @@ dispute of the same test, or a gap in the specs, goes to the user.
 How `lets-go` handles a step's questions. `ask` puts every question to
 the user, with the step's recommendation as the suggested answer. `auto`
 answers each question that has a recommendation, tells the user what it
-chose, and asks the user the rest.
+chose, and asks the user the rest. At either mode, a question in which
+the builder disputes a test goes to its dispute round first.
 
 ## Empty epic
 
