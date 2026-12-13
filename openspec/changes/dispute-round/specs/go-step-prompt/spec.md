@@ -142,6 +142,21 @@
 - **WHEN** the user runs `lets go step-prompt --help`
 - **THEN** the output names `shape`, `plan`, `review-plan`, `build-contracts`, `build`, `test`, `review-build`, `story` and `contracts round`, each of `--name`, `--issue`, `--issue-url`, `--branch`, `--idea`, `--searched`, `--parent`, `--checkout`, `--schema`, `--route`, `--questions`, `--blocker`, `--blocker-branch`, `--blocker-pr` and `--dispute-file`, and the exit codes `0` and `2`
 
+### Requirement: lets go step-prompt only prints
+`lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, whether the plain-language reference exists, and the file that `--dispute-file` names. It SHALL read neither the backlog nor the `lets` config.
+
+#### Scenario: Nothing is written
+- **WHEN** the user runs `lets go step-prompt --for plan` with the required flags in a repository
+- **THEN** `git status --porcelain` prints the same before and after the run, and no file appears under `.workspace/`
+
+#### Scenario: No outside program
+- **WHEN** stand-ins for `gh`, `openspec` and every resolver's CLI are first on `PATH`, and the user runs `lets go step-prompt --for shape --idea "x" --branch main --questions ask`
+- **THEN** no stand-in is called
+
+#### Scenario: A dispute round's prompt writes nothing
+- **WHEN** the user runs `lets go step-prompt --for test --dispute-file .workspace/lets-go/lets-go-story-test-dispute.md` with the required flags in a repository
+- **THEN** `git status --porcelain` prints the same before and after the run, and the dispute file is unchanged
+
 ## ADDED Requirements
 
 ### Requirement: A dispute round's test prompt holds a Dispute section
