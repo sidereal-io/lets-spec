@@ -130,9 +130,11 @@ For every intent but review-plan and review-build, the session may write
 files, and ends its final message with a step report: a fenced block
 tagged step-report, holding YAML. outcome is done, with evidence, a list of
 lines; needs-input, with questions, each with question, an optional
-recommendation and an optional ask: true, which marks a question to put to
-the user whatever the question mode; or failed, with reason. lets keeps
-"ask":true on the question it prints, and drops ask: false.
+recommendation, an optional ask: true, which marks a question to put to
+the user whatever the question mode, and an optional dispute, a mapping
+with test and file, the name and file of a test the build agent disputes;
+or failed, with reason. lets keeps "ask":true on the question it prints,
+and drops ask: false. It keeps a dispute with only its test and file.
 
 stdout: the report as one JSON line, outcome first. lets adds date to a
 done report. A final message with no valid report is a failed report whose

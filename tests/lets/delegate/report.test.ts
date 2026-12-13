@@ -31,6 +31,37 @@ test('a question marked ask: false has no mark', () => {
   assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Which schema?' }] });
 });
 
+test('a disputed test: a question keeps its dispute\'s test and file', () => {
+  const text = ending('outcome: needs-input\nquestions:\n  - question: Is the test right?\n    dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n');
+  assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Is the test right?', dispute: { test: 'records print the plan key', file: 'tests/go/records.test.ts' } }] });
+});
+
+test('a disputed test: a dispute keeps only its test and file', () => {
+  const text = ending('outcome: needs-input\nquestions:\n  - question: Is the test right?\n    dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n      line: 12\n');
+  assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Is the test right?', dispute: { test: 'records print the plan key', file: 'tests/go/records.test.ts' } }] });
+});
+
+test('a disputed test: a null dispute is none', () => {
+  const text = ending('outcome: needs-input\nquestions:\n  - question: Which schema?\n    dispute: null\n');
+  assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Which schema?' }] });
+});
+
+const BAD_DISPUTES: [string, string][] = [
+  ['that is not a mapping', 'dispute: true'],
+  ['with no file', 'dispute:\n      test: records print the plan key'],
+  ['with no test', 'dispute:\n      file: tests/go/records.test.ts'],
+  ['with a blank file', 'dispute:\n      test: records print the plan key\n      file: "  "'],
+  ['with a test that is not text', 'dispute:\n      test: 42\n      file: tests/go/records.test.ts'],
+];
+
+for (const [name, yaml] of BAD_DISPUTES) {
+  test(`a disputed test ${name} is a failed report that names questions[0].dispute`, () => {
+    const report = readReport(ending(`outcome: needs-input\nquestions:\n  - question: Which?\n    ${yaml}\n`));
+    assert.equal(report.outcome, 'failed');
+    assert.match((report as { reason: string }).reason, /questions\[0\]\.dispute/);
+  });
+}
+
 test('a needs-input report keeps its questions in order', () => {
   const text = ending('outcome: needs-input\nquestions:\n  - question: First?\n  - question: Second?\n    recommendation: yes\n');
   assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'First?' }, { question: 'Second?', recommendation: 'yes' }] });

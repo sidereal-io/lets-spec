@@ -183,6 +183,19 @@ describe('step run', () => {
     assert.deepEqual(reportOf(result), { outcome: 'needs-input', questions: [{ question: 'Which schema?', ask: true }, { question: 'Split it?', recommendation: 'no' }] });
   });
 
+  test('a disputed test keeps its dispute in the printed line, with only its test and file', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const text = ending('outcome: needs-input\nquestions:\n  - question: Is the test right?\n    dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n      line: 12\n  - question: Write a test for it?\n    dispute: null\n');
+    claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: text }] });
+    const result = await repo.run(stepRun());
+    assert.equal(result.code, 0, result.output);
+    assert.ok(result.stdout.includes('"dispute":{"test":"records print the plan key","file":"tests/go/records.test.ts"}'), result.stdout);
+    assert.deepEqual(reportOf(result), { outcome: 'needs-input', questions: [
+      { question: 'Is the test right?', dispute: { test: 'records print the plan key', file: 'tests/go/records.test.ts' } },
+      { question: 'Write a test for it?' },
+    ] });
+  });
+
   test('a failed report from the session is printed at exit 0, as given', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: FAILED }] });
@@ -542,6 +555,13 @@ describe('step run', () => {
     assert.equal(reportOf(await repo.run(stepRun())).outcome, 'done');
     const files = readdirSync(repo.cwd, { recursive: true, encoding: 'utf8' }).filter((path) => !path.startsWith('.git/'));
     assert.deepEqual(files.filter((path) => path.endsWith('.exit.json') || path.endsWith('e.json')), [], files.join(', '));
+  });
+
+  test('a disputed test\'s keys are in step run --help: dispute, test and file', async (t) => {
+    const repo = delegateRepo(t);
+    const result = await repo.run(['delegate', 'step', 'run', '--help']);
+    assert.equal(result.code, 0, result.output);
+    for (const key of ['dispute', 'test', 'file']) assert.match(result.stdout, new RegExp(`\\b${key}\\b`), key);
   });
 
   test('step run --help names --answers-file, and not --exit-file', async (t) => {
