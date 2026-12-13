@@ -7,12 +7,12 @@
 
 ## Review Summary
 
-ADR review completed for this change. Of the design's nine decisions,
+ADR review completed for this change. Of the design's ten decisions,
 one passes the test: decision 6, with the part of decision 2 it depends
 on. Moving the round's state into `lets-go` would look like a harmless
 tidy-up, and would add state that ADR-017 rules out. The others can be
 read back from code and specs, or are cheap to change: the `dispute`
-field's shape, the reuse of `--for test`, the outcome lines, the report
+field's shape, the reuse of `--for test`, the outcome lines, the terms `lets-go` carries, the report
 file rewrite and the failure rule.
 
 ## In-Force ADRs Reviewed

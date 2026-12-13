@@ -1,3 +1,24 @@
+## MODIFIED Requirements
+
+### Requirement: lets-go carries the glossary's entries for its own terms
+`skills/lets-go/references/terms.md` SHALL hold the entries of `openspec/glossary.md` for *Part*, *Procedure*, *Step*, *Build round*, *Step report*, *Test writer*, *Dispute round*, *Question mode*, *Packet* and *Checkout at the default branch*. Each entry SHALL be a `##` heading with the term, as in the glossary, and its text SHALL be the glossary entry's text, word for word. The file SHALL hold no other entry. An installed skill cannot link `openspec/glossary.md`: in a project that installs `lets-go`, that path is the project's own glossary. So this file is how the definitions travel with the skill. The Node terms check, `tests/contracts/terms.test.ts`, SHALL fail when an entry's text differs from the glossary's, or when the glossary has no entry for a term that `terms.md` holds, and SHALL name the term. It SHALL read the terms from the `##` headings of `terms.md`, not from a list typed into the test. An entry missing from `terms.md` that `lets-go` links fails the Node link check instead.
+
+#### Scenario: The copy matches the glossary
+- **WHEN** the Node terms check reads `skills/lets-go/references/terms.md` and `openspec/glossary.md`
+- **THEN** each of the ten terms has a `##` heading in both files, the text under each heading is the same once whitespace is collapsed, and the check passes
+
+#### Scenario: The glossary changes and the copy does not
+- **WHEN** a small glossary written for the test has a *Procedure* entry that says `run by a part`, and a small `terms.md` says `run by a part or another procedure`
+- **THEN** the check fails, and its output names `Procedure`
+
+#### Scenario: A term missing from the glossary
+- **WHEN** a small `terms.md` written for the test has a `## Packet` entry, and the small glossary beside it has no `## Packet` heading
+- **THEN** the check fails, and its output names `terms.md` and `Packet`
+
+#### Scenario: A term missing from the copy
+- **WHEN** an edit takes the `## Step report` entry out of `terms.md`, and `SKILL.md` still links `references/terms.md#step-report`
+- **THEN** the Node link check fails, and its output names `SKILL.md` and the link
+
 ## ADDED Requirements
 
 ### Requirement: lets-go runs a dispute round for a disputed test
@@ -88,6 +109,6 @@ A story run's child SHALL run each dispute round of its code round itself, as *l
 - `--dispute-file`
 - `<name>-test-dispute`
 
-#### Scenario: A line goes missing
-- **WHEN** an edit removes `Failed dispute round: <reason>` from `skills/lets-go/SKILL.md` and from every file in `skills/lets-go/references/`
-- **THEN** `pnpm test` fails, and the failure names `Failed dispute round: <reason>`
+#### Scenario: The dispute round's fixed lines
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds every string this requirement lists

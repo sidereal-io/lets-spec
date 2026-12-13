@@ -56,10 +56,14 @@ What this design has to fit:
     `dispute` checks, with its fakes;
   - `tests/contracts/` for the strings two skills must share: the
     dispute marker and the gap line in `lets-go` and `lets-build`, the
-    three outcome line starts in `lets-go` and `lets-test`, and the
-    fixed lines `lets-go` prints. These follow the pattern of the
-    existing accepted-answer marker test and the fixed-lines test in
-    `tests/contracts/skills.test.ts`.
+    three outcome line starts in `lets-go` and `lets-test`. These follow
+    the pattern of the existing accepted-answer marker test in
+    `tests/contracts/skills.test.ts`;
+  - `tests/contracts/terms.test.ts`, which checks the two glossary
+    entries that `lets-go` now carries in `references/terms.md`.
+
+The fixed lines `lets-go` prints are checked as the existing ones are:
+by searches in the tasks' verify commands, and by review.
 
 The skills' prose has no runtime seam of its own. The contract tests
 check the strings that tie the skills together; review checks the rest.
@@ -187,7 +191,13 @@ The build has not finished, so running `lets-go` again resumes the
 build. That build disputes the test again, with no round on record, so
 the round runs again. No new retry rule is needed.
 
-### 9. Lines `lets-go` prints
+### 9. `lets-go` uses the terms *Test writer* and *Dispute round*
+
+Its lines and markers name the test writer and the dispute round, so
+`references/terms.md` carries both glossary entries, word for word.
+An installed `lets-go` cannot link the project's glossary.
+
+### 10. Lines `lets-go` prints
 
 `lets-go` prints the lines D6 names, with the fixed text that the
 `lets-go` spec lists. At `ask` it prints the same lines and asks nothing

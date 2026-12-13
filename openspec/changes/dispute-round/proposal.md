@@ -62,7 +62,8 @@ None.
 - `lets-go`: `lets-go` runs the dispute round for each question that
   carries `dispute`, prints its lines, and resumes the build. A story
   run's child runs the round itself and passes up only what goes to the
-  user.
+  user. `references/terms.md` carries the glossary's *Test writer* and
+  *Dispute round* entries, which the new lines use.
 - `delegate-step`: a `needs-input` report's question may hold a
   `dispute` mapping with the test's name and file.
 - `go-step-prompt`: `--for test` takes `--dispute-file <path>`, and the
