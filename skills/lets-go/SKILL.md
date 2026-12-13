@@ -158,12 +158,13 @@ reads as it always has.
 | `<route line>` | The line [Route](#route) says, such as `Route: lets-minimal, because #<i> is a Chore.` | [Route](#route). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<title>` | The title of the issue the line names | The command or report line that names the issue |
 | `<date>` | The date on a printed line | [The step lines](#the-step-lines), for each kind of line |
-| `<sha>` | A commit's short hash, or the commit a review names | `lets go records <name>`, from the row's record's `commit`, in [Walk the step table](#walk-the-step-table), or the review plan report |
+| `<sha>` | A commit's short hash, or the commit a review names | `lets go records <name>`, from the row's record's `commit`, in [Walk the step table](#walk-the-step-table), the review plan report, or a dispute round's `test changed: commit <sha>` line |
 | `<verdict>` | A plan review's verdict | `lets go records <name>`, from the `review-plan` record's `verdict`, in [Walk the step table](#walk-the-step-table), or the review plan report |
 | `<test>` | The name of a test that the build agent disputes | [Run a dispute round](#run-a-dispute-round), from the `test` of the question's `dispute` |
 | `<file>` | The file of that test | [Run a dispute round](#run-a-dispute-round), from the `file` of the question's `dispute` |
 | `<question>` | The build agent's question about that test, word for word | [Run a dispute round](#run-a-dispute-round), from the question's `question` |
-| `<reason>` | Why a step failed, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` report fails its check. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
+| `<note>` | The test writer's note on a gap in the specs | [Run a dispute round](#run-a-dispute-round), from the round's `gap in the specs: <note>` line |
+| `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
 | `<first>` | The first model of the ranked options | [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run), when it ranks the options |
 | `<second>` | The second model of the ranked options | [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run), when it ranks the options |
 | `<kebab-name>` | The part of an issue title before ` — `, in `lets-shape`'s template | The issue's title |
@@ -1736,4 +1737,64 @@ The build step's session is `<name>-build`, so its report is
      > .workspace/lets-go/<name>-test-dispute-report.json 2> .workspace/lets-go/<name>-test-dispute-meta.txt
    ```
 
-Then act on the round's outcome.
+### Act on the round's outcome
+
+1. Run `lets go records <name>`, and act on it as the
+   [walk](#walk-the-step-table) does before its first row: its three
+   stops come first.
+2. Compare the `commit` of its `test` record with the one in the latest
+   output of `lets go records <name>` from before the round. When they
+   differ, the round failed with the reason
+   `the dispute round moved the test record`: its commit carries a
+   `Lets-Step: test` trailer, and a new run would read it as the test
+   step's commit. Fail the round as action 4 says, and in the stop also
+   name the commit that the `test` record now names, and say to take
+   that commit off the branch before running `lets-go` again.
+3. Read `.workspace/lets-go/<name>-test-dispute-report.json`. When its
+   `outcome` is `done`, act on its first evidence line:
+   - **`test changed: commit <sha>`:** print
+     `Dispute round: the test writer changed <test> in commit <sha>.`
+     Append to the build's answers file the pair of `<question>` and
+     `The test writer changed the test in commit <sha>. (the test writer settled this in a dispute round; the user did not decide)`.
+   - **`test kept: <reason>`:** print
+     `Dispute round: the test writer kept <test>: <reason>`
+     Append to the build's answers file the pair of `<question>` and
+     `The test writer kept the test: <reason> (the test writer settled this in a dispute round; the user did not decide)`.
+   - **`gap in the specs: <note>`:** print
+     `Dispute round: the specs leave a gap for <test>; the question goes to the user.`
+     In `.workspace/lets-go/<name>-build-report.json`, replace that
+     question with one whose text is `<question>`, a blank line, and
+     `The test writer found a gap in the specs: <note>`, with no
+     `recommendation` and no `dispute`. That question goes to the user,
+     at either question mode, and you write the user's answer with no
+     marker. The gap line tells the build agent that the test has had
+     its round.
+
+   Append the pairs as [Relay the questions](#relay-the-questions)
+   does: a YAML list that keeps the pairs of earlier rounds, each value
+   quoted.
+4. The round failed when its report is `failed` or `needs-input`, or is
+   `done` with a first evidence line that starts with none of the three
+   above. Print `Failed dispute round: <reason>`, with the report's
+   `reason`, or, for a `done` report, the reason
+   `the dispute round named no outcome`. Then stop as
+   [Read the report](#read-the-report) stops on a `failed` report from
+   the build step: name the build step and the branch `<name>`, say
+   that running `lets-go` again on the branch carries on from the first
+   unfinished step, and print the pull request's URL when there is
+   one. Run no other dispute round and no build step.
+
+### After the rounds
+
+When every question of the report held a `dispute` key, and each
+round ended with a changed or a kept test, every question is settled.
+Run the build step again, as action 7 of
+[Relay the questions](#relay-the-questions) says, with
+`--answers-file .workspace/lets-go/<name>-build-answers.yaml`.
+
+Otherwise, some questions remain: each question with no `dispute` key,
+and each question that a gap replaced. Read them again from
+`.workspace/lets-go/<name>-build-report.json`, in its order. Relay them
+as action 5 of [Relay the questions](#relay-the-questions) says, append
+their pairs as its action 6 says, and run the build step again as its
+action 7 says.
