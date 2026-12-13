@@ -118,6 +118,10 @@ Follow these steps for any prompt that does not say
      untested. The note may be under `## Deviations Ledger` in
      `tasks.md`, or a `- ` line of the `Deviations Ledger:` paragraph
      of a commit after `<test>` whose message starts `test:`.
+
+   When the prompt ends with a `## Answers` section, act on its answers
+   before you build, as
+   [Act on the user's answer](#act-on-the-users-answer) says.
 5. Invoke the `openspec-apply-change` skill for the change `<branch>`.
    The schema's apply instruction builds the change with the
    `lets-verify-contracts` skill: every task's contracts first, then
@@ -189,6 +193,60 @@ with `git restore --staged --worktree -- <path>`, and delete each file
 you added. Then `git status --short` must list no path outside
 `.workspace/`, so that `lets-go` finds a clean tree when it resumes the
 step. The resumed build writes that task's code again.
+
+### Act on the user's answer
+
+Read this when the user has answered a question from
+[Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test):
+in this session, or in the `## Answers` section at the end of a resumed
+build's prompt. Go through every answer before you build further.
+
+The `## Answers` section keeps the answers of earlier rounds too. Act
+on each answer only once: skip an answer that a commit in
+`git log <test>..HEAD` whose message starts `test:` already records.
+
+First, look for an answer that `lets-go` accepted for the user. An
+answer in `## Answers` that ends with
+`(lets-go accepted the step's recommendation; the user did not decide)`
+means `lets-go` answered a question that only the user may answer.
+Change no test, write no test, and make no commit. Do not ask the
+question again: `lets-go` stops a step that asks a settled question.
+Stop with a `failed` report whose reason names the test or the
+requirement, says that the user did not decide the question, and tells
+the user to remove that question's pair from the build step's answers
+file in `.workspace/lets-go/` before running `lets-go` again. For
+example:
+
+```text
+The answer about the test writer's test `records print the plan key`
+was accepted by lets-go, not given by the user, so I changed no test.
+Remove that question's pair from the build step's answers file in
+.workspace/lets-go/, then run lets-go again.
+```
+
+Otherwise, act on each answer as the table says:
+
+| The question is about | The answer | Do |
+|---|---|---|
+| a disputed test | yes | Make exactly the change the question named, and no other. |
+| a disputed test | names another change | Make that change instead, and no other. |
+| a disputed test | no | Keep the test as it is. Change the code until it passes. |
+| an unnamed requirement | yes | Write a failing test for it in Phase 2, as your own test. |
+| an unnamed requirement | no | Write no test for it. Record a Deviations Ledger note that the user chose to leave it untested. |
+
+Make each approved change to a test writer's test, and record each no
+about an unnamed requirement, in a commit of its own:
+
+- Its message starts `test:`.
+- It changes only that test, helper or fixture, and `tasks.md` when the
+  note goes there.
+- It records a Deviations Ledger note that names the test or the
+  requirement, the answer, and that the user decided it.
+- It carries no `Lets-Step: test` trailer, so that the `test` record
+  still names the test writer's commit. Keep the `Co-Authored-By` line,
+  as [Rules](#rules) says.
+- For a no about an unnamed requirement whose note goes in the message,
+  the commit changes no file: make it with `git commit --allow-empty`.
 
 ## The contracts round
 
