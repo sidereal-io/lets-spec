@@ -1782,7 +1782,7 @@ and report never overwrite the build step's or the test step's.
 4. The round failed when its report is `failed` or `needs-input`, or is
    `done` with a first evidence line that starts with none of the three
    above. Print `Failed dispute round: <reason>`, with the report's
-   `reason`, or, for a `done` report, the reason
+   `reason`, or, for a `needs-input` or `done` report, the reason
    `the dispute round named no outcome`. Then stop as
    [Read the report](#read-the-report) stops on a `failed` report from
    the build step: name the build step and the branch `<name>`, say
