@@ -191,6 +191,11 @@ The build has not finished, so running `lets-go` again resumes the
 build. That build disputes the test again, with no round on record, so
 the round runs again. No new retry rule is needed.
 
+One failure is the exception: a round whose commit carries
+`Lets-Step: test` moves the `test` record, and a new run would read
+that commit as the test step's. So that stop names the commit and says
+to take it off the branch before running `lets-go` again.
+
 ### 9. `lets-go` uses the terms *Test writer* and *Dispute round*
 
 Its lines and markers name the test writer and the dispute round, so

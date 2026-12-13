@@ -50,7 +50,7 @@ From the code round's sixth `needs-input` report in a run, `lets-go` SHALL run n
 - **THEN** `lets-go` runs no dispute round, and asks the user that question
 
 ### Requirement: lets-go acts on a dispute round's outcome
-Before it acts on a dispute round's report, `lets-go` SHALL run `lets go records <name>` and apply the walk's three stops. The `test` record's `commit` SHALL be the one it was before the round. When it is not, the round failed, with the reason `the dispute round moved the test record`.
+Before it acts on a dispute round's report, `lets-go` SHALL run `lets go records <name>` and apply the walk's three stops. The `test` record's `commit` SHALL be the one it was before the round. When it is not, the round failed, with the reason `the dispute round moved the test record`. For that reason, the stop SHALL also name the commit that the `test` record now names, and say that this commit must be taken off the branch before `lets-go` runs again: a new run would read it as the test step's commit.
 
 When the round's report is `done` and its first evidence line starts with one of these, `lets-go` SHALL act as follows, where `<question>` is the build agent's question and the build's answers file is `.workspace/lets-go/<name>-build-answers.yaml`:
 
@@ -76,14 +76,14 @@ When the round's report is `failed` or `needs-input`, or is `done` with a first 
 
 #### Scenario: The round moves the test record
 - **WHEN** the dispute round's commit carries a `Lets-Step: test` trailer, so that `lets go records lets-go-story` names it as the `test` record
-- **THEN** `lets-go` prints `Failed dispute round: the dispute round moved the test record`, and runs no build step
+- **THEN** `lets-go` prints `Failed dispute round: the dispute round moved the test record`, names the round's commit, says to take that commit off the branch before running `lets-go` again, and runs no build step
 
 #### Scenario: A round with no outcome
 - **WHEN** the dispute round ends with a `done` report whose first evidence line is `commit 4d5e6f7`
 - **THEN** `lets-go` prints a `Failed dispute round:` line that says the dispute round named no outcome, names the build step and the branch, and stops
 
 ### Requirement: A story run's child runs the dispute round itself
-A story run's child SHALL run each dispute round of its code round itself, as *lets-go runs a dispute round for a disputed test* and *lets-go acts on a dispute round's outcome* say, before it passes any question up. It SHALL pass up only the questions that remain after the rounds, including a question that a gap replaced, as *A story run's child passes its steps' questions up* says. When no question remains, it SHALL run the build step again itself, and pass nothing up. The epic run SHALL never see a question that holds a `dispute` field. From the step's sixth round, the child SHALL run no dispute round, and SHALL pass up each question with `ask: true`, as that requirement says.
+A story run's child SHALL run each dispute round of its code round itself, as *lets-go runs a dispute round for a disputed test* and *lets-go acts on a dispute round's outcome* say, before it passes any question up. It SHALL pass up only the questions that remain after the rounds, including a question that a gap replaced, as *A story run's child passes its steps' questions up* says. When no question remains, it SHALL run the build step again itself, and pass nothing up. The epic run SHALL never see a question that holds a `dispute` field. The child SHALL count the round, as that requirement says, for every `needs-input` report of its code round, before it runs any dispute round, so that a report that the rounds settle alone still counts. From the step's sixth round, the child SHALL run no dispute round, and SHALL pass up each question with `ask: true` and with no `dispute`, as that requirement says. When a dispute round fails, the child SHALL end with a `failed` report whose reason is `failed at dispute round: ` followed by the round's reason.
 
 #### Scenario: A child settles a dispute
 - **WHEN** a story run's child's code round reports `needs-input` with one question that holds a `dispute` field, and the dispute round ends with `test kept: the scenario names the planned key.`
@@ -94,7 +94,7 @@ A story run's child SHALL run each dispute round of its code round itself, as *l
 - **THEN** the child ends with a `needs-input` report whose question is the build agent's question followed by `The test writer found a gap in the specs: the requirement names no key.`, with no `recommendation` and no `dispute`
 
 ### Requirement: The prose holds the dispute round's fixed lines
-`skills/lets-go/SKILL.md`, or a file in `skills/lets-go/references/`, SHALL hold each of these strings, exactly as written. A string may wrap across lines.
+`skills/lets-go/SKILL.md`, or a file in `skills/lets-go/references/`, SHALL hold each of these strings, exactly as written. A string may wrap across lines. The five strings that `lets-build` or `lets-test` share, `(the test writer settled this in a dispute round; the user did not decide)`, `The test writer found a gap in the specs:`, `test changed: commit `, `test kept: ` and `gap in the specs: `, SHALL be in `skills/lets-go/SKILL.md` itself, where the Node test of the shared strings reads them.
 
 - `Dispute round: the build step disputes <test> in <file>; sending it to the test writer.`
 - `Dispute round: the test writer changed <test> in commit <sha>.`
