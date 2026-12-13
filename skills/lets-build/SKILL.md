@@ -128,8 +128,10 @@ Follow these steps for any prompt that does not say
      of a commit after `<test>` whose message starts `test:`.
 
    When the prompt ends with a `## Answers` section, act on its answers
-   before you build, as
-   [Act on the user's answer](#act-on-the-users-answer) says.
+   to questions about a test writer's test before you build, as
+   [Act on the user's answer](#act-on-the-users-answer) says. Answers to
+   the build's other questions, such as an unexpected blocker, follow
+   the apply instruction, not that section.
 5. Invoke the `openspec-apply-change` skill for the change `<branch>`.
    The schema's apply instruction builds the change with the
    `lets-verify-contracts` skill: every task's contracts first, then
@@ -214,9 +216,12 @@ on each answer only once: skip an answer that a commit in
 `git log <test>..HEAD` whose message starts `test:` already records.
 
 First, look for an answer that `lets-go` accepted for the user. An
-answer in `## Answers` that ends with
+answer to a question about a disputed test or an unnamed requirement
+that ends with
 `(lets-go accepted the step's recommendation; the user did not decide)`
-means `lets-go` answered a question that only the user may answer.
+means `lets-go` answered a question that only the user may answer. The
+marker on an answer to any other build question is no such case:
+`lets-go` may accept those.
 Change no test, write no test, and make no commit. Do not ask the
 question again: `lets-go` stops a step that asks a settled question.
 Stop with a `failed` report whose reason names the test or the
