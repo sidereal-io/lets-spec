@@ -152,7 +152,7 @@ reads as it always has.
 | `<word>` | The one word left of the request, before `lets backlog key` says whether it names an issue | [Read the request](#read-the-request) |
 | `<step>` | One step or the contracts round, as `--name`, file names and the *Step* column name it: `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. A review step's own session and the contracts round run with `<for>`, not `<step>` | [The step table](#the-step-table), at the row the walk runs, or `shape` in [Run the shape step](#run-the-shape-step) |
 | `<for>` | The `--for` value that starts a step's own session: `<step>` for shape, plan, test and build, `plan` for review plan, and `build` for build contracts and for review build | [The change's name](#the-changes-name) |
-| `<session>` | A step's session label: `<name>`, a hyphen and `<step>` for plan, review plan, build contracts, test, build and review build, or `<shape-name>-shape` for shape | [The change's name](#the-changes-name) |
+| `<session>` | A step's session label: `<name>`, a hyphen and `<step>` for plan, review plan, build contracts, test, build and review build, `<shape-name>-shape` for shape, or `<name>-test-dispute` for a dispute round | [The change's name](#the-changes-name), or [Start the round](#start-the-round) for a dispute round |
 | `<mode>` | The question mode, `ask` or `auto` | [Set the question mode](#set-the-question-mode), or [Run the shape step](#run-the-shape-step), before shape. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<schema>` | The change's schema | [Enter the branch](#enter-the-branch). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<route line>` | The line [Route](#route) says, such as `Route: lets-minimal, because #<i> is a Chore.` | [Route](#route). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
@@ -1699,6 +1699,12 @@ The build step's session is `<name>-build`, so its report is
 `.workspace/lets-go/<name>-build-answers.yaml`.
 
 ### Start the round
+
+The round's session is `<name>-test-dispute`: wherever
+[Run a step](#run-a-step) or the
+[subagent step](references/subagent.md#run-a-step-in-a-subagent) names
+`<session>`, use `<name>-test-dispute`, so the round's prompt, message
+and report never overwrite the build step's or the test step's.
 
 1. Write `<question>` to `.workspace/lets-go/<name>-test-dispute.md`,
    with your file writing tool, not with a shell command: quotes and
