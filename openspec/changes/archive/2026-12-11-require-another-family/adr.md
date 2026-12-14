@@ -35,4 +35,4 @@ quiet fallback (D5) and the two intents (D6) are small and visible in
 
 ## New Durable ADRs Created
 
-- [ADR-047: Step instructions lists another family's models first for the test step and the build step](../../../docs/decisions/ADR-047-step-instructions-lists-another-family-first.md)
+- [ADR-050: Step instructions lists another family's models first for the test step and the build step](../../../docs/decisions/ADR-050-step-instructions-lists-another-family-first.md)

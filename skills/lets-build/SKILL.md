@@ -47,7 +47,11 @@ Follow these steps for any prompt that does not say
 2. Read the `build-contracts` record in its output. When the record is
    `null`, the branch holds no contracts round of this change: skip
    step 3 and go to step 4. A test step can still have run, as for a
-   bug whose fix changes no spec.
+   bug whose fix changes no spec. When the `test` record is not `null`,
+   `tasks.md` has a `## Deviations Ledger` heading and no task is ticked
+   yet, your first commit that ticks a task still copies the notes of
+   the `test:` commits after the test commit under that heading, as
+   item 2 of step 3's list says.
 3. When the record is not `null`, a contracts round ran. The record's
    `commit` is the contracts commit, `<commit>` below, and the contracts
    it holds are already committed. When the `test` record in the same
@@ -115,8 +119,8 @@ Follow these steps for any prompt that does not say
      that the pending tasks build, such as one that a `No test:` line
      names with another reason, and ask nothing about it. You may add
      them to the same files as the test writer's tests.
-     The one exception is a requirement with new or changed behavior
-     that the test commit names in neither its `Tested:` nor its
+     The one exception is a requirement with new, changed or removed
+     behavior that the test commit names in neither its `Tested:` nor its
      `No test:` paragraph. Write no test for it yet: ask the user
      whether to write one, as
      [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
@@ -128,10 +132,11 @@ Follow these steps for any prompt that does not say
      apply instruction's rule for fixing a mistake in a Phase 2 test
      applies only to your own tests. When one of their tests fails,
      change the code until it passes.
-   - **A test you think is wrong:** change nothing in it, and ask the
-     user, as
+   - **A test you think is wrong:** change nothing in it, and ask, as
      [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
-     says.
+     says. In a `lets-go` step, the first dispute of a test goes to the
+     test writer, in a dispute round, before the user is asked, as
+     [Mark a first dispute](#mark-a-first-dispute) says.
    - **Ticks:** match the task's requirements to the `Tested:` lines by
      name.
      - A task that builds a requirement the `Tested:` paragraph names:
@@ -177,14 +182,16 @@ nothing it is about before the answer.
 
 - **A disputed test:** you think a test, helper or fixture of the test
   writer's is wrong. Change nothing in it. The question names the test
-  and its file, the requirement the test checks, the spec scenario you
-  read the test against, and the exact change you would make to the
-  test. Then a bare yes is enough for the resumed build to act on. Say
+  and its file, the requirement the test checks, and the spec scenario
+  you read the test against. It quotes the line of the spec that you
+  read, gives your evidence that the test does not match that line, and
+  names the exact change you would make to the test. Then a bare yes is
+  enough for the resumed build to act on. Say
   what each answer leads to: yes approves that exact change, an answer
   may name another change instead, and no keeps the test while you
   change the code until it passes.
-- **An unnamed requirement:** a requirement with new or changed
-  behavior that the pending tasks build, and that the test commit names
+- **An unnamed requirement:** a requirement with new, changed or
+  removed behavior that the pending tasks build, and that the test commit names
   in neither its `Tested:` nor its `No test:` paragraph. Write no test
   for it. The question names the requirement and its spec scenarios,
   and asks whether to write a test for it. Say that yes means you write
@@ -205,8 +212,10 @@ For example:
 ```text
 The test writer's test `records print the plan key` in
 tests/go/records.test.ts expects the key `planned`. The scenario
-*A plan commit* of the requirement *Records name each step* expects
-`plan`. May I change `planned` to `plan` in that test, and nothing
+*A plan commit* of the requirement *Records name each step* says:
+"THEN the record's key is `plan`". The test asserts
+`assert.equal(record.key, 'planned')`, and no scenario names
+`planned`. May I change `planned` to `plan` in that test, and nothing
 else? Yes approves that change. No keeps the test, and I change the
 code until it passes. You may also name another change.
 ```
@@ -227,9 +236,12 @@ either question mode of `lets-go`.
 How you ask depends on where you run:
 
 - **In a `lets-go` step:** stop with a `needs-input` report that lists
-  every such question, as the prompt's *Questions* section says.
+  every such question, as the prompt's *Questions* section says. Mark a
+  question about a disputed test that has had no dispute round, as
+  [Mark a first dispute](#mark-a-first-dispute) says.
 - **Run alone, outside `lets-go`:** ask the user the same questions in
-  this session, and wait for the answers.
+  this session, and wait for the answers. No dispute round runs outside
+  `lets-go`, so the user answers every disputed test.
 
 Before you stop with a `needs-input` report, discard your uncommitted
 edits for the task you have not finished: restore each file you changed
@@ -237,6 +249,44 @@ with `git restore --staged --worktree -- <path>`, and delete each file
 you added. Then `git status --short` must list no path outside
 `.workspace/`, so that `lets-go` finds a clean tree when it resumes the
 step. The resumed build writes that task's code again.
+
+### Mark a first dispute
+
+Read this in a `lets-go` step, for each question about a disputed test.
+`lets-go` sends the first dispute of each test back to the test writer,
+in a dispute round, before the user is asked. The test writer settles
+it from the specs and the contracts alone: it changes the test, keeps
+it with a reason, or finds a gap in the specs. Its outcome comes back in the
+`## Answers` section of the resumed build, as
+[Act on the user's answer](#act-on-the-users-answer) says.
+
+1. Look in the prompt's `## Answers` section for a pair about the same
+   test in the same file. The test has had its dispute round when that
+   pair's answer ends with
+   `(the test writer settled this in a dispute round; the user did not decide)`,
+   or its question holds `The test writer found a gap in the specs:`.
+2. **No round yet:** give the question a `dispute` key: a mapping whose
+   `test` is the test's name and whose `file` is the test's file. Give
+   it no recommendation, as for every disputed test.
+3. **The round already ran:** give the question no `dispute` key. Name
+   the round's outcome in it: the commit that changed the test, the test
+   writer's reason for keeping it, or the test writer's note on the gap.
+   That question goes to the user.
+
+Never give a `dispute` key to a question about an unnamed requirement:
+it goes to the user, not to the test writer.
+
+A first dispute in the report:
+
+```yaml
+questions:
+  - question: >-
+      The test writer's test `records print the plan key` in
+      tests/go/records.test.ts expects the key `planned`. ...
+    dispute:
+      test: records print the plan key
+      file: tests/go/records.test.ts
+```
 
 ### Act on the user's answer
 
@@ -249,13 +299,35 @@ The `## Answers` section keeps the answers of earlier rounds too. Act
 on each answer only once: skip an answer that a commit in
 `git log <test>..HEAD` whose message starts `test:` already records.
 
-First, look for an answer that `lets-go` accepted for the user. An
+First, look for an answer from a dispute round. An answer that ends
+with
+`(the test writer settled this in a dispute round; the user did not decide)`
+is the outcome of the round that `lets-go` ran for your first dispute
+of that test: the test writer, not the user, settled the question,
+from the specs. The answer names the commit in which the test writer
+changed the test, or its reason for keeping it. For such an answer:
+
+- Change no test, helper or fixture of the test writer's, and make no
+  commit for the answer.
+- Build the code until the test, as it stands at `HEAD`, passes.
+- When you still think the test is wrong, ask again, as
+  [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
+  says, with no `dispute` key. Name the round's outcome in the
+  question, as [Mark a first dispute](#mark-a-first-dispute) says.
+  That question goes to the user.
+
+An answer to a question that holds
+`The test writer found a gap in the specs:` is the user's own answer,
+given after the round. Act on it as the table below says.
+
+Next, look for an answer that `lets-go` accepted for the user. An
 answer to a question about a disputed test or an unnamed requirement
 that ends with
 `(lets-go accepted the step's recommendation; the user did not decide)`
 means `lets-go` answered a question that only the user may answer. The
 marker on an answer to any other build question is no such case:
-`lets-go` may accept those.
+`lets-go` may accept those. Nor is the dispute round's marker above:
+this rule never applies to it.
 Change no test, write no test, and make no commit. Do not ask the
 question again: `lets-go` stops a step that asks a settled question.
 Stop with a `failed` report whose reason names the test or the

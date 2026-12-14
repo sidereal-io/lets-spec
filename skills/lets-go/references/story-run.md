@@ -87,14 +87,43 @@ asks the user. Take these actions in place of
 
    The count is the step's rounds in this story run, this one included.
    The epic run cleared the file before the story's first child
-   session, and leaves it alone between rounds.
-3. End the session with a `needs-input` report that holds the step's
+   session, and leaves it alone between rounds. Count every
+   `needs-input` report of the code round too, before any dispute
+   round, so that a report that the dispute rounds settle alone still
+   counts.
+3. For the code round, the build step, while the count is 5 or less:
+   when a question holds a `dispute` key, run its dispute round in this
+   session, before you pass anything up. Run each one as
+   [Run a dispute round](../SKILL.md#run-a-dispute-round) says, in the
+   report's order. The epic run never sees a `dispute` key. Then:
+   - **A round failed:** print its `Failed dispute round:` line, pass no
+     question up, and end the session with a `failed` report whose
+     reason is `failed at dispute round: ` followed by the round's
+     reason. For `the dispute round moved the test record`, add the
+     commit that the `test` record now names, and say to take it off
+     the branch before running `lets-go` again.
+   - **No question remains:** every question held a `dispute` key, and
+     each round ended with a changed or a kept test. Pass nothing up.
+     Run the build step again yourself, as
+     [Run a step](../SKILL.md#run-a-step) says, with the same prompt
+     file and `--answers-file .workspace/lets-go/<session>-answers.yaml`,
+     and [read its report](../SKILL.md#read-the-report), which says
+     whether the walk goes on.
+   - **Questions remain:** read them again from
+     `.workspace/lets-go/<session>-report.json`: each question with no
+     `dispute` key, and each question that a gap replaced. Pass only
+     those up, as action 4 says.
+
+   From the code round's sixth round, when the count is 6 or more, run
+   no dispute round: pass up every question, as action 4 says.
+4. End the session with a `needs-input` report that holds the step's
    questions, in the step's order, each with the step's
    `recommendation` when it has one. Copy each question and
    recommendation word for word: the answers come back keyed by the
-   question's exact text. From the step's sixth round, when the count
-   is 6 or more, give each question `ask: true` too, so that the epic
-   run asks the user, whatever `<mode>` is:
+   question's exact text. Give no question a `dispute` key. From the
+   step's sixth round, when the count is 6 or more, give each question
+   `ask: true` too, so that the epic run asks the user, whatever
+   `<mode>` is:
 
    ```step-report
    outcome: needs-input

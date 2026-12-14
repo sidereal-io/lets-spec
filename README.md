@@ -568,7 +568,10 @@ the bug before the fix, from the issue's **Expected**, **Actual** and
 **How to reproduce** lines. It runs even when the fix changes no spec,
 and so has no contracts round. The code round then fixes the bug until
 that test passes. A chore gets no reproduction. The test step runs only
-while no task is ticked. A
+while no task is ticked. When the code round disputes one of those
+tests, `lets-go` sends it back to the test writer once, in a dispute
+round, and asks you only after a second dispute of that test or a gap
+in the specs. A
 step never asks you anything in its own session. It
 reports its questions, and `lets-go` handles them in one of two
 question modes:

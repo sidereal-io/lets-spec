@@ -1,14 +1,14 @@
 ---
-id: adr-048
+id: adr-049
 date: 2026-12-10
 status: accepted
-title: "ADR-048: Without a contracts commit, the test record counts since the plan last changed"
+title: "ADR-049: Without a contracts commit, the test record counts since the plan last changed"
 description: Architecture decision record (ADR) for how lets go records finds the test step's commit on a change with no contracts commit, such as a bug whose fix changes no spec, by the contracts round's own rule
 ---
 
 <!-- Plain language: Help a future maintainer find the decision, understand its constraints and apply its consequences. Explain necessary technical terms. Keep the required fields and headings. -->
 
-# ADR-048: Without a contracts commit, the test record counts since the plan last changed
+# ADR-049: Without a contracts commit, the test record counts since the plan last changed
 
 > Supersedes part of [ADR-046](ADR-046-the-test-step-records-itself-after-the-contracts-commit.md): its sentence "When the contracts record is `null`, the test record is `null` too." With a contracts commit, its rule still holds: the test record is the newest `Lets-Step: test` commit after the contracts commit.
 

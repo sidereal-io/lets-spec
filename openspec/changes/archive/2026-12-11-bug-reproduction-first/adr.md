@@ -43,5 +43,5 @@ ADR-029.
 
 ## New Durable ADRs Created
 
-- [ADR-047: A change records its issue's Kind in its .openspec.yaml](../../../docs/decisions/ADR-047-a-change-records-its-issues-kind-in-openspec-yaml.md)
-- [ADR-048: Without a contracts commit, the test record counts since the plan last changed](../../../docs/decisions/ADR-048-without-a-contracts-commit-the-test-record-counts-since-the-plan-changed.md)
+- [ADR-048: A change records its issue's Kind in its .openspec.yaml](../../../docs/decisions/ADR-048-a-change-records-its-issues-kind-in-openspec-yaml.md)
+- [ADR-049: Without a contracts commit, the test record counts since the plan last changed](../../../docs/decisions/ADR-049-without-a-contracts-commit-the-test-record-counts-since-the-plan-changed.md)

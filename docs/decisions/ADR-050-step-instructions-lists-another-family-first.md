@@ -1,14 +1,14 @@
 ---
-id: adr-047
+id: adr-050
 date: 2026-12-10
 status: accepted
-title: "ADR-047: Step instructions lists another family's models first for the test step and the build step"
+title: "ADR-050: Step instructions lists another family's models first for the test step and the build step"
 description: Architecture decision record (ADR) for keeping the test writer and the builder in different model families through the order of the options lets delegate step instructions prints, not through a setting or a skill rule
 ---
 
 <!-- Plain language: Help a future maintainer find the decision, understand its constraints and apply its consequences. Explain necessary technical terms. Keep the required fields and headings. -->
 
-# ADR-047: Step instructions lists another family's models first for the test step and the build step
+# ADR-050: Step instructions lists another family's models first for the test step and the build step
 
 > Builds on [ADR-006](ADR-006-the-caller-chooses-the-model.md): a resolver lists the models it can run, and the caller ranks them and chooses. This record keeps the caller's choice, and has `lets` hand it the options in a family order for two intents.
 

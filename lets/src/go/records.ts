@@ -20,7 +20,7 @@ export const CONTRACTS_TRAILER_VALUE = 'build-contracts';
 export const TEST_TRAILER_VALUE = 'test';
 
 // The line of a change's .openspec.yaml that records its issue's Kind, which
-// the plan step writes (ADR-047). Only BUG_KIND changes a rule: a change
+// the plan step writes (ADR-048). Only BUG_KIND changes a rule: a change
 // recorded as a bug needs a test step, whatever its delta specs hold.
 export const ISSUE_KIND_KEY = 'issue_kind';
 export const BUG_KIND = 'Bug';
@@ -212,7 +212,7 @@ async function changesPlan(git: Run, name: string, oid: string): Promise<boolean
 // when a later commit changes the plan. The tree ties the commit to this
 // change, since the trailer names none. oid is the commit's full hash. The
 // build-contracts record (ADR-045) comes from it, and so does the test record
-// when there is no contracts commit (ADR-048).
+// when there is no contracts commit (ADR-049).
 async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
   const kept = await trailerCommits(git, value, ['HEAD']);
   if (kept.length === 0) return null;
@@ -243,7 +243,7 @@ async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
 // line of history. A later plan change already voids the build-contracts
 // record, so it needs no check of its own here. With no contracts commit, as
 // for a bug that needs no contracts round, the newest test commit since the
-// plan last changed, as for the build-contracts record (ADR-048). oid is the
+// plan last changed, as for the build-contracts record (ADR-049). oid is the
 // commit's full hash.
 async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, contracts: string | null, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
   if (contracts === null) return sincePlanRecord(io, root, git, name, TEST_TRAILER_VALUE, ticked);
@@ -297,7 +297,7 @@ async function changesRequirements(git: Run, name: string): Promise<boolean> {
 // Whether HEAD's tree records the change as a bug: its .openspec.yaml holds
 // the line issue_kind: Bug once trailing spaces and tabs are removed. Read
 // from HEAD, line by line and not as YAML, as the delta specs are, so an
-// uncommitted edit does not change a step's answer (ADR-047).
+// uncommitted edit does not change a step's answer (ADR-048).
 async function recordedBug(git: Run, name: string, own: boolean): Promise<boolean> {
   if (!own) return false;
   const line = `${ISSUE_KIND_KEY}: ${BUG_KIND}`;

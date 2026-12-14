@@ -131,9 +131,11 @@ For every intent but review-plan and review-build, the session may write
 files, and ends its final message with a step report: a fenced block
 tagged step-report, holding YAML. outcome is done, with evidence, a list of
 lines; needs-input, with questions, each with question, an optional
-recommendation and an optional ask: true, which marks a question to put to
-the user whatever the question mode; or failed, with reason. lets keeps
-"ask":true on the question it prints, and drops ask: false.
+recommendation, an optional ask: true, which marks a question to put to
+the user whatever the question mode, and an optional dispute, a mapping
+with test and file, the name and file of a test the build agent disputes;
+or failed, with reason. lets keeps "ask":true on the question it prints,
+and drops ask: false. It keeps a dispute with only its test and file.
 
 stdout: the report as one JSON line, outcome first. lets adds date to a
 done report. A final message with no valid report is a failed report whose
@@ -494,6 +496,14 @@ Every step but shape, and story, takes --blocker, --blocker-branch and
 --blocker-pr, all three or none. With them, the prompt holds a ## Stack
 section.
 
+The test step also takes --dispute-file <path>, for a dispute round: the
+file holds the build agent's question about a test it disputes. A
+relative path is taken from the working directory. The prompt then holds
+a ## Dispute section, after ## Stack, with the file's text in a fenced
+block. lets reads the file and writes none. Another step with
+--dispute-file, a file lets cannot read, or one of only white space is a
+usage error.
+
 Every prompt but story's names the installed plain-language reference,
 which is this file under the repository root:
   ${PLAIN_LANGUAGE}
@@ -715,6 +725,7 @@ go
   .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')
   .option('--blocker-pr <blocker-pr>', 'for a stacked story, the blocker\'s pull request number (every step but shape, and story)')
+  .option('--dispute-file <path>', 'for a dispute round, the file that holds the build agent\'s question about the disputed test (test)')
   .addHelpText('after', GO_STEP_PROMPT_HELP)
   .action(async (options: Record<string, string | boolean | undefined>) => {
     const flags: StepPromptOptions = { for: options.for as string | undefined };

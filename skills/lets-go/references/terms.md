@@ -59,12 +59,30 @@ step's questions, each with a recommendation when the step has one; or
 line, and so does `lets delegate step read`, from the final message of a
 step that ran in a subagent.
 
+## Test writer
+
+The session that runs the test step, or a dispute round for one of
+its tests. Its model is picked by the test step's guidance,
+`delegate.test.guidance`. Where the guidance leaves a choice, a model
+from a family other than the builder's comes first. It writes tests
+only, never the code they test. The builder never changes its tests on
+its own judgment, only as the user's answer to the
+builder's question says.
+
+## Dispute round
+
+The one round in which `lets-go` sends a test the builder disputes back
+to the test writer, before the user is asked. The test writer changes
+the test, or keeps it with a reason taken from the specs. A second
+dispute of the same test, or a gap in the specs, goes to the user.
+
 ## Question mode
 
 How `lets-go` handles a step's questions. `ask` puts every question to
 the user, with the step's recommendation as the suggested answer. `auto`
 answers each question that has a recommendation, tells the user what it
-chose, and asks the user the rest.
+chose, and asks the user the rest. At either mode, a question in which
+the builder disputes a test goes to its dispute round first.
 
 ## Checkout at the default branch
 

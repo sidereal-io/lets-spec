@@ -6,7 +6,7 @@ Says what `lets go step-prompt` prints: the prompt for one step of a `lets-go` r
 ## Requirements
 
 ### Requirement: lets go step-prompt prints a walk step's prompt
-`lets go step-prompt --for <step>`, where `<step>` is `plan`, `review-plan`, `build-contracts`, `build`, `test` or `review-build`, SHALL take `--name <name>`, `--issue <i>`, `--issue-url <issue-url>`, `--schema <schema>`, `--route <route line>` and `--questions <mode>`, each required. `--schema` is the change's schema. It SHALL print the step's prompt on stdout and exit 0. The prompt's first line SHALL be `You run one step of a lets-go run: <step>, for the change <name>.` Its second line SHALL be `Issue: #<i>, <issue-url>. Branch: <name>. Change schema: <schema>. Flow schema: <flow schema>. <route line>`, where `<flow schema>` is the flow's schema, as *The step prompt names the flow's schema* says. Its third line SHALL be ``Key: `<i>` ``: the item's key as `--issue` gives it, alone in a code span, with no `#` in front, so the step can run `lets backlog` commands with it. Its sections SHALL follow in this order: `## What to run`, then `## Stack` when the story is stacked, then `## Writing`, `## Questions` and `## The report`. `## What to run` SHALL hold one sentence. For `build-contracts`, the build step's contracts round, it SHALL be ``Invoke the `lets-build` skill for the change `<name>`, for issue #<i>, in its contracts round, and stop where it stops.`` For every other step it SHALL be ``Invoke the `<skill>` skill for the change `<name>`, for issue #<i>, and stop where it stops.``, where `<skill>` is `lets-plan` for plan, `lets-review-plan` for review plan, `lets-build` for build, `lets-test` for the test step and `lets-review-build` for review build. Only the `build-contracts` prompt SHALL hold the words `contracts round`. `build-contracts` is a value of `lets go step-prompt` only: `lets-go` starts the round's session with `lets delegate step run --for build`. The prompt SHALL name no other skill, and no section of a skill.
+`lets go step-prompt --for <step>`, where `<step>` is `plan`, `review-plan`, `build-contracts`, `build`, `test` or `review-build`, SHALL take `--name <name>`, `--issue <i>`, `--issue-url <issue-url>`, `--schema <schema>`, `--route <route line>` and `--questions <mode>`, each required. `--schema` is the change's schema. It SHALL print the step's prompt on stdout and exit 0. The prompt's first line SHALL be `You run one step of a lets-go run: <step>, for the change <name>.` Its second line SHALL be `Issue: #<i>, <issue-url>. Branch: <name>. Change schema: <schema>. Flow schema: <flow schema>. <route line>`, where `<flow schema>` is the flow's schema, as *The step prompt names the flow's schema* says. Its third line SHALL be ``Key: `<i>` ``: the item's key as `--issue` gives it, alone in a code span, with no `#` in front, so the step can run `lets backlog` commands with it. Its sections SHALL follow in this order: `## What to run`, then `## Stack` when the story is stacked, then `## Dispute` when `--dispute-file` is given, then `## Writing`, `## Questions` and `## The report`. `## What to run` SHALL hold one sentence. For `build-contracts`, the build step's contracts round, it SHALL be ``Invoke the `lets-build` skill for the change `<name>`, for issue #<i>, in its contracts round, and stop where it stops.`` For every other step it SHALL be ``Invoke the `<skill>` skill for the change `<name>`, for issue #<i>, and stop where it stops.``, where `<skill>` is `lets-plan` for plan, `lets-review-plan` for review plan, `lets-build` for build, `lets-test` for the test step and `lets-review-build` for review build. Only the `build-contracts` prompt SHALL hold the words `contracts round`. `build-contracts` is a value of `lets go step-prompt` only: `lets-go` starts the round's session with `lets delegate step run --for build`. The prompt SHALL name no other skill, and no section of a skill.
 
 #### Scenario: The plan prompt
 - **WHEN** the user runs `lets go step-prompt --for plan --name lets-go-chore --issue 149 --issue-url https://github.com/o/r/issues/149 --schema lets-minimal --route "Route: lets-minimal, because #149 is a Chore." --questions auto`, in a repository whose `openspec/config.yaml` says `schema: lets-standard`
@@ -51,6 +51,10 @@ Says what `lets go step-prompt` prints: the prompt for one step of a `lets-go` r
 #### Scenario: A stacked build contracts prompt
 - **WHEN** the user runs `lets go step-prompt --for build-contracts` with the required flags and `--blocker 140 --blocker-branch base-change --blocker-pr 141`
 - **THEN** it exits 0, and the `##` headings of stdout are, in order, `## What to run`, `## Stack`, `## Writing`, `## Questions` and `## The report`
+
+#### Scenario: A stacked dispute round's prompt
+- **WHEN** the user runs `lets go step-prompt --for test` with the required flags, `--blocker 140 --blocker-branch base-change --blocker-pr 141` and `--dispute-file d.md`
+- **THEN** it exits 0, and the `##` headings of stdout are, in order, `## What to run`, `## Stack`, `## Dispute`, `## Writing`, `## Questions` and `## The report`
 
 ### Requirement: lets go step-prompt prints the shape prompt for an issue or an idea
 `lets go step-prompt --for shape` SHALL take `--branch <default>` and `--questions <mode>`, each required, and exactly one of `--issue <i>`, with `--issue-url <issue-url>`, or `--idea <idea>`. Its sections SHALL be those of a walk step's prompt, without `## Stack`. Its prompt names no schema and no route line.
@@ -174,6 +178,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - `--questions` is not `ask` or `auto`.
 - A value other than `--idea` holds a line break.
 - Only some of `--blocker`, `--blocker-branch` and `--blocker-pr` are given.
+- `--dispute-file` is given for a step other than `test`, or names a file that cannot be read or that holds only white space.
 
 #### Scenario: An unknown step
 - **WHEN** the user runs `lets go step-prompt --for review --name x --issue 1 --issue-url u --schema s --route r --questions ask`
@@ -231,8 +236,20 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - **WHEN** the user runs `lets go step-prompt --for build-contracts --parent 370` with the other required flags
 - **THEN** it exits 2, stdout is empty, and stderr names `--parent`
 
+#### Scenario: A dispute file for another step
+- **WHEN** the user runs `lets go step-prompt --for build --dispute-file d.md` with the other required flags
+- **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file`
+
+#### Scenario: A dispute file that is missing
+- **WHEN** the user runs `lets go step-prompt --for test --dispute-file missing.md` with the other required flags, and `missing.md` does not exist
+- **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file` and `missing.md`
+
+#### Scenario: An empty dispute file
+- **WHEN** the user runs `lets go step-prompt --for test --dispute-file d.md` with the other required flags, and `d.md` holds only a line break
+- **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file`
+
 ### Requirement: lets go step-prompt only prints
-`lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, and whether the plain-language reference exists. It SHALL read neither the backlog nor the `lets` config.
+`lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, whether the plain-language reference exists, and the file that `--dispute-file` names. It SHALL read neither the backlog nor the `lets` config.
 
 #### Scenario: Nothing is written
 - **WHEN** the user runs `lets go step-prompt --for plan` with the required flags in a repository
@@ -241,6 +258,10 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 #### Scenario: No outside program
 - **WHEN** stand-ins for `gh`, `openspec` and every resolver's CLI are first on `PATH`, and the user runs `lets go step-prompt --for shape --idea "x" --branch main --questions ask`
 - **THEN** no stand-in is called
+
+#### Scenario: A dispute round's prompt writes nothing
+- **WHEN** the user runs `lets go step-prompt --for test --dispute-file .workspace/lets-go/lets-go-story-test-dispute.md` with the required flags in a repository
+- **THEN** `git status --porcelain` prints the same before and after the run, and the dispute file is unchanged
 
 ### Requirement: The step-prompt help names the steps and flags
 `lets go --help` SHALL name `step-prompt`. `lets go step-prompt --help` SHALL name each `--for` value, each flag and which steps take it, say that `build-contracts` is the build step's contracts round, say that the prompt goes to stdout and that the command writes no file, and name the exit codes 0 and 2.
@@ -251,7 +272,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 
 #### Scenario: The command's help
 - **WHEN** the user runs `lets go step-prompt --help`
-- **THEN** the output names `shape`, `plan`, `review-plan`, `build-contracts`, `build`, `test`, `review-build`, `story` and `contracts round`, each of `--name`, `--issue`, `--issue-url`, `--branch`, `--idea`, `--searched`, `--parent`, `--checkout`, `--schema`, `--route`, `--questions`, `--blocker`, `--blocker-branch` and `--blocker-pr`, and the exit codes `0` and `2`
+- **THEN** the output names `shape`, `plan`, `review-plan`, `build-contracts`, `build`, `test`, `review-build`, `story` and `contracts round`, each of `--name`, `--issue`, `--issue-url`, `--branch`, `--idea`, `--searched`, `--parent`, `--checkout`, `--schema`, `--route`, `--questions`, `--blocker`, `--blocker-branch`, `--blocker-pr` and `--dispute-file`, and the exit codes `0` and `2`
 
 ### Requirement: The step prompt names the flow's schema
 The **flow's schema** is the value of the first line of `openspec/config.yaml` that starts with `schema:`, under the repository root that `git rev-parse --show-toplevel` gives from the folder the command runs in. The **change's schema** is the value of `--schema`. For every walk step and for `story`, `lets go step-prompt` SHALL read the flow's schema and print it on the prompt's second line, after `Flow schema:`. When `openspec/config.yaml` does not exist, or holds no line that starts with `schema:`, the command SHALL exit 2, print nothing on stdout, and name `openspec/config.yaml` on stderr. Outside a git repository, it SHALL exit 2, print nothing on stdout, and say on stderr that the folder is not in a git repository. `--for shape` SHALL not read `openspec/config.yaml`.
@@ -283,3 +304,18 @@ The **flow's schema** is the value of the first line of `openspec/config.yaml` t
 #### Scenario: Shape reads no config file
 - **WHEN** the user runs `lets go step-prompt --for shape --idea "x" --branch main --questions ask`, in a repository with the plain-language reference and no `openspec/config.yaml`
 - **THEN** it exits 0, and stdout holds no `Flow schema:`
+
+### Requirement: A dispute round's test prompt holds a Dispute section
+`lets go step-prompt --for test` SHALL take `--dispute-file <path>`, which is optional. A relative `<path>` SHALL be read from the working directory, as `lets delegate step run` reads `--answers-file`. With it, the prompt SHALL hold a `## Dispute` section. The section SHALL say that the build step disputes one of the test step's tests, that this session is the dispute round for that test, and that the build agent's question follows. It SHALL then hold the file's text, unchanged, in a fenced block whose fence is at least three backticks long, and longer than any run of backticks in the text. The command SHALL read the file and write no file. `## What to run` SHALL stay as it is for the test step. Without `--dispute-file`, the test prompt SHALL hold no `## Dispute` section.
+
+#### Scenario: A dispute round's prompt
+- **WHEN** `d.md` holds the question ``The test `records print the plan key` in tests/go/records.test.ts expects `planned`.``, and the user runs `lets go step-prompt --for test --name lets-go-story --issue 152 --dispute-file d.md` with the other required flags
+- **THEN** it exits 0, `## What to run` holds only ``Invoke the `lets-test` skill for the change `lets-go-story`, for issue #152, and stop where it stops.``, and the `## Dispute` section holds that question, unchanged, inside a fenced block
+
+#### Scenario: A dispute that quotes a fence
+- **WHEN** `d.md` holds a line of three backticks, and the user runs `lets go step-prompt --for test --dispute-file d.md` with the other required flags
+- **THEN** the `## Dispute` section's fence is at least four backticks long, and the line of three backticks is inside the block
+
+#### Scenario: A test prompt with no dispute
+- **WHEN** the user runs `lets go step-prompt --for test` with the required flags and no `--dispute-file`
+- **THEN** stdout holds no `## Dispute` heading

@@ -5,8 +5,13 @@ import { UsageError } from '../resolvers/kit/errors.ts';
 
 // A question a step needs answered, with the answer it would pick, when it
 // has one. ask marks a question the caller asks the user whatever its
-// question mode; it is only ever true.
-export type Question = { question: string; recommendation?: string; ask?: true };
+// question mode; it is only ever true. dispute marks a build agent's
+// question about a test it disputes, which the caller sends back to the
+// test writer before the user is asked.
+export type Question = { question: string; recommendation?: string; ask?: true; dispute?: Dispute };
+
+// The disputed test: its name and its file, each with text.
+export type Dispute = { test: string; file: string };
 
 // A failed report that lets wrote, because the session gave none it could
 // read, also holds the session's final message as message. A reviewer's
@@ -76,13 +81,14 @@ function checked(block: string | null): Report {
   return { outcome: 'failed', reason: value.reason };
 }
 
-// One entry of a needs-input report's questions. A null recommendation is
-// none, and ask: false is no mark.
+// One entry of a needs-input report's questions. A null recommendation or
+// dispute is none, and ask: false is no mark.
 function question(entry: unknown, i: number): Question {
   if (!isObject(entry) || typeof entry.question !== 'string') {
     throw new Unreadable(`questions[${i}] must be a mapping with a question, a string`);
   }
   const { recommendation, ask } = entry;
+  const dispute = disputeOf(entry.dispute, i);
   if (recommendation !== undefined && recommendation !== null && typeof recommendation !== 'string') {
     throw new Unreadable(`questions[${i}].recommendation must be a string`);
   }
@@ -91,7 +97,20 @@ function question(entry: unknown, i: number): Question {
     question: entry.question,
     ...(typeof recommendation === 'string' && { recommendation }),
     ...(ask === true && { ask }),
+    ...(dispute && { dispute }),
   };
+}
+
+// A question's dispute, keeping only its test and its file, or undefined
+// for none. Any key beyond those two is dropped, as for a question.
+function disputeOf(value: unknown, i: number): Dispute | undefined {
+  if (value === undefined || value === null) return undefined;
+  const hasText = (field: string) => isObject(value) && typeof value[field] === 'string' && value[field].trim() !== '';
+  if (!hasText('test') || !hasText('file')) {
+    throw new Unreadable(`questions[${i}].dispute must be a mapping with a test and a file, each a string with text`);
+  }
+  const { test, file } = value as Dispute;
+  return { test, file };
 }
 
 // A question from a needs-input report, and the user's answer to it.
