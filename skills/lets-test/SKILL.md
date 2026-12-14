@@ -171,8 +171,8 @@ says.
 For a bug, also write at least one black-box test that reproduces it, at
 the boundary that **Relevant code** names. Build it from **How to
 reproduce** and **Actual**, and expect what **Expected** says. When the
-change's delta specs also add or change requirements, test them as
-above: the reproduction goes in the same commit.
+change's delta specs also add, change or remove requirements, test them
+as above: the reproduction goes in the same commit.
 
 When no automated test can reproduce the bug, for example because it is
 wording in a skill that no test reads, give the bug no test and change

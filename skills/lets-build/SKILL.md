@@ -115,8 +115,8 @@ Follow these steps for any prompt that does not say
      that the pending tasks build, such as one that a `No test:` line
      names with another reason, and ask nothing about it. You may add
      them to the same files as the test writer's tests.
-     The one exception is a requirement with new or changed behavior
-     that the test commit names in neither its `Tested:` nor its
+     The one exception is a requirement with new, changed or removed
+     behavior that the test commit names in neither its `Tested:` nor its
      `No test:` paragraph. Write no test for it yet: ask the user
      whether to write one, as
      [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
@@ -186,8 +186,8 @@ nothing it is about before the answer.
   what each answer leads to: yes approves that exact change, an answer
   may name another change instead, and no keeps the test while you
   change the code until it passes.
-- **An unnamed requirement:** a requirement with new or changed
-  behavior that the pending tasks build, and that the test commit names
+- **An unnamed requirement:** a requirement with new, changed or
+  removed behavior that the pending tasks build, and that the test commit names
   in neither its `Tested:` nor its `No test:` paragraph. Write no test
   for it. The question names the requirement and its spec scenarios,
   and asks whether to write a test for it. Say that yes means you write
