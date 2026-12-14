@@ -1,18 +1,22 @@
 ---
 name: lets-test
-description: Write a planned change's failing tests from its specs and contracts, before the code exists, and commit them in one test commit. Use when lets-go runs the test step, between the contracts round and the code round. It never writes the code the tests check. To build the code, use lets-build; to start an issue, use lets-go.
+description: Write a planned change's failing tests from its specs and contracts, and for a bug a failing reproduction from its bug report, before the code exists, and commit them in one test commit. Use when lets-go runs the test step, before the code round. It never writes the code the tests check. To build the code, use lets-build; to start an issue, use lets-go.
 ---
 
 # Let's test
 
 Write the failing tests for one planned change, on its branch. This is
 the test step. `lets-go` runs it in a session of its own, after the
-contracts round has committed the change's shared contracts and before
-the code round builds the code. The code round then makes these tests
-pass, and never edits them.
+contracts round has committed the change's shared contracts, when the
+change needs one, and before the code round builds the code. The code
+round then makes these tests pass, and never edits them.
 
-You write tests only. The tests come from the change's specs and its
-public contracts, never from the code. Run every command below from the
+When the change is a bug, you also write a failing test that reproduces
+the bug from its bug report, before anyone fixes it. This holds on every
+schema, and with or without a contracts round.
+
+You write tests only. The tests come from the change's specs, its
+public contracts and, for a bug, its bug report, never from the code. Run every command below from the
 repo root. In this skill, `<name>` is the current branch, which is also
 the change's name.
 
@@ -38,15 +42,49 @@ whose reason names the check that failed.
 4. In that output, `done` maps `test` to `false`. When it maps `test`
    to `true`, stop: the reason says `lets go records` maps `test` to
    `true`, so the test step is not due. It already ran since the last
-   contracts round, a task is already ticked, the change needs no test
-   step, or every task is ticked.
-5. In that output, the `build-contracts` record is not `null`. When it
-   is `null`, stop: the reason says the `build-contracts` record is
-   `null`, so no contracts round is on record.
+   contracts round, or since the plan last changed when no contracts
+   round is on record; a task is already ticked; the change needs no
+   test step; or every task is ticked.
+5. In that output, the `build-contracts` record is not `null`, or
+   `done` maps `build-contracts` to `true`. When the record is `null`
+   and `done` maps `build-contracts` to `false`, stop: the reason says
+   the `build-contracts` record is `null`, so the contracts round is due
+   and has not run.
 
-The record's `commit` is the contracts commit, `<contracts>` below. Use
-no rule of your own to find the contracts commit or to decide whether
-the step is due: `lets go records` decides both.
+When the `build-contracts` record is not `null`, its `commit` is the
+contracts commit, `<contracts>` below. When it is `null`, the change
+needs no contracts round, as for a bug whose fix changes no spec: it has
+no contracts commit, and you read none. Use no rule of your own to find
+the contracts commit or to decide whether the step is due:
+`lets go records` decides both.
+
+## Read the bug report
+
+Read the change's `.openspec.yaml`. When it holds the line
+`issue_kind: Bug`, once trailing spaces and tabs are removed, the change
+is a bug, and you reproduce it. Any other `issue_kind` line, or none,
+means no reproduction: skip to [What to read](#what-to-read).
+
+For a bug:
+
+1. Take the issue's key, `<i>`, from the `Key:` line of the step
+   prompt. When the prompt has none, run `lets backlog find <name>`.
+   Of the issues in its `issues` field, keep the one whose title starts
+   with `<name> — `. Its `key` field is `<i>`. When none or several
+   match, commit nothing and stop with a `failed` report whose reason
+   says that no issue matched.
+2. Run `lets backlog item <i>`. When it prints an `error` field, commit
+   nothing and stop with a `failed` report whose reason holds its
+   `message` field.
+3. Keep the `label` field, such as `#412`, to name the bug in your
+   commit and your report. Read the bug report in the `body` field:
+   - **How to reproduce:** the steps your test follows;
+   - **Actual:** what happens today, which your test must catch;
+   - **Expected:** what should happen, which your test expects;
+   - **Relevant code:** where to call, the boundary your test runs.
+
+Never read the issue's comments. They hold discussion, not the bug
+report, and may carry a guess at the fix.
 
 ## What to read
 
@@ -56,10 +94,13 @@ You may read only these:
   `openspec/changes/<name>/specs/`, and the main spec under
   `openspec/specs/` that each one changes;
 - the contracts commit, with `git show <contracts>`, and the current
-  text of each file that commit changes;
+  text of each file that commit changes, when the `build-contracts`
+  record names one;
+- for a bug, the issue body: the `body` field that
+  `lets backlog item <i>` prints;
 - the project's tests, test helpers and fixtures;
 - what you need to run the tests and to call the boundaries the specs
-  name: the test-runner configuration, package manifests, the project's
+  or the issue name: the test-runner configuration, package manifests, the project's
   instructions (`AGENTS.md` and `CLAUDE.md`), command usage and help
   text, and the source files that declare those boundaries;
 - the change's `.openspec.yaml`, `openspec/config.yaml`, and the
@@ -71,13 +112,16 @@ Never read these:
   `proposal.md`;
 - any other file under `openspec/changes/<name>/` outside `specs/` and
   `.openspec.yaml`, such as `adr.md`;
-- the pull request's body.
+- the pull request's body;
+- the issue's comments.
 
 They say how the plan means to build the change. Your tests check what
-the specs say it must do, so a mistake in the plan cannot reach them.
+the specs and the bug report say it must do, so a mistake in the plan
+cannot reach them.
 
 Take each expected value in a test from a spec's requirement or
-scenario, never from code. When a scenario says a command prints
+scenario, or, for a reproduction, from the issue's **Expected** line,
+never from code. When a scenario says a command prints
 `{"commit":"9c0ffee","date":"2026-12-12"}`, expect exactly that, even
 when the current code prints something else. You may read source files
 to learn how to call a boundary; they never tell you what it must
@@ -100,6 +144,17 @@ or `## RENAMED Requirements`. A MODIFIED requirement with no new or
 changed scenario gets no test: name it under `No test:`, with that
 reason.
 
+For a bug, also write at least one black-box test that reproduces it, at
+the boundary that **Relevant code** names. Build it from **How to
+reproduce** and **Actual**, and expect what **Expected** says. When the
+change's delta specs also add or change requirements, test them as
+above: the reproduction goes in the same commit.
+
+When no automated test can reproduce the bug, for example because it is
+wording in a skill that no test reads, give the bug no test and change
+no source file. Name it under `No test:`, with the reason. The code
+round then fixes it as the apply instruction says.
+
 Run your tests. Each must fail because the behavior it checks is
 missing:
 
@@ -109,6 +164,12 @@ missing:
   with a `failed` report whose reason names the requirement and the
   test. The plan assumed the behavior was missing, so the plan needs a
   look before anyone builds on it.
+- A reproduction that does not follow **How to reproduce** and passes
+  is a wrong test: rewrite it. When one that follows **How to
+  reproduce** passes on today's code, the bug does not reproduce:
+  commit nothing and stop with a `failed` report whose reason names the
+  bug by its `label` field and names the test. The bug report needs a
+  look before anyone fixes it.
 
 ## What to change
 
@@ -138,20 +199,26 @@ then writes that requirement's test itself.
    - the subject line;
    - a paragraph whose first line is `Tested:`, with one `- ` line for
      each requirement you gave a test: the capability, the
-     requirement's name, and the names of its tests with their files;
+     requirement's name, and the names of its tests with their files.
+     For a bug you reproduced, add one line that starts `- bug`, then
+     the bug's label, such as `- bug #412:`, and names the
+     reproduction's tests with their files;
    - a paragraph whose first line is `No test:`, with one `- ` line for
      each ADDED or MODIFIED requirement you gave no test: the
-     capability, the requirement's name, and the reason;
+     capability, the requirement's name, and the reason. For a bug no
+     automated test can reproduce, add one line that starts `- bug`,
+     then the bug's label, and gives the reason;
    - the trailer block, the message's last paragraph: `Lets-Step: test`,
      beside the `Co-Authored-By` line from the prompt's `## Author`
      section when the prompt has one.
 
    Leave out a paragraph that would have no line. The code round reads
-   `Tested:` to know which requirements already have tests, so use each
-   requirement's name exactly as its spec writes it.
-2. When you give no requirement a test, still make the one commit, with
-   `git commit --allow-empty`, so the step has a record. Its message has
-   only the `No test:` paragraph and the trailer block.
+   `Tested:` to know which requirements and which bug already have
+   tests, so use each requirement's name exactly as its spec writes it,
+   and the bug's label exactly as the `label` field gives it.
+2. When you give no requirement and no bug a test, still make the one
+   commit, with `git commit --allow-empty`, so the step has a record.
+   Its message has only the `No test:` paragraph and the trailer block.
 3. When a commit hook refuses the commit, for example because it runs
    the tests and they fail, stop with a `failed` report whose reason
    names the hook. Never bypass a hook, for example with `--no-verify`.
@@ -168,6 +235,18 @@ Tested:
 
 No test:
 - lets-go, The README names the test step and lets-test: wording in README.md that no test reads
+
+Lets-Step: test
+Co-Authored-By: gpt/gpt-6-luna
+```
+
+A bug's test commit, on a change with no delta spec:
+
+```text
+test: reproduce #412 for lets-go-bug
+
+Tested:
+- bug #412: tests/go/records.test.ts "records: a bug with no delta spec"
 
 Lets-Step: test
 Co-Authored-By: gpt/gpt-6-luna

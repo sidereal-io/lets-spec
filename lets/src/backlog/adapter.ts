@@ -2,7 +2,7 @@
 // and no more. Its types, and the comments that explain them, live in the
 // declaration file a backlog provider plugin is written against, so the
 // GitHub adapter and a plugin keep one contract.
-import type { Adapter as PluginAdapter, Parent } from '../../types/backlog-provider.d.ts';
+import type { Adapter as PluginAdapter, Item, Parent } from '../../types/backlog-provider.d.ts';
 
 export type {
   Backlog,
@@ -22,12 +22,17 @@ export type {
   ThreadComment,
 } from '../../types/backlog-provider.d.ts';
 
-// The adapter inside lets: the plugin contract's, and one method the
-// contract does not declare. listUnmarked lists the open issues that look
+export type WaveItem = Pick<Item, 'key' | 'label' | 'body'> & {
+  blockedBy: Pick<Item['blockedBy'][number], 'key' | 'label' | 'state'>[];
+};
+
+// Internal methods outside the plugin contract. listUnmarked lists the open issues that look
 // like discovery parents written before the mark, and lack it. Only the
 // GitHub adapter has it: no plugin has older parents, so plugin.ts never
 // builds it, and lets backlog unmarked gives a plugin "unmarked": [].
 export type Adapter = PluginAdapter & {
+  // Providers without a batch read use readItem for each key.
+  readWaveItems?(keys: string[]): Promise<WaveItem[]>;
   listUnmarked?(): Promise<Parent[]>;
 };
 

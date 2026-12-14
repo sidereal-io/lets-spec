@@ -38,8 +38,8 @@ export type Facts = {
   // change state is not ready.
   needsContracts: boolean | null;
   // Whether the change needs a test step: HEAD's delta specs add or change a
-  // requirement. null when it was not read, because the change state is not
-  // ready.
+  // requirement, or HEAD's .openspec.yaml records the change as a bug. null
+  // when it was not read, because the change state is not ready.
   needsTests: boolean | null;
   // HEAD's tasks.md holds a ticked task.
   ticked: boolean;
