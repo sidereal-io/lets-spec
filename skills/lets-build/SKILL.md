@@ -45,9 +45,9 @@ Follow these steps for any prompt that does not say
 1. Run `lets go records <branch>` from the repo root. When it exits
    non-zero, show its stderr, build nothing, and stop.
 2. Read the `build-contracts` record in its output. When the record is
-   `null`, the branch holds no contracts round of this change, and so
-   no test step either. Go to step 5: the build runs in this one
-   session, as the apply instruction says.
+   `null`, the branch holds no contracts round of this change: skip
+   step 3 and go to step 4. A test step can still have run, as for a
+   bug whose fix changes no spec.
 3. When the record is not `null`, a contracts round ran. The record's
    `commit` is the contracts commit, `<commit>` below, and the contracts
    it holds are already committed. Run
@@ -72,9 +72,11 @@ Follow these steps for any prompt that does not say
    that ticks a task, never in Phase 1 as the apply instruction says,
    and commit no edit to `tasks.md` before it. When every pending task
    is a shared-contracts task, that commit is a commit of its own.
-4. Read the `test` record in the same output. When it is `null`, no
-   test step ran since the contracts round: go to step 5 and build as
-   the apply instruction says. When it is not `null`, a test writer
+4. Read the `test` record in the same output, whether or not the
+   `build-contracts` record is `null`. When it is `null`, no test step
+   ran since the contracts round, or since the plan last changed when
+   no contracts round is on record: go to step 5 and build as the apply
+   instruction says. When it is not `null`, a test writer
    has committed failing tests for this change. The record's `commit`
    is the test commit, `<test>` below. Read its message with
    `git log -1 --format=%B <test>`, and its full diff with
@@ -83,11 +85,16 @@ Follow these steps for any prompt that does not say
    project's own.
 
    The test writer's tests are each test that the message's `Tested:`
-   paragraph names, and every test, helper and fixture that the test
-   commit adds or changes. Build with these overrides of the apply
+   paragraph names, the reproduction of a bug among them, and every
+   test, helper and fixture that the test commit adds or changes. A
+   line of `Tested:` that starts `- bug`, such as
+   `- bug #412: tests/go/records.test.ts "records: a bug with no delta spec"`,
+   names a bug's reproduction: a failing test that shows the bug before
+   its fix. Build with these overrides of the apply
    instruction:
    - **Phase 2:** write no test for a requirement that the `Tested:`
-     paragraph names. Write failing tests, as the apply instruction
+     paragraph names, and no reproduction of a bug that a `- bug` line
+     of that paragraph names. Write failing tests, as the apply instruction
      says, for every other requirement that the pending tasks build,
      such as one the `No test:` paragraph names. You may add them to
      the same files as the test writer's tests.
@@ -104,6 +111,10 @@ Follow these steps for any prompt that does not say
      task's requirements to the `Tested:` lines by name. The
      integration task's check that every requirement has a test counts
      the test writer's tests.
+   - **A bug's fix:** fix the bug until its reproduction passes. Tick
+     the task that fixes the bug only when the reproduction that its
+     `- bug` line names passes, and tick the integration task only when
+     every such reproduction passes.
 5. Invoke the `openspec-apply-change` skill for the change `<branch>`.
    The schema's apply instruction builds the change with the
    `lets-verify-contracts` skill: every task's contracts first, then
