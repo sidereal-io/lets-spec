@@ -1,14 +1,14 @@
 ---
-id: adr-048
+id: adr-052
 date: 2026-12-13
 status: accepted
-title: "ADR-048: A dispute round's outcome reaches the builder as a marked answer"
+title: "ADR-052: A dispute round's outcome reaches the builder as a marked answer"
 description: Architecture decision record (ADR) for passing the outcome of a dispute round, in which the test writer settles a test the builder disputes, back to the builder as an answer in its answers file, with a marker of its own, and for letting the builder tell a first dispute from a later one by those answers
 ---
 
 <!-- Plain language: Help a future maintainer find the decision, understand its constraints and apply its consequences. Explain necessary technical terms. Keep the required fields and headings. -->
 
-# ADR-048: A dispute round's outcome reaches the builder as a marked answer
+# ADR-052: A dispute round's outcome reaches the builder as a marked answer
 
 > Builds on [ADR-023](ADR-023-a-step-asks-through-its-report.md): a step never asks the user in its session. It stops with a `needs-input` report, and its caller resumes it with every answer so far.
 

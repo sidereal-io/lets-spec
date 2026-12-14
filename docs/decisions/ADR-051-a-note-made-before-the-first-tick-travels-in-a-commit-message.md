@@ -1,14 +1,14 @@
 ---
-id: adr-047
+id: adr-051
 date: 2026-12-13
 status: accepted
-title: "ADR-047: A Deviations Ledger note made before the first tick travels in a commit message"
+title: "ADR-051: A Deviations Ledger note made before the first tick travels in a commit message"
 description: Architecture decision record (ADR) for keeping each Deviations Ledger note that a build makes before its first tick in the message of the commit it belongs to, and copying it into tasks.md with the first commit that ticks a task
 ---
 
 <!-- Plain language: Help a future maintainer find the decision, understand its constraints and apply its consequences. Explain necessary technical terms. Keep the required fields and headings. -->
 
-# ADR-047: A Deviations Ledger note made before the first tick travels in a commit message
+# ADR-051: A Deviations Ledger note made before the first tick travels in a commit message
 
 > Builds on [ADR-045](ADR-045-the-contracts-round-records-itself-in-a-commit-trailer.md): the contracts round's record counts only while no later commit changes the plan, and before any task is ticked an edit to `tasks.md` counts as a plan change.
 

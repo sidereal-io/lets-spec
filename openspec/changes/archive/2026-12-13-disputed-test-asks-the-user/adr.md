@@ -34,4 +34,4 @@ contract-first-builds spec; the builder's `test:` commit carrying no
 
 ## New Durable ADRs Created
 
-- [ADR-047: A Deviations Ledger note made before the first tick travels in a commit message](../../../docs/decisions/ADR-047-a-note-made-before-the-first-tick-travels-in-a-commit-message.md)
+- [ADR-051: A Deviations Ledger note made before the first tick travels in a commit message](../../../docs/decisions/ADR-051-a-note-made-before-the-first-tick-travels-in-a-commit-message.md)

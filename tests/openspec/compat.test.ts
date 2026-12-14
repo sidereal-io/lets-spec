@@ -432,7 +432,7 @@ test('retiring a capability leaves glossary cleanup to its author', async (t) =>
   }
 });
 
-// The plan step records the issue's Kind in .openspec.yaml (ADR-047), a file
+// The plan step records the issue's Kind in .openspec.yaml (ADR-048), a file
 // whose schema OpenSpec owns. This pins that the CLI ignores the key, so an
 // upgrade that starts rejecting it fails here, not in a run.
 test('issue_kind in .openspec.yaml is ignored by openspec', async (t) => {

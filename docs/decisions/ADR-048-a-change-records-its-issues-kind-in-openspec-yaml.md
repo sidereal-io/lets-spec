@@ -1,14 +1,14 @@
 ---
-id: adr-047
+id: adr-048
 date: 2026-12-10
 status: accepted
-title: "ADR-047: A change records its issue's Kind in its .openspec.yaml"
+title: "ADR-048: A change records its issue's Kind in its .openspec.yaml"
 description: Architecture decision record (ADR) for writing the backlog issue's Kind into the change's .openspec.yaml as issue_kind at the plan step, so that lets go records and the test writer read it from the branch, never from the backlog
 ---
 
 <!-- Plain language: Help a future maintainer find the decision, understand its constraints and apply its consequences. Explain necessary technical terms. Keep the required fields and headings. -->
 
-# ADR-047: A change records its issue's Kind in its .openspec.yaml
+# ADR-048: A change records its issue's Kind in its .openspec.yaml
 
 ## Context
 

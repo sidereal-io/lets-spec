@@ -161,7 +161,7 @@ branch's history.
 
 ### 6. The outcome reaches the builder as an answer with its own marker
 
-Recorded in ADR-048, with the part of decision 2 it depends on.
+Recorded in ADR-052, with the part of decision 2 it depends on.
 
 For a changed or kept test, `lets-go` appends the builder's question
 and an answer that ends with

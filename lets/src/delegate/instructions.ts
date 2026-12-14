@@ -17,7 +17,7 @@ import type { Intent } from './intents.ts';
 export type InstructionsOptions = { for: Intent };
 
 // The step commit whose Co-Authored-By trailers name the builder families
-// an intent's options move behind (ADR-047). Every other intent reads none.
+// an intent's options move behind (ADR-050). Every other intent reads none.
 const BUILDER_COMMIT: Partial<Record<Intent, keyof StepCommits>> = {
   test: 'contracts',
   build: 'test',
