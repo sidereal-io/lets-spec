@@ -1635,7 +1635,10 @@ file per step.
      ` (lets-go accepted the step's recommendation; the user did not
      decide)`.
    - **At `auto`, without one**: ask the user that question alone.
-     Wait for the answer before the next question.
+     Wait for the answer before the next question. The build step's
+     question about a test writer's test, a disputed test or an
+     untested requirement, is one of these: it never carries a
+     recommendation, so the user answers it at either mode.
    - **At `ask`**: ask the user every question, one at a time. Show the
      `recommendation`, when there is one, as the suggested answer. Wait
      for each answer before the next question. Write the answer as the

@@ -167,8 +167,9 @@ verify, which review build runs before it archives a change.
 The session that runs the test step. Its model is picked by the test
 step's guidance, `delegate.test.guidance`. Where the guidance leaves a
 choice, a model from a family other than the builder's comes first. It
-writes tests only, never the code they test, and the builder never edits
-its tests.
+writes tests only, never the code they test. The builder never changes
+its tests on its own judgment, only as the user's answer to the
+builder's question says.
 
 ## Question mode
 

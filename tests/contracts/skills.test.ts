@@ -280,6 +280,88 @@ test('the reviewer command check names a review skill that still runs lets deleg
   ]);
 });
 
+const GO = 'skills/lets-go/SKILL.md';
+const BUILD = 'skills/lets-build/SKILL.md';
+
+const fold = (source: string) => source.replace(/\s+/g, ' ');
+
+/**
+ * Each accepted-answer marker in lets-go's *Relay the questions* section:
+ * a code span there whose trimmed text starts `(lets-go` and ends `)`,
+ * with each run of whitespace folded to one space. Fenced code does not
+ * count, so the answers-file example is no marker.
+ */
+function relayMarkers(root: string): string[] {
+  const text = readText(root, GO);
+  const at = text.headings.findIndex((heading) => heading.text === 'Relay the questions');
+  if (at === -1) return [];
+  const next = text.headings.find((heading, index) => index > at && heading.level <= text.headings[at].level);
+  return text.spans
+    .filter((span) => span.line > text.headings[at].line && (next === undefined || span.line < next.line))
+    .map((span) => fold(span.text).trim())
+    .filter((span) => span.startsWith('(lets-go') && span.endsWith(')'));
+}
+
+/**
+ * lets-build must hold the marker lets-go appends to an answer it accepted
+ * for the user, or a resumed build cannot tell that answer from the
+ * user's. Line breaks count as spaces on both sides. A finding names
+ * lets-build and the marker when lets-build lacks it, or lets-go when its
+ * *Relay the questions* section holds no marker or more than one, so a
+ * reworded marker cannot pass by matching nothing.
+ */
+function markerFindings(root: string): Finding[] {
+  const markers = relayMarkers(root);
+  if (markers.length === 0) return [{ file: GO, name: 'no marker in Relay the questions' }];
+  if (markers.length > 1) return [{ file: GO, name: 'more than one marker in Relay the questions' }];
+  return fold(readText(root, BUILD).source).includes(markers[0]) ? [] : [{ file: BUILD, name: markers[0] }];
+}
+
+// The repository's marker, so no test types a marker of its own.
+const marker = () => relayMarkers(repo)[0];
+
+// A lets-go whose Relay the questions section holds goMarker, broken
+// across two lines as the real one is, and a lets-build holding
+// buildMarker on one line.
+function markerProject(dir: string, goMarker: string, buildMarker: string) {
+  const words = goMarker.split(' ');
+  const half = Math.ceil(words.length / 2);
+  smallText(dir, GO, ['---', 'name: lets-go', '---', '# lets-go', '', '## Relay the questions', '', 'Write the answer followed by',
+    `\` ${words.slice(0, half).join(' ')}`, `  ${words.slice(half).join(' ')}\`.`, '', '## Run a step']);
+  smallText(dir, BUILD, ['---', 'name: lets-build', '---', '# lets-build', '', `An answer that ends with \`${buildMarker}\` fails the step.`]);
+}
+
+test("the marker check finds lets-go's accepted-answer marker in lets-build", () => {
+  assert.deepEqual(markerFindings(repo), []);
+});
+
+test('the marker check passes a project whose lets-build holds the marker', (t) => {
+  const dir = tempDir(t);
+  markerProject(dir, marker(), marker());
+  assert.deepEqual(markerFindings(dir), []);
+});
+
+test('the marker check names the changed marker and lets-build when lets-go changes the marker', (t) => {
+  const dir = tempDir(t);
+  const changed = '(lets-go took the recommendation; the user did not decide)';
+  markerProject(dir, changed, marker());
+  assert.deepEqual(markerFindings(dir), [{ file: BUILD, name: changed }]);
+});
+
+test('the marker check names the marker and lets-build when lets-build drops it', (t) => {
+  const dir = tempDir(t);
+  markerProject(dir, marker(), 'the user decided');
+  assert.deepEqual(markerFindings(dir), [{ file: BUILD, name: marker() }]);
+});
+
+test('the marker check names lets-go when Relay the questions holds no marker', (t) => {
+  const dir = tempDir(t);
+  markerProject(dir, marker(), marker());
+  smallText(dir, GO, ['---', 'name: lets-go', '---', '# lets-go', '', '## Relay the questions', '', 'Write the answer as given.', '',
+    '## Run a step', '', `Elsewhere: \`${marker()}\`.`]);
+  assert.deepEqual(markerFindings(dir), [{ file: GO, name: 'no marker in Relay the questions' }]);
+});
+
 test("lets-go's *The change's name* leaves the test step's family order to lets delegate step instructions", () => {
   const text = readFileSync(join(repo, 'skills/lets-go/SKILL.md'), 'utf8');
   const start = text.indexOf("### The change's name");
