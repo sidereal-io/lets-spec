@@ -90,14 +90,21 @@ Follow these steps for any prompt that does not say
    line of `Tested:` that starts `- bug`, such as
    `- bug #412: tests/go/records.test.ts "records: a bug with no delta spec"`,
    names a bug's reproduction: a failing test that shows the bug before
-   its fix. Build with these overrides of the apply
-   instruction:
+   its fix. A wording requirement is one that a `- ` line
+   of the message's `No test:` paragraph names with a reason that starts
+   `about wording that no test can check`: the test writer found that
+   no test can check how it reads. A `No test:` line that starts
+   `- bug` names a bug that no automated test can reproduce: fix it as
+   the apply instruction says. Any other `No test:` line, such as
+   one for a missing contract, names a requirement that still needs a
+   test from you. Build with these overrides of the apply instruction:
    - **Phase 2:** write no test for a requirement that the `Tested:`
-     paragraph names, and no reproduction of a bug that a `- bug` line
-     of that paragraph names. Write failing tests, as the apply instruction
-     says, for every other requirement that the pending tasks build,
-     such as one the `No test:` paragraph names. You may add them to
-     the same files as the test writer's tests.
+     paragraph names, or for a wording requirement, and no reproduction
+     of a bug that a `- bug` line of that paragraph names. Write failing
+     tests, as the apply instruction says, for every other requirement
+     that the pending tasks build, such as one that a `No test:` line
+     names with another reason. You may add them to the same files as
+     the test writer's tests.
    - **Keep their tests:** never change, delete, skip or weaken a test,
      helper or fixture of the test writer's. The apply instruction's
      rule for fixing a mistake in a Phase 2 test applies only to your
@@ -105,12 +112,21 @@ Follow these steps for any prompt that does not say
      it passes.
    - **A test you think is wrong:** change nothing in it, and stop with
      a `failed` report whose reason names the test and its file.
-   - **Ticks:** tick a behavior task only when, after the task's code,
-     the test writer's tests for the requirements the task builds pass,
-     and your own tests for its other requirements pass too. Match the
-     task's requirements to the `Tested:` lines by name. The
-     integration task's check that every requirement has a test counts
-     the test writer's tests.
+   - **Ticks:** match the task's requirements to the `Tested:` lines by
+     name.
+     - A task that builds a requirement the `Tested:` paragraph names:
+       tick it only when, after the task's code, the test writer's
+       tests for the requirements the task builds pass, and your own
+       tests for its other requirements pass too.
+     - A task that builds no requirement the `Tested:` paragraph names,
+       such as one that only edits a document for a wording
+       requirement: tick it when, after the task's code, its planned
+       verify command passes, and your own tests for its requirements,
+       if you wrote any, pass too. Give the command as its evidence.
+   - **Coverage:** in the requirement-coverage check at the end of each
+     task, and in the integration task's check that every requirement
+     has a test, skip each wording requirement, and count the test
+     writer's tests.
    - **A bug's fix:** fix the bug until its reproduction passes. Tick
      the task that fixes the bug only when the reproduction that its
      `- bug` line names passes, and tick the integration task only when

@@ -13,9 +13,9 @@ fresh session: shape when the issue needs it, then plan, review plan,
 build and review build. `lets-minimal` skips review plan. When the
 change's delta specs add, change or remove a requirement, build first
 runs a contracts round, build contracts, in a fresh session of its own,
-then the rest of the build in another. When they add or change a
-requirement, and while no task is ticked, the test step runs between the
-two, in a fresh session too: it commits failing tests from the specs and
+then the rest of the build in another. For the same changes, and only
+while no task is ticked, the test step runs between the two, in a fresh
+session too: it commits failing tests from the specs and
 the contracts, and the code round makes them pass. The test step also
 runs for a change whose issue's Kind is Bug, as `lets go records`
 decides, even when there is no contracts round: it commits a failing
@@ -1284,10 +1284,11 @@ fresh session, as [Run a step](#run-a-step) says. On `lets-minimal`,
 review plan never runs. Build contracts runs on every schema, and is
 done without a session for a change that needs no contracts round. Test
 runs on every schema too, and is done without a session when no test
-step is due: the change's delta specs add or change no requirement and
-the change is not a bug, or a task is already ticked. `lets go records`
-decides whether the change is a bug, from the `issue_kind: Bug` line
-that the plan step writes in its `.openspec.yaml`.
+step is due: the change's delta specs add, change or remove no
+requirement and the change is not a bug, or a task is already ticked.
+A change gets a test step exactly when it gets a contracts round, or
+when it is a bug. `lets go records` decides whether the change is a bug, from the
+`issue_kind: Bug` line that the plan step writes in its `.openspec.yaml`.
 
 Each row says which skill the step runs, which record shows the step
 was done, and the line to print when it was done before this run.
@@ -1300,7 +1301,7 @@ and says whether each step is done.
 | `plan` | the `lets-plan` skill | The commit that added `tasks.md` | `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).` |
 | `review-plan` | the `lets-review-plan` skill | The section's `Reviewed:` commit | `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.` On `lets-minimal`: `Skipped review plan: not in the lets-minimal route.` |
 | `build-contracts` | the `lets-build` skill, in its contracts round | The newest commit with a `Lets-Step: build-contracts` trailer since the plan last changed | `Skipped build contracts: contracts committed <date> (<sha>).` When the record is `null`, a fixed line, picked by the same output's `build` answer: `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.` when it is `true`, and `Skipped build contracts: the delta specs add, change or remove no requirement.` when it is `false` |
-| `test` | the `lets-test` skill | The newest commit with a `Lets-Step: test` trailer after the contracts commit, or since the plan last changed when no contracts commit counts | `Skipped test: failing tests committed <date> (<sha>).` When the record is `null`, a fixed line, picked by the same output's `build` answer: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when it is `true`, and `Skipped test: no test step is due: the delta specs add or change no requirement, or a task is already ticked.` when it is `false` |
+| `test` | the `lets-test` skill | The newest commit with a `Lets-Step: test` trailer after the contracts commit, or since the plan last changed when no contracts commit counts | `Skipped test: failing tests committed <date> (<sha>).` When the record is `null`, a fixed line, picked by the same output's `build` answer: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when it is `true`, and `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.` when it is `false` |
 | `build` | the `lets-build` skill | The last commit that changed `tasks.md` | `Skipped build: every task is ticked, last task commit <date> (<sha>).` |
 | `review-build` | the `lets-review-build` skill | The commit that added the archive's `tasks.md`, and the pull request | `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.` |
 

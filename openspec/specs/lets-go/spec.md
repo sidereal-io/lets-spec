@@ -381,7 +381,7 @@ The review build step SHALL run the `lets-review-build` skill. When the flow's s
 - `Lets-Step: build-contracts`
 - `Skipped test: failing tests committed <date> (<sha>).`
 - `Skipped test: every task is ticked, and no test step is on record since the contracts round.`
-- `Skipped test: no test step is due: the delta specs add or change no requirement, or a task is already ticked.`
+- `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.`
 - `Lets-Step: test`
 - `Skipped build: every task is ticked, last task commit <date> (<sha>).`
 - `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`
@@ -543,7 +543,7 @@ Each done step SHALL print one line when the walk reaches its row, in step order
 - Plan: `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).`, from the `plan` record, the commit that added `openspec/changes/<name>/tasks.md`.
 - Review plan: `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, from the `review-plan` record, as *Review plan runs as a step, or is not in the route* says. On `lets-minimal` the line is `Skipped review plan: not in the lets-minimal route.`, and `lets-go` reads no record for it.
 - Build contracts: `Skipped build contracts: contracts committed <date> (<sha>).`, from the `build-contracts` record, the newest commit with a `Lets-Step: build-contracts` trailer since the plan last changed. When that record is `null`, the row is done without a contracts round on record, and `lets-go` prints a fixed line and fills nothing: `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.` when the same output maps `build` to `true`, and `Skipped build contracts: the delta specs add, change or remove no requirement.` when it maps `build` to `false`.
-- Test: `Skipped test: failing tests committed <date> (<sha>).`, from the `test` record, the newest commit with a `Lets-Step: test` trailer after the contracts commit, or, when the `build-contracts` record is `null`, since the plan last changed, as for a bug whose change needs no contracts round. When that record is `null`, the row is done without a test step on record, and `lets-go` prints a fixed line and fills nothing: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when the same output maps `build` to `true`, and `Skipped test: no test step is due: the delta specs add or change no requirement, or a task is already ticked.` when it maps `build` to `false`.
+- Test: `Skipped test: failing tests committed <date> (<sha>).`, from the `test` record, the newest commit with a `Lets-Step: test` trailer after the contracts commit, or, when the `build-contracts` record is `null`, since the plan last changed, as for a bug whose change needs no contracts round. When that record is `null`, the row is done without a test step on record, and `lets-go` prints a fixed line and fills nothing: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when the same output maps `build` to `true`, and `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.` when it maps `build` to `false`.
 - Build: `Skipped build: every task is ticked, last task commit <date> (<sha>).`, from the `build` record, the last commit that changed `openspec/changes/<name>/tasks.md`.
 - Review build: `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`, from the `review-build` record, the commit that added the archive folder's `tasks.md`, and the pull request. The line is the same on every flow.
 
@@ -595,7 +595,7 @@ The record of plan and of build SHALL be the same after archive as before, as *g
 
 #### Scenario: No test step due
 - **WHEN** `lets go records lets-go-chore` maps `test` to `true` and `build` to `false`, and the `test` record is `null`
-- **THEN** `lets-go` prints `Skipped test: no test step is due: the delta specs add or change no requirement, or a task is already ticked.`
+- **THEN** `lets-go` prints `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.`
 
 #### Scenario: Every task ticked with no test commit
 - **WHEN** `lets go records lets-go-chore` maps `test` and `build` to `true`, and the `test` record is `null`
@@ -2806,11 +2806,11 @@ The README's `lets-go` section SHALL say that, for a change whose delta specs ad
 - **THEN** it names the contracts round and the code round, and says that a change whose delta specs add, change or remove no requirement builds in one round
 
 ### Requirement: The README names the test step and lets-test
-The README's `lets-go` section SHALL say that, for a change whose delta specs add or change a requirement, `lets-go` runs the test step between the contracts round and the code round: a test writer, in a fresh session, commits failing tests from the specs and contracts, and the code round makes them pass without editing them. It SHALL say that the test step runs only while no task is ticked. The README's table of step skills SHALL have a `lets-test` row that says it writes a change's failing tests from its specs and contracts, before the code. The README's *What is this thing?* section SHALL say that five step skills do one step each, where it now says four. In the README's table of flows, the *Skills it adds* cell of both columns SHALL name `lets-test`, and the *Building* cell of both columns SHALL say that a test writer writes the failing tests between the contracts and the code. In the `standard` flow's table of stages, the apply row SHALL say the same.
+The README's `lets-go` section SHALL say that, for a change whose delta specs add, change or remove a requirement, `lets-go` runs the test step between the contracts round and the code round: a test writer, in a fresh session, commits failing tests from the specs and contracts, and the code round makes them pass without editing them. It SHALL say that the test step runs only while no task is ticked, and that a change gets a test step exactly when it gets a contracts round, or when its issue's Kind is Bug. The README's table of step skills SHALL have a `lets-test` row that says it writes a change's failing tests from its specs and contracts, before the code. The README's *What is this thing?* section SHALL say that five step skills do one step each, where it now says four. In the README's table of flows, the *Skills it adds* cell of both columns SHALL name `lets-test`, and the *Building* cell of both columns SHALL say that a test writer writes the failing tests between the contracts and the code. In the `standard` flow's table of stages, the apply row SHALL say the same.
 
 #### Scenario: The README's lets-go section
 - **WHEN** a reader reads the `lets-go` section of `README.md`
-- **THEN** it names the test step between the contracts round and the code round, and says it runs only while no task is ticked
+- **THEN** it names the test step between the contracts round and the code round, says it runs for a change whose delta specs add, change or remove a requirement, as the contracts round does, and says it runs only while no task is ticked
 
 #### Scenario: The README names five step skills
 - **WHEN** a reader reads the README

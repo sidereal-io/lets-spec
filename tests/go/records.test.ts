@@ -450,11 +450,16 @@ describe('test done answer', () => {
     assert.equal((await answers(r)).test, false);
   });
 
-  test('the test done answer is true for a removed requirement only, though build contracts is not', async (t) => {
+  test('the test done answer is false for a removed requirement only: the change needs a test step, as it needs a contracts round', async (t) => {
     const r = planned(t, { [SPEC]: spec('## REMOVED Requirements') });
     const done = await answers(r);
-    assert.equal(done.test, true);
+    assert.equal(done.test, false);
     assert.equal(done['build-contracts'], false);
+  });
+
+  test('the test done answer is false for a REMOVED heading with a trailing space', async (t) => {
+    const r = planned(t, { [SPEC]: spec('## REMOVED Requirements ') });
+    assert.equal((await answers(r)).test, false);
   });
 
   test('the test done answer is false for a MODIFIED heading with a trailing space', async (t) => {
@@ -516,13 +521,13 @@ describe('test done answer', () => {
     assert.equal(done.build, false);
   });
 
-  test('the test done answer for a ready plan whose delta specs only remove a requirement: true, with a null record', async (t) => {
+  test('the test done answer for a ready plan whose delta specs only remove a requirement: false, with a null record', async (t) => {
     const r = planned(t, { [SPEC]: spec('## REMOVED Requirements') });
     r.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
     const records = printed(await r.records());
     const done = records.done as Record<string, boolean>;
     assert.equal(done['build-contracts'], true);
-    assert.equal(done.test, true);
+    assert.equal(done.test, false);
     assert.equal(done.build, false);
     assert.equal(records.test, null);
   });
@@ -639,10 +644,10 @@ describe('bug test done answer', () => {
     assert.equal(records.test, null);
   });
 
-  test('the bug test done answer for a removed requirement only, when the change is not recorded as a bug: test done, build contracts not', async (t) => {
+  test('the bug test done answer for a removed requirement only, when the change is not recorded as a bug: neither test nor build contracts is done', async (t) => {
     const r = planned(t, { [OWN]: 'schema: lets-standard\nissue_kind: Story\n', [SPEC]: spec('## REMOVED Requirements') });
     const done = await answers(r);
-    assert.equal(done.test, true);
+    assert.equal(done.test, false);
     assert.equal(done['build-contracts'], false);
   });
 
@@ -1480,6 +1485,16 @@ describe('lets-test and the trailer', () => {
   });
 });
 
+describe('the wording reason', () => {
+  test('both skills hold the reason that marks a requirement about wording, so the builder finds what the test writer writes', () => {
+    const reason = 'about wording that no test can check';
+    for (const file of ['skills/lets-test/SKILL.md', 'skills/lets-build/SKILL.md']) {
+      const text = readFileSync(join(repoRoot, file), 'utf8').replace(/\s+/g, ' ');
+      assert.ok(text.includes(reason), `${file} does not hold ${reason}`);
+    }
+  });
+});
+
 describe('the plan step and the issue_kind key', () => {
   test('the schemas write the issue_kind key lets go records reads', () => {
     const line = `${ISSUE_KIND_KEY}: <kind>`;
@@ -1840,5 +1855,13 @@ describe('help', () => {
       assert.ok(text.includes(name), `${name} in ${result.stdout}`);
     }
     for (const gone of ['does not read the change\'s schema', 'not say whether a step is done']) assert.ok(!text.includes(gone), `no ${gone} in ${result.stdout}`);
+  });
+
+  test('lets go records --help says a change needs a test step exactly when it needs a contracts round', async (t) => {
+    const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    assert.ok(text.includes('A change needs a test step exactly when it needs a contracts round'), result.stdout);
+    assert.ok(!text.includes('when such a section is ADDED or MODIFIED'), result.stdout);
   });
 });

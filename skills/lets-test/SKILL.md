@@ -136,13 +136,18 @@ with the `lets-verify-contracts` skill's Phase 3 rules, for:
   specs;
 - each scenario of a requirement under `## MODIFIED Requirements` that
   the main spec's requirement of the same name does not hold, or holds
-  with other text. Compare the two to find them.
+  with other text. Compare the two to find them;
+- each requirement under `## REMOVED Requirements`, with a test that its
+  behavior is gone, as [Test a removed requirement](#test-a-removed-requirement)
+  says.
 
 Give no new test to a scenario that a MODIFIED requirement carries
-unchanged. Give no test to a requirement under `## REMOVED Requirements`
-or `## RENAMED Requirements`. A MODIFIED requirement with no new or
-changed scenario gets no test: name it under `No test:`, with that
-reason.
+unchanged. Give no test to a requirement under
+`## RENAMED Requirements`. A MODIFIED requirement with no new or changed
+scenario gets no test: name it under `No test:`, with that reason. A
+requirement about wording gets no test either, as
+[Name each requirement about wording](#name-each-requirement-about-wording)
+says.
 
 For a bug, also write at least one black-box test that reproduces it, at
 the boundary that **Relevant code** names. Build it from **How to
@@ -155,15 +160,19 @@ wording in a skill that no test reads, give the bug no test and change
 no source file. Name it under `No test:`, with the reason. The code
 round then fixes it as the apply instruction says.
 
-Run your tests. Each must fail because the behavior it checks is
-missing:
+Then [rewrite the existing tests of old behavior](#rewrite-the-existing-tests-of-old-behavior).
+
+Run your tests, the rewritten ones included. Each must fail because the
+behavior it checks is missing, or, for a removed requirement, because
+the behavior is still there:
 
 - A test that passes before the code exists is wrong. Rewrite it until
-  it fails because the behavior is missing.
-- When the behavior turns out to exist already, commit nothing and stop
-  with a `failed` report whose reason names the requirement and the
-  test. The plan assumed the behavior was missing, so the plan needs a
-  look before anyone builds on it.
+  it fails for that reason.
+- When the behavior turns out to exist already, or a removed
+  requirement's behavior turns out to be gone already, commit nothing
+  and stop with a `failed` report whose reason names the requirement and
+  the test. The plan assumed the code still had to change, so the plan
+  needs a look before anyone builds on it.
 - A reproduction that does not follow **How to reproduce** and passes
   is a wrong test: rewrite it. When one that follows **How to
   reproduce** passes on today's code, the bug does not reproduce:
@@ -171,9 +180,68 @@ missing:
   bug by its `label` field and names the test. The bug report needs a
   look before anyone fixes it.
 
+### Test a removed requirement
+
+For each requirement under `## REMOVED Requirements`:
+
+1. Read the requirement of the same name in the main spec, under
+   `openspec/specs/`, with its scenarios. They say what behavior the
+   change takes away.
+2. Read the delta's **Reason** and **Migration** for that requirement.
+   They say what replaces the behavior, if anything.
+3. Write a test that checks the behavior is gone. Take its expected
+   values from that main spec requirement and its scenarios, and from
+   the **Reason** and **Migration**, never from code. For example, when
+   the removed requirement says `lets go --help` names `questions`, the
+   test checks that `lets go --help` does not name `questions`.
+4. Pair each check that something is absent with a check that the
+   boundary still runs: the command exits as the specs say, or the
+   output holds a part that stays. A test of "the output does not name
+   X" must not pass on an empty output or a crash.
+
+The test fails while the project still has the behavior. When it passes
+before any code changes, the behavior is already gone: commit nothing,
+and stop with a `failed` report whose reason names the requirement and
+the test.
+
+### Rewrite the existing tests of old behavior
+
+Search the project's tests for each test that asserts behavior a
+MODIFIED requirement changes or a REMOVED requirement takes away. For
+example, when a MODIFIED requirement changes the output of a command
+from seven keys to nine, find each test that expects seven keys.
+
+In your one `test:` commit, rewrite each such test to check the new
+behavior, or that the old behavior is gone, so it fails until the code
+changes. Never delete it and never skip it: a deleted test leaves no
+failing test, and the code round cannot tell a deleted test from a lost
+one. A rewritten test counts as one of your tests, which the code round
+never changes. Name it on the `Tested:` line of the requirement it
+checks.
+
+### Name each requirement about wording
+
+A requirement is about wording that no test can check only when its
+scenarios describe how a document or a skill reads to a person, and
+name no output and no exact text that a test can observe. For example,
+a scenario that says the README's `lets-go` section names the test step
+between the contracts round and the code round, and quotes no text, is
+about wording.
+
+A requirement with a scenario that names exact text a file must hold,
+or must not hold, is not about wording. Write a test that reads the file
+and checks for that text.
+
+Give a requirement about wording no test, whether it is ADDED, MODIFIED
+or REMOVED. Name it on its own `- ` line under `No test:`, with a reason
+that starts `about wording that no test can check`. The code round looks
+for exactly that text: it writes no test for such a requirement, and
+writes one for every other requirement under `No test:`.
+
 ## What to change
 
-Add or change only test files, test helpers and fixtures. Never change:
+Add or change only test files, test helpers and fixtures. Never delete
+or skip an existing test. Never change:
 
 - source code, including the contracts the contracts commit holds;
 - the specs, `tasks.md`, or any other path under
@@ -199,15 +267,18 @@ then writes that requirement's test itself.
    - the subject line;
    - a paragraph whose first line is `Tested:`, with one `- ` line for
      each requirement you gave a test: the capability, the
-     requirement's name, and the names of its tests with their files.
-     For a bug you reproduced, add one line that starts `- bug`, then
-     the bug's label, such as `- bug #412:`, and names the
-     reproduction's tests with their files;
+     requirement's name, and the names of its tests with their files,
+     the existing tests you rewrote included. For a bug you reproduced,
+     add one line that starts `- bug`, then the bug's label, such as
+     `- bug #412:`, and names the reproduction's tests with their files;
    - a paragraph whose first line is `No test:`, with one `- ` line for
-     each ADDED or MODIFIED requirement you gave no test: the
-     capability, the requirement's name, and the reason. For a bug no
-     automated test can reproduce, add one line that starts `- bug`,
-     then the bug's label, and gives the reason;
+     each requirement under `## ADDED Requirements`,
+     `## MODIFIED Requirements` or `## REMOVED Requirements` that you
+     gave no test: the capability, the requirement's name, and the
+     reason. For a requirement about wording, the reason starts
+     `about wording that no test can check`. For a bug no automated
+     test can reproduce, add one line that starts `- bug`, then the
+     bug's label, and gives the reason;
    - the trailer block, the message's last paragraph: `Lets-Step: test`,
      beside the `Co-Authored-By` line from the prompt's `## Author`
      section when the prompt has one.
@@ -234,7 +305,7 @@ Tested:
 - go-records, Test's record is the newest test commit after the contracts commit: tests/go/records.test.ts "the test record: a test commit", "the test record: no contracts record"
 
 No test:
-- lets-go, The README names the test step and lets-test: wording in README.md that no test reads
+- lets-go, The README names the test step and lets-test: about wording that no test can check, how README.md's lets-go section reads
 
 Lets-Step: test
 Co-Authored-By: gpt/gpt-6-luna

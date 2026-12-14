@@ -384,7 +384,7 @@ adds pr, which is null when the branch has no pull request.
                  when it is all_done, or when it is ready and the change
                  needs no test step, a task in HEAD's tasks.md is ticked,
                  or its record is not null. A change needs a test step
-                 when such a section is ADDED or MODIFIED, or when
+                 exactly when it needs a contracts round, or when
                  openspec/changes/<name>/.openspec.yaml in HEAD holds the
                  line issue_kind: Bug, whatever its delta specs hold: a
                  bug gets a test step that reproduces it. Review plan
