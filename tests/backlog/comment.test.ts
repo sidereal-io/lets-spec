@@ -49,7 +49,7 @@ test('a refused post returns failed with comment and gh\'s error, exits 0, and i
 test('comment on an issue that does not exist is not-found, and runs no gh issue comment', async (t) => {
   const { result, b, posts } = await postComment(t, {
     key: '999',
-    rows: [{ args: ['issue', 'view', '999'], prefix: true, ...fail('GraphQL: Could not resolve to an issue or pull request with the number of 999. (repository.issue)') }],
+    rows: [{ args: ['api', 'graphql', '-F', 'number=999'], prefix: true, ...fail('GraphQL: Could not resolve to an issue or pull request with the number of 999. (repository.issue)') }],
     code: 1,
   });
   assert.equal(b.json(result).error, 'not-found');
