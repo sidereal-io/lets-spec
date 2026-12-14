@@ -149,7 +149,7 @@ return.
 ## What to test
 
 Write black-box and invariant tests at the change's public boundaries,
-with the `lets-verify-contracts` skill's Phase 3 rules, for:
+with the `lets-verify-contracts` skill's Phase 2 rules, for:
 
 - each requirement under `## ADDED Requirements` in the change's delta
   specs;
