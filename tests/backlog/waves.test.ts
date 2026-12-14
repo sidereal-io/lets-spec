@@ -1,27 +1,22 @@
 // lets backlog waves, run as a program against a stand-in gh.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
-import type { StandInRow } from '../support/lets.ts';
-import { backlog, fail, itemList, json, LOOKUP_ONE, REPO } from './github.ts';
+import { backlog, LOOKUP_ONE, REPO, waveRead } from './github.ts';
 
 const url = (n: number, repo = REPO) => `https://github.com/${repo}/issues/${n}`;
 // A blocker as gh issue view prints it, open unless said otherwise.
 const blocker = (n: number, { state = 'OPEN', repo = REPO } = {}) => ({ number: n, title: `story-${n}`, state, url: url(n, repo), repository: { nameWithOwner: repo } });
 const spans = (paths: string[]) => paths.map((path) => `\`${path}\``).join(', ');
-// gh's answer to issue view <n>, for an issue whose Relevant code names paths,
-// and whose Changed paths, when given, names changed.
-const view = (n: number, paths: string[], blockedBy: unknown[] = [], changed?: string[]): StandInRow => ({
-  args: ['issue', 'view', String(n)], prefix: true, ...json({
-    number: n, title: `story-${n} — outcome`, url: url(n), state: 'OPEN', assignees: [], parent: null, subIssues: [], blockedBy,
-    body: `## Context\n\n- **Relevant code**: ${paths.length === 0 ? 'new' : spans(paths)} (*a section*)\n`
-      + (changed === undefined ? '' : `- **Changed paths**: ${spans(changed)}\n`),
-  }),
+const view = (n: number, paths: string[], blockedBy: unknown[] = [], changed?: string[]) => ({
+  number: n, url: url(n), blockedBy: { nodes: blockedBy },
+  body: `## Context\n\n- **Relevant code**: ${paths.length === 0 ? 'new' : spans(paths)} (*a section*)\n`
+    + (changed === undefined ? '' : `- **Changed paths**: ${spans(changed)}\n`),
 });
 const keysOf = (out: { waves: { stories: { key: string }[] }[] }) => out.waves.map(({ stories }) => stories.map(({ key }) => key));
 
-// lets backlog waves <args>, where gh answers views, and the Project holds no item.
-async function waves(t: TestContext, views: StandInRow[], ...args: string[]) {
-  const b = backlog(t, [...LOOKUP_ONE, ...views, itemList([])]);
+// lets backlog waves <args>, where gh answers views, in a batch.
+async function waves(t: TestContext, views: ReturnType<typeof view>[], ...args: string[]) {
+  const b = backlog(t, [...LOOKUP_ONE, waveRead(views)]);
   const result = await b.lets('waves', ...args);
   return { result, calls: b.calls(), out: () => b.json(result) };
 }
@@ -35,7 +30,10 @@ test('waves prints two independent items in one wave', async (t) => {
 test('waves reads each named item once, in --only\'s order', async (t) => {
   const { result, calls } = await waves(t, [view(283, ['a/one.ts']), view(285, ['b/two.ts'])], '--only', '285,283,285');
   assert.equal(result.code, 0, result.output);
-  assert.deepEqual(calls.filter((args) => args[1] === 'view').map((args) => args[2]), ['285', '283']);
+  assert.equal(calls.length, 2);
+  const query = calls[1].join(' ');
+  assert.deepEqual(query.match(/i\d+: issue/g), ['i285: issue', 'i283: issue']);
+  assert.doesNotMatch(query, /project|assignees|subIssues|parent/i);
 });
 
 test('waves holds a key named twice once', async (t) => {
@@ -58,7 +56,6 @@ test('waves with an empty key is a usage error', async (t) => {
 test('waves on an item that does not exist is not-found', async (t) => {
   const { result, out } = await waves(t, [
     view(283, ['a/one.ts']),
-    { args: ['issue', 'view', '99999'], prefix: true, ...fail('GraphQL: Could not resolve to an issue or pull request with the number of 99999. (repository.issue)') },
   ], '--only', '283,99999');
   assert.equal(result.code, 1, result.output);
   assert.equal(out().error, 'not-found');
@@ -73,7 +70,7 @@ test('waves on text that is not a key is not-found', async (t) => {
 test('waves writes nothing', async (t) => {
   const { result, calls } = await waves(t, [view(1, ['a/one.ts']), view(2, ['b/two.ts'], [blocker(1)])], '--only', '1,2');
   assert.equal(result.code, 0, result.output);
-  const reads = [['api', 'graphql'], ['issue', 'view'], ['issue', 'list'], ['project', 'item-list']];
+  const reads = [['api', 'graphql']];
   for (const call of calls) assert.ok(reads.some((read) => read.every((arg, i) => call[i] === arg)), call.join(' '));
 });
 
@@ -114,4 +111,13 @@ test('waves puts two items that only read the same file in one wave', async (t) 
 test('waves compares an item\'s Changed paths with another item\'s Relevant code', async (t) => {
   const { out } = await waves(t, [view(5, ['lets/src/other.ts'], [], ['lets/src/main.ts']), view(6, ['lets/src/main.ts'])], '--only', '5,6');
   assert.deepEqual(out().waves[1].stories[0].reason, 'both name lets/src/main.ts');
+});
+
+test('waves batches the eight stories of #370 without reading Project items', async (t) => {
+  const keys = [374, 375, 376, 377, 378, 379, 412, 413];
+  const { result, calls, out } = await waves(t, keys.map((n) => view(n, [`src/${n}.ts`])), '--only', keys.join(','));
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(keysOf(out()), [keys.map(String)]);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(calls[1].join(' '), /project/i);
 });

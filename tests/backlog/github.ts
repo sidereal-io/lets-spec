@@ -132,11 +132,28 @@ export function threadPages(pages: Record<string, unknown>[][], { issue = {}, ha
   }));
 }
 
-/**
- * The row for `gh project item-list …`, by prefix, answering with `items`,
- * Project items as gh prints them.
- */
-export const itemList = (items: unknown[]): StandInRow => ({ args: ['project', 'item-list'], prefix: true, ...json({ items, totalCount: items.length }) });
+export const selectFields = (values: Record<string, unknown>) =>
+  Object.fromEntries(['kind', 'priority', 'size', 'status'].map((key) => [key, values[key] ? { name: values[key] } : null]));
+
+export const itemList = (items: { content: { repository: string } }[], cursor = '', next: string | null = null): StandInRow => ({
+  args: ['api', 'graphql', '-F', 'project=7', '-f', 'owner=acme', ...(cursor ? ['-f', `endCursor=${cursor}`] : [])], prefix: true,
+  ...json({ data: { repositoryOwner: { projectV2: { items: {
+    pageInfo: { hasNextPage: next !== null, endCursor: next },
+    nodes: items.map(({ content, ...values }) => ({
+      content: { ...content, repository: { nameWithOwner: content.repository } }, ...selectFields(values),
+    })),
+  } } } } }),
+});
+
+export const itemRead = (number: number, issue: object, memberships: object[] = []): StandInRow => ({
+  args: ['api', 'graphql', '-F', `number=${number}`], prefix: true,
+  ...json([{ data: { repository: { issue: { ...issue, projectItems: { nodes: memberships, pageInfo: { hasNextPage: false } } } } } }]),
+});
+
+export const waveRead = (issues: { number: number }[]): StandInRow => ({
+  args: ['api', 'graphql', '-f', 'owner=acme'], prefix: true,
+  ...json({ data: { repository: Object.fromEntries(issues.map((issue) => [`i${issue.number}`, issue])) } }),
+});
 
 /**
  * The row that answers every `gh` call on the issue `number` through the

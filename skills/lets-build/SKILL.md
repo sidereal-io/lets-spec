@@ -45,9 +45,9 @@ Follow these steps for any prompt that does not say
 1. Run `lets go records <branch>` from the repo root. When it exits
    non-zero, show its stderr, build nothing, and stop.
 2. Read the `build-contracts` record in its output. When the record is
-   `null`, the branch holds no contracts round of this change, and so
-   no test step either. Go to step 5: the build runs in this one
-   session, as the apply instruction says.
+   `null`, the branch holds no contracts round of this change: skip
+   step 3 and go to step 4. A test step can still have run, as for a
+   bug whose fix changes no spec.
 3. When the record is not `null`, a contracts round ran. The record's
    `commit` is the contracts commit, `<commit>` below, and the contracts
    it holds are already committed. When the `test` record in the same
@@ -82,9 +82,11 @@ Follow these steps for any prompt that does not say
    that ticks a task, never in Phase 1 as the apply instruction says,
    and commit no edit to `tasks.md` before it. When every pending task
    is a shared-contracts task, that commit is a commit of its own.
-4. Read the `test` record in the same output. When it is `null`, no
-   test step ran since the contracts round: go to step 5 and build as
-   the apply instruction says. When it is not `null`, a test writer
+4. Read the `test` record in the same output, whether or not the
+   `build-contracts` record is `null`. When it is `null`, no test step
+   ran since the contracts round, or since the plan last changed when
+   no contracts round is on record: go to step 5 and build as the apply
+   instruction says. When it is not `null`, a test writer
    has committed failing tests for this change. The record's `commit`
    is the test commit, `<test>`, as step 3 says. Read its message with
    `git log -1 --format=%B <test>`, and its full diff with
@@ -93,14 +95,26 @@ Follow these steps for any prompt that does not say
    project's own.
 
    The test writer's tests are each test that the message's `Tested:`
-   paragraph names, and every test, helper and fixture that the test
-   commit adds or changes. Build with these overrides of the apply
-   instruction:
+   paragraph names, the reproduction of a bug among them, and every
+   test, helper and fixture that the test commit adds or changes. A
+   line of `Tested:` that starts `- bug`, such as
+   `- bug #412: tests/go/records.test.ts "records: a bug with no delta spec"`,
+   names a bug's reproduction: a failing test that shows the bug before
+   its fix. A wording requirement is one that a `- ` line
+   of the message's `No test:` paragraph names with a reason that starts
+   `about wording that no test can check`: the test writer found that
+   no test can check how it reads. A `No test:` line that starts
+   `- bug` names a bug that no automated test can reproduce: fix it as
+   the apply instruction says. Any other `No test:` line, such as
+   one for a missing contract, names a requirement that still needs a
+   test from you. Build with these overrides of the apply instruction:
    - **Phase 2:** write no test for a requirement that the `Tested:`
-     paragraph names. Write failing tests, as the apply instruction
-     says, for every other requirement that the pending tasks build,
-     such as one the `No test:` paragraph names, and ask nothing about
-     it. You may add them to the same files as the test writer's tests.
+     paragraph names, or for a wording requirement, and no reproduction
+     of a bug that a `- bug` line of that paragraph names. Write failing
+     tests, as the apply instruction says, for every other requirement
+     that the pending tasks build, such as one that a `No test:` line
+     names with another reason, and ask nothing about it. You may add
+     them to the same files as the test writer's tests.
      The one exception is a requirement with new or changed behavior
      that the test commit names in neither its `Tested:` nor its
      `No test:` paragraph. Write no test for it yet: ask the user
@@ -118,17 +132,29 @@ Follow these steps for any prompt that does not say
      user, as
      [Ask the user about a test writer's test](#ask-the-user-about-a-test-writers-test)
      says.
-   - **Ticks:** tick a behavior task only when, after the task's code,
-     the test writer's tests for the requirements the task builds pass,
-     and your own tests for its other requirements pass too. Match the
-     task's requirements to the `Tested:` lines by name. The
-     integration task's check that every requirement has a test counts
-     the test writer's tests. That check, and a behavior task's check
-     of its own requirements' coverage, count as covered a requirement
+   - **Ticks:** match the task's requirements to the `Tested:` lines by
+     name.
+     - A task that builds a requirement the `Tested:` paragraph names:
+       tick it only when, after the task's code, the test writer's
+       tests for the requirements the task builds pass, and your own
+       tests for its other requirements pass too.
+     - A task that builds no requirement the `Tested:` paragraph names,
+       such as one that only edits a document for a wording
+       requirement: tick it when, after the task's code, its planned
+       verify command passes, and your own tests for its requirements,
+       if you wrote any, pass too. Give the command as its evidence.
+   - **Coverage:** in the requirement-coverage check at the end of each
+     task, and in the integration task's check that every requirement
+     has a test, skip each wording requirement, and count the test
+     writer's tests. Count as covered, too, a requirement
      that a Deviations Ledger note says the user chose to leave
      untested. The note may be under `## Deviations Ledger` in
      `tasks.md`, or a `- ` line of the `Deviations Ledger:` paragraph
      of a commit after `<test>` whose message starts `test:`.
+   - **A bug's fix:** fix the bug until its reproduction passes. Tick
+     the task that fixes the bug only when the reproduction that its
+     `- bug` line names passes, and tick the integration task only when
+     every such reproduction passes.
 
    When the prompt ends with a `## Answers` section, act on its answers
    to questions about a test writer's test before you build, as
@@ -171,7 +197,8 @@ nothing it is about before the answer.
   committed after `<test>`.
 
 A requirement that the `No test:` paragraph names is no unnamed
-requirement: write your own failing test for it, and ask nothing.
+requirement: write your own failing test for it, unless it is a wording
+requirement, and ask nothing.
 
 For example:
 

@@ -50,7 +50,7 @@ test('complete closes an assigned open Epic like any other item', async (t) => {
   assert.ok(ran('issue close 52 --reason completed'));
   // It reads no assignees and no Kind, and writes no Project field.
   assert.ok(!ran('issue view 52 --json assignees'));
-  assert.ok(!ran('project item-list'));
+  assert.ok(!ran('api graphql -F number='));
   assert.ok(!ran('project item-edit'));
   assert.equal(state.state, 'CLOSED');
 });

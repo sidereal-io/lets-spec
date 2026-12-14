@@ -557,12 +557,18 @@ and review build, each in a fresh session through
 a change whose delta specs add, change or remove a requirement, the
 build runs in two build rounds, each in a fresh session: a contracts
 round that commits the shared contracts, then a code round that builds
-the tasks. Any other change builds in one round. For a change whose
-delta specs add or change a requirement, `lets-go` runs the test step
-between the contracts round and the code round: a test writer, in a
-fresh session, commits failing tests from the specs and the contracts,
-and the code round makes them pass without editing them. The test step
-runs only while no task is ticked. A
+the tasks. Any other change builds in one round. For the same changes
+as the contracts round, those whose delta specs add, change or remove a
+requirement, `lets-go` runs the test step between the contracts round
+and the code round: a test writer, in a fresh session, commits failing
+tests from the specs and the contracts, and the code round makes them
+pass without editing them. For a change whose issue's Kind is Bug, on
+every schema, the test step also writes a failing test that reproduces
+the bug before the fix, from the issue's **Expected**, **Actual** and
+**How to reproduce** lines. It runs even when the fix changes no spec,
+and so has no contracts round. The code round then fixes the bug until
+that test passes. A chore gets no reproduction. The test step runs only
+while no task is ticked. A
 step never asks you anything in its own session. It
 reports its questions, and `lets-go` handles them in one of two
 question modes:
@@ -893,9 +899,17 @@ value that is not a string makes `instructions` exit 2.
 | `delegate.plan` | The plan step's session, and the review plan step's own session | `lets delegate step instructions --for plan`, which `lets-go` runs for both | `lets-go` | The model you want planning. It also runs the review plan step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
 | `delegate.review-plan` | The read-only plan reviewer | `lets delegate step instructions --for review-plan` | `lets-review-plan`, and `lets-review-pr` for decisions | A family other than the one that writes the change. Guidance outranks the review skills' own rule to pick another family. |
 | `delegate.build` | The build step's session, and the review build step's own session | `lets delegate step instructions --for build`, which `lets-go` runs for both | `lets-go` | The model you want building. It also runs the review build step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
-| `delegate.test` | The test writer's session, which writes a change's tests before its code | `lets delegate step instructions --for test` | `lets-go` | A model family other than the builder's, so the tests and the code do not share one family's blind spots. |
+| `delegate.test` | The test writer's session, which writes a change's tests before its code | `lets delegate step instructions --for test` | `lets-go` | Usually none: `lets` already lists another family's models first. Guidance ranks before that order, so name a family here only when you want that family. |
 | `delegate.review-build` | The read-only code reviewer | `lets delegate step instructions --for review-build` | `lets-review-build`, and `lets-review-pr` for implementation | A family other than the one that writes the change. Guidance outranks the review skills' own rule to pick another family. |
 | `delegate.story` | The child `lets-go` session of a story run | `lets delegate step instructions --for story` | `lets-go`, in an epic run | The model that should run a child `lets-go` session. |
+
+`--for test` and `--for build` list the models of another family first,
+so the tests and the code do not share one family's blind spots. `--for test`
+puts the contracts round's family last, and `--for build` the test writer's
+family. Each family comes from the `Co-Authored-By` trailer of that step's
+commit. No model is left out, so a run never stops for lack of another
+family. Guidance still ranks first: `lets-go` orders the models by the
+guidance, then in the order `options` lists them.
 
 The review plan step's own session takes `delegate.plan`, and the review
 build step's own session takes `delegate.build`, because it answers the
@@ -1146,7 +1160,7 @@ you Node 26, pnpm and the OpenSpec CLI. Then run
 | `skills/` | The authored skills, one `lets-*` folder each: the entry points, and the flow skills the schemas call |
 | `schemas/` | The OpenSpec schemas, each with its templates |
 | `overlays/` | The rules fragment and the files `lets sync` creates in a project. Each flow has its own `openspec/config.yaml`, in `openspec/config.d/<schema>.yaml` |
-| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer and `lets-test` the test step's trailer that `lets go records` reads. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
+| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer and `lets-test` the test step's trailer that `lets go records` reads. It also holds black-box tests of `lets go test-ownership`, which run it as a program in a temporary git repository. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
 | `.github/workflows/` | `ci.yml` runs `nix flake check`, `mise run check` and a mise smoke test; `release.yml` publishes a release when a `v*` tag is pushed |
 
 ### Releases

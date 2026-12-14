@@ -6,7 +6,7 @@ import { backlog, itemList, json, LOOKUP_ONE, REPO } from './github.ts';
 
 type Spec = { number: number; priority?: string | null; kind?: string; status?: string; size?: string; repo?: string };
 
-// A Project item as gh project item-list prints it.
+// A Project item with the four selected fields.
 const item = ({ number, priority = 'Must', kind = 'Story', status = 'Todo', size = 'S', repo = REPO }: Spec) => ({
   id: `PVTI_${number}`,
   title: `story-${number} — outcome`,
@@ -112,12 +112,15 @@ test('nothing ready is an empty list, and exits 0', async (t) => {
   assert.deepEqual(b.json(result), { issues: [] });
 });
 
-test('ready passes today\'s 500-item limits to gh, and writes nothing', async (t) => {
+test('ready pages through the four Project fields, and writes nothing', async (t) => {
   const b = backlog(t, rows([], []));
   const result = await b.lets('ready');
   assert.equal(result.code, 0, result.output);
   const [, items, free] = b.calls();
-  assert.deepEqual(items, ['project', 'item-list', '7', '--owner', 'acme', '--format', 'json', '--limit', '500']);
+  const query = items.join(' ');
+  assert.match(query, /items\(first: 100, after: \$endCursor\)/);
+  assert.equal(query.match(/fieldValueByName/g)?.length, 4);
+  assert.doesNotMatch(query, /fieldValues\(|body/);
   assert.deepEqual(free, ['issue', 'list', '--search', 'is:open no:assignee -is:blocked', '--limit', '500', '--json', 'number,createdAt']);
   assert.equal(b.calls().length, 3);
 });
@@ -245,4 +248,16 @@ test('ready --started never counts a blocker in another repository as met', asyn
 test('ready --started still needs the Kind and Priority filters', async (t) => {
   const keys = await readyKeys(t, mineRows(rows([{ number: 290, kind: 'Epic', status: 'In Progress' }, { number: 291, priority: 'Wont', status: 'In Progress' }], []), [[290, []], [291, []]]), '--started', '290,291');
   assert.deepEqual(keys, []);
+});
+
+test('ready follows the Project cursor and orders candidates across pages', async (t) => {
+  const b = backlog(t, [
+    ...LOOKUP_ONE,
+    itemList([item({ number: 2 })], 'next'),
+    itemList([item({ number: 3 })], '', 'next'),
+    search('is:open no:assignee -is:blocked', [3, 2].map((number) => ({ number, createdAt: createdAt(number) }))),
+  ]);
+  const result = await b.lets('ready');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(b.json(result).issues.map(({ key }: { key: string }) => key), ['2', '3']);
 });

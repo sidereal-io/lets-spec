@@ -343,11 +343,15 @@ When that command exits 1, a commit after the contracts commit changed `tasks.md
 - **THEN** the skill tells the agent to add no `## Deviations Ledger` heading to `tasks.md` and to copy no note
 
 ### Requirement: lets-build run alone builds in one session
-When `lets-build` runs without the words `contracts round` in its prompt, and `lets go records <name>` prints a `null` `build-contracts` record, so the branch holds no contracts commit of the change, as *The code round picks up after the contracts round* defines one, it SHALL build as it did before build rounds existed: contracts, then failing tests, then code, in one session, as the apply instruction says. Its commits SHALL carry no `Lets-Step:` trailer.
+When `lets-build` runs without the words `contracts round` in its prompt, and `lets go records <name>` prints a `null` `build-contracts` record, so the branch holds no contracts commit of the change, as *The code round picks up after the contracts round* defines one, it SHALL build as it did before build rounds existed: contracts, then failing tests, then code, in one session, as the apply instruction says. When the `test` record of the same output is not `null`, as for a bug whose change needs no contracts round, the overrides of *The code round keeps the test writer's tests* SHALL apply too. Its commits SHALL carry no `Lets-Step:` trailer.
 
 #### Scenario: Someone builds a change by hand
-- **WHEN** a person asks an agent to build the planned change on the current branch, and `lets go records <name>` prints a `null` `build-contracts` record
+- **WHEN** a person asks an agent to build the planned change on the current branch, and `lets go records <name>` prints a `null` `build-contracts` record and a `null` `test` record
 - **THEN** `lets-build` runs all three phases in that session, ticks the shared-contracts tasks in Phase 1 as the apply instruction says, and no commit it makes carries a `Lets-Step:` trailer
+
+#### Scenario: A bug with a reproduction and no contracts round
+- **WHEN** the code round builds the change `lets-go-bug`, and `lets go records lets-go-bug` prints a `null` `build-contracts` record and the `test` record `{"commit":"9c0ffee","date":"2026-12-12"}`
+- **THEN** `lets-build` reads commit `9c0ffee`, keeps its reproduction as it is, and changes the code until the reproduction passes
 
 ### Requirement: The contracts round's words and trailer match on both sides
 The words `in its contracts round` that `lets go step-prompt` writes for `build-contracts` SHALL appear in `skills/lets-build/SKILL.md`. The trailer `Lets-Step: build-contracts` that `lets go records` reads SHALL appear in `skills/lets-build/SKILL.md`. `lets/src/go/records.ts` SHALL export the trailer's key and value, and use them to read the record. A Node test SHALL read the prompt's words from `lets go step-prompt` output and the trailer from what `records.ts` exports, never from text typed into the test, and SHALL fail, naming the missing text, when either side changes without the other.
@@ -365,14 +369,17 @@ The words `in its contracts round` that `lets go step-prompt` writes for `build-
 - **THEN** `pnpm test` fails, and the failure names the prompt's new words and `skills/lets-build/SKILL.md`
 
 ### Requirement: The code round keeps the test writer's tests
-In this requirement, the test commit is the commit that the `test` record of `lets go records <name>` names, as its `commit`. *Test's record is the newest test commit after the contracts commit*, in *go-records*, says which commit that is. The test writer's tests are each test that the test commit's `Tested:` paragraph names, and every test, helper and fixture that the test commit adds or changes.
+In this requirement, the test commit is the commit that the `test` record of `lets go records <name>` names, as its `commit`. *Test's record is the newest test commit after the contracts commit*, in *go-records*, says which commit that is, with or without a contracts commit. The test writer's tests are each test that the test commit's `Tested:` paragraph names, the reproduction of a bug among them, and every test, helper and fixture that the test commit adds or changes. A wording requirement is one that a `- ` line of the test commit's `No test:` paragraph names with a reason that starts `about wording that no test can check`, as *The test writer names each requirement about wording that no test can check*, in *test-step*, says.
 
-When `lets-build` runs without the words `contracts round` in its prompt, it reads `lets go records <name>` before it builds, as *The code round picks up after the contracts round* says. When the `test` record is not `null`, `skills/lets-build/SKILL.md` SHALL tell the build agent to read the test commit's message and its full diff, which shows each test, helper and fixture it adds or changes, and then:
+When `lets-build` runs without the words `contracts round` in its prompt, it reads `lets go records <name>` before it builds, as *The code round picks up after the contracts round* says. It SHALL read the `test` record whether or not the `build-contracts` record is `null`. When the `test` record is not `null`, `skills/lets-build/SKILL.md` SHALL tell the build agent to read the test commit's message and its full diff, which shows each test, helper and fixture it adds or changes, and then:
 
-- in Phase 2, to write no test for a requirement that the `Tested:` paragraph names, and to write failing tests, as the apply instruction says, for every other requirement that the pending tasks build. It may add these tests to the same files as the test writer's tests. A requirement with new or changed behavior that the test commit names in neither its `Tested:` nor its `No test:` paragraph is the exception: the build agent asks the user about it first, as *The code round asks the user about a test writer's test* says;
+- in Phase 2, to write no test for a requirement that the `Tested:` paragraph names or for a wording requirement, and no reproduction of a bug that a `- bug` line of that paragraph names, and to write failing tests, as the apply instruction says, for every other requirement that the pending tasks build. It may add these tests to the same files as the test writer's tests. A requirement with new or changed behavior that the test commit names in neither its `Tested:` nor its `No test:` paragraph is the exception: the build agent asks the user about it first, as *The code round asks the user about a test writer's test* says;
 - never to change, delete, skip or weaken a test writer's test, helper or fixture on its own judgment. The apply instruction's rule that lets the build agent fix a mistake in a Phase 2 test SHALL apply only to its own tests. It changes one of the test writer's only as *The code round acts only on the user's own answer* says;
 - when it thinks a test writer's test is wrong, to change nothing in that test, and to ask the user, as *The code round asks the user about a test writer's test* says;
-- to tick a behavior task only when, after the task's code, the test writer's tests for the requirements that the task builds pass, and its own tests for the task's other requirements pass too. The integration task's check that every requirement has a test SHALL count the test writer's tests. That check, and a behavior task's check of its own requirements' coverage, SHALL count as covered a requirement for which a Deviations Ledger note records that the user chose to leave it untested: a note under `## Deviations Ledger` in `tasks.md`, or a line of the `Deviations Ledger:` paragraph of a commit after the test commit whose message starts `test:`.
+- to tick a behavior task that builds a requirement the `Tested:` paragraph names only when, after the task's code, the test writer's tests for the requirements that the task builds pass, and its own tests for the task's other requirements pass too;
+- to tick a task that builds no requirement the `Tested:` paragraph names when, after the task's code, its planned verify command passes, and its own tests for the task's requirements, if it wrote any, pass too;
+- in the requirement-coverage check at the end of each task and in the integration task's check that every requirement has a test, to skip each wording requirement, to count the test writer's tests, and to count as covered a requirement for which a Deviations Ledger note records that the user chose to leave it untested: a note under `## Deviations Ledger` in `tasks.md`, or a line of the `Deviations Ledger:` paragraph of a commit after the test commit whose message starts `test:`;
+- to tick the task that fixes a bug only when the reproduction that the `- bug` line names passes, and to tick the integration task only when every such reproduction passes.
 
 When the `test` record is `null`, the build agent SHALL build as the apply instruction says, with no override from this requirement. This holds inside `lets-go` and when someone runs `lets-build` alone.
 
@@ -400,6 +407,10 @@ When the `test` record is `null`, the build agent SHALL build as the apply instr
 - **WHEN** the change's `tasks.md` has no `## Deviations Ledger` heading, task 2.1 builds the requirement *Records print as JSON*, and a commit after the test commit whose message starts `test:` holds a `Deviations Ledger:` paragraph that says the user chose to leave *Records print as JSON* untested
 - **THEN** the coverage check of task 2.1 and the integration task's check both count *Records print as JSON* as covered
 
+#### Scenario: A bug's fix
+- **WHEN** the test commit's `Tested:` paragraph has the line `- bug #412: tests/go/records.test.ts "records: a bug with no delta spec"`, and the code round finishes the code of the task that fixes #412
+- **THEN** the skill tells the agent to write no other reproduction of #412, and to tick the task only when that test passes
+
 #### Scenario: A helper the test writer added
 - **WHEN** the test commit adds a helper function to `tests/support/lets.ts`, and the code round wants to change its arguments
 - **THEN** the skill forbids the change unless the user's answer approves it, because the helper is one of the test writer's
@@ -412,11 +423,27 @@ When the `test` record is `null`, the build agent SHALL build as the apply instr
 - **WHEN** a person asks an agent to build the change on the current branch outside `lets-go`, and `lets go records <name>` prints a `test` record that is not `null`
 - **THEN** `lets-build` writes no test for a requirement that the test commit's `Tested:` paragraph names, and changes none of the test writer's tests on its own judgment
 
+#### Scenario: A wording requirement in Phase 2
+- **WHEN** the test commit's `No test:` paragraph has the line `- lets-go, The README names the test step and lets-test: about wording that no test can check, how README.md's lets-go section reads`, and a pending task builds that requirement
+- **THEN** the skill tells the agent to write no test for that requirement
+
+#### Scenario: A task's coverage check with a wording requirement
+- **WHEN** the code round finishes a task that builds two requirements, the `Tested:` paragraph names one, and the `No test:` paragraph names the other with a reason that starts `about wording that no test can check`
+- **THEN** the skill tells the agent that the task's coverage check needs a test for the first requirement only
+
+#### Scenario: The integration task's coverage check
+- **WHEN** the code round reaches the integration task of a change with five requirements, the `Tested:` paragraph names four, and the `No test:` paragraph names the fifth with a reason that starts `about wording that no test can check`
+- **THEN** the skill tells the agent to check that the four have a test, and not to stop for the fifth
+
+#### Scenario: A task with no test writer's test
+- **WHEN** task 3.1 builds only a wording requirement, its planned verify command is `pnpm test`, and `pnpm test` passes after the task's edit
+- **THEN** the skill tells the agent to tick task 3.1, with the command as its evidence
+
 ### Requirement: The code round asks the user about a test writer's test
 When the `test` record is not `null`, `skills/lets-build/SKILL.md` SHALL tell the build agent to ask the user a question, and to change nothing until it has the answer, in two cases:
 
 - **A disputed test:** the build agent thinks a test, helper or fixture of the test writer's is wrong. The question SHALL name the test and its file, the requirement, the spec scenario the test is read against, and the exact change the build agent would make to the test.
-- **An unnamed requirement:** a requirement with new or changed behavior that the pending tasks build, and that the test commit names in neither its `Tested:` paragraph nor its `No test:` paragraph. The question SHALL name the requirement and its spec scenarios, and ask whether the build agent should write a test for it. A requirement that the `No test:` paragraph names is not an unnamed requirement: the build agent writes its own failing test for it in Phase 2, and asks nothing.
+- **An unnamed requirement:** a requirement with new or changed behavior that the pending tasks build, and that the test commit names in neither its `Tested:` paragraph nor its `No test:` paragraph. The question SHALL name the requirement and its spec scenarios, and ask whether the build agent should write a test for it. A requirement that the `No test:` paragraph names is not an unnamed requirement: the build agent writes its own failing test for it in Phase 2, unless it is a wording requirement, and asks nothing.
 
 The question SHALL carry no recommendation, so that `lets-go` asks the user at either question mode. In a `lets-go` step, the build agent asks it by stopping with a `needs-input` report, as the step prompt's *Questions* section says. When someone runs `lets-build` alone, the build agent asks the user the same question in its own session.
 
