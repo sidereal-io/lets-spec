@@ -47,7 +47,11 @@ Follow these steps for any prompt that does not say
 2. Read the `build-contracts` record in its output. When the record is
    `null`, the branch holds no contracts round of this change: skip
    step 3 and go to step 4. A test step can still have run, as for a
-   bug whose fix changes no spec.
+   bug whose fix changes no spec. When the `test` record is not `null`,
+   `tasks.md` has a `## Deviations Ledger` heading and no task is ticked
+   yet, your first commit that ticks a task still copies the notes of
+   the `test:` commits after the test commit under that heading, as
+   item 2 of step 3's list says.
 3. When the record is not `null`, a contracts round ran. The record's
    `commit` is the contracts commit, `<commit>` below, and the contracts
    it holds are already committed. When the `test` record in the same
