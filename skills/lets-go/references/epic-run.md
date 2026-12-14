@@ -593,6 +593,7 @@ answers, report and meta files, stay in this checkout.
      <path>/.workspace/lets-go/<name>-plan-rounds.txt \
      <path>/.workspace/lets-go/<name>-review-plan-rounds.txt \
      <path>/.workspace/lets-go/<name>-build-contracts-rounds.txt \
+     <path>/.workspace/lets-go/<name>-test-rounds.txt \
      <path>/.workspace/lets-go/<name>-build-rounds.txt \
      <path>/.workspace/lets-go/<name>-review-build-rounds.txt
    ```

@@ -1,7 +1,7 @@
 // What lets-go's walk decides on: whether each step is done, and which
 // records disagree. Pure functions of the facts lets go records read.
 
-export const STEPS = ['plan', 'review-plan', 'build-contracts', 'build', 'review-build'] as const;
+export const STEPS = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'] as const;
 export type Step = typeof STEPS[number];
 
 export type Done = Record<Step, boolean>;
@@ -37,6 +37,12 @@ export type Facts = {
   // change or remove a requirement. null when it was not read, because the
   // change state is not ready.
   needsContracts: boolean | null;
+  // Whether the change needs a test step: HEAD's delta specs add or change a
+  // requirement. null when it was not read, because the change state is not
+  // ready.
+  needsTests: boolean | null;
+  // HEAD's tasks.md holds a ticked task.
+  ticked: boolean;
   // Each step's record is not null.
   recorded: Record<Step, boolean>;
 };
@@ -44,15 +50,19 @@ export type Facts = {
 // Each step's answer, by the first rule that matches: an archived change is
 // done; with no change folder nothing is; otherwise the change state says.
 // Build contracts is done once every task is ticked, and on a ready plan
-// when the change needs no contracts round or one is on record.
+// when the change needs no contracts round or one is on record. Test is
+// done once every task is ticked, and on a ready plan when the change needs
+// no test step, when a task is ticked, or when one is on record.
 export function done(facts: Facts): Done {
-  if (facts.archives.length > 0) return { plan: true, 'review-plan': true, 'build-contracts': true, build: true, 'review-build': true };
-  if (!facts.changeFolder) return { plan: false, 'review-plan': false, 'build-contracts': false, build: false, 'review-build': false };
+  if (facts.archives.length > 0) return { plan: true, 'review-plan': true, 'build-contracts': true, test: true, build: true, 'review-build': true };
+  if (!facts.changeFolder) return { plan: false, 'review-plan': false, 'build-contracts': false, test: false, build: false, 'review-build': false };
   return {
     plan: facts.state === 'ready' || facts.state === 'all_done',
     'review-plan': facts.changeSchema === 'lets-minimal' || facts.reviewPlan,
     'build-contracts': facts.state === 'all_done'
       || (facts.state === 'ready' && (facts.needsContracts === false || facts.recorded['build-contracts'])),
+    test: facts.state === 'all_done'
+      || (facts.state === 'ready' && (facts.needsTests === false || facts.ticked || facts.recorded.test)),
     build: facts.state === 'all_done',
     'review-build': false,
   };
@@ -83,7 +93,7 @@ export function disagreements(facts: Facts, answers: Done): Disagreement[] {
   const noPlanReview = archived && !minimal && (pr === null || !pr.planReview);
   if (noPlanReview) add('archive-without-plan-review', ['no Plan review section']);
   // On lets-minimal, review plan never runs, so it leaves no record.
-  const skip = (step: Step) => step === 'build-contracts' || (step === 'review-plan' && (minimal || noPlanReview));
+  const skip = (step: Step) => step === 'build-contracts' || step === 'test' || (step === 'review-plan' && (minimal || noPlanReview));
   add('null-record', STEPS.filter((step) => answers[step] && !facts.recorded[step] && !skip(step)));
   return found;
 }

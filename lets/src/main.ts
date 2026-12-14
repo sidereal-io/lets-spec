@@ -283,9 +283,9 @@ step left in the current branch's history and in the branch's pull
 request, whether each step is done, and which records disagree. It reads
 with git, gh pr view and openspec instructions apply, and writes nothing.
 
-stdout: one JSON line, an object with eight keys, in this order.
+stdout: one JSON line, an object with nine keys, in this order.
 
-The first five hold each step's record, or null when the step left none:
+The first six hold each step's record, or null when the step left none:
 
   plan          the last commit that added openspec/changes/<name>/tasks.md
   review-plan   the commit named by the Reviewed: line of the pull
@@ -300,6 +300,12 @@ The first five hold each step's record, or null when the step left none:
                 when that commit or a later one changes
                 openspec/changes/<name>/ or docs/decisions/ (a later
                 change to tasks.md does not count once a task is ticked)
+  test          the newest commit with a Lets-Step: test trailer that
+                comes after the build-contracts record's commit: that
+                commit is its ancestor, and is not it. null when the
+                build-contracts record is null, when there is none, or
+                when that commit itself changes openspec/changes/<name>/
+                or docs/decisions/
   build         the last commit that modified openspec/changes/<name>/tasks.md
   review-build  the last commit that added tasks.md in the one folder
                 openspec/changes/archive/<YYYY-MM-DD>-<name>/. null when
@@ -310,7 +316,7 @@ section writes it), and date, the commit's author date as YYYY-MM-DD.
 review-plan adds pr, the pull request's number, and verdict. review-build
 adds pr, which is null when the branch has no pull request.
 
-  done           maps plan, review-plan, build-contracts, build and
+  done           maps plan, review-plan, build-contracts, test, build and
                  review-build to true or false. Every step is done once an
                  archive folder exists. With no openspec/changes/<name>/,
                  none is. Otherwise the change state says: plan is done
@@ -320,7 +326,11 @@ adds pr, which is null when the branch has no pull request.
                  or its record is not null. A change needs a contracts
                  round when a spec.md under openspec/changes/<name>/specs/
                  in HEAD has an ADDED, MODIFIED or REMOVED Requirements
-                 section that holds a ### Requirement: line. Review plan
+                 section that holds a ### Requirement: line. Test is done
+                 when it is all_done, or when it is ready and the change
+                 needs no test step, a task in HEAD's tasks.md is ticked,
+                 or its record is not null. A change needs a test step
+                 when such a section is ADDED or MODIFIED. Review plan
                  is done on a lets-minimal change; otherwise its answer applies
                  Check an earlier review in the lets-review-plan skill,
                  mechanically, without reading a fix's diff
@@ -341,17 +351,19 @@ adds pr, which is null when the branch has no pull request.
                                      an archived change, not on lets-minimal,
                                      has no Plan review section
                    null-record       a step is done and its record is
-                                     null; build-contracts is never named
+                                     null; build-contracts and test are
+                                     never named
   pull-request   the pull request's state, such as OPEN, MERGED or CLOSED,
                  or null when the branch has none
 
   {"plan":{"commit":"2bbc7d0","date":"2026-11-03"},
    "review-plan":{"commit":"7d16565","date":"2026-11-04","pr":167,"verdict":"APPROVE"},
    "build-contracts":{"commit":"5e1f0aa","date":"2026-11-04"},
+   "test":{"commit":"9c0ffee","date":"2026-11-04"},
    "build":{"commit":"3222c70","date":"2026-11-05"},
    "review-build":null,
-   "done":{"plan":true,"review-plan":true,"build-contracts":true,"build":true,
-           "review-build":false},
+   "done":{"plan":true,"review-plan":true,"build-contracts":true,"test":true,
+           "build":true,"review-build":false},
    "disagreements":[],"pull-request":"OPEN"}
 
 Exit codes:

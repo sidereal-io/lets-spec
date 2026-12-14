@@ -17,7 +17,7 @@ You talk to it through two skills:
   again and it picks up where it stopped.
 
 A third skill, **`lets-setup-backlog`**, creates that Project once per
-repository. Four [step skills](#the-step-skills) do one step each, and
+repository. Five [step skills](#the-step-skills) do one step each, and
 you can run them alone. The `lets sync` command copies the skills, schemas and rules
 into your project, and keeps them up to date. You install it with a Nix
 flake, or with [mise](https://mise.jdx.dev) from a release on GitHub. It
@@ -557,7 +557,12 @@ and review build, each in a fresh session through
 a change whose delta specs add, change or remove a requirement, the
 build runs in two build rounds, each in a fresh session: a contracts
 round that commits the shared contracts, then a code round that builds
-the tasks. Any other change builds in one round. A
+the tasks. Any other change builds in one round. For a change whose
+delta specs add or change a requirement, `lets-go` runs the test step
+between the contracts round and the code round: a test writer, in a
+fresh session, commits failing tests from the specs and the contracts,
+and the code round makes them pass without editing them. The test step
+runs only while no task is ticked. A
 step never asks you anything in its own session. It
 reports its questions, and `lets-go` handles them in one of two
 question modes:
@@ -676,6 +681,7 @@ you can run it alone:
 | `lets-plan` | Plans the change with OpenSpec, and stops when the plan is ready. |
 | `lets-review-plan` | Has another model family review the plan, in `standard`. |
 | `lets-build` | Builds the tasks: contracts first, then failing tests, then the code. Stops when every task is ticked. |
+| `lets-test` | Writes a change's failing tests from its specs and contracts, before the code. Commits them in one test commit, and never writes the code. |
 | `lets-review-build` | Has the code reviewed, in `standard`. Then it verifies and archives the change, and marks the pull request ready for review. |
 
 ### The Project fields
@@ -709,9 +715,9 @@ one, and also gets `lets-minimal` for chores and small stories.
 | Use it for | Normal feature work | Small changes |
 | Planning stages | brainstorm → proposal → specs → design → ADR → tasks | brainstorm → specs → tasks |
 | Independent plan review | Yes | No |
-| Building | Contracts, then failing tests, then code | Contracts, then failing tests, then code |
+| Building | Contracts, then failing tests, then code. A test writer writes the failing tests between the contracts and the code | Contracts, then failing tests, then code. A test writer writes the failing tests between the contracts and the code |
 | Independent code review | Yes | No |
-| Skills it adds | `lets-brainstorm`, `lets-write-specs`, `lets-write-adrs`, `lets-write-tasks`, `lets-verify-contracts`, `lets-review-plan`, `lets-review-build`, `lets-review-pr` | `lets-brainstorm`, `lets-write-specs`, `lets-write-tasks`, `lets-verify-contracts`, `lets-review-build`, `lets-review-pr` |
+| Skills it adds | `lets-brainstorm`, `lets-write-specs`, `lets-write-adrs`, `lets-write-tasks`, `lets-verify-contracts`, `lets-test`, `lets-review-plan`, `lets-review-build`, `lets-review-pr` | `lets-brainstorm`, `lets-write-specs`, `lets-write-tasks`, `lets-verify-contracts`, `lets-test`, `lets-review-build`, `lets-review-pr` |
 
 The `standard` flow, stage by stage:
 
@@ -724,7 +730,7 @@ The `standard` flow, stage by stage:
 | 5. | ADR | Writes an architecture decision record (ADR) in `docs/decisions/`, only for a choice that is costly to reverse | `adr.md`, plus any new ADRs |
 | 6. | tasks | Breaks the work into a checklist | `tasks.md` |
 | 7. | plan review | Before the build, a fresh session reviews the whole plan with `lets-review-plan` | A **Plan review** section in the pull request |
-| 8. | apply | Writes every task's contracts, then every task's failing tests, then the code task by task. | One commit for the contracts, one for the tests, then one per task |
+| 8. | apply | Writes every task's contracts, then every task's failing tests, then the code task by task. A test writer writes the failing tests between the contracts and the code, in a fresh session. | One commit for the contracts, one for the tests, then one per task |
 | 9. | code review | `lets-review-build` has a fresh session review the branch | A **Code review** section in the pull request |
 | 10. | verify, archive | `lets-review-build` checks the code matches the plan, archives the change, and marks the pull request ready | An archive commit |
 
@@ -1140,7 +1146,7 @@ you Node 26, pnpm and the OpenSpec CLI. Then run
 | `skills/` | The authored skills, one `lets-*` folder each: the entry points, and the flow skills the schemas call |
 | `schemas/` | The OpenSpec schemas, each with its templates |
 | `overlays/` | The rules fragment and the files `lets sync` creates in a project. Each flow has its own `openspec/config.yaml`, in `openspec/config.d/<schema>.yaml` |
-| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer that `lets go records` reads. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
+| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer and `lets-test` the test step's trailer that `lets go records` reads. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
 | `.github/workflows/` | `ci.yml` runs `nix flake check`, `mise run check` and a mise smoke test; `release.yml` publishes a release when a `v*` tag is pushed |
 
 ### Releases

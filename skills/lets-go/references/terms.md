@@ -31,8 +31,9 @@ and not a step.
 ## Step
 
 One unit of work that `lets-go` runs in its own session: shape, plan,
-review plan, build or review build. `lets delegate step --for` names them
-as `shape`, `plan`, `review-plan`, `build` and `review-build`. For a
+review plan, build, test or review build. `lets delegate step --for`
+names them as `shape`, `plan`, `review-plan`, `build`, `test` and
+`review-build`. For a
 review step, `--for review-plan` and `--for review-build` start the step's
 reviewer, while the step's own session starts with `--for plan` or
 `--for build`. `--for` also takes `story`, which runs a story run, not a

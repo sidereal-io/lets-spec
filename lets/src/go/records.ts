@@ -11,11 +11,13 @@ import { disagreements, done, type Facts } from './walk.ts';
 
 const NO_PR = /no pull requests found/i;
 
-// The trailer the contracts round's commit carries, Lets-Step:
-// build-contracts (ADR-045). lets-build writes it; the build-contracts
-// record reads it.
+// The trailers a step's commit carries: Lets-Step: build-contracts on the
+// contracts round's commit (ADR-045), which lets-build writes, and
+// Lets-Step: test on the test step's commit (ADR-046), which lets-test
+// writes. The build-contracts and test records read them.
 export const STEP_TRAILER_KEY = 'Lets-Step';
 export const CONTRACTS_TRAILER_VALUE = 'build-contracts';
+export const TEST_TRAILER_VALUE = 'test';
 
 type PullRequest = { number: number; body: string; state: string; isDraft: boolean };
 
@@ -148,21 +150,33 @@ function hasCodeReview(body: string): boolean {
   return body.split(/\r?\n/).some((line) => line.trimEnd() === '## Code review');
 }
 
+// The commits in range, newest first, whose trailers hold Lets-Step: value,
+// each as its full hash, short hash and author date. --grep only filters,
+// keeping a body line too; %(trailers) decides, and reads only the trailer
+// block, matching the key in any case as Git does. The unit separator
+// splits two trailers of one commit; a value is never split on a comma.
+async function trailerCommits(git: Run, value: string, range: string[]): Promise<[string, string, string][]> {
+  const format = `%H%x00%h%x00%as%x00%(trailers:key=${STEP_TRAILER_KEY},valueonly,unfold,separator=%x1F)`;
+  const out = await git('git', ['log', '-i', `--grep=${STEP_TRAILER_KEY}:`, `--format=${format}`, ...range]);
+  return out.split('\n').filter((line) => line !== '').map((line) => line.split('\0'))
+    .filter(([, , , values = '']) => values.split('\x1F').some((found) => found.trim() === value))
+    .map(([oid, commit, date]) => [oid, commit, date]);
+}
+
+// Whether commit itself changes the plan of change name, tasks.md included.
+// --root, so a root commit lists its paths too.
+async function changesPlan(git: Run, name: string, oid: string): Promise<boolean> {
+  return await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]) !== '';
+}
+
 // The build-contracts record: the newest commit reachable from HEAD whose
 // trailers hold Lets-Step: build-contracts and whose own tree holds the
 // change's tasks.md, or null when there is none, when it changes the plan
 // itself, tasks.md included, or when a later commit changes the plan
 // (ADR-045). The tree ties the commit to this change, since the trailer
-// names none.
-async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<StepRecord | null> {
-  // --grep only filters, keeping a body line too; %(trailers) decides, and
-  // reads only the trailer block, matching the key in any case as Git does.
-  // The unit separator splits two trailers of one commit; a value is never
-  // split on a comma.
-  const format = `%H%x00%h%x00%as%x00%(trailers:key=${STEP_TRAILER_KEY},valueonly,unfold,separator=%x1F)`;
-  const out = await git('git', ['log', '-i', `--grep=${STEP_TRAILER_KEY}:`, `--format=${format}`, 'HEAD']);
-  const kept = out.split('\n').filter((line) => line !== '').map((line) => line.split('\0'))
-    .filter(([, , , values = '']) => values.split('\x1F').some((value) => value.trim() === CONTRACTS_TRAILER_VALUE));
+// names none. oid is the commit's full hash, which the test record reads from.
+async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
+  const kept = await trailerCommits(git, CONTRACTS_TRAILER_VALUE, ['HEAD']);
   if (kept.length === 0) return null;
   const tasks = `openspec/changes/${name}/tasks.md`;
   const input = kept.map(([oid]) => `${oid}:${tasks}\n`).join('');
@@ -177,32 +191,53 @@ async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   if (index === -1) return null;
   const [oid, commit, date] = kept[index];
   // The contracts round ticks no task, so the tasks.md exception never
-  // applies to its own commit. --root, so a root commit lists its paths too.
-  const own = await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]);
-  if (own !== '') return null;
+  // applies to its own commit.
+  if (await changesPlan(git, name, oid)) return null;
   if ((await planCommits(git, name, oid, ticked)).length > 0) return null;
+  return { oid, record: { commit, date } };
+}
+
+// The test record: the newest commit with the trailer Lets-Step: test that
+// has the contracts commit as an ancestor and is not it, or null when the
+// build-contracts record is null, when there is none, or when it changes the
+// plan itself, tasks.md included (ADR-046). --ancestry-path leaves out a test
+// commit from before a newer contracts round, and one a merge brought in from
+// another line of history. A later plan change already voids the
+// build-contracts record, so it needs no check of its own here.
+async function testRecord(git: Run, name: string, contracts: string | null): Promise<StepRecord | null> {
+  if (contracts === null) return null;
+  const [newest] = await trailerCommits(git, TEST_TRAILER_VALUE, ['--ancestry-path', `${contracts}..HEAD`]);
+  if (newest === undefined) return null;
+  const [oid, commit, date] = newest;
+  if (await changesPlan(git, name, oid)) return null;
   return { commit, date };
 }
 
-const OPERATIONS = new Set(['## ADDED Requirements', '## MODIFIED Requirements', '## REMOVED Requirements']);
+const CHANGES = new Set(['## ADDED Requirements', '## MODIFIED Requirements']);
+const REMOVED = '## REMOVED Requirements';
 
-// Whether the change needs a contracts round: a spec.md at any depth under
-// the change's specs/ in HEAD's tree has an ADDED, MODIFIED or REMOVED
-// Requirements section that holds a ### Requirement: line before the next
-// ## line. Read from HEAD with git, not from the working tree or openspec,
-// so the schema does not matter and lets-minimal works too.
-async function needsContracts(git: Run, name: string): Promise<boolean> {
+// What the change's delta specs need, from one read: a contracts round when
+// a spec.md at any depth under the change's specs/ in HEAD's tree has an
+// ADDED, MODIFIED or REMOVED Requirements section that holds a
+// ### Requirement: line before the next ## line; a test step when such a
+// section is ADDED or MODIFIED. Read from HEAD with git, not from the working
+// tree or openspec, so the schema does not matter and lets-minimal works too.
+async function deltaNeeds(git: Run, name: string): Promise<{ contracts: boolean; tests: boolean }> {
   const listed = await git('git', ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', `openspec/changes/${name}/specs/`]);
   const specs = listed.split('\0').filter((path) => path.endsWith('/spec.md'));
+  const needs = { contracts: false, tests: false };
   for (const path of specs) {
-    let inSection = false;
+    let section: 'tests' | 'contracts' | null = null;
     for (const raw of (await git('git', ['cat-file', 'blob', `HEAD:${path}`])).split(/\r?\n/)) {
       const line = raw.trimEnd();
-      if (line.startsWith('## ')) inSection = OPERATIONS.has(line);
-      else if (inSection && line.startsWith('### Requirement:')) return true;
+      if (line.startsWith('## ')) section = CHANGES.has(line) ? 'tests' : line === REMOVED ? 'contracts' : null;
+      else if (section !== null && line.startsWith('### Requirement:')) {
+        needs.contracts = true;
+        if (section === 'tests') return { contracts: true, tests: true };
+      }
     }
   }
-  return false;
+  return needs;
 }
 
 // The paths of HEAD's tree, among paths, that exist.
@@ -241,19 +276,24 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
       && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
     const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
+    const contracts = await contractsRecord(deps.io, root, git, name, ticked);
     const records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
-      'build-contracts': await contractsRecord(deps.io, root, git, name, ticked),
+      'build-contracts': contracts?.record ?? null,
+      test: await testRecord(git, name, contracts?.oid ?? null),
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
+    const needs = state === 'ready' ? await deltaNeeds(git, name) : null;
     const facts: Facts = {
       name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
-      needsContracts: state === 'ready' ? await needsContracts(git, name) : null,
-      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
+      needsContracts: needs?.contracts ?? null,
+      needsTests: needs?.tests ?? null,
+      ticked,
+      recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
     const answers = done(facts);
     const line = { ...records, done: answers, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
