@@ -204,7 +204,7 @@ In *Read the settings*, before it asks GitHub for anything, `lets-go` SHALL run 
 - **THEN** the reader finds a link to `#set-the-question-mode`, and not the line `Questions: <mode>, because your lets config sets go.questions.`
 
 ### Requirement: Each step runs through lets delegate step
-`lets-go` SHALL run shape, when it is needed, then plan, review plan, build contracts, test, build and review build, in that order. Build contracts and build are the build step's two build rounds: the contracts round and the code round. The test step runs between them. It SHALL run shape when *Check the issue* or *Start from an idea* sends the run to *Run the shape step*, before the walk. It SHALL run each other step when the walk of *lets-go walks the step table* reaches its row and finds it not done. For each step it SHALL write the prompt to `.workspace/lets-go/<session>-prompt.md`. `<step>` is `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. `<for>` is the `--for` value that starts the step's own session: `<step>` for shape, plan, test and build, `plan` for review plan, and `build` for build contracts and for review build. So the contracts round reads `delegate.build.guidance` and credits the build model, as the code round does, and the test step reads `delegate.test.guidance` and credits its own model. `lets-go` SHALL rank the test step's models as it ranks any other step's, and SHALL add no rule about the build model's family. `lets-go` SHALL NOT pass `--for review-plan` or `--for review-build`, which start a read-only reviewer, as *delegate-step* says; the review step's own skill starts that reviewer. `<session>` is the step's session label: `<name>-<step>`, where `<name>` is the change's name, for every step but shape. For the shape step, it is `<shape-name>-shape`, where `<shape-name>` is the name `lets go shape-name` prints for the step's input, as *The shape step shapes an idea or an unshaped issue* says. It SHALL run `lets delegate step instructions --for <for>` and read `options` and `guidance`. It SHALL rank the options by the guidance first, then the order the options came in. It SHALL leave out a model the guidance rules out. The guidance SHALL only rank and filter the listed models. When `options` is empty, it SHALL pass its own family as the one model. It SHALL then run `lets delegate step run --for <for> --name <session> --prompt-file <that file> --effort high`, with one `--model` per ranked option, best first. `.workspace/lets-go/<session>-answers.yaml` can exist before the step's first round. When it holds at least one pair, that round SHALL add `--answers-file` with that file, as a resumed round does. An empty or unreadable answers file SHALL count as absent. Stdout SHALL go to `.workspace/lets-go/<session>-report.json` and stderr to `.workspace/lets-go/<session>-meta.txt`. When `step instructions` exits non-zero, or `step run` exits non-zero other than 3, it SHALL show the user the command's stderr and stop.
+`lets-go` SHALL run shape, when it is needed, then plan, review plan, build contracts, test, build and review build, in that order. Build contracts and build are the build step's two build rounds: the contracts round and the code round. The test step runs between them. It SHALL run shape when *Check the issue* or *Start from an idea* sends the run to *Run the shape step*, before the walk. It SHALL run each other step when the walk of *lets-go walks the step table* reaches its row and finds it not done. For each step it SHALL write the prompt to `.workspace/lets-go/<session>-prompt.md`. `<step>` is `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. `<for>` is the `--for` value that starts the step's own session: `<step>` for shape, plan, test and build, `plan` for review plan, and `build` for build contracts and for review build. So the contracts round reads `delegate.build.guidance` and credits the build model, as the code round does, and the test step reads `delegate.test.guidance` and credits its own model. `lets-go` SHALL rank the test step's models as it ranks any other step's, and SHALL add no rule of its own about the build model's family: `lets delegate step instructions` already lists the models outside that family first, as *delegate-instructions* says. `lets-go` SHALL NOT pass `--for review-plan` or `--for review-build`, which start a read-only reviewer, as *delegate-step* says; the review step's own skill starts that reviewer. `<session>` is the step's session label: `<name>-<step>`, where `<name>` is the change's name, for every step but shape. For the shape step, it is `<shape-name>-shape`, where `<shape-name>` is the name `lets go shape-name` prints for the step's input, as *The shape step shapes an idea or an unshaped issue* says. It SHALL run `lets delegate step instructions --for <for>` and read `options` and `guidance`. It SHALL rank the options by the guidance first, then the order the options came in. It SHALL leave out a model the guidance rules out. The guidance SHALL only rank and filter the listed models. When `options` is empty, it SHALL pass its own family as the one model. It SHALL then run `lets delegate step run --for <for> --name <session> --prompt-file <that file> --effort high`, with one `--model` per ranked option, best first. `.workspace/lets-go/<session>-answers.yaml` can exist before the step's first round. When it holds at least one pair, that round SHALL add `--answers-file` with that file, as a resumed round does. An empty or unreadable answers file SHALL count as absent. Stdout SHALL go to `.workspace/lets-go/<session>-report.json` and stderr to `.workspace/lets-go/<session>-meta.txt`. When `step instructions` exits non-zero, or `step run` exits non-zero other than 3, it SHALL show the user the command's stderr and stop.
 
 #### Scenario: The skill names both commands
 - **WHEN** a reader reads `skills/lets-go/SKILL.md`
@@ -255,8 +255,12 @@ In *Read the settings*, before it asks GitHub for anything, `lets-go` SHALL run 
 - **THEN** `lets-go` writes `.workspace/lets-go/lets-go-story-test-prompt.md` with `lets go step-prompt --for test`, runs `step instructions --for test`, then `step run --for test --name lets-go-story-test`
 
 #### Scenario: The test step's guidance
-- **WHEN** `lets delegate step instructions --for test` lists `claude/claude-opus-5-5` and `gpt/gpt-6-luna`, in that order, its `guidance` is `null`, and the build model was `claude/claude-opus-5-5`
-- **THEN** `lets-go` runs the test step with `--model claude/claude-opus-5-5 --model gpt/gpt-6-luna`, in that order
+- **WHEN** `lets delegate step instructions --for test` lists `claude/claude-opus-5-5` and `gpt/gpt-6-luna`, in that order, its `guidance` is `null`, and the build model was `claude/claude-opus-5-5`, but the contracts round's commit has no `Co-Authored-By` trailer that names a family, so the command kept the resolver's order
+- **THEN** `lets-go` runs the test step with `--model claude/claude-opus-5-5 --model gpt/gpt-6-luna`, in that order, and moves no model ahead for its family
+
+#### Scenario: The skill leaves the family order to the command
+- **WHEN** a reader reads *The change's name* in `skills/lets-go/SKILL.md`
+- **THEN** it says that `lets delegate step instructions` lists the models outside the builder's family first, and does not contain `no rule here ties them to the build model's family`
 
 ### Requirement: Exit 3 runs the step in a subagent
 When `step run` exits 3 and its meta file names the prompt `lets` saved, `.workspace/lets-delegate/<session>.prompt.md`, `lets-go` SHALL run the step in a subagent. The subagent SHALL start with no context from the `lets-go` session. Its prompt SHALL be that saved file. It SHALL follow the saved prompt, work only in this repository, on the branch `<name>` or, for shape, on the default branch, and make only the changes that the step calls for. `lets-go` SHALL then save the subagent's final message, unchanged, to `.workspace/lets-go/<session>-message.md`, and run `lets delegate step read --message-file .workspace/lets-go/<session>-message.md`, with its stdout written to `.workspace/lets-go/<session>-report.json`. It SHALL read that report as it reads a report from `step run`. It SHALL NOT read the `step-report` block, check the report or add its date itself: `lets delegate step read` does that, as the `delegate-step` capability says. When `step read` exits with any code but 0, `lets-go` SHALL show the user its stderr, name the step, and stop. In an epic run's walk, `lets-go` SHALL save the message file in the story's worktree and run `step read` from that worktree, as it runs every other walk command there.
@@ -377,7 +381,7 @@ The review build step SHALL run the `lets-review-build` skill. When the flow's s
 - `Lets-Step: build-contracts`
 - `Skipped test: failing tests committed <date> (<sha>).`
 - `Skipped test: every task is ticked, and no test step is on record since the contracts round.`
-- `Skipped test: no test step is due: the delta specs add or change no requirement, or a task is already ticked.`
+- `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.`
 - `Lets-Step: test`
 - `Skipped build: every task is ticked, last task commit <date> (<sha>).`
 - `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`
@@ -539,7 +543,7 @@ Each done step SHALL print one line when the walk reaches its row, in step order
 - Plan: `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).`, from the `plan` record, the commit that added `openspec/changes/<name>/tasks.md`.
 - Review plan: `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, from the `review-plan` record, as *Review plan runs as a step, or is not in the route* says. On `lets-minimal` the line is `Skipped review plan: not in the lets-minimal route.`, and `lets-go` reads no record for it.
 - Build contracts: `Skipped build contracts: contracts committed <date> (<sha>).`, from the `build-contracts` record, the newest commit with a `Lets-Step: build-contracts` trailer since the plan last changed. When that record is `null`, the row is done without a contracts round on record, and `lets-go` prints a fixed line and fills nothing: `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.` when the same output maps `build` to `true`, and `Skipped build contracts: the delta specs add, change or remove no requirement.` when it maps `build` to `false`.
-- Test: `Skipped test: failing tests committed <date> (<sha>).`, from the `test` record, the newest commit with a `Lets-Step: test` trailer after the contracts commit. When that record is `null`, the row is done without a test step on record, and `lets-go` prints a fixed line and fills nothing: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when the same output maps `build` to `true`, and `Skipped test: no test step is due: the delta specs add or change no requirement, or a task is already ticked.` when it maps `build` to `false`.
+- Test: `Skipped test: failing tests committed <date> (<sha>).`, from the `test` record, the newest commit with a `Lets-Step: test` trailer after the contracts commit, or, when the `build-contracts` record is `null`, since the plan last changed, as for a bug whose change needs no contracts round. When that record is `null`, the row is done without a test step on record, and `lets-go` prints a fixed line and fills nothing: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when the same output maps `build` to `true`, and `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.` when it maps `build` to `false`.
 - Build: `Skipped build: every task is ticked, last task commit <date> (<sha>).`, from the `build` record, the last commit that changed `openspec/changes/<name>/tasks.md`.
 - Review build: `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`, from the `review-build` record, the commit that added the archive folder's `tasks.md`, and the pull request. The line is the same on every flow.
 
@@ -591,11 +595,15 @@ The record of plan and of build SHALL be the same after archive as before, as *g
 
 #### Scenario: No test step due
 - **WHEN** `lets go records lets-go-chore` maps `test` to `true` and `build` to `false`, and the `test` record is `null`
-- **THEN** `lets-go` prints `Skipped test: no test step is due: the delta specs add or change no requirement, or a task is already ticked.`
+- **THEN** `lets-go` prints `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.`
 
 #### Scenario: Every task ticked with no test commit
 - **WHEN** `lets go records lets-go-chore` maps `test` and `build` to `true`, and the `test` record is `null`
 - **THEN** `lets-go` prints `Skipped test: every task is ticked, and no test step is on record since the contracts round.`
+
+#### Scenario: A bug's test commit with no contracts round
+- **WHEN** `lets go records lets-go-bug` maps `build-contracts` and `test` to `true`, prints a `null` `build-contracts` record, and prints the `test` record `{"commit":"9c0ffee","date":"2026-12-12"}`
+- **THEN** `lets-go` prints `Skipped build contracts: the delta specs add, change or remove no requirement.` and `Skipped test: failing tests committed 2026-12-12 (9c0ffee).`
 
 ### Requirement: Records that disagree stop the run
 When the records disagree, `lets-go` SHALL print `Records disagree:` and what it found, say what to fix by hand, and stop before any step. It SHALL repair nothing. `lets-go` SHALL find a disagreement in one of two ways:
@@ -2798,11 +2806,11 @@ The README's `lets-go` section SHALL say that, for a change whose delta specs ad
 - **THEN** it names the contracts round and the code round, and says that a change whose delta specs add, change or remove no requirement builds in one round
 
 ### Requirement: The README names the test step and lets-test
-The README's `lets-go` section SHALL say that, for a change whose delta specs add or change a requirement, `lets-go` runs the test step between the contracts round and the code round: a test writer, in a fresh session, commits failing tests from the specs and contracts, and the code round makes them pass without editing them. It SHALL say that the test step runs only while no task is ticked. The README's table of step skills SHALL have a `lets-test` row that says it writes a change's failing tests from its specs and contracts, before the code. The README's *What is this thing?* section SHALL say that five step skills do one step each, where it now says four. In the README's table of flows, the *Skills it adds* cell of both columns SHALL name `lets-test`, and the *Building* cell of both columns SHALL say that a test writer writes the failing tests between the contracts and the code. In the `standard` flow's table of stages, the apply row SHALL say the same.
+The README's `lets-go` section SHALL say that, for a change whose delta specs add, change or remove a requirement, `lets-go` runs the test step between the contracts round and the code round: a test writer, in a fresh session, commits failing tests from the specs and contracts, and the code round makes them pass without editing them. It SHALL say that the test step runs only while no task is ticked, and that a change gets a test step exactly when it gets a contracts round, or when its issue's Kind is Bug. The README's table of step skills SHALL have a `lets-test` row that says it writes a change's failing tests from its specs and contracts, before the code. The README's *What is this thing?* section SHALL say that five step skills do one step each, where it now says four. In the README's table of flows, the *Skills it adds* cell of both columns SHALL name `lets-test`, and the *Building* cell of both columns SHALL say that a test writer writes the failing tests between the contracts and the code. In the `standard` flow's table of stages, the apply row SHALL say the same.
 
 #### Scenario: The README's lets-go section
 - **WHEN** a reader reads the `lets-go` section of `README.md`
-- **THEN** it names the test step between the contracts round and the code round, and says it runs only while no task is ticked
+- **THEN** it names the test step between the contracts round and the code round, says it runs for a change whose delta specs add, change or remove a requirement, as the contracts round does, and says it runs only while no task is ticked
 
 #### Scenario: The README names five step skills
 - **WHEN** a reader reads the README
@@ -2899,3 +2907,25 @@ A story run's child SHALL run each dispute round of its code round itself, as *l
 #### Scenario: The dispute round's fixed lines
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
 - **THEN** the reader finds every string this requirement lists
+
+### Requirement: The plan step records the issue's Kind in the change
+`skills/lets-plan/SKILL.md` SHALL tell the step, where it runs `lets backlog item <i>` and keeps the `reference` field, to keep the `kind` field too. Where the brainstorm instruction of `schemas/lets-standard/schema.yaml` and of `schemas/lets-minimal/schema.yaml` commits `brainstorm.md`, it SHALL tell the step to add the line `issue_kind: <kind>` to the change's `.openspec.yaml`, with the kept `kind` field unchanged, such as `issue_kind: Bug`, and to commit it in the same commit as `brainstorm.md`. When the kept `kind` field is `null` or empty, the step SHALL add no `issue_kind` line. When `.openspec.yaml` already holds an `issue_kind` line, the step SHALL leave it as it is. No skill, schema or record SHALL read the issue's Kind from the backlog to decide whether a change gets a reproduction: `lets go records` and `lets-test` read the `issue_kind` line on the branch.
+
+#### Scenario: lets-plan keeps the Kind
+- **WHEN** a reader reads the paragraph or list item of `skills/lets-plan/SKILL.md` that names `lets backlog item`
+- **THEN** it names the `reference` field and the `kind` field
+
+#### Scenario: The schemas write the Kind
+- **WHEN** a reader reads the brainstorm instruction of `schemas/lets-standard/schema.yaml` and of `schemas/lets-minimal/schema.yaml`
+- **THEN** each names `issue_kind`, `.openspec.yaml` and the `kind` field, and says to commit the line with `brainstorm.md`
+
+#### Scenario: A bug's brainstorm commit
+- **WHEN** the plan step brainstorms the change `lets-go-bug` for an issue whose `lets backlog item` output holds the `kind` field `Bug`
+- **THEN** the commit that adds `openspec/changes/lets-go-bug/brainstorm.md` also adds the line `issue_kind: Bug` to `openspec/changes/lets-go-bug/.openspec.yaml`
+
+### Requirement: The README names a bug's reproduction
+The README's `lets-go` section SHALL say that, for a change whose issue's Kind is Bug, the test step also writes a failing test that reproduces the bug from the issue's **Expected**, **Actual** and **How to reproduce** lines, before the fix, on every schema, and that the code round then fixes the bug until that test passes. It SHALL say that a chore gets no reproduction.
+
+#### Scenario: The README's lets-go section
+- **WHEN** a reader reads the `lets-go` section of `README.md`
+- **THEN** it says that a bug's test step reproduces the bug before the fix, that this holds on every schema, and that a chore gets no reproduction

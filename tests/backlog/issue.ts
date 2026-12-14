@@ -70,10 +70,12 @@ export const answerIssue: StandInAnswer = ({ args, state, data, stdin }) => {
   if (is('issue', 'view', n, '--json', 'assignees,url')) return json({ assignees: issue.assignees.map((user) => ({ login: user })), url });
   if (is('issue', 'view', n, '--json', 'url')) return json({ url });
   if (is('issue', 'view', n, '--json', 'state')) return json({ state: issue.state });
-  if (is('issue', 'view', n, '--json', 'number,title,body,url,state,assignees,parent,blockedBy,subIssues')) {
-    return json({ number, title: `issue ${n}`, body: '', url, state: issue.state, assignees: issue.assignees.map((user) => ({ login: user })), parent: null, blockedBy: [], subIssues: [] });
+  if (args.slice(0, 4).join(' ') === `api graphql -F number=${n}`) {
+    return json([{ data: { repository: { issue: {
+      number, title: `issue ${n}`, body: '', url, state: issue.state, assignees: issue.assignees.map((user) => ({ login: user })),
+      parent: null, blockedBy: [], subIssues: [], projectItems: { nodes: [], pageInfo: { hasNextPage: false } },
+    } } } }]);
   }
-  if (is('project', 'item-list', PROJECT, '--owner', OWNER, '--format', 'json', '--limit', '500')) return json({ items: [], totalCount: 0 });
   // A comment posted from standard input, as lets backlog comment posts it.
   if (is('issue', 'comment', n, '--body-file', '-')) {
     const comment: Comment = { id: issue.nextId++, body: stdin, user: { login, type: 'User' }, author_association: 'OWNER' };

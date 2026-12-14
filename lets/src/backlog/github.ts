@@ -1,8 +1,7 @@
 // The GitHub adapter: the backlog is the one open Project linked to the
-// repository, and lets calls gh for each primitive, with the same commands
-// and limits the skills ran before lets backlog existed.
+// repository. Each primitive calls gh in the current checkout.
 import type { Io } from '../io.ts';
-import type { Adapter, Candidate, Claim, Field, Item, ListedIssue, Parent, Ref, Related, Status, Thread, ThreadComment } from './adapter.ts';
+import type { Adapter, Candidate, Claim, Field, ListedIssue, Parent, Ref, Related, Status, Thread, ThreadComment, WaveItem } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 import type { Settings } from './settings.ts';
 
@@ -96,10 +95,58 @@ export const ALL_ISSUES_QUERY = `query($owner: String!, $name: String!, $endCurs
   }
 }`;
 
-// The windows the skills read: 500 Project items, and 500 issues from each
-// search: unassigned and unblocked, unassigned and blocked, and assigned to
-// the signed-in user.
-export const ITEM_LIMIT = '500';
+// Asking for fieldValues on every item makes GitHub charge for a nested
+// connection per item. These four single selects need no such connection.
+const PROJECT_FIELDS = ['Kind', 'Priority', 'Size', 'Status'].map((name) =>
+  `${name.toLowerCase()}: fieldValueByName(name: "${name}") { ... on ProjectV2ItemFieldSingleSelectValue { name } }`
+).join('\n');
+
+const ITEM_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      number title body url state
+      assignees(first: 100) { nodes { login } }
+      parent { number title url body }
+      blockedBy(first: 100) { nodes { number title state url } }
+      subIssues(first: 100) { nodes { number title state url } }
+      projectItems(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { project { url } ${PROJECT_FIELDS} }
+      }
+    }
+  }
+}`;
+
+const CANDIDATES_QUERY = `query($owner: String!, $project: Int!, $endCursor: String) {
+  repositoryOwner(login: $owner) {
+    ... on ProjectV2Owner {
+      projectV2(number: $project) {
+        items(first: 100, after: $endCursor) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            content { ... on Issue { number title url repository { nameWithOwner } } }
+            ${PROJECT_FIELDS}
+          }
+        }
+      }
+    }
+  }
+}`;
+
+type Fields = Partial<Record<'kind' | 'priority' | 'size' | 'status', { name?: string } | null>>;
+type ProjectItem = Fields & { content?: { number: number; title: string; url: string; repository?: { nameWithOwner: string } } };
+type Page<T> = { nodes: T[]; pageInfo: { hasNextPage: boolean; endCursor?: string } };
+type WaveIssue = {
+  number: number;
+  url: string;
+  body: string;
+  blockedBy: { nodes: { number: number; url: string; state: 'OPEN' | 'CLOSED' }[] };
+};
+type Membership = Fields & { project: { url: string } };
+
+// Keep the same 500-item window as the issue searches.
+const PROJECT_PAGES = 5;
+const WAVE_BATCH = 50;
 export const FREE_LIMIT = '500';
 // The windows a create reads for its title: 100 issues from the title
 // search, and the 100 newest issues, which GitHub lists with no search
@@ -122,7 +169,7 @@ export function compareGithubKeys(a: string, b: string): number {
 const NOT_FOUND = /could not resolve to an? (issue|issueorpullrequest)/i;
 
 // input, when given, is written to gh's standard input.
-type Gh = (args: string[], timeoutMs: number, input?: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string; timedOut: boolean }>;
+type Gh = (args: string[], timeoutMs: number, input?: string) => Promise<{ ok: true; stdout: string } | { ok: false; message: string; stdout?: string; timedOut: boolean }>;
 
 function ghRunner(io: Pick<Io, 'execFile'>, cwd: string): Gh {
   return async (args, timeoutMs, input) => {
@@ -131,14 +178,32 @@ function ghRunner(io: Pick<Io, 'execFile'>, cwd: string): Gh {
     if (result.timedOut) return { ok: false, message: `${command} timed out after ${timeoutMs / 1000} seconds`, timedOut: true };
     if (result.code === 0) return { ok: true, stdout: result.stdout };
     const message = result.stderr.trim() || (result.code === null ? 'gh could not start' : `${command} exited ${result.code}`);
-    return { ok: false, message, timedOut: false };
+    return { ok: false, message, stdout: result.stdout, timedOut: false };
   };
+}
+
+// gh can put the failing field's path only in the GraphQL response on
+// stdout. With --slurp the response is a list of pages.
+function failedParent(stdout: string | undefined): boolean {
+  if (!stdout) return false;
+  try {
+    const response = JSON.parse(stdout);
+    const pages = Array.isArray(response) ? response : [response];
+    return pages.some((page) => Array.isArray(page?.errors) && page.errors.some(({ path }: { path?: unknown }) =>
+      Array.isArray(path) && path[0] === 'repository' && path[1] === 'issue' && path[2] === 'parent'));
+  } catch {
+    // Network errors and other gh failures need not include JSON.
+    return false;
+  }
 }
 
 // A read: its JSON, or backend-failed. A missing issue is not-found.
 async function read(gh: Gh, args: string[], timeoutMs = READ_TIMEOUT_MS): Promise<unknown> {
   const result = await gh(args, timeoutMs);
   if (!result.ok) {
+    if (result.message.includes('repository.issue.parent') || failedParent(result.stdout)) {
+      throw new BacklogError('backend-failed', `Could not read the parent: ${result.message}`);
+    }
     if (NOT_FOUND.test(result.message)) throw new BacklogError('not-found', result.message);
     throw new BacklogError('backend-failed', result.message);
   }
@@ -287,16 +352,30 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string, _setti
   };
   const named = (number: number, url: unknown) => ({ key: String(number), label: labelOf(number, url) });
 
-  // This repository's items on the Project.
   const projectItems = async () => {
-    const list = await read(gh, ['project', 'item-list', String(project.number), '--owner', project.owner, '--format', 'json', '--limit', ITEM_LIMIT]) as { items?: Record<string, unknown>[] };
-    return (list.items ?? []).filter((item) => (item.content as { repository?: string } | undefined)?.repository === repo);
+    const items: ProjectItem[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < PROJECT_PAGES; page++) {
+      const result = await read(gh, ['api', 'graphql', '-F', `project=${project.number}`, '-f', `owner=${project.owner}`,
+        ...(cursor ? ['-f', `endCursor=${cursor}`] : []), '-f', `query=${CANDIDATES_QUERY}`]) as {
+        data?: { repositoryOwner?: { projectV2?: { items?: Page<ProjectItem> } } };
+      };
+      const found = result.data?.repositoryOwner?.projectV2?.items;
+      if (!Array.isArray(found?.nodes) || typeof found.pageInfo?.hasNextPage !== 'boolean') {
+        throw new BacklogError('backend-failed', 'GitHub returned an incomplete Project page.');
+      }
+      items.push(...found.nodes.filter((item) => item?.content?.repository?.nameWithOwner === repo));
+      if (!found.pageInfo.hasNextPage) break;
+      cursor = found.pageInfo.endCursor;
+      if (!cursor) throw new BacklogError('backend-failed', 'GitHub omitted the next Project cursor.');
+    }
+    return items;
   };
-  const fields = (item: Record<string, unknown> | undefined) => ({
-    kind: text(item?.kind),
-    priority: text(item?.priority),
-    size: text(item?.size),
-    status: text(item?.status),
+  const fields = (item?: Fields) => ({
+    kind: text(item?.kind?.name),
+    priority: text(item?.priority?.name),
+    size: text(item?.size?.name),
+    status: text(item?.status?.name),
   });
 
   const urlOf = async (issue: string) => {
@@ -396,26 +475,55 @@ export async function createGithub(io: Pick<Io, 'execFile'>, cwd: string, _setti
       }));
     },
 
-    async readItem(issue) {
-      const raw = await read(gh, ['issue', 'view', issue, '--json', 'number,title,body,url,state,assignees,parent,blockedBy,subIssues']) as Record<string, unknown>;
-      const items = await projectItems();
-      const onProject = items.find((item) => String((item.content as { number?: number }).number) === issue);
-      const parentRef = raw.parent as { number?: number; url?: string } | null | undefined;
-      let parent: Item['parent'] = null;
-      if (typeof parentRef?.number === 'number') {
-        // A parent can sit in another repository, so read it by its URL.
-        const which = typeof parentRef.url === 'string' ? parentRef.url : String(parentRef.number);
-        let found: { number: number; title: string; body: string };
-        try {
-          found = await read(gh, ['issue', 'view', which, '--json', 'number,title,body']) as typeof found;
-        } catch (error) {
-          // The issue exists; only its parent could not be read.
-          if (!(error instanceof BacklogError)) throw error;
-          throw new BacklogError('backend-failed', `could not read the parent ${which} of #${issue}: ${error.message}`);
+    async readWaveItems(keys) {
+      const items: WaveItem[] = [];
+      for (let start = 0; start < keys.length; start += WAVE_BATCH) {
+        const batch = keys.slice(start, start + WAVE_BATCH);
+        // parseGithubKey accepts only positive decimal issue numbers.
+        const selections = batch.map((key) => `i${key}: issue(number: ${key}) {
+          number url body blockedBy(first: 100) { nodes { number url state } }
+        }`);
+        const query = `query($owner: String!, $name: String!) {
+          repository(owner: $owner, name: $name) { ${selections.join('\n')} }
+        }`;
+        const result = await read(gh, ['api', 'graphql', '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `query=${query}`]) as {
+          data?: { repository?: Record<string, WaveIssue | null> };
+        };
+        const repository = result.data?.repository;
+        if (!repository) throw new BacklogError('backend-failed', `GitHub returned no repository for ${repo}.`);
+        for (const key of batch) {
+          const issue = repository[`i${key}`];
+          if (!issue) throw new BacklogError('not-found', `Could not find issue #${key}.`);
+          items.push({
+            ...named(issue.number, issue.url), body: issue.body,
+            blockedBy: issue.blockedBy.nodes.map((b) => ({ ...named(b.number, b.url), state: b.state })),
+          });
         }
-        const url = typeof parentRef.url === 'string' ? parentRef.url : '';
-        parent = { ...named(found.number, url), title: found.title, url, body: found.body };
       }
+      return items;
+    },
+
+    async readItem(issue) {
+      const pages = await read(gh, ['api', 'graphql', '-F', `number=${issue}`, '--paginate', '--slurp',
+        '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `query=${ITEM_QUERY}`]) as {
+        data?: { repository?: { issue?: Record<string, unknown> & { projectItems: Page<Membership> } } };
+      }[];
+      const raw = pages[0]?.data?.repository?.issue;
+      if (raw === null) throw new BacklogError('not-found', `Could not find issue #${issue}.`);
+      if (!raw) throw new BacklogError('backend-failed', `GitHub returned no issue data for #${issue}.`);
+      const memberships = pages.flatMap((page, i) => {
+        const found = page.data?.repository?.issue?.projectItems;
+        if (!Array.isArray(found?.nodes) || found.pageInfo?.hasNextPage !== (i + 1 < pages.length)) {
+          throw new BacklogError('backend-failed', `Incomplete Project memberships for #${issue}.`);
+        }
+        return found.nodes;
+      });
+      const onProject = memberships.find((item) => item?.project?.url === project.url);
+      const parentRef = raw.parent as Record<string, unknown> | null;
+      if (parentRef && typeof parentRef.body !== 'string') {
+        throw new BacklogError('backend-failed', `Could not read the parent ${parentRef.url ?? parentRef.number} of #${issue}.`);
+      }
+      const parent = parentRef ? asParent(parentRef) : null;
       urls.set(issue, raw.url as string);
       const itself = named(raw.number as number, raw.url);
       return {

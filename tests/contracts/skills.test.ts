@@ -478,3 +478,13 @@ test('the dispute strings check names lets-go when its section gives no marker',
   smallText(dir, GO, ['---', 'name: lets-go', '---', '# lets-go', '', '### Act on the round\'s outcome', '', 'Nothing here.']);
   assert.deepEqual(disputeFindings(dir).map((finding) => finding.file), [GO, GO, GO]);
 });
+
+test("lets-go's *The change's name* leaves the test step's family order to lets delegate step instructions", () => {
+  const text = readFileSync(join(repo, 'skills/lets-go/SKILL.md'), 'utf8');
+  const start = text.indexOf("### The change's name");
+  assert.notEqual(start, -1, "lets-go has a section called The change's name");
+  const end = text.indexOf('\n#', start + 1);
+  const section = text.slice(start, end === -1 ? undefined : end).replace(/\s+/g, ' ');
+  assert.match(section, /`options` lists models outside the builder's family first/);
+  assert.doesNotMatch(section, /no rule here ties them to the build model's family/);
+});
