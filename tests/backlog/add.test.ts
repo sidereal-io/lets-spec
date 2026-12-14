@@ -17,7 +17,7 @@ async function add(t: TestContext, key: string, state: RepoState, { rows = [] as
   return { out: b.json(result), calls: b.calls(), issue: (n: number) => repo.issues.find((i) => i.number === n) as RepoIssue };
 }
 
-const projectCalls = (calls: string[][]) => calls.filter((call) => call[0] === 'project' && call[1] !== 'item-list');
+const projectCalls = (calls: string[][]) => calls.filter((call) => call[0] === 'project');
 
 test('add puts an issue not on the Project on it, with no field set', async (t) => {
   const { out, calls, issue } = await add(t, '391', repoState([repoIssue(391, 'crash — lets sync crashes')]));

@@ -6,7 +6,7 @@
 import { resolve } from 'node:path';
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import type { Deps } from '../io.ts';
-import type { Adapter, Item } from './adapter.ts';
+import type { Adapter, WaveItem } from './adapter.ts';
 import { BacklogError } from './adapter.ts';
 import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
@@ -395,9 +395,13 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
           if (key === undefined) throw new BacklogError('not-found', `${text} is not a key of this backlog provider, so it names no item.`);
           return key;
         }))];
-        // One at a time, so the backend sees no burst of reads.
-        const items: Item[] = [];
-        for (const key of named) items.push(await adapter.readItem(key));
+        const items: WaveItem[] = [];
+        if (adapter.readWaveItems) {
+          items.push(...await adapter.readWaveItems(named));
+        } else {
+          // Keep plugin reads sequential so the backend sees no burst.
+          for (const key of named) items.push(await adapter.readItem(key));
+        }
         // A blocker counts only by its key and its label together: an issue
         // in another repository can share a key with a named item.
         const isNamed = ({ key, label }: { key: string; label: string }) => items.some((item) => item.key === key && item.label === label);
