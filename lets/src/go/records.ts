@@ -19,6 +19,12 @@ export const STEP_TRAILER_KEY = 'Lets-Step';
 export const CONTRACTS_TRAILER_VALUE = 'build-contracts';
 export const TEST_TRAILER_VALUE = 'test';
 
+// The line of a change's .openspec.yaml that records its issue's Kind, which
+// the plan step writes (ADR-047). Only BUG_KIND changes a rule: a change
+// recorded as a bug needs a test step, whatever its delta specs hold.
+export const ISSUE_KIND_KEY = 'issue_kind';
+export const BUG_KIND = 'Bug';
+
 type PullRequest = { number: number; body: string; state: string; isDraft: boolean };
 
 // The branch's pull request, or null when gh finds none.
@@ -110,7 +116,7 @@ function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, path: str
   return /^schema:\s*(\S+)/m.exec(text)?.[1] ?? null;
 }
 
-const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+export const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const HASH = /^[0-9a-f]{4,40}$/;
 
 // The review plan record: the reviewed commit as written, its author date,
@@ -150,17 +156,48 @@ function hasCodeReview(body: string): boolean {
   return body.split(/\r?\n/).some((line) => line.trimEnd() === '## Code review');
 }
 
+// The git log placeholder for the values of the trailer key: read only from
+// the trailer block, with the key matched in any case as Git does. The unit
+// separator splits two trailers of one commit; a value is never split on a
+// comma.
+const trailerFormat = (key: string) => `%(trailers:key=${key},valueonly,unfold,separator=%x1F)`;
+
+// The trimmed values that trailerFormat printed, in the message's order.
+const trailerList = (values = '') => values.split('\x1F').map((found) => found.trim()).filter((found) => found !== '');
+
 // The commits in range, newest first, whose trailers hold Lets-Step: value,
 // each as its full hash, short hash and author date. --grep only filters,
-// keeping a body line too; %(trailers) decides, and reads only the trailer
-// block, matching the key in any case as Git does. The unit separator
-// splits two trailers of one commit; a value is never split on a comma.
+// keeping a body line too; %(trailers) decides.
 async function trailerCommits(git: Run, value: string, range: string[]): Promise<[string, string, string][]> {
-  const format = `%H%x00%h%x00%as%x00%(trailers:key=${STEP_TRAILER_KEY},valueonly,unfold,separator=%x1F)`;
+  const format = `%H%x00%h%x00%as%x00${trailerFormat(STEP_TRAILER_KEY)}`;
   const out = await git('git', ['log', '-i', `--grep=${STEP_TRAILER_KEY}:`, `--format=${format}`, ...range]);
   return out.split('\n').filter((line) => line !== '').map((line) => line.split('\0'))
-    .filter(([, , , values = '']) => values.split('\x1F').some((found) => found.trim() === value))
+    .filter(([, , , values]) => trailerList(values).includes(value))
     .map(([oid, commit, date]) => [oid, commit, date]);
+}
+
+export type CommitTrailers = {
+  oid: string;
+  commit: string;
+  subject: string;
+  /** The Lets-Step trailer values. */
+  steps: string[];
+  /** The Co-Authored-By trailer values, in the message's order. */
+  coAuthors: string[];
+};
+
+// Every commit git log lists for args, in its order, with its full and
+// short hash, its subject and the Lets-Step and Co-Authored-By trailer
+// values. args holds the options and the range; the caller vouches that
+// no revision in it starts with -. One line is one commit: %s and
+// unfolded trailers hold no newline, and NUL never appears in a message.
+export async function commitTrailers(git: Run, args: string[]): Promise<CommitTrailers[]> {
+  const format = `%H%x00%h%x00%s%x00${trailerFormat(STEP_TRAILER_KEY)}%x00${trailerFormat('Co-Authored-By')}`;
+  const out = await git('git', ['log', `--format=${format}`, ...args]);
+  return out.split('\n').filter((line) => line !== '').map((line) => {
+    const [oid, commit, subject, steps, coAuthors] = line.split('\0');
+    return { oid, commit, subject, steps: trailerList(steps), coAuthors: trailerList(coAuthors) };
+  });
 }
 
 // Whether commit itself changes the plan of change name, tasks.md included.
@@ -169,14 +206,15 @@ async function changesPlan(git: Run, name: string, oid: string): Promise<boolean
   return await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]) !== '';
 }
 
-// The build-contracts record: the newest commit reachable from HEAD whose
-// trailers hold Lets-Step: build-contracts and whose own tree holds the
-// change's tasks.md, or null when there is none, when it changes the plan
-// itself, tasks.md included, or when a later commit changes the plan
-// (ADR-045). The tree ties the commit to this change, since the trailer
-// names none. oid is the commit's full hash, which the test record reads from.
-async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
-  const kept = await trailerCommits(git, CONTRACTS_TRAILER_VALUE, ['HEAD']);
+// The newest commit reachable from HEAD whose trailers hold
+// Lets-Step: value and whose own tree holds the change's tasks.md, or null
+// when there is none, when it changes the plan itself, tasks.md included, or
+// when a later commit changes the plan. The tree ties the commit to this
+// change, since the trailer names none. oid is the commit's full hash. The
+// build-contracts record (ADR-045) comes from it, and so does the test record
+// when there is no contracts commit (ADR-048).
+async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
+  const kept = await trailerCommits(git, value, ['HEAD']);
   if (kept.length === 0) return null;
   const tasks = `openspec/changes/${name}/tasks.md`;
   const input = kept.map(([oid]) => `${oid}:${tasks}\n`).join('');
@@ -190,27 +228,48 @@ async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   const index = lines.findIndex((line) => line.split(' ')[1] === 'blob');
   if (index === -1) return null;
   const [oid, commit, date] = kept[index];
-  // The contracts round ticks no task, so the tasks.md exception never
-  // applies to its own commit.
+  // Neither the contracts round nor the test step ticks a task, so the
+  // tasks.md exception never applies to the step's own commit.
   if (await changesPlan(git, name, oid)) return null;
   if ((await planCommits(git, name, oid, ticked)).length > 0) return null;
   return { oid, record: { commit, date } };
 }
 
-// The test record: the newest commit with the trailer Lets-Step: test that
-// has the contracts commit as an ancestor and is not it, or null when the
-// build-contracts record is null, when there is none, or when it changes the
-// plan itself, tasks.md included (ADR-046). --ancestry-path leaves out a test
-// commit from before a newer contracts round, and one a merge brought in from
-// another line of history. A later plan change already voids the
-// build-contracts record, so it needs no check of its own here.
-async function testRecord(git: Run, name: string, contracts: string | null): Promise<StepRecord | null> {
-  if (contracts === null) return null;
+// The test record. After a contracts commit: the newest commit with the
+// trailer Lets-Step: test that has the contracts commit as an ancestor and is
+// not it, or null when there is none or when it changes the plan itself,
+// tasks.md included (ADR-046). --ancestry-path leaves out a test commit from
+// before a newer contracts round, and one a merge brought in from another
+// line of history. A later plan change already voids the build-contracts
+// record, so it needs no check of its own here. With no contracts commit, as
+// for a bug that needs no contracts round, the newest test commit since the
+// plan last changed, as for the build-contracts record (ADR-048). oid is the
+// commit's full hash.
+async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, contracts: string | null, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
+  if (contracts === null) return sincePlanRecord(io, root, git, name, TEST_TRAILER_VALUE, ticked);
   const [newest] = await trailerCommits(git, TEST_TRAILER_VALUE, ['--ancestry-path', `${contracts}..HEAD`]);
   if (newest === undefined) return null;
   const [oid, commit, date] = newest;
   if (await changesPlan(git, name, oid)) return null;
-  return { commit, date };
+  return { oid, record: { commit, date } };
+}
+
+export type StepCommits = { contracts: string | null; test: string | null };
+
+/**
+ * The full hashes of change name's contracts commit and test commit, read
+ * from the Git repository at root, each null when its record in
+ * `lets go records` is null. Same rules as those records, so the two never
+ * disagree. name must already be lower-case kebab-case. Throws a SpawnError
+ * when a Git read fails.
+ */
+export async function stepCommits(io: Pick<Io, 'execFile'>, root: string, name: string): Promise<StepCommits> {
+  const git = runner(io, root);
+  const tasks = `openspec/changes/${name}/tasks.md`;
+  const ticked = await tasksTicked(git, name, (await inHead(git, [tasks])).has(tasks));
+  const contracts = await sincePlanRecord(io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
+  const test = await testRecord(io, root, git, name, contracts?.oid ?? null, ticked);
+  return { contracts: contracts?.oid ?? null, test: test?.oid ?? null };
 }
 
 const CHANGES = new Set(['## ADDED Requirements', '## MODIFIED Requirements', '## REMOVED Requirements']);
@@ -233,6 +292,17 @@ async function changesRequirements(git: Run, name: string): Promise<boolean> {
     }
   }
   return false;
+}
+
+// Whether HEAD's tree records the change as a bug: its .openspec.yaml holds
+// the line issue_kind: Bug once trailing spaces and tabs are removed. Read
+// from HEAD, line by line and not as YAML, as the delta specs are, so an
+// uncommitted edit does not change a step's answer (ADR-047).
+async function recordedBug(git: Run, name: string, own: boolean): Promise<boolean> {
+  if (!own) return false;
+  const line = `${ISSUE_KIND_KEY}: ${BUG_KIND}`;
+  return (await git('git', ['cat-file', 'blob', `HEAD:openspec/changes/${name}/.openspec.yaml`]))
+    .split(/\r?\n/).some((raw) => raw.replace(/[ \t]+$/, '') === line);
 }
 
 // The paths of HEAD's tree, among paths, that exist.
@@ -265,27 +335,29 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const archived = archives.length === 1 ? await lastCommit(git, 'A', `${ARCHIVE}/${archives[0]}/tasks.md`) : null;
     const review = pr === null ? null : planReview(pr.body);
     const reviewed = await reviewPlanRecord(git, read, pr, review);
-    const head = await inHead(git, [`${change}/tasks.md`, `${change}/brainstorm.md`]);
+    const head = await inHead(git, [`${change}/tasks.md`, `${change}/brainstorm.md`, ownSchema]);
     // Only a change folder with no archive folder, on a schema other than
     // lets-minimal, needs the rules; the walk decides every other case.
     const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
       && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
     const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
-    const contracts = await contractsRecord(deps.io, root, git, name, ticked);
+    const contracts = await sincePlanRecord(deps.io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
     const records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
       'build-contracts': contracts?.record ?? null,
-      test: await testRecord(git, name, contracts?.oid ?? null),
+      test: (await testRecord(deps.io, root, git, name, contracts?.oid ?? null, ticked))?.record ?? null,
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
     const changes = state === 'ready' ? await changesRequirements(git, name) : null;
+    const bug = state === 'ready' && await recordedBug(git, name, head.has(ownSchema));
     const facts: Facts = {
       name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
-      changesRequirements: changes,
+      needsContracts: changes,
+      needsTests: changes === null ? null : changes || bug,
       ticked,
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };

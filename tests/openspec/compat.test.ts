@@ -431,3 +431,25 @@ test('retiring a capability leaves glossary cleanup to its author', async (t) =>
     assertGlossaries(demo);
   }
 });
+
+// The plan step records the issue's Kind in .openspec.yaml (ADR-047), a file
+// whose schema OpenSpec owns. This pins that the CLI ignores the key, so an
+// upgrade that starts rejecting it fails here, not in a run.
+test('issue_kind in .openspec.yaml is ignored by openspec', async (t) => {
+  for (const schema of SCHEMAS) {
+    const demo = await newChange(t, schema);
+    for (const { id } of artifacts(schema)) writeArtifact(demo, id);
+    const answers = async () => ({
+      status: await setupJson(demo, ['status', '--change', 'demo', '--json']),
+      apply: await setupJson(demo, ['instructions', 'apply', '--change', 'demo', '--json']),
+    });
+    const without = await answers();
+    await succeeds(demo, ['validate', 'demo', '--strict']);
+    const own = join(demo.change, '.openspec.yaml');
+    writeFileSync(own, `${readFileSync(own, 'utf8').replace(/\n*$/, '\n')}issue_kind: Bug\n`);
+    const withLine = await answers();
+    assert.deepEqual(withLine, without, `${schema}: status or instructions apply changed with an issue_kind line`);
+    assert.equal(withLine.apply.state, 'ready', `${schema}: not ready`);
+    await succeeds(demo, ['validate', 'demo', '--strict']);
+  }
+});

@@ -17,6 +17,7 @@ import type { StepOptions } from './delegate/step.ts';
 import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
 import { run as shapeName } from './go/shape-name.ts';
+import { run as testOwnership } from './go/test-ownership.ts';
 import type { ShapeNameOptions } from './go/shape-name.ts';
 import { PLAIN_LANGUAGE, run as stepPrompt, STEP_PROMPT_FLAGS } from './go/step-prompt.ts';
 import type { StepPromptOptions } from './go/step-prompt.ts';
@@ -245,6 +246,14 @@ config, or null:
 
 ${Object.entries(GUIDANCE_KEYS).map(([intent, key]) => `  --for ${intent}: delegate.${key}.guidance`).join('\n')}
 
+--for test lists the models outside the contracts round's family first,
+and --for build the models outside the test step's family first. Each
+family comes from the Co-Authored-By trailers of the commit that
+lets go records <current branch> names for that step: build-contracts or
+test. The rest follow, each group in the resolver's order, and no model is
+left out. With no such commit or trailer, options keep the resolver's
+order.
+
 It starts no session.
 
 Exit codes:
@@ -277,6 +286,48 @@ Exit codes:
   2  the config is not valid, go is not a mapping, or go.questions is not
      ask or auto. stderr names the file and the key.`;
 
+const GO_TEST_OWNERSHIP_HELP = `
+Reads, for lets-review-build, which commits the test writer made on the
+current branch, the files they added or modified, and each later commit
+that changes one of those files. It reads the commits reachable from HEAD
+and not from --base, with git log and git diff-tree, and writes nothing.
+It reads no schema, change folder or pull request, so its output is the
+same on every flow.
+
+A test commit is one whose trailer block holds Lets-Step: test, read as
+lets go records reads it: the key in any case, the value exactly test. A
+Lets-Step: test line elsewhere in the message does not count, and neither
+does the Co-Authored-By family. Merge commits are left out.
+
+stdout: one JSON line, an object with three keys, in this order.
+
+  test-commits  each test commit, oldest first: commit, its short hash;
+                subject, its subject line; and co-authored-by, the list
+                of its Co-Authored-By trailer values, or []
+  files         every path a test commit added or modified, sorted. A path
+                a test commit only deleted is not listed
+  flagged       each commit that is not a test commit and changes, in any
+                way, a path that a test commit which is its ancestor added
+                or modified, oldest first: commit, subject, and files, the
+                sorted list of those paths it changed. A rename counts as
+                deleting the old path and adding the new one, so renaming
+                a test file away is flagged on its old path
+
+  {"test-commits":[{"commit":"9c0ffee","subject":"test: cover the export",
+                    "co-authored-by":["gpt/gpt-6-luna"]}],
+   "files":["tests/export.test.ts"],
+   "flagged":[{"commit":"7c2d9b4","subject":"feat: export as CSV",
+               "files":["tests/export.test.ts"]}]}
+
+With no test commit, it prints {"test-commits":[],"files":[],"flagged":[]}.
+
+Exit codes:
+  0  ok
+  2  --base is missing, starts with -, or names nothing git can resolve to
+     a commit. stderr names the flag or the value
+  4  a read failed: not in a Git repository, git cannot start, or a git
+     command fails. stderr names the command and git's error`;
+
 const GO_RECORDS_HELP = `
 Reads where the change <name> stands, for lets-go's walk: the record each
 step left in the current branch's history and in the branch's pull
@@ -302,10 +353,13 @@ The first six hold each step's record, or null when the step left none:
                 change to tasks.md does not count once a task is ticked)
   test          the newest commit with a Lets-Step: test trailer that
                 comes after the build-contracts record's commit: that
-                commit is its ancestor, and is not it. null when the
-                build-contracts record is null, when there is none, or
-                when that commit itself changes openspec/changes/<name>/
-                or docs/decisions/
+                commit is its ancestor, and is not it. null when there
+                is none, or when that commit itself changes
+                openspec/changes/<name>/ or docs/decisions/. When the
+                build-contracts record is null, the newest commit with a
+                Lets-Step: test trailer whose tree holds
+                openspec/changes/<name>/tasks.md, since the plan last
+                changed, by the same rule as build-contracts
   build         the last commit that modified openspec/changes/<name>/tasks.md
   review-build  the last commit that added tasks.md in the one folder
                 openspec/changes/archive/<YYYY-MM-DD>-<name>/. null when
@@ -330,7 +384,10 @@ adds pr, which is null when the branch has no pull request.
                  when it is all_done, or when it is ready and the change
                  needs no test step, a task in HEAD's tasks.md is ticked,
                  or its record is not null. A change needs a test step
-                 exactly when it needs a contracts round. Review plan
+                 exactly when it needs a contracts round, or when
+                 openspec/changes/<name>/.openspec.yaml in HEAD holds the
+                 line issue_kind: Bug, whatever its delta specs hold: a
+                 bug gets a test step that reproduces it. Review plan
                  is done on a lets-minimal change; otherwise its answer applies
                  Check an earlier review in the lets-review-plan skill,
                  mechanically, without reading a fix's diff
@@ -612,6 +669,17 @@ go
   .addHelpText('after', GO_RECORDS_HELP)
   .action(async (name: string) => {
     process.exitCode = await records(name, realDeps());
+  });
+
+// --base is optional to commander, so a missing flag exits 2 from run.
+go
+  .command('test-ownership')
+  .summary('print the test writer\'s commits and files, and later commits that change them')
+  .description('Print the test writer\'s commits since a base, the files they added or modified, and each later commit that changes one of those files, as one JSON line.')
+  .option('--base <ref>', 'the branch or commit this branch started from, such as main (required)')
+  .addHelpText('after', GO_TEST_OWNERSHIP_HELP)
+  .action(async (options: { base?: string }) => {
+    process.exitCode = await testOwnership(options.base, realDeps());
   });
 
 go
