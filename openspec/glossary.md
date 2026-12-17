@@ -160,8 +160,10 @@ commits are the contracts commit, the one whose trailer block holds
 `Lets-Step: build-contracts`, and every later commit on the branch except
 a test commit, one whose trailer block holds `Lets-Step: test`. With no
 contracts round, every commit except a test commit is the builder's. A
-model family seen only before the contracts commit wrote the plan, not
-the code.
+dispute round's commit is not the builder's either: a commit whose
+message starts `test:` and whose `Co-Authored-By` lines name only the
+test writer's families. A model family seen only before the contracts
+commit wrote the plan, not the code.
 
 ## Test step
 
