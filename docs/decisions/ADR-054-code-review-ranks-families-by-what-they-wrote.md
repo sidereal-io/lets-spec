@@ -31,9 +31,10 @@ writer's.
 After the guidance, a code review ranks families in four tiers: a family
 with no commit on the branch, then a family that wrote only plan commits,
 then the test writer's family, then the builder's family. The builder's
-commits are the earliest contracts commit and every later commit except
-a test commit and a dispute round's `test:` commit that names only the
-test writer's families. The review reads these roles from the trailers
+commits are the earliest contracts commit, in topological order, and
+every later commit except a test commit and a dispute round's `test:`
+commit that names at least one family, and only the test writer's
+families. The review reads these roles from the trailers
 the commits already carry, and writes no family to any commit. The
 review's record names the tier, and calls the review independent only
 for the first tier.
@@ -51,6 +52,12 @@ for the first tier.
 - Harder: the dispute round's exemption reads the `Co-Authored-By`
   family. The test ownership check of ADR-047 never does; the two rules
   answer different questions, and must not be merged.
+- Known limitation: when the test writer's model is refused, a dispute
+  round can run on a third family. Its `test:` commit names no test
+  writer's family, so that family ranks with the builder, lower than it
+  needs. That is the safer mistake. Exempting every `test:` commit that
+  names no builder's family would also exempt a review build session's
+  own `test:` fix made on another family.
 
 ## Alternatives Considered
 

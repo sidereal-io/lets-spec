@@ -127,10 +127,11 @@ The skill sorts the models the guidance leaves in by these keys, first
 to last:
 
 1. The guidance.
-2. The family tier. With no author family: one tier. With author
-   families only: outside every author family, then the rest. With the
-   test writer's and builder's families: the four tiers of the
-   *choose-model* spec.
+2. The family tier. Each exact author model's family counts as an
+   author family. With no author family and no exact author model: one
+   tier. With author families only: outside every author family, then
+   the rest. With the test writer's and builder's families: the four
+   tiers of the *choose-model* spec.
 3. Within a tier, an exact author model after the tier's other models.
 4. The order `options` lists them.
 
@@ -143,17 +144,31 @@ model belongs to an author family, so the two orders are the same (D10).
 *Find the author* runs, from the repository root:
 
 ```bash
-git log --reverse --no-merges \
-  --format='%h%x09%s%x09%(trailers:key=Lets-Step,valueonly,separator=%x2C)%x09%(trailers:key=Co-Authored-By,valueonly,separator=%x2C)' \
+git log --reverse --topo-order --no-merges \
+  --format='%h%x09%s%x09%(trailers:key=Lets-Step,valueonly,unfold,separator=%x20%x7C%x20)%x09%(trailers:key=Co-Authored-By,valueonly,unfold,separator=%x20%x7C%x20)' \
   <base>..HEAD
 ```
 
 Git's `%(trailers)` reads only the message's trailer block and matches the
-key in any case, as `lets go records` does. From each line the skill
-applies the delegate-review rules: test commits, dispute round commits,
-builder's commits from the earliest `Lets-Step: build-contracts` commit
-on. The commit with no family trailer keeps today's rule (this session's
-family if it wrote it, otherwise ask).
+key in any case, as `lets go records` does. `--topo-order` puts each
+commit after its parents whatever the commit dates say, as
+`lets go test-ownership` does, so a rebase or a clock skew cannot move a
+plan commit after the contracts commit. `unfold` keeps a folded trailer
+on one line. Two values of one key are split by ` | `, not by a comma,
+so a person's `Co-Authored-By: Doe, Jane <jane@example.com>` stays one
+value. `lets go records` uses the unit separator for the same reason;
+an agent reads ` | ` more easily.
+
+From each line the skill applies the delegate-review rules: test
+commits, dispute round commits, builder's commits from the earliest
+`Lets-Step: build-contracts` commit on. A `Co-Authored-By` value names a
+family by the rule plan review already uses: `<family>` or
+`<family>/<model>`, or another form that names one, such as a harness's
+`Claude Opus 5.5 <noreply@anthropic.com>`. A value that names no family,
+such as a person, is ignored. A dispute round's commit must name at
+least one family. The commit with no family trailer keeps today's rule
+(this session's family if it wrote it, otherwise ask), and is never a
+dispute round's commit.
 
 The *earliest* contracts commit counts, when there are several, because
 it puts more families in the builder's tier. A mistake that way ranks a
@@ -177,12 +192,22 @@ tier `no commit on the branch` (D17).
 
 At the top level, `lets-go` asks its own question, at either question
 mode, because the question carries no recommendation. It holds the answer
-in the session for that step's rounds, and writes it nowhere (D20). A run
-started again asks again. A story run's child ends with
+in the session for that step's rounds, so *Relay the questions* passes
+it to the skill again for the step's next round, and writes it nowhere
+(D20). A run started again asks again. A story run's child ends with
 `stopped: the guidance allows no listed model for <step name>`, then the
 guidance and the listed models (D19), through the existing *Any other
 stop of the walk* report. The epic run asks for `--for story` itself,
-with `#<i>: ` before the question.
+with `#<i>: ` before the question, and holds the answer for that story's
+run, so *Relay a story run's questions* passes it again when it starts
+the child again (D24).
+
+A review skill in a `lets-go` step cannot ask, so it ends with
+`needs-input`. `lets-go` relays the question, and the resumed step finds
+the answer in its prompt's `## Answers` and asks the skill again with
+that model. `lets-review-pr` holds its answer for every role of that
+`--for` value in the review (D24), and offers its subagent fallback
+beside the question, as the other two review skills do.
 
 ### 7. Callers link the skill's file as well as naming it
 
@@ -193,9 +218,17 @@ open the file, and the link check proves the path resolves.
 ### 8. Where the README lists the skill
 
 The flow table's *Skills it adds* row gains `lets-choose-model` in both
-columns. One sentence after the guidance table says that
-`lets-choose-model` ranks the models for every session a skill starts.
-The step skills table stays as it is: the new skill runs no step.
+columns. The paragraph right after the guidance table ends today with
+"Guidance still ranks first: `lets-go` orders the models by the
+guidance, then in the order `options` lists them." That sentence is
+replaced by one that keeps `Guidance still ranks first` and says that
+the `lets-choose-model` skill ranks the models for every session a skill
+starts. It stays in that first paragraph, because
+`tests/contracts/guidance-table.test.ts` reads only that paragraph. The
+`delegate.review-build` row's *A sensible value* cell drops "the review
+skills' own rule to pick another family" for one that says code review
+prefers a family that wrote neither the code nor the tests. The step
+skills table stays as it is: the new skill runs no step.
 
 ## Risks / Trade-offs
 
@@ -208,9 +241,18 @@ The step skills table stays as it is: the new skill runs no step.
 - [A nested skill call costs a tool call in every step] → The skill is
   short and reads one command. That cost buys one home for the rules.
 - [Dispute round rule misreads a builder's `test:` commit] → Only a
-  commit whose `Co-Authored-By` names only the test writer's families is
-  exempt. With one family for both roles, the family is in the builder's
-  tier anyway, so the exemption changes nothing there.
+  commit whose `Co-Authored-By` names at least one family, and only the
+  test writer's families, is exempt. With one family for both roles, the
+  family is in the builder's tier anyway, so the exemption changes
+  nothing there.
+- [A dispute round run on a third family counts as the builder's] →
+  Known limitation, kept (D22). When the test writer's model is refused,
+  `--for test` can start a family that is neither the test writer's nor
+  the builder's. Its `test:` commit names no test writer's family, so
+  that family ranks in the builder's tier, lower than it needs. That is
+  the safer mistake of decision 4. Exempting every `test:` commit that
+  names no builder's family would also exempt a review build session's
+  own `test:` fix made on another family.
 
 ## Migration & Rollback
 

@@ -156,14 +156,15 @@ as the `findings` of a `done` report.
 ## Builder
 
 The session that runs the build step and writes a change's code. Its
-commits are the contracts commit, the one whose trailer block holds
-`Lets-Step: build-contracts`, and every later commit on the branch except
-a test commit, one whose trailer block holds `Lets-Step: test`. With no
-contracts round, every commit except a test commit is the builder's. A
-dispute round's commit is not the builder's either: a commit whose
-message starts `test:` and whose `Co-Authored-By` lines name only the
-test writer's families. A model family seen only before the contracts
-commit wrote the plan, not the code.
+commits are the earliest contracts commit, the first on the branch whose
+trailer block holds `Lets-Step: build-contracts`, and every later commit
+on the branch except a test commit, one whose trailer block holds
+`Lets-Step: test`. With no contracts round, every commit except a test
+commit is the builder's. A dispute round's commit is not the builder's
+either: a commit whose message starts `test:` and whose `Co-Authored-By`
+lines name at least one model family, and only the test writer's
+families. A model family seen only before the earliest contracts commit
+wrote the plan, not the code.
 
 ## Test step
 

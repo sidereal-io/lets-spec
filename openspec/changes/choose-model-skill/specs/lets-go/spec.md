@@ -98,7 +98,7 @@ While children run, the epic run SHALL print only its own lines: the `Picked` or
 ## ADDED Requirements
 
 ### Requirement: lets-go asks which model to allow when the guidance allows none
-When the `lets-choose-model` skill returns `none-allowed` for a step's session, at the top level of a run, `lets-go` SHALL put the skill's question to the user, at either question mode, with no recommendation, and SHALL wait for the answer before it starts the session. The question shows the guidance and the listed models, and asks which listed model to allow for this run. `lets-go` SHALL then ask the skill again with the model the user allowed, and run the step with the models it returns. The answer SHALL hold for that step's rounds in this session only: `lets-go` SHALL write the answer to no file and change no config, and SHALL ask again at any later step where the skill returns `none-allowed`. An epic run SHALL ask the same way for a story run's own session, `--for story`, with `#<i>: ` before the question, as it does for the questions it relays.
+When the `lets-choose-model` skill returns `none-allowed` for a step's session, at the top level of a run, `lets-go` SHALL put the skill's question to the user, at either question mode, with no recommendation, and SHALL wait for the answer before it starts the session. The question shows the guidance and the listed models, and asks which listed model to allow for this run. `lets-go` SHALL then ask the skill again with the model the user allowed, and run the step with the models it returns. The answer SHALL hold for that step's rounds in this session only: when *Relay the questions* runs a later round of the same step, `lets-go` SHALL ask the skill again with the same allowed model, and not ask the user again. `lets-go` SHALL write the answer to no file and change no config, and SHALL ask again at any later step where the skill returns `none-allowed`. An epic run SHALL ask the same way for a story run's own session, `--for story`, with `#<i>: ` before the question, as it does for the questions it relays. That answer SHALL hold for that story's run in this session, so when *Relay a story run's questions* starts the child again, the epic run SHALL ask the skill again with the same allowed model, and not ask the user again.
 
 #### Scenario: The plan step's guidance rules out every listed model
 - **WHEN** `lets-go` runs at `auto`, `lets delegate step instructions --for plan` lists `gpt/gpt-6-luna` only, and `delegate.plan.guidance` is `Use claude only.`
@@ -111,6 +111,14 @@ When the `lets-choose-model` skill returns `none-allowed` for a step's session, 
 #### Scenario: A later step
 - **WHEN** the user allowed `gpt/gpt-6-luna` for the plan step, and the skill returns `none-allowed` for the build contracts round of the same run
 - **THEN** `lets-go` asks the user again before it starts the contracts round
+
+#### Scenario: A later round of the same step
+- **WHEN** the user allowed `gpt/gpt-6-luna` for the plan step, and the plan step's first round ends with `needs-input`
+- **THEN** `lets-go` runs the plan step's next round with `--model gpt/gpt-6-luna`, and does not ask which model to allow again
+
+#### Scenario: A story run started again
+- **WHEN** an epic run's user allowed `gpt/gpt-6-luna` for #284's story run, and the child ends with `needs-input`
+- **THEN** the epic run starts the child again with `--model gpt/gpt-6-luna`, and does not ask which model to allow again
 
 ### Requirement: A story run's child stops when the guidance allows no listed model
 A story run's child SHALL ask the user nothing. When the `lets-choose-model` skill returns `none-allowed` for one of the story's steps, the child SHALL start no session for that step, and SHALL end with a `failed` report whose reason starts `stopped: the guidance allows no listed model for <step name>`, followed by the guidance and the listed models. The epic run SHALL settle the story from that report, as after any other stop in a child, and SHALL go on with its other stories.

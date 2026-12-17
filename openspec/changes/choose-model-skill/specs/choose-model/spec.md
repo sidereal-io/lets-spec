@@ -37,14 +37,14 @@ The skill SHALL leave out each listed model that the guidance rules out, and SHA
 - **THEN** the skill still returns the listed models, ranked, and the caller still runs its review
 
 ### Requirement: With no author family, the option order ranks
-When the caller names no author family, the skill SHALL rank the models the guidance leaves equal in the order `options` lists them.
+When the caller names neither an author family nor an exact author model, the skill SHALL rank the models the guidance leaves equal in the order `options` lists them.
 
 #### Scenario: A lets-go step
 - **WHEN** the caller asks for `--for test`, names no author family, `options` lists `gpt/gpt-6-luna` then `claude/claude-opus-5-5`, and the guidance is `null`
 - **THEN** the skill returns `ranked` with `gpt/gpt-6-luna` first and `claude/claude-opus-5-5` second
 
 ### Requirement: Families outside every author family come first
-When the caller names one or more author families, and does not name the test writer's and the builder's families, the skill SHALL rank, among the models the guidance leaves equal, every model whose family is not an author family before every model whose family is one. A model's family SHALL be its text before the first `/`, or its whole text when it has no `/`. Within each group, the order `options` lists them SHALL decide.
+When the caller names one or more author families, directly or through an exact author model, and does not name the test writer's and the builder's families, the skill SHALL rank, among the models the guidance leaves equal, every model whose family is not an author family before every model whose family is one. A model's family SHALL be its text before the first `/`, or its whole text when it has no `/`. Within each group, the order `options` lists them SHALL decide.
 
 #### Scenario: Two author families
 - **WHEN** the caller names the author families `gpt` and `claude`, `options` lists `claude/claude-opus-5-5`, `gpt/gpt-6-luna` and `gemini/gemini-3-pro`, in that order, and the guidance is `null`
@@ -55,11 +55,15 @@ When the caller names one or more author families, and does not name the test wr
 - **THEN** the skill returns both, in the order `options` lists them
 
 ### Requirement: An exact author model ranks after its family's other models
-When the caller names exact author models, such as `claude/claude-opus-5-5`, the skill SHALL rank each listed model that is one of them after every other model of the same family tier, and before the next tier. When the caller names families only, this rule SHALL change nothing.
+When the caller names exact author models, such as `claude/claude-opus-5-5`, each one's family SHALL count as an author family, whether or not the caller names that family too. The skill SHALL rank each listed model that is one of the exact author models after every other model of the same family tier, and before the next tier. When the caller names families only, this rule SHALL change nothing.
 
 #### Scenario: Another model of the author's family
 - **WHEN** the caller names the exact author model `claude/claude-opus-5-5`, `options` lists `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` and `gpt/gpt-6-luna`, in that order, and the guidance is `null`
 - **THEN** the skill returns `gpt/gpt-6-luna`, `claude/claude-sonnet-5-5`, `claude/claude-opus-5-5`, in that order
+
+#### Scenario: An exact model only
+- **WHEN** the caller names the exact author model `claude/claude-opus-5-5` and no author family, and `options` lists `claude/claude-sonnet-5-5` then `gpt/gpt-6-luna`
+- **THEN** the skill returns `gpt/gpt-6-luna` first, because `claude` counts as an author family
 
 #### Scenario: Families only
 - **WHEN** the caller names the author family `claude` and no exact model, and `options` lists `claude/claude-opus-5-5` then `claude/claude-sonnet-5-5`
@@ -110,7 +114,7 @@ The skill SHALL start no session, SHALL write no file outside `.workspace/`, and
 - **THEN** it has run no `lets delegate step run` and no `lets delegate step start`
 
 ### Requirement: The skill returns the question when the guidance allows no listed model
-When `options` lists at least one model and the guidance rules out every one, the skill SHALL return `none-allowed` with one question for the caller to put to the user. The question SHALL show the guidance and every listed model, and ask which listed model to allow for this run. It SHALL carry no recommendation. When the caller asks the skill again with the models the user allowed for this run, the skill SHALL count those models as not ruled out, rank them as this spec says, and change no config.
+When `options` lists at least one model and the guidance rules out every one, the skill SHALL return `none-allowed` with one question for the caller to put to the user. The question SHALL show the guidance and every listed model, and ask which listed model to allow for this run. It SHALL carry no recommendation. When the caller asks the skill again with the model the user allowed for this run, the skill SHALL count that model as not ruled out, rank it as this spec says, and change no config. When the allowed model is not one that `options` lists, the skill SHALL allow nothing, and SHALL return `none-allowed` with the same question again.
 
 #### Scenario: The guidance rules out every listed model
 - **WHEN** `options` lists `gemini/gemini-3-pro` and `gpt/gpt-6-luna`, and the guidance is `Use claude only.`
@@ -119,6 +123,10 @@ When `options` lists at least one model and the guidance rules out every one, th
 #### Scenario: The user allows a model
 - **WHEN** the caller asks again with `gpt/gpt-6-luna` as the model the user allowed for this run, and the guidance and `options` are as above
 - **THEN** the skill returns `ranked` with `gpt/gpt-6-luna` only, and the `lets` config is unchanged
+
+#### Scenario: The user names a model that is not listed
+- **WHEN** the caller asks again with `claude/claude-opus-5-5` as the model the user allowed, and the guidance and `options` are as above
+- **THEN** the skill returns `none-allowed` with the same question, and returns no model
 
 ### Requirement: The skill names no calling skill and ships in both flows
 `skills/lets-choose-model/SKILL.md` SHALL name no other `lets-*` skill as its caller, and SHALL hold no rule that applies to one caller only. Both flows in `flows.json` SHALL ship `lets-choose-model`, and the README SHALL list it among the skills both flows add. The Node skills check, `tests/contracts/skills.test.ts`, SHALL fail when the skill's text holds a code span that names another `lets-*` skill, and SHALL name the file and that skill.
