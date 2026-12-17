@@ -17,9 +17,20 @@ https://github.com/sidereal-io/lets-spec/issues/379
 | D6 | Does the skill add a family rule for the test step and the build step? | No. `lets delegate step instructions` already lists the models outside the builder's or the test writer's family first for `--for test` and `--for build`, and the skill keeps the option order as its last key. | Evidence: `openspec/specs/delegate-instructions/spec.md` (*Options from another family come first for the test step and the build step*) |
 | D7 | Where does code review find the test writer's family? | In the `Co-Authored-By` trailer of the test commit: the one whose trailer block holds `Lets-Step: test`. | Evidence: `openspec/specs/test-step/spec.md` (*The test writer commits its tests in one test commit*) |
 | D8 | With only two families, which one reviews the code? | The test writer's family, ahead of the builder's. | Evidence: #370 **Shared decisions** |
+| D9 | Does code review's new family order (D8, D14) apply to `lets-review-pr`, which also uses the review-build models? | No. The order applies only when the caller names the test writer's and the builder's families. `lets-review-pr` names neither, so its models stay as today. | Assumption |
+| D10 | `lets-review-pr` ranks a different model of the author's family before the author's own exact model. Does the skill keep that tier? | Yes, but only when the caller passes exact author models. `lets-review-plan` and `lets-review-build` pass families only, so their order does not change. | Assumption |
+| D11 | When the guidance rules out every model that `lets delegate` lists for a `lets-go` step, what does `lets-go` do? | It asks the user which listed model to allow for this run, as the review skills do, because the skill returns that question to every caller. | Assumption |
+| D12 | Which commits name the builder's family? | The contracts commit, marked `Lets-Step: build-contracts`, and every later commit except the test commit. A family seen only before the contracts commit wrote the plan, not the code. With no contracts round, every commit except the test commit counts. | User |
+| D13 | May this change make Let's Spec write the model family to commits? | No. The skill and its callers only read what the commits already carry. | User |
+| D14 | Where does a family that wrote only plan commits rank in code review? | In its own tier: after families with no commit on the branch, before the test writer's family. | User |
+| D15 | How does code review rank models when the branch has no test commit? | With the same tiers, and the test writer's tier empty. | User |
+| D16 | How does the review's Code review section record which case applied? | One new line naming the reviewer's tier: no commit on the branch, plan author only, the test writer's family, or the builder's family. | User |
+| D17 | When the test writer's family reviews the code, is the review independent? | No. `independent: yes` only when the reviewer's family wrote no commit on the branch; the case line (D16) shows that the reviewer did not write the code. | User |
+| D18 | Does the shared glossary get a Builder entry? | Yes, in `openspec/glossary.md`; "author family" stays skill wording. Tentative wording, written after this ledger is confirmed: **Builder** — the session that writes a change's code; its commits are those D12 names. | Assumption |
 
 ## Changes from the story
 
-None so far.
+- Added `openspec/glossary.md` to the changed paths, for the Builder entry (D18).
+- Added a behavior to `lets-go`: it asks the user when the guidance rules out every listed model (D11). Its text says nothing about this case today.
 
 Confirmed by user: no
