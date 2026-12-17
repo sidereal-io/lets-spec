@@ -33,4 +33,4 @@ https://github.com/sidereal-io/lets-spec/issues/379
 - Added `openspec/glossary.md` to the changed paths, for the Builder entry (D18).
 - Added a behavior to `lets-go`: it asks the user when the guidance rules out every listed model (D11). Its text says nothing about this case today.
 
-Confirmed by user: no
+Confirmed by user: yes
