@@ -27,10 +27,12 @@ https://github.com/sidereal-io/lets-spec/issues/379
 | D16 | How does the review's Code review section record which case applied? | One new line naming the reviewer's tier: no commit on the branch, plan author only, the test writer's family, or the builder's family. | User |
 | D17 | When the test writer's family reviews the code, is the review independent? | No. `independent: yes` only when the reviewer's family wrote no commit on the branch; the case line (D16) shows that the reviewer did not write the code. | User |
 | D18 | Does the shared glossary get a Builder entry? | Yes, in `openspec/glossary.md`; "author family" stays skill wording. Tentative wording, written after this ledger is confirmed: **Builder** — the session that writes a change's code; its commits are those D12 names. | Assumption |
+| D19 | In an epic run, a story run's child cannot ask the user. When the guidance rules out every listed model for one of the story's steps, what does the child do? | It ends the story's run with a `failed` report whose reason shows the guidance and the listed models. The user changes the guidance and runs `lets-go` again; the epic run carries on with its other stories, as after any stop in a child. | Assumption |
+| D20 | At the top level of a `lets-go` run, when the user picks a model to allow after the guidance ruled out every listed model, how long does that choice last? | Only for that step. `lets-go` asks again at any later step where the same thing happens, and stores nothing. | Assumption |
 
 ## Changes from the story
 
 - Added `openspec/glossary.md` to the changed paths, for the Builder entry (D18).
-- Added a behavior to `lets-go`: it asks the user when the guidance rules out every listed model (D11). Its text says nothing about this case today.
+- Added a behavior to `lets-go`: it asks the user when the guidance rules out every listed model (D11), for that step only (D20). A story run's child, which cannot ask, ends the story's run with a `failed` report instead (D19). Its text says nothing about this case today.
 
 Confirmed by user: yes
