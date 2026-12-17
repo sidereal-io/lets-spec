@@ -1,0 +1,219 @@
+<!-- Plain language: Help the next implementer find the approach, understand the choices and act on the plan. Explain necessary technical terms. Put each risk beside its mitigation and each open question beside the decision it affects. -->
+
+## Context
+
+Every change here is to prose that agents follow, plus one contract test.
+No TypeScript under `lets/` changes, and `lets delegate` prints what it
+prints today (D4).
+
+Four places rank models today, each in its own words:
+
+| Caller | Where | Rule today |
+|---|---|---|
+| `lets-go` | `skills/lets-go/SKILL.md`, *Run a step*, actions 2 and 3 | guidance, then option order; empty `options` → own family |
+| `lets-go` epic run | `skills/lets-go/references/epic-run.md`, *Start the story run*, action 3 | "as *Run a step* ranks a step's" |
+| `lets-review-plan` | *Run the review*, steps 2 and 3 | guidance, then outside every author family, then option order; excluded-all stop |
+| `lets-review-build` | *Run the review*, steps 2 and 3 | the same as `lets-review-plan` |
+| `lets-review-pr` | *Select models from attributed provenance*, and discovery in *Delegate fresh read-only roles* | guidance, then outside the exact-model set, then outside the family set, then option order |
+
+Other texts point at these: *Run a dispute round* runs "from its
+action 2", resumed rounds "ask for the options again, and rank them
+again" (`SKILL.md`, `references/story-run.md`, `references/epic-run.md`),
+and the placeholder table names *Run a step* for `<first>` and
+`<second>`.
+
+The Node check `tests/contracts/skills.test.ts` already fails when a
+flow leaves out a skill that a file of `skills/lets-go/` names. So once
+`lets-go` names `lets-choose-model`, both flows must ship it.
+
+Commits already carry what code review needs: each step commit names its
+model in a `Co-Authored-By` trailer (ADR-044), the contracts commit
+carries `Lets-Step: build-contracts` (ADR-045), and the test commit
+carries `Lets-Step: test` (ADR-047). Nothing new is written to commits
+(D13).
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One text holds the ranking rules; each caller has one instruction that
+  uses it, and a short list of what to do with each result.
+- Each caller gets today's models for today's input, except code review's
+  new tiers (D3).
+- Code review ranks by what each family wrote, and records the tier.
+
+**Non-Goals:**
+
+- Ranking in code. The guidance is prose, so an agent ranks (ADR-008).
+- A family rule for the test step or the build step: `lets delegate step
+  instructions` already orders those options (D6, ADR-050).
+- Changing how any caller runs the session, handles exit codes or falls
+  back to a subagent.
+
+## Test Seams
+
+- **Primary test seam:** `tests/contracts/skills.test.ts`, the Node
+  contract check over the skill texts. It already reads every skill and
+  `flows.json`. New checks there: `lets-choose-model` holds no code span
+  that names another `lets-*` skill; each of the four callers names the
+  `lets-choose-model` skill; and no caller holds the ranking phrase
+  `then the order the options came in` or `then outside the known-family
+  set`.
+- **Existing seams reused:** the existing required-skills check (both
+  flows ship the new skill), `tests/contracts/links.test.ts` (every link
+  to the new skill resolves), `tests/contracts/fields.test.ts` and
+  `tests/contracts/commands.test.ts` (any `lets` command the new text
+  names exists). `mise run check` validates the delta specs.
+
+The ranking itself is prose that an agent follows, so no test runs it.
+The spec scenarios hold concrete inputs and outputs, so a reviewer, or a
+fresh agent given the skill, can check each one by hand.
+
+## Scrutiny Tier & Blast Radius
+
+- **Tier:** medium
+- **Blast radius:** five skill texts (`lets-go` with two of its
+  references, and the three review skills), one new skill, `flows.json`,
+  the README, and one test file. Every delegated session in both flows
+  picks its model through the new text, so a wrong rule there changes
+  every model choice. No code, config key or command output changes.
+
+## Decisions
+
+### 1. The skill asks `lets delegate` itself, and returns one of four results
+
+`lets-choose-model` runs `lets delegate step instructions --for <for>`,
+ranks, and returns `ranked`, `none-listed`, `none-allowed` or `failed`.
+Each caller keeps a four-line list of what to do with each result,
+because those actions differ: a review skill falls back to a subagent on
+`none-listed`, and `lets-go` passes its own family.
+
+- *Alternative:* the caller runs the command and hands its output to the
+  skill. Every caller would keep the paragraph that explains `options`
+  and `guidance`, which is most of the text the change means to remove.
+- *Alternative:* the skill also runs `lets delegate step run`. Each
+  caller's run differs (`--source-family`, `step start` for a story run,
+  exit-code handling), so the skill would need to know its callers,
+  against D3.
+
+The results are written as bare code spans, such as `none-allowed`, never
+as `result: <value>`, because `tests/contracts/fields.test.ts` checks a
+`result: ...` span against what `lets backlog` prints.
+
+### 2. The caller says who wrote the work; the skill only ranks
+
+The skill takes these inputs, all optional but `--for`:
+
+| Input | Who passes it |
+|---|---|
+| `--for` value | every caller |
+| author families | `lets-review-plan`, `lets-review-build`, `lets-review-pr` |
+| exact author models | `lets-review-pr` |
+| test writer's families and builder's families | `lets-review-build` |
+| models the user allowed for this run | any caller, after `none-allowed` |
+
+Reading commits stays in the caller: `lets-review-build`'s *Find the
+author* sorts the families by role. So the skill names no caller and
+knows nothing of branches (D3). `lets-go` passes no author family, so its
+order stays guidance then option order.
+
+- *Alternative:* the skill reads the branch's commits itself. It would
+  then hold a rule only code review uses, and `lets-review-plan`, which
+  reads only plan paths, would need a way to switch it off.
+
+### 3. One ranking, as ordered keys
+
+The skill sorts the models the guidance leaves in by these keys, first
+to last:
+
+1. The guidance.
+2. The family tier. With no author family: one tier. With author
+   families only: outside every author family, then the rest. With the
+   test writer's and builder's families: the four tiers of the
+   *choose-model* spec.
+3. Within a tier, an exact author model after the tier's other models.
+4. The order `options` lists them.
+
+Key 3 reproduces `lets-review-pr`'s rule. Its rule reads "outside the
+exact-model set, then outside the family set", but every exact author
+model belongs to an author family, so the two orders are the same (D10).
+
+### 4. `lets-review-build` reads each commit's role with one `git log`
+
+*Find the author* runs, from the repository root:
+
+```bash
+git log --reverse --no-merges \
+  --format='%h%x09%s%x09%(trailers:key=Lets-Step,valueonly,separator=%x2C)%x09%(trailers:key=Co-Authored-By,valueonly,separator=%x2C)' \
+  <base>..HEAD
+```
+
+Git's `%(trailers)` reads only the message's trailer block and matches the
+key in any case, as `lets go records` does. From each line the skill
+applies the delegate-review rules: test commits, dispute round commits,
+builder's commits from the earliest `Lets-Step: build-contracts` commit
+on. The commit with no family trailer keeps today's rule (this session's
+family if it wrote it, otherwise ask).
+
+The *earliest* contracts commit counts, when there are several, because
+it puts more families in the builder's tier. A mistake that way ranks a
+family lower than it needs; a mistake the other way could pick the
+builder's family over a family that only planned.
+
+- *Alternative:* `lets go test-ownership`, which lists test commits with
+  their `Co-Authored-By` values. It does not see dispute round commits or
+  the contracts commit, so the skill would still need `git log`.
+
+### 5. The Code review section gets one line, `Reviewer's tier: <tier>`
+
+The tier comes back from the skill with each ranked model. After the run,
+`lets-review-build` takes the tier of the model the meta line names. After
+the subagent step, it takes the tier of the family the tool's output
+names, or writes `not evidenced`. `independent: yes` stays as today:
+only for an evidenced family outside every author family, which is the
+tier `no commit on the branch` (D17).
+
+### 6. `lets-go` asks on `none-allowed`, and remembers the answer only for the step
+
+At the top level, `lets-go` asks its own question, at either question
+mode, because the question carries no recommendation. It holds the answer
+in the session for that step's rounds, and writes it nowhere (D20). A run
+started again asks again. A story run's child ends with
+`stopped: the guidance allows no listed model for <step name>`, then the
+guidance and the listed models (D19), through the existing *Any other
+stop of the walk* report. The epic run asks for `--for story` itself,
+with `#<i>: ` before the question.
+
+### 7. Callers link the skill's file as well as naming it
+
+Each caller says to follow the `lets-choose-model` skill and links
+`../lets-choose-model/SKILL.md`. A harness with no skill tool can still
+open the file, and the link check proves the path resolves.
+
+### 8. Where the README lists the skill
+
+The flow table's *Skills it adds* row gains `lets-choose-model` in both
+columns. One sentence after the guidance table says that
+`lets-choose-model` ranks the models for every session a skill starts.
+The step skills table stays as it is: the new skill runs no step.
+
+## Risks / Trade-offs
+
+- [An agent skips the skill and ranks by memory] → Each caller keeps its
+  per-result action list beside the instruction, and the contract check
+  fails when a caller holds its old ranking phrase.
+- [The skill's prose changes the order a caller had] → The specs hold a
+  scenario per caller with today's input and today's output; review plan
+  and review build check them against the new text.
+- [A nested skill call costs a tool call in every step] → The skill is
+  short and reads one command. That cost buys one home for the rules.
+- [Dispute round rule misreads a builder's `test:` commit] → Only a
+  commit whose `Co-Authored-By` names only the test writer's families is
+  exempt. With one family for both roles, the family is in the builder's
+  tier anyway, so the exemption changes nothing there.
+
+## Migration & Rollback
+
+N/A for data. `lets sync` installs the new skill with the next release,
+as it does every skill in `flows.json`. Rollback is a revert of the
+change's commits; no config or commit format changes.
