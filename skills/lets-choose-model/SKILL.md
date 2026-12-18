@@ -69,8 +69,97 @@ together, or neither.
    When the allowed models are empty, return `none-allowed` with the
    question that [Ask which model to allow](#ask-which-model-to-allow)
    gives.
-3. **Rank the allowed models.** Rank them by the guidance first. Return
-   `ranked` with them, best first.
+3. **Rank the allowed models,** as [Rank the models](#rank-the-models)
+   says. Return `ranked` with them, best first.
+
+## Rank the models
+
+Sort the allowed models by these four keys, first to last. Each key only
+breaks the ties that the keys before it leave:
+
+1. **The guidance.** A preference in the guidance decides first, even
+   when it prefers an author family.
+2. **The family tier,** as [The family tiers](#the-family-tiers) says.
+3. **An exact author model last in its tier:** within a tier, each exact
+   author model ranks after the tier's other models.
+4. **The order `options` lists them.**
+
+### A model's family
+
+A listed model's family is its text before the first `/`, or its whole
+text when it has no `/`. So `gpt/gpt-6-luna` is a `gpt` model, and
+`claude/claude-opus-5-5` a `claude` model.
+
+### What an author model names
+
+Each author model names a family:
+
+- A whole value of `<family>` or `<family>/<model>`, where `<family>` is
+  `gpt`, `claude` or `gemini`, names `<family>`. So `gpt/gpt-6-luna`
+  names `gpt`.
+- A value of another form that names a family names that family. So a
+  harness's `Claude Opus 5.5 <noreply@anthropic.com>` names `claude`.
+- A value that names no family, such as a person's name and email,
+  names none. Ignore it.
+
+The family an author model names counts as an author family, whether or
+not the caller names it as one too.
+
+Match an author model to a listed model only when the identity is clear:
+the value is that model's ID, or it names that model's family and model,
+as `Claude Opus 5.5` names `claude/claude-opus-5-5`. A listed model
+matched this way is an **exact author model**. When no listed model
+matches, or the match is unclear, the author model counts only through
+its family. `Claude <noreply@anthropic.com>` names a family but no
+model, so it matches no listed model.
+
+### The family tiers
+
+Which tiers apply depends on what the caller gives:
+
+| The caller gives | The tiers, first to last |
+|---|---|
+| No author family and no author model | One tier, so the guidance and then the order `options` lists them decide. |
+| Author families or author models, but not the test writer's and the builder's families | Families outside every author family, then the author families. |
+| The test writer's and the builder's families | The four tiers below. |
+
+When the caller gives the test writer's and the builder's families, each
+of those families counts as an author family too. The four tiers are:
+
+1. `no commit on the branch`: a family that is not an author family.
+2. `plan author only`: an author family that is neither a test writer's
+   family nor a builder's family.
+3. `the test writer's family`: a test writer's family that is not a
+   builder's family.
+4. `the builder's family`: a builder's family. A family that is both a
+   test writer's family and a builder's family is in this tier.
+
+When the test writer's families are an empty set, the tier
+`the test writer's family` is empty, and the other tiers keep their
+order.
+
+## Worked examples
+
+In each example, `options` lists the models in the order given, and the
+guidance is `null` unless the example says otherwise.
+
+| The caller gives | `options` | Result, best first |
+|---|---|---|
+| `--for test`, no author family | `gpt/gpt-6-luna`, `claude/claude-opus-5-5` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-opus-5-5` |
+| No author family; guidance `Prefer gpt.` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-opus-5-5` |
+| No author family; guidance `Never use gemini.` | `gemini/gemini-3-pro`, `gpt/gpt-6-luna`, `claude/claude-opus-5-5` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-opus-5-5` |
+| Author families `gpt` and `claude` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna`, `gemini/gemini-3-pro` | `ranked`: `gemini/gemini-3-pro`, `claude/claude-opus-5-5`, `gpt/gpt-6-luna` |
+| Author family `claude`; guidance `Prefer claude.` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna` | `ranked`: `claude/claude-opus-5-5`, `gpt/gpt-6-luna` |
+| Author family `claude` | `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` | `ranked`: `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` |
+| Author model `claude/claude-opus-5-5` | `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-sonnet-5-5`, `claude/claude-opus-5-5` |
+| Author model `Claude Opus 5.5` | `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-sonnet-5-5`, `claude/claude-opus-5-5` |
+| Author model `Claude <noreply@anthropic.com>` | `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` |
+| Author model `claude/claude-opus-5-5`, no author family | `claude/claude-sonnet-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-sonnet-5-5` |
+| Author families `claude` and `gpt`; test writer's family `gpt`; builder's family `claude` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna`, `gemini/gemini-3-pro` | `ranked`: `gemini/gemini-3-pro` (`no commit on the branch`), `gpt/gpt-6-luna` (`the test writer's family`), `claude/claude-opus-5-5` (`the builder's family`) |
+| Test writer's family `gpt`; builder's family `claude` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna` (`the test writer's family`), `claude/claude-opus-5-5` (`the builder's family`) |
+| Author families `gpt` and `claude`; `claude` as both the test writer's and the builder's family | `claude/claude-opus-5-5`, `gpt/gpt-6-luna`, `gemini/gemini-3-pro` | `ranked`: `gemini/gemini-3-pro` (`no commit on the branch`), `gpt/gpt-6-luna` (`plan author only`), `claude/claude-opus-5-5` (`the builder's family`) |
+| Builder's family `claude`; no test writer's family | `claude/claude-opus-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna` (`no commit on the branch`), `claude/claude-opus-5-5` (`the builder's family`) |
+| Author families `claude` and `gpt`; test writer's family `gpt`; builder's family `claude` | empty | `none-listed`, with `claude` in `the builder's family`, `gpt` in `the test writer's family`, and any other family, such as `gemini`, in `no commit on the branch` |
 
 ## Ask which model to allow
 
