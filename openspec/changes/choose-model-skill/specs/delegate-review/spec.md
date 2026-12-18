@@ -63,11 +63,11 @@ When the plan's trailers name more than one author family, plan review SHALL get
 ## ADDED Requirements
 
 ### Requirement: The review skills rank their models with lets-choose-model
-`lets-review-plan`, `lets-review-build` and `lets-review-pr` SHALL each get their ranked models from the `lets-choose-model` skill, for `--for review-plan` or `--for review-build`, and SHALL hold no ranking rule of their own. `lets-review-plan` SHALL name its author families only, so its order is the one it had: the guidance, then families outside every author family, then the option order. `lets-review-pr` SHALL name its known implementer families and exact implementer models, and no test writer's or builder's family, so its order is the one it had: the guidance, then models outside the known exact-model set, then outside the known-family set, then the option order. Each skill SHALL act on the skill's result:
+`lets-review-plan`, `lets-review-build` and `lets-review-pr` SHALL each get their ranked models from the `lets-choose-model` skill, for `--for review-plan` or `--for review-build`, and SHALL hold no ranking rule of their own. `lets-review-plan` SHALL name its author families only, so its order is the one it had: the guidance, then families outside every author family, then the option order. `lets-review-pr` SHALL name its known implementer families, and SHALL pass each implementer value from its `Co-Authored-By` trailers unchanged as an author model, such as `Claude Opus 5.5`, and no test writer's or builder's family. The `lets-choose-model` skill matches a value to a listed model only when the identity is clear, so `lets-review-pr` SHALL run no discovery and no matching of its own, and its order is the one it had: the guidance, then models outside the known exact-model set, then outside the known-family set, then the option order. Each skill SHALL act on the skill's result:
 
 - `ranked`: run the reviewer with one `--model` per ranked model, best first.
 - `none-listed`: take the skill's subagent fallback, as it does today.
-- `none-allowed`: show the user the skill's question, and offer the subagent fallback too when a permitted subagent can run. In a `lets-go` step, end with `needs-input` instead; the resumed step finds the user's answer in its prompt's `## Answers` section. Then ask the skill again with the model the user allowed. In `lets-review-pr`, that answer SHALL hold for every role of that `--for` value in this review.
+- `none-allowed`: show the user the skill's question, and offer the subagent fallback too when a permitted subagent can run. In a `lets-go` step, end with `needs-input` instead; the resumed step finds the user's answer in its prompt's `## Answers` section. When the user chose the subagent fallback, take it, and do not ask the skill again. Otherwise ask the skill again with the model the user allowed. When that answer names no listed model, the skill returns `none-allowed` again: outside a `lets-go` step, show its new question; in a resumed `lets-go` step, end with a `failed` report whose reason names the rejected answer and the listed models, and do not ask the question again. In `lets-review-pr`, the answer SHALL hold for every role of that `--for` value in this review.
 - `failed`: show the user the stderr, and stop.
 
 #### Scenario: Each review skill names the skill
@@ -79,7 +79,7 @@ When the plan's trailers name more than one author family, plan review SHALL get
 - **THEN** `lets-review-plan` runs the reviewer with `--model gemini/gemini-3-pro --model claude/claude-opus-5-5 --model gpt/gpt-6-luna`
 
 #### Scenario: A collaborator review keeps its order
-- **WHEN** the pull request's trailers name `Claude Opus 5.5`, matched to `claude/claude-opus-5-5`, and `options` lists `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` and `gpt/gpt-6-luna`, in that order, with guidance `null`
+- **WHEN** the pull request's trailers name `Claude Opus 5.5`, which `lets-review-pr` passes unchanged to the `lets-choose-model` skill, and `options` lists `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` and `gpt/gpt-6-luna`, in that order, with guidance `null`
 - **THEN** `lets-review-pr` runs each role with `--model gpt/gpt-6-luna --model claude/claude-sonnet-5-5 --model claude/claude-opus-5-5`
 
 #### Scenario: A collaborator review when the guidance allows no listed model
@@ -93,6 +93,14 @@ When the plan's trailers name more than one author family, plan review SHALL get
 #### Scenario: A resumed review step in a lets-go run
 - **WHEN** `lets-review-plan` ended a `lets-go` step with `needs-input` on `none-allowed`, and the resumed step's prompt answers that question with `gpt/gpt-6-luna` under `## Answers`
 - **THEN** the resumed step asks the `lets-choose-model` skill again with `gpt/gpt-6-luna` as the allowed model, and does not ask the question again
+
+#### Scenario: A resumed review step chooses the subagent
+- **WHEN** `lets-review-plan` ended a `lets-go` step with `needs-input` on `none-allowed`, a permitted subagent can run, and the resumed step's prompt answers that question with the subagent step under `## Answers`
+- **THEN** the resumed step takes the subagent step, and does not ask the `lets-choose-model` skill again
+
+#### Scenario: A resumed review step's answer names no listed model
+- **WHEN** `options` lists `gpt/gpt-6-luna` only, `lets-review-plan` ended a `lets-go` step with `needs-input` on `none-allowed`, and the resumed step's prompt answers that question with `claude/claude-opus-5-5` under `## Answers`
+- **THEN** the resumed step ends with a `failed` report whose reason names `claude/claude-opus-5-5` and `gpt/gpt-6-luna`, and its report holds no question
 
 ### Requirement: Build review finds what each family wrote
 `lets-review-build` SHALL read, for each commit in `<base>..HEAD` other than a merge commit, oldest first in topological order, its subject, its `Lets-Step` trailers and the families its `Co-Authored-By` trailers name, from the message's trailer block only, with folded trailers unfolded and no value split on a comma. A `Co-Authored-By` value SHALL name a family as plan review's does: a whole value of `<family>` or `<family>/<model>`, where `<family>` is `gpt`, `claude` or `gemini`, names `<family>`, and a value of another form that names a family, such as `Claude Opus 5.5 <noreply@anthropic.com>`, names that family. A value that names no family, such as a person's name and email, SHALL name none and be ignored. A commit with no `Co-Authored-By` trailer that names a family SHALL keep today's rule: its author is this session's family when this session wrote it, and otherwise the skill asks the user. From these commits:
@@ -124,7 +132,7 @@ The skill SHALL change no commit, and SHALL write no family to any commit: it re
 - **WHEN** test commit `c3` names `gpt`, the builder's commits name `claude`, and a later commit `e5` (`test: keep the CSV header check`) names only `gemini`
 - **THEN** `e5` is the builder's, and `gemini` is a builder's family
 
-#### Scenario: A test commit with no family
+#### Scenario: A `test:` commit with no family
 - **WHEN** test commit `c3` names `gpt`, and a later commit `e5` (`test: keep the CSV header check`) has no `Co-Authored-By` trailer, and this session did not write it
 - **THEN** the skill asks the user who wrote `e5`, `e5` is not a dispute round's commit, and the family the user names is a builder's family
 
@@ -141,7 +149,7 @@ The skill SHALL change no commit, and SHALL write no family to any commit: it re
 - **THEN** the builder's families are `gemini` and `claude`
 
 ### Requirement: Code review records the reviewer's tier
-The **Code review** section SHALL hold one line `Reviewer's tier: <tier>`, where `<tier>` is the tier that `lets-choose-model` returned for the family that answered: `no commit on the branch`, `plan author only`, `the test writer's family` or `the builder's family`. After the subagent step, when the tool's own output does not identify the family, `<tier>` SHALL be `not evidenced`. The report SHALL say `independent: yes` only when the reviewer's family is evidenced and wrote no commit on the branch, so only with the tier `no commit on the branch`, whatever the CLI's `independent` value says.
+The **Code review** section SHALL hold one line `Reviewer's tier: <tier>`, where `<tier>` is the tier that `lets-choose-model`'s result gave the family that answered: `no commit on the branch`, `plan author only`, `the test writer's family` or `the builder's family`. The skill read it from the family tiers that every result but `failed` carries, whether a ranked model or a subagent answered, and a family that the result does not name is in the tier `no commit on the branch`. After the subagent step, when the tool's own output does not identify the family, `<tier>` SHALL be `not evidenced`. The report SHALL say `independent: yes` only when the reviewer's family is evidenced and wrote no commit on the branch, so only with the tier `no commit on the branch`, whatever the CLI's `independent` value says.
 
 #### Scenario: A third family reviews
 - **WHEN** the reviewer is `gemini/gemini-3-pro`, and no commit on the branch names `gemini`
@@ -150,6 +158,10 @@ The **Code review** section SHALL hold one line `Reviewer's tier: <tier>`, where
 #### Scenario: The test writer's family reviews
 - **WHEN** only `claude` and `gpt` models can run, `gpt` wrote the test commit and `claude` the code, and `gpt/gpt-6-luna` reviews
 - **THEN** the section holds `Reviewer's tier: the test writer's family` and says `independent: no`
+
+#### Scenario: A subagent of a family outside the ranked models reviews
+- **WHEN** the `lets-choose-model` skill returned `none-listed` with `claude` in the tier `the builder's family` and `gpt` in `the test writer's family`, and the subagent step's tool output names `gemini` as the family that answered
+- **THEN** the section holds `Reviewer's tier: no commit on the branch` and says `independent: yes`
 
 #### Scenario: A subagent of unknown family reviews
 - **WHEN** the review ran in the subagent step, and the tool's output names no family

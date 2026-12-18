@@ -108,9 +108,21 @@ The skill takes these inputs, all optional but `--for`:
 |---|---|
 | `--for` value | every caller |
 | author families | `lets-review-plan`, `lets-review-build`, `lets-review-pr` |
-| exact author models | `lets-review-pr` |
+| author models, as the trailers write them | `lets-review-pr` |
 | test writer's families and builder's families | `lets-review-build` |
 | models the user allowed for this run | any caller, after `none-allowed` |
+
+`lets-review-pr` passes its trailer values unchanged, such as
+`Claude Opus 5.5`. The skill matches a value to a listed model only when
+the identity is clear, and otherwise counts only its family, which is
+`lets-review-pr`'s own rule today. So discovery runs once, in the skill,
+and `lets-review-pr` keeps no discovery or matching of its own (D25).
+
+Every result but `failed` carries the guidance, so a review skill can
+keep the guidance's exclusions on its subagent fallback after
+`none-listed`. When the caller names the roles, every result but
+`failed` also carries the tier of each family the caller named; any
+other family is in the tier `no commit on the branch` (D26).
 
 Reading commits stays in the caller: `lets-review-build`'s *Find the
 author* sorts the families by role. So the skill names no caller and
@@ -127,8 +139,8 @@ The skill sorts the models the guidance leaves in by these keys, first
 to last:
 
 1. The guidance.
-2. The family tier. Each exact author model's family counts as an
-   author family. With no author family and no exact author model: one
+2. The family tier. Each author model's family counts as an
+   author family. With no author family and no author model: one
    tier. With author families only: outside every author family, then
    the rest. With the test writer's and builder's families: the four
    tiers of the *choose-model* spec.
@@ -181,10 +193,12 @@ builder's family over a family that only planned.
 
 ### 5. The Code review section gets one line, `Reviewer's tier: <tier>`
 
-The tier comes back from the skill with each ranked model. After the run,
-`lets-review-build` takes the tier of the model the meta line names. After
-the subagent step, it takes the tier of the family the tool's output
-names, or writes `not evidenced`. `independent: yes` stays as today:
+The skill's result carries the tier of each family the caller named,
+and any other family is in the tier `no commit on the branch` (D26).
+After the run, `lets-review-build` takes the tier of the family the meta
+line names. After the subagent step, it takes the tier of the family the
+tool's output names, whether or not that family was among the ranked
+models, or writes `not evidenced`. `independent: yes` stays as today:
 only for an evidenced family outside every author family, which is the
 tier `no commit on the branch` (D17).
 
@@ -197,15 +211,24 @@ it to the skill again for the step's next round, and writes it nowhere
 (D20). A run started again asks again. A story run's child ends with
 `stopped: the guidance allows no listed model for <step name>`, then the
 guidance and the listed models (D19), through the existing *Any other
-stop of the walk* report. The epic run asks for `--for story` itself,
+stop of the walk* report. In a dispute round, `<step name>` is
+`dispute round`, and the reason does not start `failed at dispute
+round: `, because no round ran. The epic run asks for `--for story` itself,
 with `#<i>: ` before the question, and holds the answer for that story's
 run, so *Relay a story run's questions* passes it again when it starts
 the child again (D24).
 
+When the user names a model that `options` does not list, the skill
+returns `none-allowed` again, with a question that names the rejected
+answer. At the top level, `lets-go` asks that question (D27).
+
 A review skill in a `lets-go` step cannot ask, so it ends with
 `needs-input`. `lets-go` relays the question, and the resumed step finds
-the answer in its prompt's `## Answers` and asks the skill again with
-that model. `lets-review-pr` holds its answer for every role of that
+the answer in its prompt's `## Answers`. A subagent answer goes straight
+to the subagent step. A model answer goes to the skill again. When the
+skill rejects it, the resumed step ends with a `failed` report that
+names the rejected answer and the listed models, so it never repeats a
+settled question, which `lets-go` would stop on (D27). `lets-review-pr` holds its answer for every role of that
 `--for` value in the review (D24), and offers its subagent fallback
 beside the question, as the other two review skills do.
 
@@ -225,9 +248,12 @@ replaced by one that keeps `Guidance still ranks first` and says that
 the `lets-choose-model` skill ranks the models for every session a skill
 starts. It stays in that first paragraph, because
 `tests/contracts/guidance-table.test.ts` reads only that paragraph. The
-`delegate.review-build` row's *A sensible value* cell drops "the review
-skills' own rule to pick another family" for one that says code review
-prefers a family that wrote neither the code nor the tests. The step
+`delegate.review-plan` and `delegate.review-build` rows' *A sensible
+value* cells drop "the review skills' own rule to pick another family".
+The `delegate.review-plan` row says the `lets-choose-model` skill ranks
+a family outside every author family first; the `delegate.review-build`
+row says code review prefers a family that wrote neither the code nor
+the tests. The step
 skills table stays as it is: the new skill runs no step.
 
 ## Risks / Trade-offs
