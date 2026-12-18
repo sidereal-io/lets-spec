@@ -108,12 +108,13 @@ The skill takes these inputs, all optional but `--for`:
 |---|---|
 | `--for` value | every caller |
 | author families | `lets-review-plan`, `lets-review-build`, `lets-review-pr` |
-| author models, as the trailers write them | `lets-review-pr` |
+| author models, as its evidence writes them | `lets-review-pr` |
 | test writer's families and builder's families | `lets-review-build` |
-| models the user allowed for this run | any caller, after `none-allowed` |
+| the model the user allowed for this run | any caller, after `none-allowed` |
 
-`lets-review-pr` passes its trailer values unchanged, such as
-`Claude Opus 5.5`. The skill matches a value to a listed model only when
+`lets-review-pr` passes the implementer values it gathered, from captured
+PR provenance notes and from `Co-Authored-By` trailers, unchanged, such
+as `Claude Opus 5.5`. The skill matches a value to a listed model only when
 the identity is clear, and otherwise counts only its family, which is
 `lets-review-pr`'s own rule today. So discovery runs once, in the skill,
 and `lets-review-pr` keeps no discovery or matching of its own (D25).
@@ -227,8 +228,16 @@ A review skill in a `lets-go` step cannot ask, so it ends with
 the answer in its prompt's `## Answers`. A subagent answer goes straight
 to the subagent step. A model answer goes to the skill again. When the
 skill rejects it, the resumed step ends with a `failed` report that
-names the rejected answer and the listed models, so it never repeats a
-settled question, which `lets-go` would stop on (D27). `lets-review-pr` holds its answer for every role of that
+names the rejected answer and the listed models (D27). The step then
+stops cleanly rather than costing another round trip through `lets-go`
+and another fresh session on an answer that cannot run. The new question
+would not trip `lets-go`'s settled-question stop the first time, because
+it names the rejected answer, but the same bad answer again would.
+
+The answer, an allowed model or the subagent step, holds for every round
+of that review in the run. A plan review that gets `REVISE` revises the
+plan and runs its next round in the same session, so that round passes
+the answer to the skill again instead of asking again. `lets-review-pr` holds its answer for every role of that
 `--for` value in the review (D24), and offers its subagent fallback
 beside the question, as the other two review skills do.
 
@@ -279,6 +288,15 @@ skills table stays as it is: the new skill runs no step.
   the safer mistake of decision 4. Exempting every `test:` commit that
   names no builder's family would also exempt a review build session's
   own `test:` fix made on another family.
+
+- [A commit with no family trailer that `lets-go` made itself] →
+  Known limitation, kept. `lets-go` commits the discovery map, `docs:
+  the discovery map from #<parent>`, on the change's branch with no
+  `Co-Authored-By` trailer. *Find the author* now reads each commit, so a fresh review build
+  session, which did not write that commit, asks the user who did, as
+  today's rule already says. In a `lets-go` run that is a `needs-input`
+  stop on every shaped branch. Writing a trailer on those commits is a
+  later change: this one writes nothing to commits (D13).
 
 ## Migration & Rollback
 

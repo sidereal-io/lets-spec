@@ -46,9 +46,12 @@ for the first tier.
   run.
 - Easier: the record shows how far from the code the reviewer was, even
   when the review is not independent.
-- Harder: the order depends on the trailers. A commit made by hand with
-  no `Co-Authored-By` trailer needs the reviewing session to know who
-  wrote it, or to ask.
+- Harder: the order depends on the trailers. A commit with no
+  `Co-Authored-By` trailer needs the reviewing session to know who wrote
+  it, or to ask. That includes a commit made by hand and the discovery
+  map commit that `lets-go` makes itself, `docs: the discovery map from
+  #<parent>`, so a `lets-go` run on a shaped branch stops at review build
+  to ask, until a later change gives that commit a trailer.
 - Harder: the dispute round's exemption reads the `Co-Authored-By`
   family. The test ownership check of ADR-047 never does; the two rules
   answer different questions, and must not be merged.
