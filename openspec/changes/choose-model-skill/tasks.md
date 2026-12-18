@@ -24,10 +24,26 @@
 ## 5. Checks [depends-on: 4]
 
 - [x] 5.1 [medium] `tests/contracts/skills.test.ts` checks the skill's boundary, reading the texts, never a typed list of rules: `lets-choose-model` holds no code span that names another `lets-*` skill (a finding names `skills/lets-choose-model/SKILL.md` and the skill); each of `skills/lets-go/SKILL.md`, `skills/lets-go/references/epic-run.md`, `skills/lets-review-plan/SKILL.md`, `skills/lets-review-build/SKILL.md` and `skills/lets-review-pr/SKILL.md` names the `lets-choose-model` skill; and none of the five holds `then the order the options came in` or `then outside the known-family set`, with whitespace runs folded to one space. Tests, each named to start with `the choose-model check`: one on the repository, one fixture that passes, one where the skill names `lets-review-build`, one where a caller does not name the skill, and one where a caller keeps `then the order the options came in` (spec: *choose-model*'s *The skill names no calling skill and ships in both flows*; *delegate-review*'s *The review skills rank their models with lets-choose-model*; *lets-go*'s *Each step runs through lets delegate step*, scenario *The skill names both commands*) (verify: `node --test --test-name-pattern="the choose-model check" tests/contracts/skills.test.ts`) (✓ node --test --test-name-pattern="the choose-model check" tests/contracts/skills.test.ts passed 5/5; tsc --noEmit clean)
-- [ ] 5.2 [easy] The project's three checks pass, and every requirement in the change's delta specs has a test or verify command above: *choose-model* by 1.1, 2.1, 2.2, 3.1 and 5.1; *delegate-review*, its four modified requirements included, by 4.2, 4.3, 4.4 and 5.1; *lets-go* by 3.1, 4.1 and 5.1. The ranking itself is prose, so its scenarios are checked by review against the skill's worked examples. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`)
+- [x] 5.2 [easy] The project's three checks pass, and every requirement in the change's delta specs has a test or verify command above: *choose-model* by 1.1, 2.1, 2.2, 3.1 and 5.1; *delegate-review*, its four modified requirements included, by 4.2, 4.3, 4.4 and 5.1; *lets-go* by 3.1, 4.1 and 5.1. The ranking itself is prose, so its scenarios are checked by review against the skill's worked examples. Record any gap under the Deviations Ledger (verify: `pnpm test && nix flake check && mise run check`) (✓ pnpm test passed 1728/1728 and tsc clean; nix flake check: all checks passed; mise run check: 29 passed, 0 failed)
 
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
 
-None
+- 2026-12-17, task 2.2: `lets-choose-model` counts each test writer's
+  and builder's family as an author family too. The spec's *Two
+  families* scenario names the roles but no author family, and expects
+  `gpt/gpt-6-luna` first; without this, the test writer's family would
+  also fit the tier `no commit on the branch`. No ranking in the spec's
+  scenarios changes.
+- 2026-12-17, task 4.1: `skills/lets-go/SKILL.md`'s *Run a step*,
+  action 2, also gained one sentence for a story run's child on
+  `none-allowed`, linking *End the story run* in `story-run.md`, so the
+  action names both places a step can run. Task 4.1 listed only the two
+  reference files.
+- 2026-12-17, task 5.2: no requirement lacks a check. The ranking
+  scenarios of *choose-model*, and the scenarios of *delegate-review*'s
+  *Build review finds what each family wrote*, are prose an agent
+  follows, so review checks them against the worked examples in
+  `skills/lets-choose-model/SKILL.md` and *Find the author* in
+  `skills/lets-review-build/SKILL.md`, as the plan says.
