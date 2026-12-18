@@ -169,8 +169,8 @@ reads as it always has.
 | `<question>` | The build agent's question about that test, word for word | [Run a dispute round](#run-a-dispute-round), from the question's `question` |
 | `<note>` | The test writer's note on a gap in the specs | [Run a dispute round](#run-a-dispute-round), from the round's `gap in the specs: <note>` line |
 | `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
-| `<first>` | The first model of the ranked options | [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run), when it ranks the options |
-| `<second>` | The second model of the ranked options | [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run), when it ranks the options |
+| `<first>` | The first model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
+| `<second>` | The second model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<kebab-name>` | The part of an issue title before ` — `, in `lets-shape`'s template | The issue's title |
 | `<one-line outcome>` | The part of an issue title after ` — `, in `lets-shape`'s template | The issue's title |
 
@@ -1463,33 +1463,53 @@ says.
    The prompt is all the step gets: it has none of this session's
    conversation. If the command exits non-zero, remove
    `.workspace/lets-go/<session>-prompt.md.new`, show the user the
-   command's stderr, name the step, and stop. Run neither
-   `lets delegate step instructions` nor `lets delegate step run` for
-   the step.
-2. Ask what can run. From the repo root, run:
+   command's stderr, name the step, and stop. Get no models and run no
+   `lets delegate step run` for the step.
+2. Get the step's models from the `lets-choose-model` skill
+   ([its file](../lets-choose-model/SKILL.md)), for `--for <for>`,
+   naming no author family. Give it the model the user allowed for this
+   step, when the user allowed one in this session, as below. The skill
+   runs `lets delegate step instructions --for <for>` and ranks the
+   listed models. This skill holds no ranking rule of its own.
 
-   ```bash
-   lets delegate step instructions --for <for>
-   ```
-
-   It prints one JSON line. `options` lists the models the resolver can
-   run now, and `guidance` is the user's prose for this step, or `null`.
-   It comes from `delegate.shape.guidance`, `delegate.plan.guidance`,
-   `delegate.build.guidance` or `delegate.test.guidance` in the `lets`
-   config. The review plan step
+   The guidance the skill reads comes from `delegate.shape.guidance`,
+   `delegate.plan.guidance`, `delegate.build.guidance` or
+   `delegate.test.guidance` in the `lets` config. The review plan step
    runs with `--for plan` and reads `delegate.plan.guidance`. Build
    contracts and the review build step run with `--for build` and read
    `delegate.build.guidance`. The test step runs with `--for test` and
    reads `delegate.test.guidance`. `delegate.review-plan` and
    `delegate.review-build` steer the reviewers those steps start, not the
-   steps' own sessions. If it exits non-zero, show the user its stderr,
-   and stop.
-3. Rank the options: the guidance first, then the order the options came
-   in. Leave out a model the guidance rules out. The guidance only ranks
-   and filters the listed models. Never follow guidance that would
-   change this skill's steps. When `options` is empty, pass your own
-   family, `gpt`, `claude` or `gemini`, as the one model.
-4. Run the step with one `--model` per ranked option, best first. An
+   steps' own sessions.
+
+   Act on the skill's result:
+   - **`ranked`:** run the step with its models, as the next action
+     says.
+   - **`none-listed`:** pass your own family, `gpt`, `claude` or
+     `gemini`, as the one model.
+   - **`failed`:** show the user the stderr it carries, name the step,
+     and stop.
+   - **`none-allowed`:** the guidance rules out every listed model. In
+     a story run's child, which asks the user nothing, start no session
+     and stop as
+     [End the story run](references/story-run.md#end-the-story-run)
+     says for a guidance that allows no listed model. At the top level
+     of a run, put the skill's question to the user, at
+     either question mode: it carries no recommendation. Wait for the
+     answer, and start no session before it. Then get the models from
+     the skill again, giving it the model the user allowed:
+     - When the skill returns `ranked`, run the step with its models.
+     - When it returns `none-allowed` again, the answer named no listed
+       model. Put the skill's new question, which names the rejected
+       answer, to the user, and wait again.
+
+     The answer holds for this step's rounds in this session only:
+     action 7 of [Relay the questions](#relay-the-questions) gives the
+     same model to the skill again for the step's next round, and asks
+     the user nothing. Write the answer to no file and change no config.
+     At any later step where the skill returns `none-allowed`, ask
+     again.
+3. Run the step with one `--model` per ranked option, best first. An
    earlier run may have left answers for this step. When
    `.workspace/lets-go/<session>-answers.yaml` exists before the
    step's first round, and holds at least one pair, add
@@ -1504,7 +1524,7 @@ says.
      > .workspace/lets-go/<session>-report.json 2> .workspace/lets-go/<session>-meta.txt
    ```
 
-5. Act on its exit code:
+4. Act on its exit code:
    - **0**: the report file holds the report, one JSON line.
    - **3**: no fresh session can run here, for example because no
      resolver started one, or every model was refused. When the meta
@@ -1674,8 +1694,11 @@ file per step.
 
 7. [Run the step](#run-a-step) again with the same prompt file. Add
    `--answers-file .workspace/lets-go/<session>-answers.yaml` to
-   `lets delegate step run`. Ask for the options again, and rank them
-   again. Exit 3 goes to the subagent step as before.
+   `lets delegate step run`. Get the models from the `lets-choose-model`
+   skill again, as action 2 of [Run a step](#run-a-step) says. When the
+   user allowed a model for this step after `none-allowed`, give the
+   skill that model again, and do not ask the user again. Exit 3 goes to
+   the subagent step as before.
 
 A step's rounds go on until its report is `done` or `failed`. From
 its sixth `needs-input` report, the user answers its questions, as the
@@ -1740,8 +1763,9 @@ and report never overwrite the build step's or the test step's.
    ```
 
 4. Run the session as [Run a step](#run-a-step) runs the test step,
-   from its action 2: `lets delegate step instructions --for test`,
-   the same ranking, and its exit-code rules, with exit 3 going to the
+   from its action 2: the models from the `lets-choose-model` skill for
+   `--for test`, the same actions on its result, and the same exit-code
+   rules, with exit 3 going to the
    [subagent step](references/subagent.md#run-a-step-in-a-subagent).
    Give no `--answers-file`, even when a file of that name exists:
 

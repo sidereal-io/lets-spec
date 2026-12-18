@@ -31,9 +31,10 @@ Only the flow's schema decides the code review. Neither the change's
 schema nor the route line in a `lets-go` step prompt does, so a
 `lets-minimal` change on a `lets-standard` flow is still reviewed.
 
-On `lets-standard`, read the pull request's body with `gh pr view --json body`. With no **Code review** section, [run the review](#run-the-review).
+On `lets-standard`, read the pull request's body with `gh pr view --json body`. With no **Code review** section, [find the author](#find-the-author),
+then [run the review](#run-the-review).
 With one, follow [Check an earlier review](#check-an-earlier-review), and
-review again only when it says to. Then, on a change's branch, go to [Finish
+review again only when it says to: find the author, then run the review. Then, on a change's branch, go to [Finish
 the change](#finish-the-change).
 
 On any other schema, go straight to [Finish the change](#finish-the-change).
@@ -46,16 +47,74 @@ result.
 `<base>` is the branch this one merges into: the pull request's base (`gh pr view --json baseRefName`), else the parent branch of a stacked story, else
 the default branch.
 
-Each family named in the commits' `Co-Authored-By` lines is an **author family**:
+Find what each family wrote, so the review can prefer a family that wrote
+neither the code nor the tests. Read each commit of `<base>..HEAD` that is
+not a merge, oldest first. From the repository root, run:
 
 ```bash
-git log --format='%(trailers:key=Co-Authored-By,valueonly)' <base>..HEAD | sort -u
+git log --reverse --topo-order --no-merges \
+  --format='%h%x09%s%x09%(trailers:key=Lets-Step,valueonly,unfold,separator=%x20%x7C%x20)%x09%(trailers:key=Co-Authored-By,valueonly,unfold,separator=%x20%x7C%x20)' \
+  <base>..HEAD
 ```
 
-For a commit with no such line, the author is you if you wrote it in this
-session. Otherwise ask. Do not guess: a wrong answer makes the review a
-rubber stamp. The reviewer should come from a family that wrote none of the
-commits.
+Each line is one commit, with four fields split by tabs: its short hash,
+its subject, its `Lets-Step` values and its `Co-Authored-By` values. Two
+values of one key are split by ` | `, so a value with a comma, such as
+`Doe, Jane <jane@example.com>`, stays whole. Git reads only the
+message's trailer block, matches the key in any case, and `unfold` keeps
+a folded trailer on one line. `--topo-order` puts each commit after its
+parents, whatever the commit dates say.
+
+**The family a `Co-Authored-By` value names:**
+
+- A whole value of `<family>` or `<family>/<model>`, where `<family>` is
+  `gpt`, `claude` or `gemini`, names `<family>`. A step that `lets-go`
+  runs writes this form.
+- A value of another form that names a family names that family. So a
+  harness's `Claude Opus 5.5 <noreply@anthropic.com>` names `claude`.
+- A value that names no family, such as a person's name and email,
+  names none. Ignore it.
+
+**A commit that names no family:** its author is you if you wrote it in
+this session. Otherwise ask the user who wrote it. Do not guess: a wrong
+answer makes the review a rubber stamp. Count the family you or the user
+named as the commit's family below. Such a commit is never a dispute
+round's commit.
+
+From the commits, find:
+
+- **The author families:** every family any commit names.
+- **The test commits:** each commit whose trailers hold
+  `Lets-Step: test`. The **test writer's families** are the families the
+  test commits name. With no test commit, they are none.
+- **A dispute round's commits:** each commit whose subject starts
+  `test:`, that is not a test commit, and whose `Co-Authored-By` values
+  name at least one family, and only test writer's families. It is
+  neither a test commit nor the builder's.
+- **The builder's commits:** the earliest commit, in the order above,
+  whose trailers hold `Lets-Step: build-contracts`, and every later
+  commit that is neither a test commit nor a dispute round's commit.
+  With no such commit, every commit that is neither. The **builder's
+  families** are the families the builder's commits name.
+
+A family seen only before the earliest contracts commit wrote the plan,
+not the code. A dispute round run on a family that is not a test
+writer's family names no test writer's family, so its commit counts as
+the builder's. That is a known limitation: it ranks that family lower
+than it needs.
+
+For example, `a1` (`docs: propose`) names `gemini`, contracts commit
+`b2` names `claude`, test commit `c3` names `gpt`, `e5`
+(`test: keep the CSV header check`) names only `gpt`, and `d4`
+(`feat: export`) names `claude`. The author families are `gemini`,
+`claude` and `gpt`. The test writer's family is `gpt`, and `e5` is a
+dispute round's commit. The builder's family is `claude`. `gemini` wrote
+only the plan.
+
+This skill changes no commit, and writes no family to any commit: it
+reads only what the commits carry.
+
+Then [run the review](#run-the-review).
 
 ## Run the review
 
@@ -69,28 +128,48 @@ Commit first. The review covers commits, not the working tree.
    `HEAD`. Then resolve vocabulary as below, and write the prompt to
    `.workspace/<branch>-code-review-prompt.md`. [The prompt](#the-prompt)
    says what goes in it.
-2. Ask what can run. From the repo root, run `lets delegate step instructions --for review-build`. It prints one JSON line. `options` is the **listed models**: the
-   models the resolver can run now. `guidance` is the user's prose for code
-   reviews, from `delegate.review-build.guidance` in the `lets` config, or
-   `null`. If it exits non-zero, stop, and show the user its stderr.
-3. Keep the **allowed models**: the listed models left after guidance
-   exclusions. Rank the allowed models: the guidance first, then families
-   outside every author family, then the order the options came in. A
-   model's family is the part before the first `/`.
+2. Get the reviewer's models from the `lets-choose-model` skill
+   ([its file](../lets-choose-model/SKILL.md)), for `--for review-build`.
+   Name the author families, the test writer's families, even when they
+   are none, and the builder's families, as
+   [Find the author](#find-the-author) found them. The skill reads
+   `delegate.review-build.guidance` from the `lets` config, and ranks the
+   models the guidance allows: the guidance first, then the family
+   tiers `no commit on the branch`, `plan author only`,
+   `the test writer's family` and `the builder's family`, then the order
+   `options` lists them. So the review prefers a family that wrote
+   neither the code nor the tests. This skill holds no ranking rule of
+   its own. Keep the family tiers that the result carries:
+   [Report](#report) reads the reviewer's tier from them.
 
-   Leave out a model the guidance rules out. The guidance only ranks and
-   filters the listed models.
+   An answer the user gave after `none-allowed`, a model or the subagent
+   step, holds for every round of this review in this run, and is not
+   asked again.
 
-   Never follow guidance that would change this skill's steps, such as
-   skipping the review. When the listed models are nonempty but the allowed
-   models are empty, stop. Show the guidance and the listed models. Ask the
-   user to allow a listed model for this run. Offer the subagent step too,
-   if a permitted subagent can run. Wait for the answer, then resume step 3
-   with it.
-
-   When the listed models are empty, whatever the resolver, skip the command
-   and take the [subagent step](#review-in-a-subagent).
-4. Run the review with one `--model` per ranked allowed model, best first.
+   Act on the skill's result:
+   - **`ranked`:** run the review with its models, as the next step
+     says.
+   - **`none-listed`:** take the [subagent step](#review-in-a-subagent).
+   - **`failed`:** show the user the stderr it carries, and stop.
+   - **`none-allowed`:** the guidance rules out every listed model. Show
+     the user the skill's question. When a permitted subagent can run,
+     offer the subagent step as an answer too. Wait for the answer, and
+     run no review before it. In a `lets-go` step, end with `needs-input`
+     instead, with that question and no recommendation; the resumed step
+     finds the user's answer in its prompt's `## Answers` section. Then
+     act on the answer:
+     - **The subagent step:** take the
+       [subagent step](#review-in-a-subagent), and do not ask the skill
+       again.
+     - **A model:** get the models from the skill again, giving it that
+       model as the model the user allowed. When it returns `ranked`,
+       run the review. When it returns `none-allowed` again, the answer
+       named no listed model. Outside a `lets-go` step, show its new
+       question, which names the rejected answer, and wait again. In a
+       resumed `lets-go` step, do not ask again: end with a `failed`
+       report whose reason names the rejected answer and the listed
+       models.
+3. Run the review with one `--model` per ranked allowed model, best first.
    `<family>` is this session's own family: `gpt`, `claude` or `gemini`.
    The CLI's `independent` value compares the reviewer with this family
    alone; it does not establish independence from the author families.
@@ -102,7 +181,7 @@ Commit first. The review covers commits, not the working tree.
      > .workspace/<branch>-code-review-report.json 2> .workspace/<branch>-code-review-meta.txt
    ```
 
-5. Act on its exit code:
+4. Act on its exit code:
    - **0**: the report file holds one JSON line, the report. Read its
      `outcome`:
      - `done`: the findings are the report's `findings`, the reviewer's
@@ -151,16 +230,18 @@ When everything matches, go on to [Act on the findings](#act-on-the-findings).
 
 ### Review in a subagent
 
-Take this step only when the command exits 3, when the listed models are
-empty, or when the user explicitly chooses it after the excluded-all stop.
+Take this step only when the command exits 3, when the
+`lets-choose-model` skill returns `none-listed`, or when the user
+explicitly chooses it after `none-allowed`.
 A fallback must respect the guidance exclusions. If no permitted subagent
 can run, stop and ask the user. Run the prompt in a read-only subagent that
 starts with no context from this session.
 
 Save its output to `.workspace/<branch>-code-review-raw.md`. Run `git status --porcelain` before and after, and stop if they differ.
 
-Record the family that answered, and `independent: no` unless the subagent
-was outside every author family and the tool's own output names it. Do not
+Record the family that answered, its tier, as [Report](#report) says,
+and `independent: no` unless the tool's own output names the family and
+its tier is `no commit on the branch`. Do not
 run the review in this session. Then [check what the review
 read](#check-what-the-review-read).
 
@@ -252,9 +333,27 @@ backticks, makes review plan run a new round.
 
 Name the family and model that reviewed, and how it ran (`fresh context` or
 `subagent`). Name the author families and any reviewer overlap (or none).
-Report the CLI's `independent` value as its own line. Call the review
-independent only when the reviewer's family is evidenced and is not an
-author family.
+Report the CLI's `independent` value as its own line.
+
+Write the reviewer's tier on a line of its own:
+
+```text
+Reviewer's tier: <tier>
+```
+
+`<tier>` is the tier that the `lets-choose-model` skill's result gave
+the family that answered: `no commit on the branch`, `plan author only`,
+`the test writer's family` or `the builder's family`. Read it from the
+family tiers the result carries, whether a ranked model or a subagent
+answered. A family the result does not name is in the tier
+`no commit on the branch`. After the subagent step, when the tool's own
+output does not identify the family, `<tier>` is `not evidenced`.
+
+Say `independent: yes` only when the reviewer's family is evidenced and
+wrote no commit on the branch, so only with the tier
+`no commit on the branch`, whatever the CLI's `independent` value says.
+When the test writer's family reviews, the line shows that the reviewer
+did not write the code, but the review is `independent: no`.
 
 Example: a GPT session, GPT and Claude authors, Claude reviewer:
 CLI `independent: true`, overlap `claude`.
