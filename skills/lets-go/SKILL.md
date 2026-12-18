@@ -1489,8 +1489,12 @@ says.
      `gemini`, as the one model.
    - **`failed`:** show the user the stderr it carries, name the step,
      and stop.
-   - **`none-allowed`:** the guidance rules out every listed model. At
-     the top level of a run, put the skill's question to the user, at
+   - **`none-allowed`:** the guidance rules out every listed model. In
+     a story run's child, which asks the user nothing, start no session
+     and stop as
+     [End the story run](references/story-run.md#end-the-story-run)
+     says for a guidance that allows no listed model. At the top level
+     of a run, put the skill's question to the user, at
      either question mode: it carries no recommendation. Wait for the
      answer, and start no session before it. Then get the models from
      the skill again, giving it the model the user allowed:

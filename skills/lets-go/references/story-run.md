@@ -95,7 +95,11 @@ asks the user. Take these actions in place of
    when a question holds a `dispute` key, run its dispute round in this
    session, before you pass anything up. Run each one as
    [Run a dispute round](../SKILL.md#run-a-dispute-round) says, in the
-   report's order. The epic run never sees a `dispute` key. Then:
+   report's order. The epic run never sees a `dispute` key. When the
+   `lets-choose-model` skill returns `none-allowed` for a round, no round
+   ran: end the session as
+   [End the story run](#end-the-story-run) says for a guidance that
+   allows no listed model. Then:
    - **A round failed:** print its `Failed dispute round:` line, pass no
      question up, and end the session with a `failed` report whose
      reason is `failed at dispute round: ` followed by the round's
@@ -161,8 +165,9 @@ that asked, in place of that row's **Not done** action in
    Keep the pairs of earlier rounds.
 3. Run the step again, as [Run a step](../SKILL.md#run-a-step) says,
    with the same prompt file and
-   `--answers-file .workspace/lets-go/<session>-answers.yaml`. Ask for
-   the options again, and rank them again. Then
+   `--answers-file .workspace/lets-go/<session>-answers.yaml`. Get the
+   models from the `lets-choose-model` skill again, as
+   [Run a step](../SKILL.md#run-a-step) says. Then
    [read its report](../SKILL.md#read-the-report), which says whether
    the walk goes on.
 
@@ -203,6 +208,26 @@ run settles the story from the report. The report is one of these:
   outcome: failed
   reason: "failed at build: tests fail on main"
   ```
+
+- **The guidance allows no listed model:** the `lets-choose-model`
+  skill returned `none-allowed` for one of the story's steps, or for a
+  dispute round. This session asks the user nothing, so it starts no
+  session for that step. End with a `failed` report whose reason starts
+  `stopped: the guidance allows no listed model for <step name>`,
+  followed by the guidance and the listed models. `<step name>` is the
+  step's name in plain words, as for a failed step. For a dispute round
+  it is `dispute round`, and the reason does not start
+  `failed at dispute round: `, because no round ran. For the test step,
+  with `options` listing `gemini/gemini-3-pro` only and the guidance
+  `Never use gemini.`:
+
+  ```step-report
+  outcome: failed
+  reason: "stopped: the guidance allows no listed model for test. Guidance: Never use gemini. Listed models: gemini/gemini-3-pro"
+  ```
+
+  The user changes the guidance and runs `lets-go` again. The epic run
+  settles the story from this report, as after any other stop.
 
 - **Any other stop of the walk:** such as records that disagree, a pull
   request that is merged or closed, a settled question asked again, a
