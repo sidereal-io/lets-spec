@@ -230,13 +230,17 @@ When the `lets-choose-model` skill returns `none-listed`, the user
 chooses the subagent fallback after `none-allowed`, or the run exits 3
 (all models refused),
 use an available fresh read-only subagent with no inherited context and the
-same filled prompt. Record its tool-reported model and compare working-tree
+same filled prompt. The subagent must respect the guidance exclusions:
+use no subagent whose family or model the guidance rules out. When no
+permitted subagent can run, stop and ask the user which model or
+subagent to allow for this run; start no role session before the
+answer. Record its tool-reported model and compare working-tree
 status before/after every fallback; stop on unexpected changes and preserve
 user work.
 
 For any other run failure, preserve evidence, report the exit/stderr and
 stop; do not retry without changed circumstances. If no fresh read-only
-delegation is available, report incomplete.
+delegation is available and the user allows none, report incomplete.
 
 Never simulate the roles in the mediator's context or substitute an
 unchallenged review.
