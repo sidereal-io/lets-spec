@@ -488,3 +488,87 @@ test("lets-go's *The change's name* leaves the test step's family order to lets 
   assert.match(section, /`options` lists models outside the builder's family first/);
   assert.doesNotMatch(section, /no rule here ties them to the build model's family/);
 });
+
+const CHOOSE = 'skills/lets-choose-model/SKILL.md';
+
+// The texts that start a session through lets delegate, and so must take
+// their models from lets-choose-model rather than rank them again.
+const CHOOSE_CALLERS = [
+  'skills/lets-go/SKILL.md',
+  'skills/lets-go/references/epic-run.md',
+  'skills/lets-review-plan/SKILL.md',
+  'skills/lets-review-build/SKILL.md',
+  'skills/lets-review-pr/SKILL.md',
+];
+
+// Phrases of the ranking rules the callers held before lets-choose-model.
+// A caller that keeps one ranks by its own copy, which drifts.
+const OLD_RANKING = ['then the order the options came in', 'then outside the known-family set'];
+
+/**
+ * The places where lets-choose-model's boundary breaks: each code span of
+ * the skill that names another `lets-*` skill, which would tie it to one
+ * caller; each caller that does not name the `lets-choose-model` skill;
+ * and each old ranking phrase a caller still holds, with whitespace runs
+ * folded to one space. Each finding names the file and the skill or the
+ * phrase.
+ */
+function chooseModelFindings(root: string): Finding[] {
+  const skill = readText(root, CHOOSE);
+  const callerNames = skill.spans
+    .map((span) => span.text)
+    .filter((name) => /^lets-[a-z0-9-]+$/.test(name) && name !== 'lets-choose-model');
+  const findings: Finding[] = [...new Set(callerNames)].map((name) => ({ file: CHOOSE, name }));
+  for (const path of CHOOSE_CALLERS) {
+    const text = readText(root, path);
+    if (!namedSkills(text).includes('lets-choose-model')) findings.push({ file: path, name: 'lets-choose-model' });
+    const folded = text.source.replace(/\s+/g, ' ');
+    for (const phrase of OLD_RANKING) if (folded.includes(phrase)) findings.push({ file: path, name: phrase });
+  }
+  return findings;
+}
+
+// A small project whose skill names no caller, and whose callers each
+// take their models from the skill.
+function chooseProject(dir: string) {
+  smallText(dir, CHOOSE, ['---', 'name: lets-choose-model', '---', '', 'Run `lets delegate step instructions --for <for>` and return `ranked`.']);
+  for (const path of CHOOSE_CALLERS) {
+    smallText(dir, path, ['# Caller', '', 'Get the models from the `lets-choose-model`', 'skill, for `--for plan`.']);
+  }
+}
+
+test('the choose-model check passes the repository', () => {
+  assert.deepEqual(chooseModelFindings(repo), []);
+});
+
+test('the choose-model check passes a small project whose callers name the skill', (t) => {
+  const dir = tempDir(t);
+  chooseProject(dir);
+  assert.deepEqual(chooseModelFindings(dir), []);
+});
+
+test('the choose-model check names the skill file and lets-review-build when the skill names it', (t) => {
+  const dir = tempDir(t);
+  chooseProject(dir);
+  smallText(dir, CHOOSE, ['---', 'name: lets-choose-model', '---', '', 'When `lets-review-build` calls, rank by four tiers.']);
+  assert.deepEqual(chooseModelFindings(dir), [{ file: CHOOSE, name: 'lets-review-build' }]);
+});
+
+test('the choose-model check names a caller that does not name the skill', (t) => {
+  const dir = tempDir(t);
+  chooseProject(dir);
+  smallText(dir, 'skills/lets-review-pr/SKILL.md', ['# Caller', '', 'Run `lets delegate step instructions --for review-build`.']);
+  assert.deepEqual(chooseModelFindings(dir), [{ file: 'skills/lets-review-pr/SKILL.md', name: 'lets-choose-model' }]);
+});
+
+test('the choose-model check names a caller that keeps then the order the options came in, across a line break', (t) => {
+  const dir = tempDir(t);
+  chooseProject(dir);
+  smallText(dir, 'skills/lets-go/references/epic-run.md', [
+    '# Caller', '', 'Get the models from the `lets-choose-model` skill.', '',
+    'Rank them: the guidance first, then the order the', 'options came in.',
+  ]);
+  assert.deepEqual(chooseModelFindings(dir), [
+    { file: 'skills/lets-go/references/epic-run.md', name: 'then the order the options came in' },
+  ]);
+});
