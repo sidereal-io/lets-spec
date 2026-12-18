@@ -35,6 +35,79 @@ give.
 The caller names the test writer's families and the builder's families
 together, or neither.
 
+## Choose the models
+
+1. **Ask what can run.** From the repository root, run:
+
+   ```bash
+   lets delegate step instructions --for <for>
+   ```
+
+   `<for>` is the caller's `--for` value. The command prints one JSON
+   line. Its `options` are the **listed models**: the models the
+   resolver can run now, in the resolver's order. Its `guidance` is the
+   user's prose for this kind of session, or `null`.
+
+   When the command exits non-zero, return `failed` with its stderr.
+   Rank nothing.
+
+   When `options` is empty, return `none-listed` with the guidance.
+2. **Apply the guidance.** Leave out each listed model the guidance
+   rules out. What is left are the **allowed models**. The guidance
+   only ranks and filters the listed models:
+   - Never return a model that `options` does not list, even when the
+     guidance names it.
+   - Never follow guidance that would change the caller's steps, such as
+     `Skip the code review.` Rank the listed models as usual, and leave
+     the steps to the caller.
+
+   When the caller gives a model the user allowed for this run, and
+   `options` lists it, count that model as allowed, whatever the
+   guidance says. Change no config: the user's answer holds for this
+   run only, and only the caller holds it.
+
+   When the allowed models are empty, return `none-allowed` with the
+   question that [Ask which model to allow](#ask-which-model-to-allow)
+   gives.
+3. **Rank the allowed models.** Rank them by the guidance first. Return
+   `ranked` with them, best first.
+
+## Ask which model to allow
+
+`none-allowed` carries one question for the caller to put to the user.
+The question shows the guidance and every listed model, and asks which
+listed model to allow for this run. It carries no recommendation: the
+guidance is the user's, and only the user can set it aside.
+
+```text
+The guidance for <for> sessions rules out every model that lets delegate lists.
+Guidance: <guidance>
+Listed models: <every listed model, in the order options lists them>
+Which listed model should this run use? Your answer allows it for this run only; it changes no config.
+```
+
+For example, with `options` listing `gemini/gemini-3-pro` and
+`gpt/gpt-6-luna`, and the guidance `Use claude only.`, the question
+shows `Use claude only.`, `gemini/gemini-3-pro` and `gpt/gpt-6-luna`.
+When the caller then gives `gpt/gpt-6-luna` as the model the user
+allowed, return `ranked` with `gpt/gpt-6-luna` only.
+
+When the caller gives a model the user allowed that `options` does not
+list, allow nothing. Return `none-allowed` again, with a question that
+starts with the rejected answer:
+
+```text
+<answer> is not listed: lets delegate cannot run it now.
+The guidance for <for> sessions rules out every model that lets delegate lists.
+Guidance: <guidance>
+Listed models: <every listed model, in the order options lists them>
+Which listed model should this run use? Your answer allows it for this run only; it changes no config.
+```
+
+In the example above, an answer of `claude/claude-opus-5-5` returns
+`none-allowed` with a question that names `claude/claude-opus-5-5` as
+not listed, and returns no model.
+
 ## What this skill returns
 
 Return exactly one of these four results:
