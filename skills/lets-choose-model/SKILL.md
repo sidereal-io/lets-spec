@@ -119,7 +119,7 @@ Which tiers apply depends on what the caller gives:
 
 | The caller gives | The tiers, first to last |
 |---|---|
-| No author family and no author model | One tier, so the guidance and then the order `options` lists them decide. |
+| No author family, no author model, no test writer's family and no builder's family | One tier, so the guidance and then the order `options` lists them decide. |
 | Author families or author models, but not the test writer's and the builder's families | Families outside every author family, then the author families. |
 | The test writer's and the builder's families | The four tiers below. |
 

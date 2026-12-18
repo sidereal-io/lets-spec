@@ -37,7 +37,7 @@ The skill SHALL leave out each listed model that the guidance rules out, and SHA
 - **THEN** the skill still returns the listed models, ranked, and the caller still runs its review
 
 ### Requirement: With no author family, the option order ranks
-When the caller names neither an author family nor an author model, the skill SHALL rank the models the guidance leaves equal in the order `options` lists them.
+When the caller names no author family, no author model, no test writer's family and no builder's family, the skill SHALL rank the models the guidance leaves equal in the order `options` lists them.
 
 #### Scenario: A lets-go step
 - **WHEN** the caller asks for `--for test`, names no author family, `options` lists `gpt/gpt-6-luna` then `claude/claude-opus-5-5`, and the guidance is `null`
@@ -78,7 +78,7 @@ The caller MAY name author models as its evidence writes them, such as a commit 
 - **THEN** the skill returns `claude/claude-opus-5-5` first
 
 ### Requirement: A code review ranks families by what they wrote
-When the caller names the builder's families and the test writer's families, a set that can be empty, the skill SHALL rank the models the guidance leaves equal in four tiers, in this order:
+When the caller names the builder's families and the test writer's families, a set that can be empty, the skill SHALL count each test writer's family and each builder's family as an author family too, and SHALL rank the models the guidance leaves equal in four tiers, in this order:
 
 1. `no commit on the branch`: a family that is not an author family.
 2. `plan author only`: an author family that is neither a test writer's family nor a builder's family.

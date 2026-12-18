@@ -141,8 +141,9 @@ to last:
 
 1. The guidance.
 2. The family tier. Each author model's family counts as an
-   author family. With no author family and no author model: one
-   tier. With author families only: outside every author family, then
+   author family, and so does each test writer's and builder's
+   family. With no author family, no author model, no test writer's
+   family and no builder's family: one tier. With author families only: outside every author family, then
    the rest. With the test writer's and builder's families: the four
    tiers of the *choose-model* spec.
 3. Within a tier, an exact author model after the tier's other models.
