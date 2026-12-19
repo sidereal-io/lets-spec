@@ -1,4 +1,4 @@
-<!-- Plain language: Make each record link identify the decision so a reader can find its rationale. Keep this manifest separate from the records themselves. -->
+<!-- Make each record link identify the decision so a reader can find its rationale. Keep this manifest separate from the records themselves. -->
 
 # ADR Review Manifest
 
@@ -7,12 +7,14 @@
 
 ## Review Summary
 
-ADR review completed for this change. Of the design's six decisions, the
+ADR review completed for this change. Of the design's seven decisions, the
 choice of writing standard qualifies: a maintainer could add a rule list
 or return to ISO 24495-1 without knowing why, and the skill text written
 under the standard would then need rewriting. The other decisions are
 editing choices, cheap to change and visible in the text, so they get no
-record. No in-force record covers the writing standard.
+record. The renames of decisions 6 and 7 are names, not architecture: the
+new names are visible in every link and in the spec folder, and the user
+chose them (D8). No in-force record covers the writing standard.
 
 ## In-Force ADRs Reviewed
 
@@ -22,7 +24,7 @@ record. No in-force record covers the writing standard.
   the writing standard or where skills link to the writing reference.
   [ADR-029](../../../docs/decisions/ADR-029-a-step-skill-owns-its-rules.md)
   (a step skill owns its rules, and the step prompt only names it) still
-  holds: the step prompt keeps naming the reference.
+  holds: the step prompt keeps naming the reference, now at its new path.
 
 ## New Durable ADRs Created
 
