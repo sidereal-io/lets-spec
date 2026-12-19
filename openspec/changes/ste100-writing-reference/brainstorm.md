@@ -25,4 +25,4 @@ https://github.com/sidereal-io/lets-spec/issues/437
 - **Added: one source for the writing rule (D6).** The changed paths grow past the packet's list: the 15 skills and both schemas lose their repeated pointer to the writing reference, the 12 templates lose their "Plain language:" label, and `lets-review-pr`, its comment template and the `collaborator-pr-review` spec lose their restated method. The `plain-language` spec's guidance requirement changes to match. No rename chore is needed for these places.
 - **Split out: a rename chore (D8).** It renames `plain-language.md`, the `plain-language` spec folder and the `Plain-language method:` line, which the packet puts out of scope. File it with `lets-shape` once this ledger is confirmed, with #432 as its parent.
 
-Confirmed by user: no
+Confirmed by user: yes
