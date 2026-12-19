@@ -181,7 +181,7 @@ review; absent conventional files are optional. Carry concrete absolute
 evidence paths and the method reference into every prompt.
 
 Resolve the installed
-[Plain language](../lets-shape/references/writing-standard.md) reference to an
+[Writing standard](../lets-shape/references/writing-standard.md) reference to an
 absolute path too. Include that path and its criteria in every role prompt,
 as [the role prompt](references/role-prompt.md) shows. Reviewers receive the
 criteria in their own session; reading them here does not supply them there.
@@ -368,9 +368,8 @@ Start the comment with “AI-generated review”, name the actual models, and
 state that it is posted through the invoking user's GitHub account. Model
 names alone do not disclose AI authorship.
 
-Write in plain language: lead with the useful result, use familiar words and
-short sentences, explain necessary technical terms, and keep role exchanges
-and process jargon out of the findings. Put the detailed review record in
+Lead with the useful result, and keep role exchanges and process jargon out
+of the findings. Put the detailed review record in
 the template's collapsible section without hiding material limits that
 affect a concern.
 
