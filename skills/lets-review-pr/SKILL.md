@@ -11,10 +11,8 @@ advance an OpenSpec change, edit contributor code, require a target review
 document or issue an approval or changes-required verdict. The only public
 write is one consolidated PR comment.
 
-Read [Plain language](../lets-shape/references/writing-standard.md) before
-writing.
-Use it for the review comment and include its criteria in each role prompt.
-Keep material limits beside the findings they qualify.
+In the review comment, keep material limits beside the findings they
+qualify. Include the writing criteria in each role prompt.
 
 ## Follow the review in order
 

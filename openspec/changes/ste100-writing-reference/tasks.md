@@ -21,7 +21,7 @@
 
 ## 4. Skill pointers [depends-on: 3]
 
-- [ ] 4.1 [medium] No `SKILL.md` and not `skills/lets-shape/templates/issue-template.md` holds the "Read [Plain language](...) before writing" sentence; each keeps its own reminder, reworded to stand without "it", and `lets-choose-model`'s pointer-only paragraph is gone (design decision 3) (verify: `! grep -rn 'Read \[Plain language\]' skills`)
+- [x] 4.1 [medium] No `SKILL.md` and not `skills/lets-shape/templates/issue-template.md` holds the "Read [Plain language](...) before writing" sentence; each keeps its own reminder, reworded to stand without "it", and `lets-choose-model`'s pointer-only paragraph is gone (design decision 3) (verify: `! grep -rn 'Read \[Plain language\]' skills`) (✓ verify command passed; links.test.ts passed)
 
 ## 5. Schemas and the Writing rule [depends-on: 1]
 

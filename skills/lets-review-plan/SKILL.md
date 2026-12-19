@@ -10,10 +10,7 @@ reviewer from the author's family shares the author's blind spots. This
 skill writes the prompt, runs it read-only in a fresh session with a fixed
 method, and checks what comes back.
 
-Read [Plain language](../lets-shape/references/writing-standard.md) before
-writing.
-Use it for findings and the review report, and include its criteria in the
-delegated prompt as described below.
+Include the writing criteria in the delegated prompt, as described below.
 
 ## When to apply
 

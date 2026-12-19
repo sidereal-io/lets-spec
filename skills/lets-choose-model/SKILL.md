@@ -15,9 +15,6 @@ This skill only ranks. It starts no session, writes no file outside
 `.workspace/`, and asks the user nothing itself. The caller starts the
 session, and acts on the result this skill returns.
 
-Read [Plain language](../lets-shape/references/writing-standard.md) before
-you write the question that `none-allowed` carries.
-
 ## What the caller gives
 
 Only the `--for` value is required. Leave out what the caller did not

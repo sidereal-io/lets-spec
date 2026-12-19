@@ -10,10 +10,7 @@ branch's code first. A reviewer from the author's family shares its blind
 spots. On every flow, the pull request then reports test ownership: each
 later commit that changed a file the test writer wrote.
 
-Read [Plain language](../lets-shape/references/writing-standard.md) before
-writing.
-Use it for findings and the review report, and include its criteria in the
-delegated prompt as described below.
+Include the writing criteria in the delegated prompt, as described below.
 
 ## When to apply
 
