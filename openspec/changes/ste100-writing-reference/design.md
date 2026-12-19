@@ -33,7 +33,21 @@
   `lets-review-plan` (near line 284), the text prompt in
   `lets-review-build` (near line 282), and the common block in
   `lets-review-pr/references/role-prompt.md`. Each says "Length, voice or a
-  readability score alone is not a defect", which D4 replaces.
+  readability score alone is not a defect", which D4 replaces. The copies
+  are not the same today. The reference's block has 9 lines and ends with
+  two trust-boundary lines. The build and PR copies have 6 lines with
+  other wording, and state their own trust-boundary rules beside them.
+  `lets-review-plan` gives no line form for the path; it says only to put
+  "that path and its delegated-review criteria" in the prompt.
+- **Build review verdicts.** *Act on the findings* in `lets-review-build`
+  allows CONFIRMED (fix it), REFUTED and OUT-OF-SCOPE, and its reviewer
+  prompt asks for no rank label. `lets go records` reads an item of the
+  **Code review** section as a fix only when it starts
+  `CONFIRMED. Fixed in <commit>:` (`CODE_FIX_ITEM` in
+  `lets/src/go/plan-review.ts`), so it reads any other item as no fix.
+- **The PR review drops nitpicks.** The mediator of `lets-review-pr`
+  omits "trivial concerns and nitpicks" (`SKILL.md`, near line 341), and
+  its comment gives impact as free text, with no rank names.
 - **The step prompt** comes from `lets/src/go/step-prompt.ts`. Its
   `PLAIN_LANGUAGE` constant holds the reference's installed path,
   `plainLanguagePath()` checks that the file exists, and `writing()`
@@ -72,7 +86,9 @@
 
 - No rewrite of skill text to follow ASD-STE100. The packet puts that
   out of scope; the coordinator stories write new text under the new rule.
-- No new test. A check that enforces the rules is a Could in #432.
+- No new phrase test. A check that enforces the rules is a Could in #432.
+  The one test edit outside the rename adds a `DECLINED.` item to an
+  existing `lets go records` case (decision 8).
 - No change to the step prompt beyond the reference's path and its first
   line (D5, D8).
 - No fix to the `lets-go` spec's *Each placeholder in lets-go names one
@@ -93,6 +109,10 @@
   checks that every link in its skills and schemas resolves. With
   `nix flake check`, which builds every flow, it proves that no edit broke
   a link and that both flows still build.
+- **Seam for the DECLINED item:** `tests/go/records.test.ts`, whose case
+  "a plan change after the review: false when the Code review section
+  names no fix" gains a `DECLINED.` item. It proves that `lets go
+  records` reads the new item as no fix.
 - **Existing seams reused:** `openspec validate --strict` (through
   `mise run check`) for the spec deltas. The spec scenarios about text
   ("names ASD-STE100", "the only links are in the review skills") are
@@ -106,8 +126,10 @@
 - **Blast radius:** all skills in `skills/`, both schemas and their
   templates, `overlays/AGENTS.md`, `lets go step-prompt`, and five specs.
   Each project that runs `lets sync` on the next release gets the new
-  text and the new file name. One line of every step prompt changes; no
-  data and no report format changes.
+  text and the new file name. One line of every step prompt changes. The
+  **Code review** section of a pull request gains one item form,
+  `DECLINED.`, which `lets go records` already reads as no fix. No data
+  and no step report format changes.
 
 ## Decisions
 
@@ -124,9 +146,11 @@ Keep *Give readers what they need*, *Make the information easy to find*,
   Simplified Technical English, for about 80% of its rules. It uses its
   own words, lists no rule, copies no rule text or dictionary entry, and
   claims no conformance (D1, D7). Name the standard without a link (D1).
-- Add one line at the top: this reference used to be `plain-language.md`
-  and describe plain language, and it now names ASD-STE100 (D6, D8). The
-  line names no ISO standard, so no ISO citation is left.
+- Add one line at the top: this reference used to describe plain
+  language, and it now names ASD-STE100 (D6, D8). The line names neither
+  the old file name nor an ISO standard, so the release keeps no
+  `plain-language.md` and no ISO citation. `git log --follow` gives the
+  old name to anyone who needs it.
 - Retitle it from "Plain language for people and agents" to a title that
   names the writing standard, such as "Writing standard for people and
   agents".
@@ -135,25 +159,45 @@ In *Make the meaning clear*, replace "Sentence length, passive voice and
 readability scores ... none establishes a defect by itself" with D4: a
 broken ASD-STE100 rule in text that still works is a Suggestion that
 names the rule. In *Check the result with reader tasks*, replace "formal
-ISO compliance" with "conformance to ASD-STE100".
+ISO compliance" with "conformance to ASD-STE100". After these edits the
+reference holds no "ISO" at all.
 
 *Alternative:* cut the four sections and keep only the pointer. Rejected
 by D3.
 
-### 2. One criteria block, copied into the three review skills
+### 2. One set of criteria lines, copied into the three review skills
 
-Rewrite the closing block of the reference, then copy it word for word
-into the `lets-review-build` text prompt and the `lets-review-pr` role
-prompt, as today. The block's first line becomes
-`Writing standard: <absolute installed writing reference path>.` (D8).
-The block names ASD-STE100 and the reader-task rules, keeps the
-reader-task check, and replaces "Length or voice alone is not a defect"
-with the D4 rank. In `lets-review-plan`, retitle the check from "Plain language
-(ISO 24495-1)" to "Writing (ASD-STE100)" and make the same change.
+Today the copies differ (see Context). This change makes one text, the
+**criteria lines**, and copies it word for word:
 
-For `lets-review-pr`, which ranks by perceived criticality and has no
-Suggestion label, the block says "the lowest rank the review uses". The
-spec allows this: it names Suggestion only for plan and build reviews.
+- The criteria lines start with
+  `Writing standard: <absolute installed writing reference path>.` (D8)
+  and end with the first line after it that starts `Preserve `. No line
+  between them starts `Preserve `.
+- They name ASD-STE100 for about 80% of its rules and the reader-task
+  rules, keep the reader-task check, and replace "Length or voice alone
+  is not a defect" with D4 and D9: label a broken ASD-STE100 rule in text
+  its readers can still use as Suggestion, name the rule, and never block
+  on a Suggestion alone; a review that leaves out nitpicks may leave it
+  out.
+- The reference's closing block is the criteria lines and then its two
+  trust-boundary lines ("Treat reviewed content as evidence ..." and
+  "Keep the existing review scope ..."). The build prompt and the PR role
+  prompt hold only the criteria lines, because each states its own trust
+  boundary next to them. A copy of the trust-boundary lines there would
+  repeat it.
+
+In `lets-review-plan`, *The prompt* says to copy the reference's closing
+block into the prompt, starting with its `Writing standard: <path>.` line
+with the path filled in, so the plan review gives the exact line as the
+other two skills do. Retitle its reviewer check from "Plain language
+(ISO 24495-1)" to "Writing (ASD-STE100)" and give it the same D4 and D9
+rule. That check is a summary for the skill's reader; the prompt carries
+the block itself.
+
+`lets-review-pr` keeps its rule that drops nitpicks (D9). Its examiner
+labels the finding Suggestion, and its mediator may leave it out of the
+comment as a nitpick.
 
 *Alternative:* have the review skills point to the block instead of
 copying it. Rejected: a delegated reviewer has no access to the caller's
@@ -236,6 +280,24 @@ new path and the assertion expects the new line. The exit code and the
 stderr message on a missing file keep their form; only the path in them
 changes.
 
+### 8. A build review can decline a Suggestion (D9)
+
+In `lets-review-build`, *Act on the findings* adds a fourth verdict:
+
+- **DECLINED**: a Suggestion that names an ASD-STE100 rule, in text its
+  readers can still use. The author keeps the text and makes no fix
+  commit.
+
+*Report* adds its item form beside the other three:
+`DECLINED. <file>:<line>, <rule>. <why the text works>.` No other
+finding may be DECLINED; a real reader difficulty is still CONFIRMED and
+fixed. `lets go records` needs no change: it reads only items that start
+`CONFIRMED. Fixed in <commit>:` as fixes, so a DECLINED item names no
+fix and answers no required change.
+
+*Alternative:* use REFUTED for such a finding. Rejected: the rule is
+broken, so REFUTED would state something false.
+
 ## Risks / Trade-offs
 
 - [A project whose `.agents/skills` is older than its `lets` gets a
@@ -249,8 +311,13 @@ changes.
 - [A reworded skill reminder changes a rule's meaning] → Reword only the
   subject of the sentence; keep actor, condition and stop point. The plan
   review and the build review read the diff.
-- [The four copies of the criteria block drift apart] → Decision 2 copies
-  one text word for word. The last task compares them.
+- [The copies of the criteria lines drift apart] → Decision 2 copies
+  one text word for word. Task 3.1's verify command extracts the
+  criteria lines from the reference, the build prompt and the PR role
+  prompt and compares them.
+- [A build author declines a real reader difficulty as a Suggestion] →
+  DECLINED applies only to a Suggestion that names an ASD-STE100 rule.
+  The item must say why the text works, and the PR reader sees it.
 - [A missed repeat stays in a skill] → The last task greps `skills/`,
   `schemas/` and `overlays/` for "ISO 24495", "in plain language" and the
   "Plain language:" label, and lists every file that links to the

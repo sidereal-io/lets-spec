@@ -7,12 +7,14 @@
 
 ## Review Summary
 
-ADR review completed for this change. Of the design's seven decisions, the
+ADR review completed for this change. Of the design's eight decisions, the
 choice of writing standard qualifies: a maintainer could add a rule list
 or return to ISO 24495-1 without knowing why, and the skill text written
 under the standard would then need rewriting. The other decisions are
 editing choices, cheap to change and visible in the text, so they get no
-record. The renames of decisions 6 and 7 are names, not architecture: the
+record. Decision 8, the DECLINED item of a build review, carries out
+ADR-055's rule that a Suggestion never blocks; it needs no record of its
+own. The renames of decisions 6 and 7 are names, not architecture: the
 new names are visible in every link and in the spec folder, and the user
 chose them (D8). No in-force record covers the writing standard.
 

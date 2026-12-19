@@ -6,8 +6,8 @@ On 2026-12-19 the user decided that ASD-STE100, Simplified Technical
 English, replaces plain language (ISO 24495-1) as the writing standard for
 Let's Spec, followed for about 80% of its rules. Today the writing
 reference, the *Writing* rule and the review criteria all cite
-ISO 24495-1, and 15 skills and 11 schema step instructions repeat the same
-pointer to the reference. The coming coordinator stories (#432) write new
+ISO 24495-1, and 14 skills, one skill template and 11 schema step
+instructions repeat the same pointer to the reference. The coming coordinator stories (#432) write new
 skill text, so the standard must be stated once, in one place, first.
 
 ## What Changes
@@ -18,15 +18,17 @@ skill text, so the standard must be stated once, in one place, first.
   ASD-STE100 as the standard and says to follow it for about 80% of its
   rules. It lists no rules and copies no ASD-STE100 text (D1, D2). It says
   that Let's Spec follows part of the standard, in its own words, and
-  claims no conformance (D7). It says at its top that it now names
-  ASD-STE100.
+  claims no conformance (D7). A note at its top says that it used to
+  describe plain language and now names ASD-STE100. The note does not
+  name the old file.
 - The reference keeps the reader's needs, the structure of a text, the
   reader-task check and the review criteria as Let's Spec rules, without
   the ISO 24495-1 citation (D3).
 - A review reports a broken ASD-STE100 rule in text that still works for
   its reader as a Suggestion that names the rule. Such a finding never
   blocks by itself (D4). This replaces the rule that length or voice alone
-  is not a defect.
+  is not a defect. A review whose rules leave out nitpicks, such as
+  `lets-review-pr`, may leave such a finding out (D9).
 - The *Writing* rule in `overlays/AGENTS.md` names ASD-STE100 and stays the
   one place that links to the reference (D6).
 - The repeated pointers go (D6):
@@ -40,7 +42,13 @@ skill text, so the standard must be stated once, in one place, first.
     "in plain language" of its comment template.
 - The delegated review prompts of `lets-review-plan`, `lets-review-build`
   and `lets-review-pr` keep the method path and the criteria, and their
-  criteria name ASD-STE100 and the Suggestion rank (D4, D6).
+  criteria name ASD-STE100 and the Suggestion rank (D4, D6). The three
+  skills copy the same criteria lines, and `lets-review-plan` gives the
+  exact `Writing standard: <path>.` line, as the other two do.
+- `lets-review-build` lets the author decline such a Suggestion without a
+  fix commit, with an item `DECLINED. <file>:<line>, <rule>. <why the text
+  works>.` in the **Code review** section (D9). `lets go records` counts
+  no such item as a fix, as today it counts no REFUTED item.
 - The line that gives a fresh session the reference's path changes from
   `Plain-language method: <path>.` to `Writing standard: <path>.`, in the
   step prompts that `lets go step-prompt` prints and in the delegated
@@ -69,8 +77,8 @@ skill text, so the standard must be stated once, in one place, first.
   `Writing standard: <path>.`, with the path of `writing-standard.md`;
   the requirement is renamed to match.
 - `lets-go`: one scenario of the step-prompt requirement says "writing
-  reference" in place of "plain-language reference". The skill does not
-  change.
+  reference" in place of "plain-language reference". The skill's
+  step-prompt procedure does not change; only its pointer line goes (D6).
 - `collaborator-pr-review`: the published comment no longer has to "use
   plain language"; it follows the project's writing standard like any
   other text.

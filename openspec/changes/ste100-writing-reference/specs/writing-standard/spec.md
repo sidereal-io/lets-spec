@@ -68,11 +68,15 @@ can find, understand and use the information they need. A finding about a
 reader difficulty SHALL name the reader's task, the relevant text, a
 concrete difficulty and its consequence. When text breaks an ASD-STE100
 rule but its intended readers can still find, understand and use it, the
-review SHALL report it only at the review's lowest rank, Suggestion in a
-plan or build review, and the finding SHALL name the rule it breaks. Such a
-finding SHALL NOT block acceptance by itself. A readability score alone
-SHALL NOT establish a defect. Existing review bounds and publication rules
-SHALL remain in effect.
+delegated review criteria SHALL tell the reviewer to label the finding
+Suggestion and name the rule it breaks. Such a finding SHALL NOT block
+acceptance by itself. In a build review, the author MAY decline such a
+finding without a fix commit, with a numbered item of the **Code review**
+section in the form `DECLINED. <file>:<line>, <rule>. <why the text works>.`
+A review whose publication rules leave out nitpicks, such as a collaborator
+PR review, MAY leave such a finding out. A readability score alone SHALL NOT
+establish a defect. Existing review bounds and publication rules SHALL
+remain in effect.
 
 #### Scenario: A short sentence hides the actor
 - **WHEN** an instruction says to proceed without identifying who may authorize that action
@@ -81,6 +85,14 @@ SHALL remain in effect.
 #### Scenario: A long sentence remains clear
 - **WHEN** an instruction of 30 words breaks the ASD-STE100 rule on instruction length but clearly identifies its actor, condition and action
 - **THEN** the review reports it, if at all, as a Suggestion that names the length rule, and the Suggestion alone does not block acceptance
+
+#### Scenario: The criteria name the Suggestion label
+- **WHEN** a reader reads the criteria lines that `lets-review-plan`, `lets-review-build` and `lets-review-pr` put in a delegated review prompt
+- **THEN** each copy says to label a broken ASD-STE100 rule in text its readers can still use as Suggestion, to name the rule, and that a Suggestion never blocks by itself
+
+#### Scenario: A build review declines a Suggestion
+- **WHEN** a build reviewer reports a Suggestion that a clear 30-word instruction breaks the ASD-STE100 length rule, and the author keeps the instruction
+- **THEN** the **Code review** section holds an item that starts `DECLINED. ` and names the file, the line and the rule, no commit fixes it, and `lets go records` counts the item as no fix
 
 ### Requirement: Supply guidance to fresh sessions and both flows
 
