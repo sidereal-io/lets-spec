@@ -95,9 +95,9 @@ Keep *Give readers what they need*, *Make the information easy to find*,
   Simplified Technical English, for about 80% of its rules. It uses its
   own words, lists no rule, copies no rule text or dictionary entry, and
   claims no conformance (D1, D7). Name the standard without a link (D1).
-- Add one line at the top: this reference used to cite plain language
-  (ISO 24495-1) and now names ASD-STE100; the file keeps its name for now
-  (D6, D8).
+- Add one line at the top: this reference used to describe plain
+  language and now names ASD-STE100; the file keeps its name for now
+  (D6, D8). The line names no ISO standard, so no ISO citation is left.
 
 In *Make the meaning clear*, replace "Sentence length, passive voice and
 readability scores ... none establishes a defect by itself" with D4: a
@@ -186,10 +186,10 @@ which say "plain language", so archive can match them. The rename chore
 - [The four copies of the criteria block drift apart] → Decision 2 copies
   one text word for word. The last task compares them.
 - [A missed repeat stays in a skill] → The last task greps `skills/`,
-  `schemas/` and `overlays/` for "plain language", "Plain language" and
-  "ISO 24495". Only the allowed places remain: the delegated-prompt
-  sections of the three review skills, the `Plain-language method:` line,
-  and the reference's own note about its old name.
+  `schemas/` and `overlays/` for "ISO 24495", "in plain language" and the
+  "Plain language:" label, and lists every file that links to the
+  reference. Only the allowed links remain: the *Writing* rule and the
+  delegated-prompt sections of the three review skills.
 
 ## Migration & Rollback
 
