@@ -1,4 +1,4 @@
-<!-- Plain language: Help the next implementer find the approach, understand the choices and act on the plan. Explain necessary technical terms. Put each risk beside its mitigation and each open question beside the decision it affects. -->
+<!-- Help the next implementer find the approach, understand the choices and act on the plan. Explain necessary technical terms. Put each risk beside its mitigation and each open question beside the decision it affects. -->
 
 ## Context
 
@@ -34,8 +34,27 @@
   `lets-review-build` (near line 282), and the common block in
   `lets-review-pr/references/role-prompt.md`. Each says "Length, voice or a
   readability score alone is not a defect", which D4 replaces.
-- **No test reads this wording.** #312 removed the phrase tests on
-  purpose. `tests/contracts/links.test.ts` checks that every link in a
+- **The step prompt** comes from `lets/src/go/step-prompt.ts`. Its
+  `PLAIN_LANGUAGE` constant holds the reference's installed path,
+  `plainLanguagePath()` checks that the file exists, and `writing()`
+  prints `Plain-language method: <path>.` as the first line of
+  `## Writing`. `lets/src/main.ts` imports the constant for the help text
+  of `lets go step-prompt`. `tests/go/step-prompt.test.ts` installs a stand-in
+  reference at the old path and asserts the old line.
+- **A capability was renamed once before.** `resolvers-capability`
+  (archived 2026-10-23) moved `contrib-resolvers` to `resolvers`: an ADDED
+  delta in the new folder, a REMOVED delta for each requirement in the old
+  one, and `retire_capabilities: true` in `.openspec.yaml`. A rehearsal of
+  this change's archive in `.workspace/` on 2026-12-19, with OpenSpec
+  1.13.2, created `openspec/specs/writing-standard/`, retired
+  `openspec/specs/plain-language/`, and passed `openspec validate --specs
+  --strict`.
+- **`lets sync` replaces each skill folder whole.** `syncSkills` in
+  `lets/src/sync/skills.ts` removes every installed file that the release
+  does not ship, so a project's old `plain-language.md` goes at its next
+  sync.
+- **Only the step-prompt tests read this wording.** #312 removed the
+  phrase tests on purpose. `tests/contracts/links.test.ts` checks that every link in a
   skill or schema of the release resolves, so it catches a broken link
   after an edit but not a missing one.
 
@@ -54,13 +73,22 @@
 - No rewrite of skill text to follow ASD-STE100. The packet puts that
   out of scope; the coordinator stories write new text under the new rule.
 - No new test. A check that enforces the rules is a Could in #432.
-- No edit to `lets` code or the step prompt (D5), and no rename (D8).
+- No change to the step prompt beyond the reference's path and its first
+  line (D5, D8).
+- No fix to the `lets-go` spec's *Each placeholder in lets-go names one
+  thing*. It still lists a `<plain-language-path>` row that
+  `skills/lets-go/SKILL.md` no longer has. That drift is older than this
+  change and is not about the writing standard.
 - No edit to existing decision records in `docs/decisions/`. Some still
   hold the template's "Plain language:" comment; they are history.
 
 ## Test Seams
 
-- **Primary test seam:** the contract tests that `pnpm test` runs,
+- **Primary test seam for the rename:** `tests/go/step-prompt.test.ts`,
+  which runs `lets go step-prompt` in a temporary repository. It proves
+  that the prompt names `writing-standard.md` on a `Writing standard:`
+  line, and exits 2 when that file is missing.
+- **Primary test seam for the text:** the contract tests that `pnpm test` runs,
   chiefly `tests/contracts/links.test.ts`, which builds the release and
   checks that every link in its skills and schemas resolves. With
   `nix flake check`, which builds every flow, it proves that no edit broke
@@ -76,9 +104,10 @@
   but it touches every skill, both schemas and the review criteria that
   every delegated review carries.
 - **Blast radius:** all skills in `skills/`, both schemas and their
-  templates, `overlays/AGENTS.md`, and two specs. Each project that runs
-  `lets sync` on the next release gets the new text. No data, no
-  command output and no report format changes.
+  templates, `overlays/AGENTS.md`, `lets go step-prompt`, and five specs.
+  Each project that runs `lets sync` on the next release gets the new
+  text and the new file name. One line of every step prompt changes; no
+  data and no report format changes.
 
 ## Decisions
 
@@ -95,9 +124,12 @@ Keep *Give readers what they need*, *Make the information easy to find*,
   Simplified Technical English, for about 80% of its rules. It uses its
   own words, lists no rule, copies no rule text or dictionary entry, and
   claims no conformance (D1, D7). Name the standard without a link (D1).
-- Add one line at the top: this reference used to describe plain
-  language and now names ASD-STE100; the file keeps its name for now
-  (D6, D8). The line names no ISO standard, so no ISO citation is left.
+- Add one line at the top: this reference used to be `plain-language.md`
+  and describe plain language, and it now names ASD-STE100 (D6, D8). The
+  line names no ISO standard, so no ISO citation is left.
+- Retitle it from "Plain language for people and agents" to a title that
+  names the writing standard, such as "Writing standard for people and
+  agents".
 
 In *Make the meaning clear*, replace "Sentence length, passive voice and
 readability scores ... none establishes a defect by itself" with D4: a
@@ -112,11 +144,11 @@ by D3.
 
 Rewrite the closing block of the reference, then copy it word for word
 into the `lets-review-build` text prompt and the `lets-review-pr` role
-prompt, as today. The block keeps its first line,
-`Plain-language method: <absolute installed plain-language reference path>.`
-(D8). It names ASD-STE100 and the reader-task rules, keeps the reader-task
-check, and replaces "Length or voice alone is not a defect" with the D4
-rank. In `lets-review-plan`, retitle the check from "Plain language
+prompt, as today. The block's first line becomes
+`Writing standard: <absolute installed writing reference path>.` (D8).
+The block names ASD-STE100 and the reader-task rules, keeps the
+reader-task check, and replaces "Length or voice alone is not a defect"
+with the D4 rank. In `lets-review-plan`, retitle the check from "Plain language
 (ISO 24495-1)" to "Writing (ASD-STE100)" and make the same change.
 
 For `lets-review-pr`, which ranks by perceived criticality and has no
@@ -166,17 +198,51 @@ this template in plain language." to "Fill this template." and
 Rewrite the first bullet of `### Writing` in `overlays/AGENTS.md` to name
 ASD-STE100 for about 80% of its rules, keep the find–understand–use
 sentence and the list of texts it covers, and keep the link to the
-reference, with a label that names what it is, such as
-"[Writing reference](...)". The second bullet, about `.workspace/`, stays.
+reference at its new path,
+`.agents/skills/lets-shape/references/writing-standard.md`, with a label
+that names what it is, such as "[Writing standard](...)". The second bullet, about `.workspace/`, stays.
 
-### 6. The spec requirement headings keep their names
+### 6. Move the file with git, and the capability as a rename
 
-The three modified requirements of `plain-language` keep their headings,
-which say "plain language", so archive can match them. The rename chore
-(D8) can rename them with the spec folder.
+Move the reference with `git mv`, so `git log --follow` keeps its
+history, and point every link at the new path in the same commit, so
+`tests/contracts/links.test.ts` never sees a broken link.
+
+Rename the capability as `resolvers-capability` did: the
+`writing-standard` delta adds every requirement, with a new Purpose and
+headings that say "the writing standard" in place of "plain language";
+the `plain-language` delta removes each requirement with its Reason and
+Migration; and `.openspec.yaml` sets `retire_capabilities: true`, so
+archive deletes the empty old folder. In `go-step-prompt`, a
+`## RENAMED Requirements` entry renames *The step prompt names the
+plain-language reference* to *The step prompt names the writing
+standard*, and the MODIFIED block uses the new name.
+
+*Alternative:* `git mv openspec/specs/plain-language` during the build
+and write MODIFIED deltas against `writing-standard`. Rejected: the
+change would then edit a main spec by hand before archive, and the
+deltas would not match the main specs until it did.
+
+### 7. Rename the names in `lets` with the file
+
+In `lets/src/go/step-prompt.ts`, rename `PLAIN_LANGUAGE` to
+`WRITING_STANDARD`, `plainLanguagePath()` to `writingStandardPath()`, and
+the `plainLanguage` parameters to `writingStandard`, so the names match
+the file they find. `writing()` prints `Writing standard: <path>.`; the
+four lines after it stay (D5). Update the comments that say
+"plain-language reference", and the help text in `lets/src/main.ts`.
+In `tests/go/step-prompt.test.ts`, the stand-in reference moves to the
+new path and the assertion expects the new line. The exit code and the
+stderr message on a missing file keep their form; only the path in them
+changes.
 
 ## Risks / Trade-offs
 
+- [A project whose `.agents/skills` is older than its `lets` gets a
+  step prompt that names a missing `writing-standard.md`, and
+  `lets go step-prompt` exits 2] → `lets sync` installs both from one
+  release, so they move together. The stderr message names the missing
+  path, which points the user at a sync.
 - [An agent in a tool that does not load `AGENTS.md` gets no pointer to
   the reference] → Accepted by the user (D6). Step prompts and delegated
   review prompts still carry the path.
@@ -189,10 +255,13 @@ which say "plain language", so archive can match them. The rename chore
   `schemas/` and `overlays/` for "ISO 24495", "in plain language" and the
   "Plain language:" label, and lists every file that links to the
   reference. Only the allowed links remain: the *Writing* rule and the
-  delegated-prompt sections of the three review skills.
+  delegated-prompt sections of the three review skills. It also greps
+  for `plain-language.md`, `Plain-language method` and `PLAIN_LANGUAGE`
+  outside archived changes and decision records.
 
 ## Migration & Rollback
 
-N/A for data. Projects get the new text when they run `lets sync` on the
-next release; `lets sync` overwrites the managed files. Roll back with a
+N/A for data. Projects get the new text and the new file name when they
+run `lets sync` on the next release; `lets sync` overwrites the managed
+files and removes the old `plain-language.md`. Roll back with a
 `git revert` of the change's commits and a new release.
