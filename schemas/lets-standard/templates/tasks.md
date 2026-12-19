@@ -1,4 +1,4 @@
-<!-- Plain language: Each task must make sense to an agent and reviewer without the planning conversation. Name an observable outcome, its location when needed, and how to verify it. Preserve checkbox syntax and tags. -->
+<!-- Each task must make sense to an agent and reviewer without the planning conversation. Name an observable outcome, its location when needed, and how to verify it. Preserve checkbox syntax and tags. -->
 
 <!-- Five to twelve tasks. One task is one behavior: its contract, its black-box test, then its code.
      Each task is one line: - [ ] X.Y [tags] <behavior> (verify: <command>)
