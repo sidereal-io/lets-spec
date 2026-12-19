@@ -1,6 +1,6 @@
 // lets go step-prompt, run as a program in a temporary repository. It only
 // prints, so each test reads stdout, stderr and the exit code, and the
-// repository holds just the plain-language reference the prompt names and
+// repository holds just the writing reference the prompt names and
 // the openspec/config.yaml the flow's schema comes from.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,11 +9,11 @@ import { describe, test, type TestContext } from 'node:test';
 import { delegateRepo, type DelegateRepo } from '../delegate/repo.ts';
 import { agy, claude, codex, git, type LetsResult, repo as repoRoot, standIn } from '../support/lets.ts';
 
-const REFERENCE = '.agents/skills/lets-shape/references/plain-language.md';
+const REFERENCE = '.agents/skills/lets-shape/references/writing-standard.md';
 const CONFIG = 'openspec/config.yaml';
 
 /**
- * A repository with the plain-language reference installed, unless `reference` is false,
+ * A repository with the writing reference installed, unless `reference` is false,
  * and an `openspec/config.yaml` holding `config`, or none when `config` is null.
  */
 function promptRepo(t: TestContext, { reference = true, notInRepo = false, config = 'schema: lets-standard\n' as string | null } = {}): DelegateRepo {
@@ -23,7 +23,7 @@ function promptRepo(t: TestContext, { reference = true, notInRepo = false, confi
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   };
-  if (reference) write(REFERENCE, '# Plain language\n');
+  if (reference) write(REFERENCE, '# Writing standard\n');
   if (config !== null) write(CONFIG, config);
   return repo;
 }
@@ -178,13 +178,13 @@ function rejected(result: LetsResult, ...named: string[]): string {
   return result.stderr;
 }
 
-describe('the plain-language reference', () => {
+describe('the writing reference', () => {
   test('## Writing names the installed reference under the repository root, run from a subfolder', async (t) => {
     const repo = promptRepo(t);
     const sub = join(repo.cwd, 'a', 'b');
     mkdirSync(sub, { recursive: true });
     const prompt = printed(await repo.run(walk('plan'), { cwd: sub }));
-    assert.ok(section(prompt, '## Writing').startsWith(`Plain-language method: ${join(repo.cwd, REFERENCE)}.\n`), prompt);
+    assert.ok(section(prompt, '## Writing').startsWith(`Writing standard: ${join(repo.cwd, REFERENCE)}.\n`), prompt);
   });
 
   test('with no installed reference, it exits 2 and names the path', async (t) => {
@@ -346,7 +346,7 @@ describe('the story prompt', () => {
     assert.deepEqual(headings(printed(await repo.run(story()))), ['## What to run', '## Questions', '## The report']);
   });
 
-  test('it needs no plain-language reference', async (t) => {
+  test('it needs no writing reference', async (t) => {
     const repo = promptRepo(t, { reference: false });
     printed(await repo.run(story()));
   });
