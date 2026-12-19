@@ -310,6 +310,9 @@ against the code:
 - **REFUTED**: name the evidence against it.
 - **OUT-OF-SCOPE**: real, but not this change's. Say why, and file an issue
   if it matters.
+- **DECLINED**: only for a **Suggestion** that names an ASD-STE100 rule,
+  in text its readers can still use. Keep the text, make no fix commit, and
+  say why the text works. A real reader difficulty is CONFIRMED and fixed.
 
 Fix each confirmed finding in its own commit with its real type: `fix:`,
 `refactor:` or `test:`. A fix commit changes only what its finding names.
@@ -329,6 +332,7 @@ comes straight after it. For example:
 1. CONFIRMED. Fixed in <commit>: <file>:<line>, <the defect>.
 2. REFUTED. <file>:<line>, <the defect>. <the evidence against it>.
 3. OUT-OF-SCOPE. <file>:<line>, <the defect>. <why, and any issue filed>.
+4. DECLINED. <file>:<line>, <rule>. <why the text works>.
 ```
 
 `lets go records` reads only this form. It counts a commit named this way
