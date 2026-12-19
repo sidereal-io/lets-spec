@@ -11,7 +11,7 @@ advance an OpenSpec change, edit contributor code, require a target review
 document or issue an approval or changes-required verdict. The only public
 write is one consolidated PR comment.
 
-Read [Plain language](../lets-shape/references/plain-language.md) before
+Read [Plain language](../lets-shape/references/writing-standard.md) before
 writing.
 Use it for the review comment and include its criteria in each role prompt.
 Keep material limits beside the findings they qualify.
@@ -181,7 +181,7 @@ review; absent conventional files are optional. Carry concrete absolute
 evidence paths and the method reference into every prompt.
 
 Resolve the installed
-[Plain language](../lets-shape/references/plain-language.md) reference to an
+[Plain language](../lets-shape/references/writing-standard.md) reference to an
 absolute path too. Include that path and its criteria in every role prompt,
 as [the role prompt](references/role-prompt.md) shows. Reviewers receive the
 criteria in their own session; reading them here does not supply them there.

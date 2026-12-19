@@ -10,7 +10,7 @@ reviewer from the author's family shares the author's blind spots. This
 skill writes the prompt, runs it read-only in a fresh session with a fixed
 method, and checks what comes back.
 
-Read [Plain language](../lets-shape/references/plain-language.md) before
+Read [Plain language](../lets-shape/references/writing-standard.md) before
 writing.
 Use it for findings and the review report, and include its criteria in the
 delegated prompt as described below.
@@ -256,7 +256,7 @@ context.
 ## The prompt
 
 Before writing the prompt, resolve the installed
-[Plain language](../lets-shape/references/plain-language.md) reference to an
+[Plain language](../lets-shape/references/writing-standard.md) reference to an
 absolute path. Put that path and its delegated-review criteria in the
 actual prompt. Keep the criteria when invoking a built-in review command.
 

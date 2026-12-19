@@ -7,7 +7,7 @@ artifacts:
     description: Why the change is needed, and a decision ledger from grilling the story with the user, before any spec is written
     template: brainstorm.md
     instruction: |
-      Read [Plain language](.agents/skills/lets-shape/references/plain-language.md)
+      Read [Plain language](.agents/skills/lets-shape/references/writing-standard.md)
       from the code repository root. Apply it to this step's questions,
       instructions and output for people and agents. Preserve the exact
       headings, markers and formats this schema requires.
@@ -74,7 +74,7 @@ artifacts:
     description: Detailed specifications for the change
     template: spec.md
     instruction: |
-      Read [Plain language](.agents/skills/lets-shape/references/plain-language.md)
+      Read [Plain language](.agents/skills/lets-shape/references/writing-standard.md)
       from the code repository root. Apply it to this step's questions,
       instructions and output for people and agents. Preserve the exact
       headings, markers and formats this schema requires.
@@ -141,7 +141,7 @@ artifacts:
     description: Implementation checklist with trackable tasks
     template: tasks.md
     instruction: |
-      Read [Plain language](.agents/skills/lets-shape/references/plain-language.md)
+      Read [Plain language](.agents/skills/lets-shape/references/writing-standard.md)
       from the code repository root. Apply it to this step's questions,
       instructions and output for people and agents. Preserve the exact
       headings, markers and formats this schema requires.
@@ -168,7 +168,7 @@ apply:
   requires: [ tasks ]
   tracks: tasks.md
   instruction: |
-    Read [Plain language](.agents/skills/lets-shape/references/plain-language.md)
+    Read [Plain language](.agents/skills/lets-shape/references/writing-standard.md)
     from the code repository root. Apply it to this step's questions,
     instructions and output for people and agents. Preserve the exact
     headings, markers and formats this schema requires.
