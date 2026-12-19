@@ -42,9 +42,12 @@ skill text, so the standard must be stated once, in one place, first.
     "in plain language" of its comment template.
 - The delegated review prompts of `lets-review-plan`, `lets-review-build`
   and `lets-review-pr` keep the method path and the criteria, and their
-  criteria name ASD-STE100 and the Suggestion rank (D4, D6). The three
-  skills copy the same criteria lines, and `lets-review-plan` gives the
-  exact `Writing standard: <path>.` line, as the other two do.
+  criteria name ASD-STE100 and the Suggestion rank (D4, D6).
+  `lets-review-build` and `lets-review-pr` hold the same criteria lines
+  word for word. `lets-review-plan` copies the reference's closing block
+  into each prompt it writes, starting with the exact
+  `Writing standard: <path>.` line, and summarizes the criteria in its
+  reviewer check.
 - `lets-review-build` lets the author decline such a Suggestion without a
   fix commit, with an item `DECLINED. <file>:<line>, <rule>. <why the text
   works>.` in the **Code review** section (D9). `lets go records` counts

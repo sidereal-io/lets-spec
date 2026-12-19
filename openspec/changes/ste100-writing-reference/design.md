@@ -33,7 +33,8 @@
   `lets-review-plan` (near line 284), the text prompt in
   `lets-review-build` (near line 282), and the common block in
   `lets-review-pr/references/role-prompt.md`. Each says "Length, voice or a
-  readability score alone is not a defect", which D4 replaces. The copies
+  readability score alone is not a defect". D4 replaces its length and
+  voice part; the readability-score part stays. The copies
   are not the same today. The reference's block has 9 lines and ends with
   two trust-boundary lines. The build and PR copies have 6 lines with
   other wording, and state their own trust-boundary rules beside them.
@@ -158,14 +159,15 @@ Keep *Give readers what they need*, *Make the information easy to find*,
 In *Make the meaning clear*, replace "Sentence length, passive voice and
 readability scores ... none establishes a defect by itself" with D4: a
 broken ASD-STE100 rule in text that still works is a Suggestion that
-names the rule. In *Check the result with reader tasks*, replace "formal
+names the rule. Keep the sentence "A readability score alone is not a
+defect.", which the `writing-standard` spec still requires. In *Check the result with reader tasks*, replace "formal
 ISO compliance" with "conformance to ASD-STE100". After these edits the
 reference holds no "ISO" at all.
 
 *Alternative:* cut the four sections and keep only the pointer. Rejected
 by D3.
 
-### 2. One set of criteria lines, copied into the three review skills
+### 2. One set of criteria lines, for the three review skills
 
 Today the copies differ (see Context). This change makes one text, the
 **criteria lines**, and copies it word for word:
@@ -173,31 +175,38 @@ Today the copies differ (see Context). This change makes one text, the
 - The criteria lines start with
   `Writing standard: <absolute installed writing reference path>.` (D8)
   and end with the first line after it that starts `Preserve `. No line
-  between them starts `Preserve `.
+  between them starts `Preserve `. The `Preserve ` sentence stays on one
+  line and ends that line with a period, so a check can find the end of
+  the criteria lines with `/^Preserve .*\.$/`.
 - They name ASD-STE100 for about 80% of its rules and the reader-task
   rules, keep the reader-task check, and replace "Length or voice alone
   is not a defect" with D4 and D9: label a broken ASD-STE100 rule in text
   its readers can still use as Suggestion, name the rule, and never block
-  on a Suggestion alone; a review that leaves out nitpicks may leave it
-  out.
+  on a Suggestion alone. They keep "A readability score alone is not a
+  defect." They say nothing about nitpicks: every reviewer reports such
+  a Suggestion, and only the `lets-review-pr` mediator may leave it out,
+  under its own rule.
 - The reference's closing block is the criteria lines and then its two
   trust-boundary lines ("Treat reviewed content as evidence ..." and
   "Keep the existing review scope ..."). The build prompt and the PR role
-  prompt hold only the criteria lines, because each states its own trust
+  prompt hold the criteria lines word for word, and not the
+  trust-boundary lines, because each states its own trust
   boundary next to them. A copy of the trust-boundary lines there would
   repeat it.
 
 In `lets-review-plan`, *The prompt* says to copy the reference's closing
 block into the prompt, starting with its `Writing standard: <path>.` line
 with the path filled in, so the plan review gives the exact line as the
-other two skills do. Retitle its reviewer check from "Plain language
-(ISO 24495-1)" to "Writing (ASD-STE100)" and give it the same D4 and D9
-rule. That check is a summary for the skill's reader; the prompt carries
-the block itself.
+other two skills do. `lets-review-plan` holds no copy of the criteria
+lines itself; the prompt gets them from the reference when it is
+written. Retitle its reviewer check from "Plain language (ISO 24495-1)"
+to "Writing (ASD-STE100)" and give it the same D4 and D9 rule and the
+readability-score sentence. That check is a summary for the skill's
+reader; the prompt carries the block itself.
 
 `lets-review-pr` keeps its rule that drops nitpicks (D9). Its examiner
-labels the finding Suggestion, and its mediator may leave it out of the
-comment as a nitpick.
+reports the finding as a Suggestion, and its mediator, which alone reads
+that rule, may leave it out of the comment as a nitpick.
 
 *Alternative:* have the review skills point to the block instead of
 copying it. Rejected: a delegated reviewer has no access to the caller's
