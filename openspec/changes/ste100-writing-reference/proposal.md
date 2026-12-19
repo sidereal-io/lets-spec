@@ -1,4 +1,4 @@
-<!-- Plain language: Lead with the problem and resulting behavior. Give a reader enough context to decide whether the scope solves that problem. Keep the required headings. -->
+<!-- Lead with the problem and resulting behavior. Give a reader enough context to decide whether the scope solves that problem. Keep the required headings. -->
 
 ## Why
 
@@ -12,10 +12,12 @@ skill text, so the standard must be stated once, in one place, first.
 
 ## What Changes
 
-- The writing reference (`skills/lets-shape/references/plain-language.md`)
-  names ASD-STE100 as the standard and says to follow it for about 80% of
-  its rules. It lists no rules and copies no ASD-STE100 text (D1, D2). It
-  says that Let's Spec follows part of the standard, in its own words, and
+- The writing reference moves from
+  `skills/lets-shape/references/plain-language.md` to
+  `skills/lets-shape/references/writing-standard.md` (D8). It names
+  ASD-STE100 as the standard and says to follow it for about 80% of its
+  rules. It lists no rules and copies no ASD-STE100 text (D1, D2). It says
+  that Let's Spec follows part of the standard, in its own words, and
   claims no conformance (D7). It says at its top that it now names
   ASD-STE100.
 - The reference keeps the reader's needs, the structure of a text, the
@@ -39,22 +41,36 @@ skill text, so the standard must be stated once, in one place, first.
 - The delegated review prompts of `lets-review-plan`, `lets-review-build`
   and `lets-review-pr` keep the method path and the criteria, and their
   criteria name ASD-STE100 and the Suggestion rank (D4, D6).
-- No change to the `## Writing` section of the step prompts (D5), and no
-  rename of the reference file, the `plain-language` spec folder or the
-  `Plain-language method:` line (D8). A chore under #432 takes the renames.
+- The line that gives a fresh session the reference's path changes from
+  `Plain-language method: <path>.` to `Writing standard: <path>.`, in the
+  step prompts that `lets go step-prompt` prints and in the delegated
+  review prompts (D8). The rest of the step prompts' `## Writing` section
+  stays (D5).
+- The `plain-language` capability becomes `writing-standard` (D8). Its
+  requirements move to the new spec folder, revised as below, and the old
+  folder is retired at archive.
 
 ## Capabilities
 
 ### New Capabilities
 
-None.
+- `writing-standard`: takes over every requirement of `plain-language`
+  (D8). The writing standard is ASD-STE100 for about 80% of its rules,
+  named and not copied; the reader-task rules stay; a broken STE rule in
+  text that works is a non-blocking Suggestion; the *Writing* rule, not
+  each skill and schema step, carries the working link to
+  `writing-standard.md`.
 
 ### Modified Capabilities
 
-- `plain-language`: the writing standard is ASD-STE100 for about 80% of
-  its rules; the reader-task rules stay; a broken STE rule in text that
-  works is a non-blocking Suggestion; the *Writing* rule, not each skill
-  and schema step, carries the working link to the reference.
+- `plain-language`: retired. Each requirement is removed and moves to
+  `writing-standard`.
+- `go-step-prompt`: the step prompt names the writing standard, as
+  `Writing standard: <path>.`, with the path of `writing-standard.md`;
+  the requirement is renamed to match.
+- `lets-go`: one scenario of the step-prompt requirement says "writing
+  reference" in place of "plain-language reference". The skill does not
+  change.
 - `collaborator-pr-review`: the published comment no longer has to "use
   plain language"; it follows the project's writing standard like any
   other text.
@@ -62,7 +78,7 @@ None.
 ## Impact
 
 - **Reference and rule:** `skills/lets-shape/references/plain-language.md`,
-  `overlays/AGENTS.md` (the *Writing* rule that `lets sync` writes into
+  renamed to `writing-standard.md`, and `overlays/AGENTS.md` (the *Writing* rule that `lets sync` writes into
   each project's `AGENTS.md`).
 - **Review skills:** `skills/lets-review-plan/SKILL.md`,
   `skills/lets-review-build/SKILL.md`, `skills/lets-review-pr/SKILL.md`,
@@ -75,11 +91,18 @@ None.
 - **Schemas:** `schemas/lets-standard/schema.yaml`,
   `schemas/lets-minimal/schema.yaml`, and the templates in
   `schemas/*/templates/`.
-- **Specs:** `openspec/specs/plain-language/spec.md`,
-  `openspec/specs/collaborator-pr-review/spec.md`.
-- **Unchanged:** `lets` code, `lets/src/go/step-prompt.ts` and the
-  `go-step-prompt` spec (D5); the file and folder names (D8); decision
-  records already in `docs/decisions/`, which are history.
+- **`lets` code (D8):** `lets/src/go/step-prompt.ts` (the reference's
+  path and the `Writing standard:` line), the help text in
+  `lets/src/main.ts`, and `tests/go/step-prompt.test.ts`.
+- **Specs:** `openspec/specs/plain-language/` is retired and
+  `openspec/specs/writing-standard/` takes its place;
+  `openspec/specs/go-step-prompt/spec.md`, `openspec/specs/lets-go/spec.md`
+  and `openspec/specs/collaborator-pr-review/spec.md` change.
+- **Unchanged:** the rest of the step prompt (D5); decision records
+  already in `docs/decisions/` and archived changes, which are history.
+- **Installed projects:** `lets sync` replaces each skill folder whole, so
+  the next sync removes the old `plain-language.md` and writes
+  `writing-standard.md`.
 - **Reaches this repository** at the next release: the copies in
   `.agents/skills/` and `openspec/schemas/` come from the pinned release.
 - **Accepted cost (D6):** an agent in a tool that does not load
