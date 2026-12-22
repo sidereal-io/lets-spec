@@ -9,9 +9,8 @@ A task list is the contract between planning and building. An agent with
 none of the planning conversation reads each task on its own. So each
 task stands alone: what to build, and how to know it is done.
 
-Read [Plain language](../lets-shape/references/plain-language.md) before writing.
-Use it for each task: give the next agent and human reviewer enough context
-to locate the work and verify completion.
+In each task, give the next agent and human reviewer enough context to
+locate the work and verify completion.
 
 ## Size
 

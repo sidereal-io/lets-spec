@@ -10,10 +10,8 @@ Build one planned change, on its branch. This is the build step.
 reviews and finishes the change afterward. Run every command below from the
 repo root.
 
-Read [Plain language](../lets-shape/references/plain-language.md) before
-writing.
-Use it for progress and stop messages: name the state, what is unfinished
-and the next action.
+In progress and stop messages, name the state, what is unfinished and the
+next action.
 
 ## Find where you are
 

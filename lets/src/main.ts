@@ -19,7 +19,7 @@ import { run as records } from './go/records.ts';
 import { run as shapeName } from './go/shape-name.ts';
 import { run as testOwnership } from './go/test-ownership.ts';
 import type { ShapeNameOptions } from './go/shape-name.ts';
-import { PLAIN_LANGUAGE, run as stepPrompt, STEP_PROMPT_FLAGS } from './go/step-prompt.ts';
+import { run as stepPrompt, STEP_PROMPT_FLAGS, WRITING_STANDARD } from './go/step-prompt.ts';
 import type { StepPromptOptions } from './go/step-prompt.ts';
 import { GUIDANCE_KEYS, INTENTS } from './delegate/intents.ts';
 import type { Intent } from './delegate/intents.ts';
@@ -504,15 +504,15 @@ block. lets reads the file and writes none. Another step with
 --dispute-file, a file lets cannot read, or one of only white space is a
 usage error.
 
-Every prompt but story's names the installed plain-language reference,
+Every prompt but story's names the installed writing reference,
 which is this file under the repository root:
-  ${PLAIN_LANGUAGE}
+  ${WRITING_STANDARD}
 
 Exit codes:
   0  the prompt is on stdout
   2  usage error: a missing or unknown step, a flag the step needs or does
      not take, a line break in any value but --idea, or the folder is not
-     in a git repository, has no plain-language reference, or has no
+     in a git repository, has no writing reference, or has no
      schema: line in openspec/config.yaml. stderr names the flag, the
      value or the path, and stdout is empty.`;
 

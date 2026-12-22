@@ -996,8 +996,9 @@ describe('code review fixes', () => {
   });
 
   test('a plan change after the review: false when the Code review section names no fix', async (t) => {
-    const { r, sha } = designChanged(t);
-    r.answer([pr(167, withCodeReview(['1. REFUTED. Not a defect.', '2. OUT-OF-SCOPE. Another story.'], sha, 'APPROVE'))]);
+    const { r, sha, fix } = designChanged(t);
+    r.answer([pr(167, withCodeReview(['1. REFUTED. Not a defect.', '2. OUT-OF-SCOPE. Another story.',
+      `3. DECLINED. design.md:2, the instruction length rule. Fixed in ${fix}: it is clear as it stands.`], sha, 'APPROVE'))]);
     assert.equal(await reviewPlanDone(r), false);
   });
 

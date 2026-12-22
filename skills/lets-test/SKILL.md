@@ -26,10 +26,8 @@ Run every command below from the
 repo root. In this skill, `<name>` is the current branch, which is also
 the change's name.
 
-Read [Plain language](../lets-shape/references/plain-language.md) before
-writing.
-Use it for your commit message and your report: the next reader is the
-code round, which has none of this session's context.
+Write your commit message and your report for the code round, which has
+none of this session's context.
 
 ## Find where you are
 

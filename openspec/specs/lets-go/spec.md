@@ -2684,7 +2684,7 @@ When the command exits non-zero, `lets-go` SHALL show the user its stderr, name 
 - **THEN** its `lets go step-prompt` command carries `--issue 180`, `--branch main` and no `--idea`, `--schema` or `--route`
 
 #### Scenario: The command fails
-- **WHEN** `lets go step-prompt` exits 2 because the plain-language reference is not installed
+- **WHEN** `lets go step-prompt` exits 2 because the writing reference is not installed
 - **THEN** `lets-go` shows the user its stderr, names the step, stops, and runs no `lets delegate step instructions` and no `lets delegate step run` for it
 
 #### Scenario: No prompt frame in the skill

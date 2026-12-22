@@ -3,7 +3,7 @@
 // text is the frame the lets-go skill used to copy by hand, so a slip in a
 // copy can no longer change what a step does. It only prints: it runs no
 // command but git rev-parse, and reads only openspec/config.yaml, for the
-// flow's schema, whether the plain-language reference exists, and the file
+// flow's schema, whether the writing reference exists, and the file
 // --dispute-file names. No process access here; everything comes through deps.
 import { join, resolve } from 'node:path';
 import { findRepoRoot } from '../delegate/git.ts';
@@ -14,7 +14,7 @@ import { EXIT, UsageError } from '../resolvers/kit/errors.ts';
 import { schemaOf } from '../sync/config.ts';
 import { SKILLS_DST } from '../sync/release.ts';
 
-export const PLAIN_LANGUAGE = join(SKILLS_DST, 'lets-shape', 'references', 'plain-language.md');
+export const WRITING_STANDARD = join(SKILLS_DST, 'lets-shape', 'references', 'writing-standard.md');
 
 // The flow's schema is on the first schema: line of this file, under the repository root.
 export const FLOW_CONFIG = join('openspec', 'config.yaml');
@@ -69,12 +69,12 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     const root = await repoRoot(deps);
     let prompt: string;
     if (step === 'story') {
-      // The child writes each step's prompt itself, so it needs no plain-language reference here.
+      // The child writes each step's prompt itself, so it needs no writing reference here.
       prompt = storyPrompt(value, stack, flowSchema(root, deps));
     } else {
       // Shape has no change yet, so it names no schema and reads no config.
       const head = step === 'shape' ? shapeHead(value) : walkHead(step, value, flowSchema(root, deps));
-      prompt = stepPrompt(head, [stack, dispute], plainLanguagePath(root, deps), value('questions'));
+      prompt = stepPrompt(head, [stack, dispute], writingStandardPath(root, deps), value('questions'));
     }
     deps.stdout(`${prompt}\n`);
     return EXIT.ok;
@@ -141,18 +141,18 @@ function flowSchema(root: string, deps: Pick<Deps, 'io'>): string {
   return schema;
 }
 
-// The absolute path of the installed plain-language reference.
-function plainLanguagePath(root: string, deps: Pick<Deps, 'io'>): string {
-  const path = join(root, PLAIN_LANGUAGE);
+// The absolute path of the installed writing reference.
+function writingStandardPath(root: string, deps: Pick<Deps, 'io'>): string {
+  const path = join(root, WRITING_STANDARD);
   if (!deps.io.exists(path)) throw new UsageError(`${path} is missing. Run lets sync to install the skills.`);
   return path;
 }
 
 // extra: the sections between ## What to run and ## Writing, in order, null
 // for one the step does not have.
-function stepPrompt(head: string[], extra: (string | null)[], plainLanguage: string, mode: string): string {
+function stepPrompt(head: string[], extra: (string | null)[], writingStandard: string, mode: string): string {
   const parts = [...head, ...extra.filter((section) => section !== null)];
-  parts.push(writing(plainLanguage), questions(mode), REPORT);
+  parts.push(writing(writingStandard), questions(mode), REPORT);
   return parts.join('\n\n');
 }
 
@@ -271,10 +271,10 @@ ${fence}
 ${body}${fence}`;
 }
 
-function writing(plainLanguage: string): string {
+function writing(writingStandard: string): string {
   return `## Writing
 
-Plain-language method: ${plainLanguage}.
+Writing standard: ${writingStandard}.
 Write for the people and agents who need this result. Give them enough
 context to find the relevant information, understand it and take the
 next action. Preserve exact report keys, markers and allowed values.

@@ -123,23 +123,23 @@ The prompt SHALL name no section of `lets-shape`.
 - **WHEN** the user runs `lets go step-prompt --for plan` with the required flags and `--blocker 279` only
 - **THEN** it exits 2, stdout is empty, and stderr names `--blocker-branch` and `--blocker-pr`
 
-### Requirement: The step prompt names the plain-language reference
-For every step but `story`, the prompt's `## Writing` section SHALL name, as `Plain-language method: <path>.`, the absolute path of `.agents/skills/lets-shape/references/plain-language.md` under the repository root, which `git rev-parse --show-toplevel` gives from the folder the command runs in. When that file does not exist, the command SHALL exit 2, print nothing on stdout, and name the path on stderr. Outside a git repository, it SHALL exit 2, print nothing on stdout, and say on stderr that the folder is not in a git repository. `--for story` SHALL not read the file.
+### Requirement: The step prompt names the writing standard
+For every step but `story`, the prompt's `## Writing` section SHALL name, as `Writing standard: <path>.`, the absolute path of `.agents/skills/lets-shape/references/writing-standard.md` under the repository root, which `git rev-parse --show-toplevel` gives from the folder the command runs in. When that file does not exist, the command SHALL exit 2, print nothing on stdout, and name the path on stderr. Outside a git repository, it SHALL exit 2, print nothing on stdout, and say on stderr that the folder is not in a git repository. `--for story` SHALL not read the file.
 
 #### Scenario: The installed reference
-- **WHEN** the user runs `lets go step-prompt --for plan` with the required flags in a subfolder of a repository whose root is `/w/repo` and which holds `.agents/skills/lets-shape/references/plain-language.md`
-- **THEN** stdout holds `Plain-language method: /w/repo/.agents/skills/lets-shape/references/plain-language.md.`
+- **WHEN** the user runs `lets go step-prompt --for plan` with the required flags in a subfolder of a repository whose root is `/w/repo` and which holds `.agents/skills/lets-shape/references/writing-standard.md`
+- **THEN** stdout holds `Writing standard: /w/repo/.agents/skills/lets-shape/references/writing-standard.md.`
 
 #### Scenario: No installed reference
-- **WHEN** the user runs `lets go step-prompt --for build` with the required flags in a repository with no `.agents/skills/lets-shape/references/plain-language.md`
-- **THEN** it exits 2, stdout is empty, and stderr names `.agents/skills/lets-shape/references/plain-language.md`
+- **WHEN** the user runs `lets go step-prompt --for build` with the required flags in a repository with no `.agents/skills/lets-shape/references/writing-standard.md`
+- **THEN** it exits 2, stdout is empty, and stderr names `.agents/skills/lets-shape/references/writing-standard.md`
 
 #### Scenario: Outside a git repository
 - **WHEN** the user runs `lets go step-prompt --for plan` with the required flags in a folder that is not in a git repository
 - **THEN** it exits 2, stdout is empty, and stderr says the folder is not in a git repository
 
 #### Scenario: A story prompt needs no reference
-- **WHEN** the user runs `lets go step-prompt --for story` with the required flags in a repository with no plain-language reference
+- **WHEN** the user runs `lets go step-prompt --for story` with the required flags in a repository with no writing reference
 - **THEN** it exits 0
 
 ### Requirement: The step prompt says how the step asks
@@ -249,7 +249,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file`
 
 ### Requirement: lets go step-prompt only prints
-`lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, whether the plain-language reference exists, and the file that `--dispute-file` names. It SHALL read neither the backlog nor the `lets` config.
+`lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, whether the writing reference exists, and the file that `--dispute-file` names. It SHALL read neither the backlog nor the `lets` config.
 
 #### Scenario: Nothing is written
 - **WHEN** the user runs `lets go step-prompt --for plan` with the required flags in a repository
@@ -302,7 +302,7 @@ The **flow's schema** is the value of the first line of `openspec/config.yaml` t
 - **THEN** it exits 2, stdout is empty, and stderr says the folder is not in a git repository
 
 #### Scenario: Shape reads no config file
-- **WHEN** the user runs `lets go step-prompt --for shape --idea "x" --branch main --questions ask`, in a repository with the plain-language reference and no `openspec/config.yaml`
+- **WHEN** the user runs `lets go step-prompt --for shape --idea "x" --branch main --questions ask`, in a repository with the writing reference and no `openspec/config.yaml`
 - **THEN** it exits 0, and stdout holds no `Flow schema:`
 
 ### Requirement: A dispute round's test prompt holds a Dispute section
