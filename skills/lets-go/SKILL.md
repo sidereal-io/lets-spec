@@ -1585,24 +1585,45 @@ stopped round of `lets-go #<parent>` may have left answers there, and
 the lookup back in [Check the issue](#check-the-issue) would find them
 and stop the run.
 
-- **`done`**: after shape, go on as
-  [Run the shape step](#run-the-shape-step) says. After any other step,
-  check the report against the records first. The step may have changed
-  any of them, so the output from before the step cannot answer. Run
-  `lets go records <name>` again, and act on it as the
-  [walk](#walk-the-step-table) does before its first row: its three
-  stops come first. Then read the row's answer from `done` in this
-  output:
-  - **`true`:** print the step's `Done` line, as
-    [The step lines](#the-step-lines) says, and go on to the next row of
-    the walk.
-  - **`false`:** the step failed. Its reason is
-    `the step reported done, but lets go records <name> says it is not done`.
-    Go on as for `failed`, below.
-- **`needs-input`**: [relay its questions](#relay-the-questions). In a
-  story run's child,
-  [pass them up](references/story-run.md#pass-the-questions-up)
-  instead.
+- **`done`, from shape**: go on as
+  [Run the shape step](#run-the-shape-step) says.
+- **`done` or `needs-input`, from any step but shape**: check the report
+  against the records first. The step may have changed any of them, so
+  the output from before the step cannot answer. Run
+  `lets go records <name>` again. A non-zero exit, and a `MERGED` or
+  `CLOSED` pull request, stop the run as the
+  [walk](#walk-the-step-table) does before its first row. Then:
+  - **`done`:** records that disagree stop the run as the walk's third
+    stop does. Then read the row's answer from `done` in this output:
+    - **`true`:** print the step's `Done` line, as
+      [The step lines](#the-step-lines) says, and go on to the next row
+      of the walk.
+    - **`false`:** the step failed. Its reason is
+      `the step reported done, but lets go records <name> says it is not done`.
+      Go on as for `failed`, below.
+  - **`needs-input`:** the round must leave the records in agreement
+    and the step not done. When it does not, the step failed: write no
+    answers pair, add no line to a rounds file, run no dispute round,
+    and go on as for `failed`, below. After the `Failed` line, and
+    before you say that a new run carries on, say what that run finds:
+    - **`disagreements` is not empty:** the reason is
+      `the step reported needs-input, but lets go records <name> finds records that disagree: `,
+      then each entry's `row`, a colon, a space and its `found`, with
+      `; ` between two entries. Print the fix for each entry's `row`
+      from [Records that disagree](references/records.md#records-that-disagree),
+      and say to make each fix by hand first. Otherwise the next run
+      stops on the same records.
+    - **`done` maps the step to `true`:** a commit finished the step
+      before it asked. The reason is
+      `the step reported needs-input, but lets go records <name> says it is done`.
+      Say that the step's questions have no answers, and that the next
+      run treats the step as done unless the user takes the commit that
+      finished it off the branch.
+    - **Otherwise:** [relay its questions](#relay-the-questions). In a
+      story run's child,
+      [pass them up](references/story-run.md#pass-the-questions-up)
+      instead.
+- **`needs-input`, from shape**: [relay its questions](#relay-the-questions).
 - **`failed`, for shape**: there is no branch yet. Print shape's
   `Failed` line, as [The step lines](#the-step-lines) says. Say to run
   `lets-shape` on the idea, or on `#<i>`, and name no branch. Stop.
