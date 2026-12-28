@@ -97,7 +97,7 @@ procedure ranks it.
 | [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
 | [Enter the branch](#enter-the-branch) | Claims the issue and creates the branch, or switches to the branch and brings it up to date, then sets the schema. In an epic run, it checks the branch out in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Claim](#claim) returns `unresolved`, `checkpoint-failed`, `claim-failed` or `branch-failed`, or `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; the epic-run map commit returns `commit-failed` or `restore-failed`; or the branch has diverged |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Walk the step table](#walk-the-step-table); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
-| [Walk the step table](#walk-the-step-table) | Reads the records, then runs each step that is not done | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the walk stops | The records disagree, the pull request is merged or closed, a step fails, reports done when its record says otherwise, or asks a settled question again, or a dispute round fails |
+| [Walk the step table](#walk-the-step-table) | Reads the records, then runs each step that is not done | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the walk stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
 
 Any part also stops when a `lets backlog` command returns an error, as
@@ -166,7 +166,7 @@ reads as it always has.
 | `<file>` | The file of that test | [Run a dispute round](#run-a-dispute-round), from the `file` of the question's `dispute` |
 | `<question>` | The build agent's question about that test, word for word | [Run a dispute round](#run-a-dispute-round), from the question's `question` |
 | `<note>` | The test writer's note on a gap in the specs | [Run a dispute round](#run-a-dispute-round), from the round's `gap in the specs: <note>` line |
-| `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
+| `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
 | `<first>` | The first model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<second>` | The second model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<kebab-name>` | The part of an issue title before ` — `, in `lets-shape`'s template | The issue's title |
@@ -909,7 +909,7 @@ review plan, build contracts, test, build and review build.
 [Check the issue](#check-the-issue) has printed shape's line already. At
 each row, read the row's answer from `done`, in the latest output of
 `lets go records <name>`: the one from before the walk, or the one from
-after the last `done` report. Run no other read to decide it. For review
+after the last `done` or `needs-input` report. Run no other read to decide it. For review
 plan, the command applies *Check an earlier review* in the
 `lets-review-plan` skill, so do not apply that rule here.
 
@@ -926,10 +926,11 @@ Then settle the row:
   `git log`, or cut a section out of the pull request's body, to fill
   the line. Then go on to the next row.
 - **Not done (`false`):** run the step, as [Run a step](#run-a-step)
-  says. Then [read its report](#read-the-report). After a `done` report,
-  it runs `lets go records <name>` again, checks the report, and says
-  what to print and whether the walk goes on. The rows after it read
-  that newer output, because the step changed the records.
+  says. Then [read its report](#read-the-report). After a `done` or
+  `needs-input` report, it runs `lets go records <name>` again, checks
+  the report, and says what to print and whether the walk goes on. The
+  rows after it read that newer output, because the step changed the
+  records.
 
 Next: [End of the run](#end-of-the-run), when no row is left; in an
 epic run, [Run the epic](references/epic-run.md#run-the-epic) instead,
