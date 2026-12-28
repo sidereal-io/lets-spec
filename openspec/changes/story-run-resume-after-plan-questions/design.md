@@ -16,7 +16,16 @@
   questions*, or in a story run's child, to *Pass the questions up* in
   `skills/lets-go/references/story-run.md`. Both paths, and the subagent
   path of `references/subagent.md`, read every report through *Read the
-  report*.
+  report*. Two sentences of *Walk the step table* name only the `done`
+  report: the one that says which output of `lets go records <name>` is
+  the latest, and the one that says what happens after the step's report.
+- `done()` in `lets/src/go/walk.ts` decides each step's `done` key from
+  the change state and the records. Plan is done once `tasks.md` makes
+  the change `ready`. Build contracts and test are done once their
+  record, the commit with their `Lets-Step` trailer, exists. So a commit
+  made before a `needs-input` report can finish the step that asked.
+  *Give the answers to the step* in `story-run.md` then gives the answers
+  to the first row that is not done, which is the next step.
 - `contract-first-builds` already tells the build agent to discard its
   edits for an unfinished task before it asks about a test writer's test.
   That leaves `git status` clean, so it meets the new rule as it is.
@@ -42,6 +51,8 @@
 - No change to the epic run's relay of a child's questions, to
   *Give the answers to the step*, or to the rounds count.
 - No change to the shape step's prompt or report handling (D6).
+- No change to the schemas' brainstorm instruction (D9), and no change to
+  `lets-build` or `lets-test` (D7).
 - No repair of a worktree that an earlier `lets` left in the bad state
   (D5).
 - No text in the pull request's description about a merge of the plan
@@ -54,29 +65,24 @@
   step's prompt, its absence from the shape and story prompts, and that
   both question modes give the same rule.
 - **Existing seams reused:**
-  - `tests/contracts/` text checks on `skills/lets-go/SKILL.md`: the
-    reason's fixed part, and that only `skills/lets-review-build/SKILL.md`
-    holds `gh pr ready`. The fixed-lines test that already reads
-    `the step reported done, but lets go records <name> says it is not done`
-    is the model.
-  - `tests/journey/journeys.test.ts`, for the two forms: a stand-in plan
-    session run by `lets delegate step run` ends with `needs-input`, and
-    `lets go records <name>` then prints the row the check reads. Form 1:
-    the session leaves `openspec/changes/<name>/` untracked, and the
-    records print `dirty-tree`. Form 2: the session commits
-    `brainstorm.md` and opens no pull request, and the records print
-    `brainstorm-without-pull-request`. A third case, where the session
-    commits and opens the pull request, prints no disagreement. These
-    tests check the join between the step and the records. The decision
-    that turns a disagreement into `failed` is skill text, which the
-    contract test checks.
+  - A contract test under `tests/contracts/` that reads
+    `skills/lets-go/SKILL.md` and `skills/lets-go/references/story-run.md`,
+    with line breaks read as spaces. It finds the two reasons' fixed
+    parts in `SKILL.md`, and the `needs-input` report in the failed-step
+    bullet of *End the story run*. `tests/contracts/review-plan-rule.test.ts`
+    is the model: it reads a skill file and checks that each string in a
+    list is in it.
+  - `tests/go/records.test.ts` already tests the `dirty-tree` row and the
+    `brainstorm-without-pull-request` row, which the check reads. This
+    change adds no test there. The decision that turns those rows into
+    `failed` is skill text, which the contract test checks.
 
 ## Scrutiny Tier & Blast Radius
 
 - **Tier:** medium
 - **Blast radius:** the prompt of every walk step, in
   `lets/src/go/step-prompt.ts`, and the report handling of
-  `skills/lets-go/SKILL.md`. Every `needs-input` round of every walk step
+  `skills/lets-go/SKILL.md` and `skills/lets-go/references/story-run.md`. Every `needs-input` round of every walk step
   now ends with a commit, and the plan step's first round with brainstorm
   now opens the draft pull request. No data format, no `lets` command
   output and no backlog write changes.
@@ -100,11 +106,23 @@
    after a `done` or `needs-input` report from any step but shape, run
    `lets go records <name>` again; a non-zero exit and a merged or closed
    pull request stop the run as before the walk. Then a `done` report
-   acts on disagreements and the row's answer as today, and a
-   `needs-input` report with any disagreement becomes `failed`, with the
-   reason the spec gives. The `failed` bullet then prints the `Failed`
-   line and ends the walk, and in a story run's child, *End the story run*
-   gives `failed at <step name>: <reason>`.
+   acts on disagreements and the row's answer as today. A `needs-input`
+   report becomes `failed` when `disagreements` is not empty, and also
+   when the `done` key maps the step to `true`, with the reasons the spec
+   gives. The `failed` bullet then prints the `Failed` line and ends the
+   walk, and in a story run's child, *End the story run* gives
+   `failed at <step name>: <reason>`.
+   - Before the `failed` bullet's word that a new run carries on, the
+     check says what that run finds. For records that disagree, it
+     prints each row's fix from `references/records.md` and says to make
+     it first; otherwise the next run stops on the same records. For a
+     step that is done, it says that the questions have no answers, and
+     that the next run treats the step as done unless the user takes the
+     commit off the branch. Both are additions, so the `failed` bullet
+     and *A run ends on done, failed, or a repeated question* do not
+     change.
+   - The two *Walk the step table* sentences that name only the `done`
+     report name the `needs-input` report too.
    - *Alternative:* the check in `lets delegate step run`, in code.
      Rejected: the command knows the session label, not the change's
      name, so it could not read `brainstorm-without-pull-request`; the
@@ -119,15 +137,29 @@
      report is decided. Sharing the `done` check's paragraph keeps the
      growth to a few lines.
 
-3. **The check runs first, before the settled-question check and the
-   rounds count.** A round that broke the rule is a failed step, not a
-   round. It writes no answers pair and adds no line to the rounds file,
-   so a fix by hand and a new run start from the same count.
+3. **The check runs first, before the settled-question check, the
+   rounds count and any dispute round.** A round that broke the rule is a
+   failed step, not a round. It writes no answers pair and adds no line
+   to the rounds file, so a fix by hand and a new run start from the same
+   count. *Read the report* runs before *Relay the questions* and *Pass
+   the questions up*, so neither section changes. The delta spec modifies
+   *A story run's child passes its steps' questions up* and *lets-go runs
+   a dispute round for a disputed test*, which said that the
+   settled-question stop comes first, and *Start finds, confirms, routes
+   and claims the issue*, which listed when `lets go records <name>`
+   runs.
 
-4. **A step meets the rule by commit, or by the discard its own skill
-   names.** The prompt says to commit what the step wrote outside
-   `.workspace/`, or to discard an edit that its own skill says to
-   discard before it asks. `lets-build` keeps its discard of an
+4. **A step meets the rule by commit, or by a discard.** The prompt says
+   to discard, and not commit, work that would finish the step:
+   `tasks.md` for plan, and for build contracts and test, the edits of
+   the one commit that carries the step's `Lets-Step` trailer. So build
+   contracts and test make no commit before they ask, and redo their
+   edits in the next round. A commit with no trailer is not an option:
+   `contract-first-builds` asks for one contracts commit, and
+   `lets go test-ownership` reads only commits with the `test` trailer.
+   For every other file, the prompt says to commit what the step wrote
+   outside `.workspace/`, or to discard an edit that its own skill says
+   to discard before it asks. `lets-build` keeps its discard of an
    unfinished task's edits before a question about a test writer's test,
    as `contract-first-builds` says. So the build step commits unfinished
    edits only for a question that its skill gives no discard rule for.
@@ -141,10 +173,18 @@
    round that commits only `.openspec.yaml` need not push. A round that
    commits `brainstorm.md` pushes, because the draft pull request needs
    the branch on the remote.
+   - The plan round commits `brainstorm.md` as the brainstorm
+     instruction's commit paragraph says, on its own as `docs:` and with
+     the `issue_kind` line in `.openspec.yaml`, so a bug keeps its test
+     step. When the branch already has a pull request, the round opens
+     no second one. The prompt says both, so the schema's brainstorm
+     instruction does not change.
 
-6. **D4 needs no new text.** The spec's scenario holds today: only
-   `skills/lets-review-build/SKILL.md` runs `gh pr ready`. The contract
-   test keeps it so.
+6. **D4 is one sentence, with no test.** Only
+   `skills/lets-review-build/SKILL.md` runs `gh pr ready` today, so a
+   requirement for it would describe behavior that already exists, and
+   the test step would stop with `failed`. The go-step-prompt requirement
+   says it in one plain sentence instead.
 
 None of these decisions is costly to reverse: each is a few lines of
 prompt or skill text. The rule itself, which epic #432 reuses for each
@@ -164,9 +204,12 @@ delegate, is the candidate for a decision record in the ADR step.
   build marks it ready (D4).
 - [A `needs-input` round that breaks the rule cannot be resumed with its
   answers] → This is D3: the step failed. The `Failed` line names the row
-  and its path, and the fix for that row in
-  `skills/lets-go/references/records.md` applies. A new run then walks
-  from the first step that is not done.
+  and its path, and `lets-go` prints the fix for that row from
+  `skills/lets-go/references/records.md`. A new run then walks from the
+  first step that is not done.
+- [Build contracts and test lose their edits when they ask] → They redo
+  them in the next round. Their questions come before the commit, and
+  the edits are what the next round writes again.
 - [Every walk step's prompt is a few lines longer] → The lines replace
   nothing, but they are in one function and one test file.
 

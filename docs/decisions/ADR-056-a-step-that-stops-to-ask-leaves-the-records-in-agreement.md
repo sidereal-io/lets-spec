@@ -26,19 +26,22 @@ per round, and several delegates on one branch, have the same need.
 ## Decision
 
 When a step on a change branch ends with `needs-input`, the records
-agree: `lets go records <name>` prints no disagreement. The step commits
-what it wrote outside `.workspace/`, or discards what its own skill says
-to discard, and when `brainstorm.md` is committed it pushes the branch
-and opens the draft pull request. The step prompt states this rule for
+agree and the step is not done: `lets go records <name>` prints no
+disagreement, and does not show the step as done. The step discards,
+and does not commit, work that would finish it. It commits what else it
+wrote outside `.workspace/`, or discards what its own skill says to
+discard, and when `brainstorm.md` is committed it pushes the branch and
+opens the draft pull request. The step prompt states this rule for
 every step but shape, which has no branch yet. After each `needs-input`
-report, `lets-go` reads the records again. When they disagree, the step
-has failed, and the reason names each row found.
+report, `lets-go` reads the records again. When they disagree, or show
+the step as done, the step has failed, and the reason says which.
 
 ## Consequences
 
 - Easier: a round that stops to ask is resumable by any caller, in any
   session or worktree, because its state is in Git and GitHub, as for a
-  finished step.
+  finished step. The step that asked is still the first step that is not
+  done, so the answers reach it.
 - Easier: a caller needs no exception for the step's own unfinished
   files, and every caller does the same thing with a broken round: it
   fails the step.
