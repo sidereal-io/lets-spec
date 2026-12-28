@@ -22,7 +22,7 @@
 
 ## 3. Integration [depends-on: 1, 2]
 
-- [ ] 3.1 [medium] Every requirement in the change's two delta specs has at least one black-box or contract test, and the project's three checks pass: `pnpm test`, `nix flake check` and `mise run check`, as the repository's `CLAUDE.md` says (verify: pnpm test)
+- [x] 3.1 [medium] Every requirement in the change's two delta specs has at least one black-box or contract test, and the project's three checks pass: `pnpm test`, `nix flake check` and `mise run check`, as the repository's `CLAUDE.md` says (verify: pnpm test) (✓ pnpm test, nix flake check and mise run check passed; every requirement of the two delta specs has a test in tests/go/step-prompt.test.ts, tests/contracts/skills.test.ts or tests/contracts/needs-input-check.test.ts)
 
 ## Deviations Ledger
 
