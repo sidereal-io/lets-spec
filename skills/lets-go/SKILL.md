@@ -1603,27 +1603,29 @@ and stop the run.
       `the step reported done, but lets go records <name> says it is not done`.
       Go on as for `failed`, below.
   - **`needs-input`:** the round must leave the records in agreement
-    and the step not done. When it does not, the step failed: write no
-    answers pair, add no line to a rounds file, run no dispute round,
-    and go on as for `failed`, below. After the `Failed` line, and
-    before you say that a new run carries on, say what that run finds:
-    - **`disagreements` is not empty:** the reason is
-      `the step reported needs-input, but lets go records <name> finds records that disagree: `,
-      then each entry's `row`, a colon, a space and its `found`, with
-      `; ` between two entries. Print the fix for each entry's `row`
-      from [Records that disagree](references/records.md#records-that-disagree),
-      and say to make each fix by hand first. Otherwise the next run
-      stops on the same records.
-    - **`done` maps the step to `true`:** a commit finished the step
-      before it asked. The reason is
-      `the step reported needs-input, but lets go records <name> says it is done`.
-      Say that the step's questions have no answers, and that the next
-      run treats the step as done unless the user takes the commit that
-      finished it off the branch.
-    - **Otherwise:** [relay its questions](#relay-the-questions). In a
-      story run's child,
-      [pass them up](references/story-run.md#pass-the-questions-up)
-      instead.
+    and the step not done. Act on the first of these that matches:
+    1. **`disagreements` is not empty:** the step failed. The reason is
+       `the step reported needs-input, but lets go records <name> finds records that disagree: `,
+       then each entry's `row`, a colon, a space and its `found`, with
+       `; ` between two entries. Print the fix for each entry's `row`
+       from [Records that disagree](references/records.md#records-that-disagree),
+       and say to make each fix by hand first. Otherwise the next run
+       stops on the same records.
+    2. **`done` maps the step to `true`:** the step failed: a commit
+       finished it before it asked. The reason is
+       `the step reported needs-input, but lets go records <name> says it is done`.
+       Say that the step's questions have no answers, and that the next
+       run treats the step as done unless the user takes the commit that
+       finished it off the branch.
+    3. **Otherwise:** [relay its questions](#relay-the-questions). In a
+       story run's child,
+       [pass them up](references/story-run.md#pass-the-questions-up)
+       instead.
+
+    When the step failed here, write no answers pair, add no line to a
+    rounds file, run no dispute round, and go on as for `failed`,
+    below. Say what item 1 or 2 says to say after the `Failed` line,
+    and before you say that a new run carries on.
 - **`needs-input`, from shape**: [relay its questions](#relay-the-questions).
 - **`failed`, for shape**: there is no branch yet. Print shape's
   `Failed` line, as [The step lines](#the-step-lines) says. Say to run
