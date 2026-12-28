@@ -135,6 +135,139 @@ No part SHALL be a step: the parts before the walk SHALL run no `lets delegate s
 - **WHEN** an epic run on #278 picks #280, whose branch `epic-run-stacks` is on `origin` and is not checked out anywhere
 - **THEN** `lets-go` does not run *Claim* or `git switch`, runs `git fetch origin epic-run-stacks`, then `git worktree add .workspace/lets-go/worktrees/epic-run-stacks epic-run-stacks`, and the epic run's checkout stays on the default branch
 
+### Requirement: lets-go walks the step table
+After *Set the question mode*, on the change's branch, `lets-go` SHALL run `lets go records <name>` from the repo root, once, before the walk. It SHALL act on what the command prints, in this order:
+
+1. When the command exits non-zero, `lets-go` SHALL show the user its stderr, stop, and run no step.
+2. When the `pull-request` key is `MERGED` or `CLOSED`, `lets-go` SHALL stop as *A closed pull request ends the run* says.
+3. When the `disagreements` key is not empty, `lets-go` SHALL stop as *Records that disagree stop the run* says.
+
+Then `lets-go` SHALL walk the step table from the top: plan, review plan, build contracts, test, build, review build. The step table SHALL have no row for shape: shape runs before the walk, in *Run the shape step*, and *Check the issue* prints its `Skipped shape` or `Done shape` line. At each row, the row's step SHALL be done when the `done` key of the command's latest output maps the row's *Step* key to `true`, and not done when it maps it to `false`. `lets-go` SHALL not run `git status`, `gh pr view` or `openspec instructions apply` to decide whether a step is done, and SHALL not restate a done test: *go-records* says each one. The step table SHALL not restate one either. A done step SHALL print its line, as *A skipped step's line carries its evidence and date* says, and run no command. An unfinished step SHALL run, as *Each step runs through lets delegate step* says. Its report SHALL be read as *A run ends on done, failed, or a repeated question* says. After a `done` report, the walk SHALL run `lets go records <name>` again and check the report, as *A done report is checked against its record* says, and go on to the next row only when the check passes. After a `needs-input` report, it SHALL run the command again and check the report, as *A needs-input report is checked against the records* says. The rows after it SHALL use that newer output, because the step changed the records they read. A row that is done reads the latest output and runs the command no more: no step has run since that output.
+
+#### Scenario: A branch with no change
+- **WHEN** `lets go records lets-go-chore` exits 0 with `"disagreements":[]`, `"pull-request":null` and `done` mapping every step to `false`
+- **THEN** the first step the walk runs is plan, and `lets-go` prints only the shape skip line before it
+
+#### Scenario: A plan in progress
+- **WHEN** the change state is `blocked`, so `lets go records lets-go-chore` maps `plan` to `false`
+- **THEN** the first step the walk runs is plan
+
+#### Scenario: A name that ends another change's name
+- **WHEN** the change is `go-chore`, the archive holds `2026-11-04-lets-go-chore` and no folder `<YYYY-MM-DD>-go-chore`, and `lets go records go-chore` maps `plan` to `false`
+- **THEN** the first step the walk runs for `go-chore` is plan
+
+#### Scenario: A ready plan
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `done` maps `plan` to `true` and the other steps to `false`
+- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, runs `lets go records lets-go-chore` again after review plan reports `done`, and runs build contracts when that output maps `build-contracts` to `false`
+
+#### Scenario: Every task ticked
+- **WHEN** `done` maps `plan`, `review-plan`, `build-contracts`, `test` and `build` to `true`, and `review-build` to `false`
+- **THEN** `lets-go` prints six skip lines, then runs review build
+
+#### Scenario: An archived change
+- **WHEN** `done` maps every step to `true`, and `disagreements` is `[]`
+- **THEN** `lets-go` prints a skip line for each of the six rows, and runs no step
+
+#### Scenario: A built change whose review is missing
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `done` maps `plan`, `build-contracts`, `test` and `build` to `true`, and `review-plan` and `review-build` to `false`
+- **THEN** `lets-go` prints the shape and plan skip lines, runs review plan, prints a `Skipped build contracts:` line, a `Skipped test:` line and `Skipped build: every task is ticked, last task commit <date> (<sha>).` with the records of the output after review plan's `done` report, and runs review build
+
+#### Scenario: A review round adds a task
+- **WHEN** the output before the walk mapped `build` to `true`, the review plan step ran in this run, and its `REVISE` round added an unticked task to `tasks.md` before its `APPROVE`, so the output after its `done` report maps `build-contracts` and `test` to `true` and `build` to `false`
+- **THEN** `lets-go` runs build instead of printing `Skipped build:`
+
+#### Scenario: An unknown change state
+- **WHEN** `lets go records lets-go-chore` exits 4, and its stderr names the state `no_tasks` and holds the CLI's `instruction`
+- **THEN** `lets-go` shows that stderr, stops, and runs no step
+
+#### Scenario: The walk runs no done test itself
+- **WHEN** a reader reads *Walk the step table*
+- **THEN** the reader finds `lets go records <name>`, and does not find `gh pr view <name> --json number,url,state,isDraft,body` or `openspec instructions apply`
+
+#### Scenario: The step table has no done column
+- **WHEN** a reader reads the step table of `lets-go`
+- **THEN** its header has no *Done when* column
+
+#### Scenario: A change that needs a contracts round
+- **WHEN** `done` maps `plan` and `review-plan` to `true`, and `build-contracts`, `test`, `build` and `review-build` to `false`
+- **THEN** `lets-go` prints the shape, plan and review plan skip lines, runs build contracts, runs `lets go records lets-go-chore` again after its `done` report, and runs test when that output maps `build-contracts` to `true` and `test` to `false`
+
+#### Scenario: A change that needs a test step
+- **WHEN** `done` maps `plan`, `review-plan` and `build-contracts` to `true`, and `test`, `build` and `review-build` to `false`
+- **THEN** `lets-go` prints the shape, plan, review plan and build contracts skip lines, runs test, runs `lets go records lets-go-chore` again after its `done` report, and runs build when that output maps `test` to `true` and `build` to `false`
+
+#### Scenario: The walk names the needs-input check
+- **WHEN** a test reads the *Walk the step table* section of `skills/lets-go/SKILL.md`, with each line break read as a space
+- **THEN** the section names the `needs-input` report where it says that the walk runs `lets go records <name>` again after a step's report
+
+### Requirement: A skipped step's line carries its evidence and date
+Each done step SHALL print one line when the walk reaches its row, in step order. When the walk settles a row as done before this run, `lets-go` SHALL fill the row's Skip line from the record under the row's *Step* key, in the latest output of `lets go records <name>`: `<date>` from the record's `date`, `<sha>` from its `commit`, `<pr>` from its `pr` and `<verdict>` from its `verdict`. The latest output is the one from before the walk, or from after the last `done` or `needs-input` report, so it holds the records as they are when the walk reaches the row. It SHALL not run `git log`, or cut a section out of the pull request's body, to fill a Skip line. The step table names each step's record. The lines and their records are:
+
+- Plan: `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).`, from the `plan` record, the commit that added `openspec/changes/<name>/tasks.md`.
+- Review plan: `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, from the `review-plan` record, as *Review plan runs as a step, or is not in the route* says. On `lets-minimal` the line is `Skipped review plan: not in the lets-minimal route.`, and `lets-go` reads no record for it.
+- Build contracts: `Skipped build contracts: contracts committed <date> (<sha>).`, from the `build-contracts` record, the newest commit with a `Lets-Step: build-contracts` trailer since the plan last changed. When that record is `null`, the row is done without a contracts round on record, and `lets-go` prints a fixed line and fills nothing: `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.` when the same output maps `build` to `true`, and `Skipped build contracts: the delta specs add, change or remove no requirement.` when it maps `build` to `false`.
+- Test: `Skipped test: failing tests committed <date> (<sha>).`, from the `test` record, the newest commit with a `Lets-Step: test` trailer after the contracts commit, or, when the `build-contracts` record is `null`, since the plan last changed, as for a bug whose change needs no contracts round. When that record is `null`, the row is done without a test step on record, and `lets-go` prints a fixed line and fills nothing: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when the same output maps `build` to `true`, and `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.` when it maps `build` to `false`.
+- Build: `Skipped build: every task is ticked, last task commit <date> (<sha>).`, from the `build` record, the last commit that changed `openspec/changes/<name>/tasks.md`.
+- Review build: `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`, from the `review-build` record, the commit that added the archive folder's `tasks.md`, and the pull request. The line is the same on every flow.
+
+The record of plan and of build SHALL be the same after archive as before, as *go-records* says. A `null` record for a row that is done, other than build contracts and test, is a disagreement that the command reports, as *Records that disagree stop the run* says, so the walk stops before it reaches the row. The shape line is set by its own requirement.
+
+#### Scenario: A skipped propose
+- **WHEN** commit `2bbc7d0` of 2026-11-03 added `openspec/changes/lets-go-chore/tasks.md`, so `lets go records lets-go-chore` prints the `plan` record `{"commit":"2bbc7d0","date":"2026-11-03"}`
+- **THEN** `lets-go` prints `Skipped plan: the plan is ready, tasks.md committed 2026-11-03 (2bbc7d0).`
+
+#### Scenario: A skipped apply
+- **WHEN** the last commit that modified `openspec/changes/lets-go-chore/tasks.md` is `3222c70` of 2026-11-03, so the `build` record is `{"commit":"3222c70","date":"2026-11-03"}`
+- **THEN** `lets-go` prints `Skipped build: every task is ticked, last task commit 2026-11-03 (3222c70).`
+
+#### Scenario: A skipped apply review
+- **WHEN** commit `1d253bd` of 2026-11-04 added `openspec/changes/archive/2026-11-04-lets-go-chore/tasks.md`, pull request #167 is open and not a draft, and the `review-build` record is `{"commit":"1d253bd","date":"2026-11-04","pr":167}`
+- **THEN** `lets-go` prints `Skipped review build: archived 2026-11-04 (1d253bd); pull request #167 is ready for review.`
+
+#### Scenario: A rebased branch
+- **WHEN** the branch was rebased after the last task commit, so its committer date is today
+- **THEN** the build skip line's date is the `build` record's `date`, the commit's author date, not today
+
+#### Scenario: A skipped review build on the minimal flow
+- **WHEN** `openspec/config.yaml` says `schema: lets-minimal`, `lets go records lets-go-chore` maps every step to `true` with `"disagreements":[]`, and the `review-build` record is `{"commit":"1d253bd","date":"2026-11-04","pr":167}`
+- **THEN** `lets-go` prints the same `Skipped review build:` line, and no disagreement
+
+#### Scenario: Each row reads the records again
+- **WHEN** the walk settles plan as done, then runs the review plan step in this run, then settles build as done
+- **THEN** `lets-go` runs `lets go records <name>` twice, before the walk and after review plan's `done` report, fills the build line from the second output, and runs no `git log` command for either line
+
+#### Scenario: The command fails
+- **WHEN** `lets go records lets-go-chore` exits 4 before the walk, with `lets go: gh pr view: HTTP 502` on stderr
+- **THEN** `lets-go` shows that stderr, stops, and runs no step
+
+#### Scenario: A skipped contracts round
+- **WHEN** `lets go records lets-go-chore` maps `build-contracts` to `true` and prints the `build-contracts` record `{"commit":"5e1f0aa","date":"2026-12-11"}`
+- **THEN** `lets-go` prints `Skipped build contracts: contracts committed 2026-12-11 (5e1f0aa).`
+
+#### Scenario: A change with no requirement to build contracts for
+- **WHEN** `lets go records lets-go-chore` maps `build-contracts` to `true` and `build` to `false`, and the `build-contracts` record is `null`
+- **THEN** `lets-go` prints `Skipped build contracts: the delta specs add, change or remove no requirement.`
+
+#### Scenario: A change built before contracts rounds existed
+- **WHEN** `lets go records lets-go-chore` maps `build-contracts` and `build` to `true`, and the `build-contracts` record is `null`
+- **THEN** `lets-go` prints `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.`
+
+#### Scenario: A test commit on record
+- **WHEN** `lets go records lets-go-chore` maps `test` to `true` and prints the `test` record `{"commit":"9c0ffee","date":"2026-12-12"}`
+- **THEN** `lets-go` prints `Skipped test: failing tests committed 2026-12-12 (9c0ffee).`
+
+#### Scenario: No test step due
+- **WHEN** `lets go records lets-go-chore` maps `test` to `true` and `build` to `false`, and the `test` record is `null`
+- **THEN** `lets-go` prints `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.`
+
+#### Scenario: Every task ticked with no test commit
+- **WHEN** `lets go records lets-go-chore` maps `test` and `build` to `true`, and the `test` record is `null`
+- **THEN** `lets-go` prints `Skipped test: every task is ticked, and no test step is on record since the contracts round.`
+
+#### Scenario: A bug's test commit with no contracts round
+- **WHEN** `lets go records lets-go-bug` maps `build-contracts` and `test` to `true`, prints a `null` `build-contracts` record, and prints the `test` record `{"commit":"9c0ffee","date":"2026-12-12"}`
+- **THEN** `lets-go` prints `Skipped build contracts: the delta specs add, change or remove no requirement.` and `Skipped test: failing tests committed 2026-12-12 (9c0ffee).`
+
 ### Requirement: A story run's child ends with one step report
 A story run's child SHALL end its session with one step report, as the story prompt says, and SHALL print no pull request URL and no epic line in place of it:
 
@@ -161,6 +294,10 @@ A story run's child SHALL end its session with one step report, as the story pro
 #### Scenario: A needs-input report that the records do not bear out
 - **WHEN** the plan step reports `needs-input`, and `lets go records lets-go-chore` then maps `plan` to `true` under `done`
 - **THEN** the child ends with a `failed` report whose reason is `failed at plan: the step reported needs-input, but lets go records lets-go-chore says it is done`
+
+#### Scenario: The story run reference names the needs-input report
+- **WHEN** a test reads the *End the story run* section of `skills/lets-go/references/story-run.md`, with each line break read as a space
+- **THEN** its bullet for a failed step names a `needs-input` report that the records do not bear out, beside the `done` report
 
 ### Requirement: A story run's child passes its steps' questions up
 A story run's child SHALL answer no step's question, at either question mode. When a step reports `needs-input`, the child SHALL first check the report against the records, as *A needs-input report is checked against the records* says, and end as that requirement says when the check fails. Then it SHALL apply the settled-question stop of *Relay the questions*, and end with a `failed` report whose reason is `stopped: the <step name> session asked a settled question again` when it stops there. Otherwise it SHALL append one line to `.workspace/lets-go/<session>-rounds.txt`, and count the step's rounds in this story run as the lines in that file. It SHALL end with a `needs-input` report that holds the step's questions, in the step's order, each with the step's `recommendation` when it has one. From the step's sixth round, each question SHALL also hold `ask: true`.

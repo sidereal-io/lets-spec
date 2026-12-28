@@ -68,8 +68,9 @@
   - A contract test under `tests/contracts/` that reads
     `skills/lets-go/SKILL.md` and `skills/lets-go/references/story-run.md`,
     with line breaks read as spaces. It finds the two reasons' fixed
-    parts in `SKILL.md`, and the `needs-input` report in the failed-step
-    bullet of *End the story run*. `tests/contracts/review-plan-rule.test.ts`
+    parts in `SKILL.md`, the `needs-input` report in *Walk the step
+    table*, and the `needs-input` report in the failed-step bullet of
+    *End the story run*. `tests/contracts/review-plan-rule.test.ts`
     is the model: it reads a skill file and checks that each string in a
     list is in it.
   - `tests/go/records.test.ts` already tests the `dirty-tree` row and the
@@ -122,7 +123,11 @@
      and *A run ends on done, failed, or a repeated question* do not
      change.
    - The two *Walk the step table* sentences that name only the `done`
-     report name the `needs-input` report too.
+     report name the `needs-input` report too, and so do the section's
+     *Stops when* cell in *The run at a glance* and the `<reason>` row of
+     *Placeholders*. The delta spec modifies *lets-go walks the step
+     table* and *A skipped step's line carries its evidence and date* to
+     match.
    - *Alternative:* the check in `lets delegate step run`, in code.
      Rejected: the command knows the session label, not the change's
      name, so it could not read `brainstorm-without-pull-request`; the

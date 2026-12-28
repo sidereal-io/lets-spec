@@ -64,9 +64,11 @@ None.
 - `lets-go`: a `needs-input` report from any step but shape is checked
   against the records, as a `done` report is, and becomes `failed` when
   they disagree or show the step as done. A resumed story run's child
-  then reaches the step that asked. Four requirements change so that the
+  then reaches the step that asked. Six requirements change so that the
   archived spec agrees with the check: *Start finds, confirms, routes and
-  claims the issue*, *A story run's child ends with one step report*,
+  claims the issue*, *lets-go walks the step table*, *A skipped step's
+  line carries its evidence and date*, *A story run's child ends with one
+  step report*,
   *A story run's child passes its steps' questions up* and *lets-go runs
   a dispute round for a disputed test*.
 
@@ -79,7 +81,9 @@ None.
 - `skills/lets-go/SKILL.md`, *Walk the step table*: the sentence that
   names the output from after the last `done` report, and the sentence
   that runs `lets go records <name>` again after a `done` report. Both
-  name the `needs-input` report too.
+  name the `needs-input` report too. So do two summaries in the same
+  file: the *Stops when* cell of *Walk the step table* in *The run at a
+  glance*, and the `<reason>` row of *Placeholders*.
 - `skills/lets-go/references/story-run.md`, *End the story run*: the
   bullet for a failed step names a `needs-input` report that the records
   do not bear out.

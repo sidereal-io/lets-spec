@@ -28,8 +28,8 @@ per round, and several delegates on one branch, have the same need.
 When a step on a change branch ends with `needs-input`, the records
 agree and the step is not done: `lets go records <name>` prints no
 disagreement, and does not show the step as done. The step discards,
-and does not commit, work that would finish it. It commits what else it
-wrote outside `.workspace/`, or discards what its own skill says to
+and does not commit, work that would finish it. It commits each other file
+it wrote outside `.workspace/`, or discards what its own skill says to
 discard, and when `brainstorm.md` is committed it pushes the branch and
 opens the draft pull request. The step prompt states this rule for
 every step but shape, which has no branch yet. After each `needs-input`
