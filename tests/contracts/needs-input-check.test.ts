@@ -53,7 +53,7 @@ test('Read the report checks a needs-input report before it relays the questions
 
 test('a needs-input report that fails the check writes no answers, counts no round and runs no dispute round', () => {
   const body = section(GO, 'Read the report');
-  for (const want of ['no answers', 'rounds', 'dispute round']) {
+  for (const want of ['write no answers pair', 'rounds', 'dispute round']) {
     assert.ok(body.includes(want), `Read the report names ${want} for a needs-input report that fails the check:\n${body}`);
   }
 });
