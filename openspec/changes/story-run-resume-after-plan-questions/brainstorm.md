@@ -22,4 +22,4 @@ https://github.com/sidereal-io/lets-spec/issues/396
 - **Scope item 1, tests.** Both forms are still covered: the tests show that a step's `needs-input` report with a `dirty-tree` entry, and one with a `brainstorm-without-pull-request` entry, each become `failed`.
 - **Out of scope, added.** A repair of worktrees that a released `lets` left in the bad state (D5).
 
-Confirmed by user: no
+Confirmed by user: yes
