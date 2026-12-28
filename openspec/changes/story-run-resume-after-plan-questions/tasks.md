@@ -4,8 +4,8 @@
 
 ## 1. The step prompt states the rule
 
-- [ ] 1.1 [medium] `lets go step-prompt --for <step> --name <name>` prints a `## Questions` section that states the rule of *The step prompt says what a step leaves when it stops to ask*, for `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`. The rule tells the step to discard work that would finish it: `tasks.md` for plan, and the edits of the `Lets-Step` commit for build contracts and test. It tells the step to commit each other file it wrote outside `.workspace/`, or discard what its own skill says to discard. It tells the step to commit `brainstorm.md` on its own as `docs:` with the `issue_kind` line, and to open the draft pull request only when the branch has none. It ends with `lets go records <name>`, with the real name, and a check that `disagreements` is empty and that the step's key under `done` is `false`. The text comes from `questions()` in `lets/src/go/step-prompt.ts` (design decisions 1, 4 and 5) (verify: node --test tests/go/step-prompt.test.ts)
-- [ ] 1.2 [easy] The rule's text is the same for the six steps, at `--questions ask` and `--questions auto`, and with the three stack flags. The prompts of `--for shape`, for an issue and for an idea, and of `--for story` do not name `lets go records` (verify: node --test tests/go/step-prompt.test.ts)
+- [x] 1.1 [medium] `lets go step-prompt --for <step> --name <name>` prints a `## Questions` section that states the rule of *The step prompt says what a step leaves when it stops to ask*, for `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`. The rule tells the step to discard work that would finish it: `tasks.md` for plan, and the edits of the `Lets-Step` commit for build contracts and test. It tells the step to commit each other file it wrote outside `.workspace/`, or discard what its own skill says to discard. It tells the step to commit `brainstorm.md` on its own as `docs:` with the `issue_kind` line, and to open the draft pull request only when the branch has none. It ends with `lets go records <name>`, with the real name, and a check that `disagreements` is empty and that the step's key under `done` is `false`. The text comes from `questions()` in `lets/src/go/step-prompt.ts` (design decisions 1, 4 and 5) (verify: node --test tests/go/step-prompt.test.ts) (✓ node --test tests/go/step-prompt.test.ts passed)
+- [x] 1.2 [easy] The rule's text is the same for the six steps, at `--questions ask` and `--questions auto`, and with the three stack flags. The prompts of `--for shape`, for an issue and for an idea, and of `--for story` do not name `lets go records` (verify: node --test tests/go/step-prompt.test.ts) (✓ node --test tests/go/step-prompt.test.ts passed)
 
 ## 2. lets-go checks a needs-input report
 
@@ -27,3 +27,6 @@
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
+
+- No code contract in the contracts round: the new parameter of the internal questions() in lets/src/go/step-prompt.ts (design decision 1) is not a public boundary, so the code round adds it.
+- Tasks 1.1 and 1.2 share one commit: the code of 1.1 is the same for every walk step and mode, so 1.2 needed no code of its own.
