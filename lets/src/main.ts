@@ -14,6 +14,8 @@ import { read as stepRead } from './delegate/read.ts';
 import type { ReadOptions } from './delegate/read.ts';
 import { REVIEW_TIMEOUT_MINUTES, run as step, STEP_TIMEOUT_MINUTES, STORY_TIMEOUT_MINUTES } from './delegate/step.ts';
 import type { StepOptions } from './delegate/step.ts';
+import { run as epic } from './go/epic.ts';
+import type { EpicOptions } from './go/epic.ts';
 import { run as enter } from './go/enter.ts';
 import type { EnterOptions } from './go/enter.ts';
 import { run as questions } from './go/questions.ts';
@@ -685,6 +687,143 @@ Exit codes:
      git worktree list or git status fails. stdout is empty, stderr names
      the command and its error, and nothing is written`;
 
+const GO_EPIC_HELP = `
+Keeps the record of a lets-go epic run, and gives every story line as
+text that lets-go prints as it is. Run one call for each event of the run:
+
+  lets go epic start 278
+  lets go epic next 278
+  lets go epic picked 278 280
+  lets go epic skipped 278 281 --why packet
+  lets go epic settle 278 280 --child 0 --worktree <path>
+  lets go epic lines 278
+
+The calls:
+  start <parent>    the first call of an epic run. It reads the epic's open
+                    sub-issues, settles each story that an earlier run
+                    finished, sorts the rest into waves, and writes the
+                    record afresh
+  next <parent>     gives the stories of the current wave that can start
+                    now, as candidates. With none, it settles the wave's
+                    stories that cannot start, and goes on to the next wave
+  picked <parent> <story>
+                    the epic run picked <story>, and its run starts
+  skipped <parent> <story> --why <why>
+                    the epic run skipped the candidate <story>; <why> is
+                    packet or glossary. It prints nothing
+  settle <parent> <story> <option>
+                    gives <story> its line, with exactly one settle option,
+                    and settles the stories that depend on a story that
+                    stopped
+  lines <parent>    gives every story line settled so far, in the order
+                    they settled. It reads only the record
+
+The record is .workspace/lets-go/epic-<parent>.json under the root of the
+Git checkout the call runs in. Only lets writes it, through
+epic-<parent>.json.new, which moves into place. The command writes no
+other file, but for settle it removes a built or stacked story's
+worktree. It changes nothing on the backlog or on a pull request.
+
+stdout: one JSON line, an object with seven keys, in this order.
+
+  parent       the epic's key
+  stories      one entry for each story of the epic, in the epic's order
+  wave         the number of the current wave, counted from 1, or null
+               when the run has no current wave
+  candidates   for next with then: pick, the ranked candidates, each with
+               the keys lets backlog ready prints for an issue; else null
+  base-moves   for start, one {"key","pull-request","base"} entry for each
+               story whose pull request's base must move to the default
+               branch; else []
+  print        the lines of text to show now, as they are, in order
+  then         for start and next, what the epic run does next; else null
+
+Each entry of stories has nine keys, in this order:
+
+  key           the story's key
+  label         the story's label, as the backlog provider gives it
+  title         the story's title
+  name          the change name: the part of the title before " — ", when
+                it is lower-case kebab-case; else null
+  url           the story's url
+  state         one of the states below
+  pull-request  {"number","url","state","isDraft","base"}, as the last
+                start or settle read of the story's pull request gave it,
+                or null
+  reason        the part of a not built line after "not built, "; for a
+                blocked or not-ready story not settled yet, why it cannot
+                start; else null
+  line          the story's line once it is settled, else null
+
+The states:
+  built               a pull request open and ready for review, or a story
+                      of base-moves
+  stacked             a ready pull request whose base is another story's
+                      change name
+  merged              its pull request merged
+  closed              its pull request closed
+  another-repository  the story is in another repository
+  started             its run started in this epic run, or its line is a
+                      failed at or stopped: line
+  ready               it can start now
+  blocked             an open blocker that is not met, or it depends on a
+                      story that did not finish
+  not-ready           not built for another reason, such as an assignee,
+                      its Status, Kind or Priority, or a skipped packet
+
+The values of then:
+  move-bases  from start: move each base that base-moves names, settle
+              each such story, then run next
+  next        from start: run next
+  pick        from next: check the candidates, in order
+  wait        from next: wait for the wave's running stories, then run next
+  end         from start or next: every story is settled
+
+The settle options, exactly one for each settle:
+  --done                     the story's run reported done; reads its pull
+                             request with gh pr view <name>
+  --child <exit>             the story's child ended with <exit>, as lets
+                             delegate step wait gave it; reads
+                             .workspace/lets-go/<name>-story-report.json and
+                             .workspace/lets-go/<name>-story-meta.txt
+  --failed <step name>       with --reason <reason>: failed at a step
+  --stopped <reason>         stopped for <reason>
+  --taken <logins>           another session has the issue; the logins
+                             joined by commas, such as octocat,hubot
+  --blocked                  not built: blocked by its open blockers that
+                             are not met
+  --on-different-branches    not built: its open blockers are on different
+                             branches
+
+  --worktree <path>          with --done, --child, --failed or --stopped:
+                             the story's worktree. A built or stacked
+                             story's worktree is removed with git worktree
+                             remove <path>, and its branch stays, when its
+                             real path is inside
+                             .workspace/lets-go/worktrees/. Any other line
+                             ends with "; its worktree is at <path>"
+
+Exit codes:
+  0  the call succeeded
+  1  the backlog cannot answer: stdout is the object lets backlog prints,
+     such as error: no-backlog, with every secret redacted
+  2  usage error: an unknown call; a missing or extra argument; a settle
+     option missing or doubled; a --why other than packet or glossary;
+     --worktree with a settle option that does not take it; no record, or
+     a record for another epic; a story the record does not hold, or holds
+     in another repository; a story settled already, or, for picked and
+     skipped, one whose run has started; next while a story of base-moves
+     has no line; a child exit, or a needs-input report, that settles
+     nothing; for start, an item that is not an epic or has no open
+     sub-issue. stdout is empty
+  4  a git or gh read failed; a read gave something the call cannot use,
+     such as an item with no open blocker for --blocked; or the record
+     cannot be read, holds another version, or cannot be written. stdout
+     is empty
+Exit 2 and exit 4 print one line on stderr that starts lets go:. On any
+exit but 0, the record is as it was before the call.`;
+
+
 const GO_SHAPE_NAME_HELP = `
 Names lets-go's shape step for one input, so the skill builds no name of
 its own. Give exactly one of --issue and --idea.
@@ -962,6 +1101,63 @@ go
   .action(async (keys: string[], options: Omit<EnterOptions, 'keys'>) => {
     process.exitCode = await enter({ keys, ...options }, realDeps());
   });
+
+// Every argument and option is optional to commander, and each option
+// keeps every value given: lets go epic checks them, so each usage error
+// names the call or the option after lets go:. A call name it does not
+// know reaches the epic action, and commander's own errors start lets go:
+// too.
+const each = (value: string | undefined, previous: (string | null)[] = []) => [...previous, value ?? null];
+const epicCommand = go
+  .command('epic')
+  .usage('<call> <parent> [<story>] [options]')
+  .argument('[words...]', 'the call and its arguments')
+  .summary('keep an epic run\'s record, and give its story lines')
+  .description('Keep the record of a lets-go epic run, one call for each event of the run, and give each story\'s state and line as one JSON line.')
+  .configureOutput({ outputError: (text, write) => write(text.replace(/^error: /, 'lets go: ')) })
+  .addHelpText('after', GO_EPIC_HELP)
+  .action(async ([call, ...words]: string[]) => {
+    process.exitCode = await epic({ call, words }, realDeps());
+  });
+
+const epicCall = (call: string, usage: string, summary: string) => epicCommand
+  .command(call)
+  .usage(usage)
+  .argument('[words...]', 'the epic\'s key, then the story\'s key where the call takes one')
+  .summary(summary)
+  .description(`${summary[0].toUpperCase()}${summary.slice(1)}, as lets go epic --help says.`);
+
+const epicAction = (call: string) => async (words: string[], options: Omit<EpicOptions, 'call' | 'words'>) => {
+  process.exitCode = await epic({ call, words, ...options }, realDeps());
+};
+
+epicCall('start', '<parent>', 'start the epic run\'s record afresh, and settle what an earlier run finished')
+  .action(epicAction('start'));
+
+epicCall('next', '<parent>', 'give the stories of the current wave that can start now')
+  .action(epicAction('next'));
+
+epicCall('picked', '<parent> <story>', 'record that the epic run picked a story')
+  .action(epicAction('picked'));
+
+epicCall('skipped', '<parent> <story> --why <why>', 'record that the epic run skipped a candidate')
+  .option('--why <why>', 'packet or glossary', each)
+  .action(epicAction('skipped'));
+
+epicCall('settle', '<parent> <story> <option> [--worktree <path>]', 'give a story its line')
+  .option('--done', 'the story\'s run reported done', each)
+  .option('--child <exit>', 'the story\'s child ended with this exit code', each)
+  .option('--failed <step name>', 'the story\'s run failed at this step, with --reason', each)
+  .option('--reason <reason>', 'with --failed: why the step failed', each)
+  .option('--stopped <reason>', 'the story\'s run stopped for this reason', each)
+  .option('--taken <logins>', 'another session has the issue: its logins, joined by commas', each)
+  .option('--blocked', 'not built: blocked by its open blockers that are not met', each)
+  .option('--on-different-branches', 'not built: its open blockers are on different branches', each)
+  .option('--worktree <path>', 'with --done, --child, --failed or --stopped: the story\'s worktree', each)
+  .action(epicAction('settle'));
+
+epicCall('lines', '<parent>', 'give every story line settled so far')
+  .action(epicAction('lines'));
 
 // --base is optional to commander, so a missing flag exits 2 from run.
 go

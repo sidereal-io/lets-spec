@@ -78,6 +78,13 @@ export type Io = {
   stat(path: string): { mode: number };
   chmod(path: string, mode: number): void;
   copyFile(src: string, dst: string): void;
+  // Moves from to to, in one step on the same filesystem, and replaces a
+  // file at to. A reader of to sees the old file or the new one, never a
+  // part of either.
+  rename(from: string, to: string): void;
+  // The absolute path with every symbolic link followed, or null when the
+  // path does not exist.
+  realpath(path: string): string | null;
   listDirs(path: string): string[];
   listNames(path: string): string[];
   listFiles(path: string): string[];
@@ -331,6 +338,12 @@ export function realIo(): Io {
     copyFile(src, dst) {
       copyFileSync(src, dst);
       chmodSync(dst, statSync(src).mode & 0o7777);
+    },
+    rename: () => {
+      throw new Error('not implemented');
+    },
+    realpath: () => {
+      throw new Error('not implemented');
     },
     listDirs: (path) =>
       readdirSync(path, { withFileTypes: true })
