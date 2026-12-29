@@ -8,7 +8,7 @@
 
 ## 2. The story prompt
 
-- [ ] 2.1 [parallel] [easy] `lets go step-prompt --for story` prints a `## What to run` section that tells the child to give out the work that is due, each step that is not done, and no longer says `Walk the step table`, as *lets go step-prompt prints an epic run's story prompt* in the `go-step-prompt` delta says. The text is `storyPrompt()` in `lets/src/go/step-prompt.ts` (design D-4) (verify: node --test tests/go/step-prompt.test.ts)
+- [x] 2.1 [parallel] [easy] `lets go step-prompt --for story` prints a `## What to run` section that tells the child to give out the work that is due, each step that is not done, and no longer says `Walk the step table`, as *lets go step-prompt prints an epic run's story prompt* in the `go-step-prompt` delta says. The text is `storyPrompt()` in `lets/src/go/step-prompt.ts` (design D-4) (verify: node --test tests/go/step-prompt.test.ts) (✓ node --test tests/go/step-prompt.test.ts passed)
 
 ## 3. The lets-go skill [depends-on: 1]
 

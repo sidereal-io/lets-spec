@@ -217,8 +217,8 @@ Invoke the \`lets-go\` skill for this story run, and stop where it
 stops. The epic run has already claimed #${issue}, routed it and checked
 the branch \`${name}\` out in the worktree \`${path}\`, which is your
 checkout and repository root. Claim nothing, route nothing, stay on
-\`${name}\`, and work only in \`${path}\`. Walk the step table, and run
-each step that is not done.`,
+\`${name}\`, and work only in \`${path}\`. The skill gives out the work
+that is due: each step that is not done.`,
   ];
   if (stack !== null) parts.push(stack);
   parts.push(`## Questions
