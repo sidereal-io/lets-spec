@@ -625,7 +625,7 @@ Act on what `lets go enter` prints:
   - **`import-failed`:** report each cleanup failure it carries, and
     what was kept, with how to recover, and stop.
 
-  Then, when a shape step ran in this run,
+  Then, when `created` is `true` and a shape step ran in this run,
   [commit the discovery map](references/shape.md#commit-the-discovery-map).
   In an epic run, use its
   [epic-run form](references/shape.md#commit-the-map-in-an-epic-run),
