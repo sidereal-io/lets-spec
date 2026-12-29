@@ -1900,6 +1900,19 @@ describe('help', () => {
     for (const gone of ['does not read the change\'s schema', 'not say whether a step is done']) assert.ok(!text.includes(gone), `no ${gone} in ${result.stdout}`);
   });
 
+  test('lets go records --help names the steps key, its entry keys and the Skipped line', async (t) => {
+    const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    for (const name of ['steps', 'step', 'skill', 'for', 'session', 'line', 'Skipped plan:', 'ten keys']) {
+      assert.ok(text.includes(name), `${name} in ${result.stdout}`);
+    }
+    for (const phrase of ["the step's Skipped line", 'null when the step is not done', 'a value that the line needs is null']) {
+      assert.ok(text.includes(phrase), `${phrase} in ${result.stdout}`);
+    }
+    assert.match(result.stdout, /"steps":\[\{"step":"plan"/, 'the example output shows the steps key');
+  });
+
   test('lets go records --help says a change needs a test step exactly when it needs a contracts round', async (t) => {
     const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
