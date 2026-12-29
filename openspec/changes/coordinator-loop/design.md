@@ -127,10 +127,13 @@ skills. It takes each step's skill from the `walk.ts` constant instead,
 so the two cannot drift. `tests/contracts/skills.test.ts` reads that
 constant too: today it counts a skill as reached by `lets-go`, and as
 one that every flow ships, only when a file of `skills/lets-go/` names
-it, and *The step table* is the only text that names the `lets-test`
-skill. The test counts each step's skill from `walk.ts` as a skill that
-`lets-go` names, so `lets-test` stays reached and required when the
-table goes.
+it, and *The step table* is the only text that names the `lets-plan`
+and `lets-test` skills. `unreachedSkillFindings` and
+`requiredSkillFindings` take the step skills as an optional parameter,
+empty by default. The tests on this repository pass the `walk.ts`
+constant, so `lets-plan` and `lets-test` stay reached and required when
+the table goes. The tests on a small made-up project pass nothing, and
+keep their results.
 
 ### D-4: The part is renamed *Give out the work*
 
@@ -185,10 +188,10 @@ in lets-go names one thing*: `<verdict>` loses its last use, and `<pr>`,
 `<sha>` and `<date>` can drop to one section, so their rows go or move,
 and no row links a removed heading.
 
-`SKILL.md` uses "your assignment" six times, in *Claim* and in the
-`lets backlog` errors, for an issue that lists you as an assignee. The
+`SKILL.md` uses "your assignment" or "assignment of yours" eight
+times, in *Backlog errors* and in the *Claim* results, for an issue that lists you as an assignee. The
 glossary's *Assignment* is the coordinator's work for one delegate, and
-the first mention of the word must link it. So those six mentions say
+the first mention of the word must link it. So every one of those mentions says
 "assignee" instead, such as "the issue may still list you as an
 assignee", and every "assignment" in the skill means the glossary
 term. `story-run.md` links *Give out the work* in place of its own
@@ -213,6 +216,13 @@ walk sentence.
 - [The packet's changed paths miss four files, so an epic run could put
   a story that touches them in the same wave] → every other story of
   #432 is blocked by #433, and the proposal lists the paths.
+- [A step after review plan commits a plan edit, such as build changing
+  `design.md`, so review plan is no longer done] → D-2 passes over
+  review plan in this session only. A new session, such as a resumed
+  run or a story run's child started again with answers, has no lines,
+  and gives out review plan first, as the walk of the step table did.
+  The rule is session-scoped, not kept across sessions; #439 and #442
+  own a change to that.
 
 ## Migration & Rollback
 
