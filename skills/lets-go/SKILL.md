@@ -96,7 +96,7 @@ procedure ranks it.
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
 | [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children |
 | [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
-| [Enter the branch](#enter-the-branch) | Claims the issue and creates the branch, or switches to the branch and brings it up to date, then sets the schema. In an epic run, it checks the branch out in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Claim](#claim) returns `unresolved`, `checkpoint-failed`, `claim-failed` or `branch-failed`, or `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; the epic-run map commit returns `commit-failed` or `restore-failed`; or the branch has diverged |
+| [Enter the branch](#enter-the-branch) | Runs `lets go enter`, which claims the issue and creates the branch, or enters the branch and brings it up to date, and reads the schema. In an epic run, it enters the branch in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Glossary preflight](references/glossary-handoff.md#glossary-preflight) returns `unresolved` or `checkpoint-failed`; `lets go enter` fails, or stops with any reason but `taken`, or with `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; or the epic-run map commit returns `commit-failed` or `restore-failed` |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
 | [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
@@ -135,7 +135,7 @@ reads as it always has.
 | `<blocker-pr>` | The number of a stacked story's blocker's pull request | [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from the `gh pr list` read |
 | `<a>` | The first open blocker of a story whose blockers' branches no one branch contains, as its key. The line that names them all shows it | [Stack the story](references/epic-run.md#stack-the-story) |
 | `<b>` | The second such open blocker, as its key, in the same line | [Stack the story](references/epic-run.md#stack-the-story) |
-| `<login>` | The login of a person assigned to a story | The story's `assignees` field, from `lets backlog item <story>` or [Claim](#claim), in [Run the epic](references/epic-run.md#run-the-epic) |
+| `<login>` | The login of a person assigned to a story | The story's `assignees` field, from `lets backlog item <story>` in [Run the epic](references/epic-run.md#run-the-epic), or the `assignees` key that `lets go enter` prints in [Enter the branch](#enter-the-branch) |
 | `<failed>` | The story whose run failed or stopped, as its key, in the line of a story that depends on it | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run) |
 | `<step name>` | A step's name in plain words, as its `Failed` line names it, such as `review build` | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from the failed step, or, in a story run's child, [Story run](references/story-run.md), from the step the loop is on |
 | `<story-name>` | The part of a story's title before ` — `, or the whole title when it has none | [Run the epic](references/epic-run.md#run-the-epic), when it settles the story |
@@ -148,16 +148,16 @@ reads as it always has.
 | `<default>` | The repository's default branch | [Read the request](#read-the-request), from the `default` key of `lets go request` |
 | `<start-branch>` | The branch the run started on, whatever it is: `<default>`, or the branch of a checkout at the default branch on a branch of its own, such as `t3/d0dcada9`, or `HEAD` on a detached HEAD. The shape step's prompt names it | [Read the request](#read-the-request), from the `branch` key of `lets go request` |
 | `<start>` | The full commit that HEAD and `origin/<default>` shared when `lets go request` decided the checkout. It is set only in a checkout at the default branch on a branch of its own, and it stays the same for the whole run | [Read the request](#read-the-request), from the `start` key of `lets go request` |
-| `<path>` | A story's git worktree in an epic run: `.workspace/lets-go/worktrees/<name>` in the epic run's checkout for a worktree the epic run creates, or the path `git worktree list --porcelain` prints for one it reuses | [Claim](#claim) or [The story's worktree](#the-storys-worktree) |
+| `<path>` | A story's git worktree in an epic run: `.workspace/lets-go/worktrees/<name>` in the epic run's checkout for a worktree the epic run creates, or the path `git worktree list --porcelain` prints for one it reuses | [Enter the branch](#enter-the-branch), from the `path` key that `lets go enter` prints |
 | `<shape-name>` | The shape step's name: the `name` that `lets go shape-name` prints for the step's input | [Read the request](#read-the-request) for an idea, [Check the issue](#check-the-issue) for an issue, [Find the input's discovery](references/shape.md#find-the-inputs-discovery) for the input an epic's `Input:` line names, and [Read the report](#read-the-report) for the inputs whose answers it removes |
-| `<claim>` | The unique token of this session's claim | [Claim](#claim), from the command's `claim` field |
+| `<claim>` | The unique token of this session's claim, kept for [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint) to release | [Enter the branch](#enter-the-branch), from the `claim` key that `lets go enter` prints |
 | `<idea>` | The idea, in the user's words | [Read the request](#read-the-request), or, for an epic's stopped discovery, the epic's `Input:` line in [Find the input's discovery](references/shape.md#find-the-inputs-discovery) and [Run the shape step](#run-the-shape-step) |
 | `<request>` | The rest of the request, after the question mode word is taken off, which `lets go request` reads | [Read the request](#read-the-request) |
 | `<step>` | One step or the contracts round, as `--name`, file names and `lets go records` name it: `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. A review step's own session and the contracts round run with `<for>`, not `<step>` | [Give out the work](#give-out-the-work), from the `step` of the entry it gives out, or `shape` in [Run the shape step](#run-the-shape-step) |
 | `<for>` | The `--for` value that starts a session: for a step's own session, never `review-plan` or `review-build` | [Give out the work](#give-out-the-work), from the `for` of the entry it gives out; `shape` in [Run the shape step](#run-the-shape-step); `test` in [Run a dispute round](#run-a-dispute-round); `story` in [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<session>` | A session label, which names the session and its files | [Give out the work](#give-out-the-work), from the `session` of the entry it gives out; `<shape-name>-shape` for shape, in [Run the shape step](#run-the-shape-step); [Start the round](#start-the-round) for a dispute round; `<name>-story` in [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<mode>` | The question mode, `ask` or `auto` | [Set the question mode](#set-the-question-mode), or [Run the shape step](#run-the-shape-step), before shape. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
-| `<schema>` | The change's schema | [Enter the branch](#enter-the-branch). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
+| `<schema>` | The change's schema | [Enter the branch](#enter-the-branch), from the `schema` key that `lets go enter` prints. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<route line>` | The line [Route](#route) says, such as `Route: lets-minimal, because #<i> is a Chore.` | [Route](#route). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<title>` | The title of the issue the line names | The command or report line that names the issue |
 | `<test>` | The name of a test that the build agent disputes | [Run a dispute round](#run-a-dispute-round), from the `test` of the question's `dispute` |
@@ -174,16 +174,17 @@ reads as it always has.
 ## Backlog errors
 
 The run reads the backlog where it starts through `lets go request`,
-reads and claims it elsewhere through `lets backlog`, and lists the
+claims it through `lets go enter`, reads it elsewhere through
+`lets backlog`, and lists the
 discovery parents of
 [Find the input's discovery](references/shape.md#find-the-inputs-discovery)
 with `lets backlog parents`. Each `lets backlog` command prints one JSON
 object. When the object
 holds the `error` field, the backlog cannot answer. `lets go request`
-prints the same object, and exits 1.
+and `lets go enter` print the same object, and exit 1.
 
-When `lets go request` exits 4, a `git` or `gh` read failed. When it
-exits 2, the call was wrong. Either way, show its stderr, and stop,
+When `lets go request` or `lets go enter` exits 4, a `git` or `gh` read
+failed. When it exits 2, the call was wrong. Either way, show its stderr, and stop,
 claiming nothing and running no step.
 
 The one exception is `error: unsupported` from `lets backlog thread <i>`:
@@ -214,8 +215,8 @@ Say what the error is:
   `lets backlog release <i> --claim <claim>`. Say the issue may still
   list you as an assignee, or hold your claim comment. Do not retry.
 
-Each part and procedure that runs a `lets backlog` command or
-`lets go request` links here for its errors.
+Each part and procedure that runs a `lets backlog` command,
+`lets go request` or `lets go enter` links here for its errors.
 
 ## Read the settings
 
@@ -368,11 +369,13 @@ says.
 
    Keep the result. Its `issue` is what `lets backlog item <i>` prints:
    [Confirm the packet](#confirm-the-packet) reads it. Its `name` is
-   `<name>`, the change's name, which [Claim](#claim) gives the branch.
+   `<name>`, the change's name, which `lets go enter` gives the branch.
    Its `blockers` are the open blockers. Its `change-branch` says
    whether the change's branch exists here and on `origin`:
-   [Enter the branch](#enter-the-branch) reads it, and does not look
-   again. It is `null` for an epic, which has no change's branch.
+   [Enter the branch](#enter-the-branch) reads it only to decide
+   whether to run
+   [Glossary preflight](references/glossary-handoff.md#glossary-preflight):
+   `lets go enter` looks again, just before it acts. It is `null` for an epic, which has no change's branch.
 2. Decide on an open blocker before anything else in this part runs.
 
    In an epic run, for the story the epic run picked, when its change's
@@ -478,7 +481,7 @@ says.
         name the maps' edits, as
         [Name the maps' edits](references/shape.md#name-the-maps-edits)
         says for a run that stops after discovery and before
-        [Claim](#claim).
+        `lets go enter`.
      2. **A finished epic:** the `subIssues` field is empty, and the
         `closedSubIssues` field is not. Every story under the epic is closed.
         With `<i>` as `<parent>`, print:
@@ -508,7 +511,7 @@ says.
         the maps' edits, as
         [Name the maps' edits](references/shape.md#name-the-maps-edits)
         says for a run that stops after discovery and before
-        [Claim](#claim).
+        `lets go enter`.
         When it finds none, go on to the next item.
      4. **Any other epic:** When a shape step reported `done` in this
         run, and the run has not printed the `Done shape` line, print it
@@ -566,216 +569,116 @@ In an epic run, each stop in this part ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says.
 
-1. In a checkout at the default branch, use the `change-branch` that
-   [Check the issue](#check-the-issue) read, here and on `origin`:
-   - **Neither has it:** run [Claim](#claim), which creates the
-     branch, and act on its result as below.
-   - **Either has it:** the change has started. Do not run
-     [Claim](#claim). When `origin` has it, run
-     `git fetch origin <name>` first: `git switch` finds a branch on
-     `origin` only once it is fetched. Then run `git switch <name>`.
-     In an epic run, run no `git switch`: check the branch out in the
-     story's own worktree, as
-     [The story's worktree](#the-storys-worktree) says.
+When the issue's body has a **Glossary handoff** section, and the
+`change-branch` that [Check the issue](#check-the-issue) read has the
+branch neither here nor on `origin`, run
+[Glossary preflight](references/glossary-handoff.md#glossary-preflight)
+first. Otherwise its result is `no-owned-edits`, and you read no file.
+On its result:
 
-   Stay on `<name>` for the whole run. In an epic run, the story's
-   branch is checked out in its worktree, `<path>`, and the epic run's
-   own checkout stays where it is.
-2. When you ran [Claim](#claim), act on its result:
-   - **`claimed`:** In an epic run, first prepare the worktree
-     [Claim](#claim) created, as
-     [The story's worktree](#the-storys-worktree) says, whatever the
-     result carries. Then, when it carries `verified`, run
-     [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint)
-     with the commits it carries, and act on its result as below. In an
-     epic run, run the
-     import in `<path>`, each Git command with `git -C <path>`. When it
-     fails, remove the worktree with `git worktree remove <path>` before
-     its recovery deletes the branch. When
-     it carries `no-owned-edits`, run no import. Then, when a shape step
-     ran in this run,
-     [commit the discovery map](references/shape.md#commit-the-discovery-map).
-     In an epic run, use its
-     [epic-run form](references/shape.md#commit-the-map-in-an-epic-run),
-     in the epic run's own checkout and `<path>`, for the first story
-     this epic run claims, and for no later one. On its result:
-     - **`committed`:** go on.
-     - **`commit-failed`:** say Git's error, and stop, as
-       [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-       says: the story's reason is Git's error.
-     - **`restore-failed`:** say Git's error, and that the story's
-       branch holds the maps' edits, so the copies left in the epic
-       run's checkout can be discarded. Then stop, as
-       [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-       says: the story's reason is Git's error.
+- **`no-owned-edits` or `verified`:** go on, below.
+- **`unresolved`:** report the owner or the definitions it carries,
+  and stop, claiming nothing, even for an issue that `next` picked.
+- **`checkpoint-failed`:** report what the check found, and stop.
 
-     A run with no shape step has no map to commit, and reads no part of
-     `references/shape.md`.
-   - **`taken`:** In an epic run, settle the story with
-     `not built, taken by <login>`, naming each assignee the result
-     carries, as
-     [Settle a story](references/epic-run.md#settle-a-story) says.
-     Count no lost claim, and go back to
-     [Run the epic](references/epic-run.md#run-the-epic),
-     which picks again. Otherwise, when the user named `<i>` or
-     confirmed it, say who has it, and stop. Otherwise `next` picked it:
-     count the lost claim. After the third lost claim in this run,
-     say that other sessions keep taking the picked issues, and to run
-     `lets-go` again. Stop, claiming nothing. This stop applies outside
-     an epic run only: an epic run's stories are a fixed set, so it
-     always ends. Before that, leave out every issue lost in this run:
-     run `lets go request --start <start> --exclude <lost>`, with no
-     request, where `<lost>` is the keys of the issues for which
-     [Claim](#claim) returned `taken`, joined with `,`, such as `149`.
-     Leave out `--start <start>` when `<start>` is `null`. On an error,
-     act as [Backlog errors](#backlog-errors) says. Otherwise act on its
-     result as the table of [Read the request](#read-the-request) says.
-     Keep the lines printed for the lost issue.
-   - **`unresolved`:** report the owner or the definitions it carries,
-     and stop, claiming nothing, even for an issue that `next` picked.
-   - **`checkpoint-failed`:** report what the check found, and stop.
-   - **`claim-failed`:** show its message. Report what may remain by
-     its `write` field:
+Then claim the issue and enter the change's branch with one command.
+`<schema>` is the schema that [Route](#route) picked. Leave out
+`--start <start>` when `<start>` is `null`. Add
+`--base origin/<blocker-branch>` only for a story that
+[Stack the story](references/epic-run.md#stack-the-story) or
+[Take up a started story](references/epic-run.md#take-up-a-started-story)
+stacked, and `--worktree` only in an epic run. On an error, act as
+[Backlog errors](#backlog-errors) says.
 
-     - `write: assign`: you as an assignee; no claim token exists.
-     - `write: claim`: you as an assignee, and possibly a claim comment.
-     - `write: delete-claim`: claim comments, and you as an assignee.
-       After release, check that no claim comment remains and that the
-       issue no longer lists you as an assignee.
-     - `write: unassign`: you as an assignee, and possibly In Progress
-       Status; the user fixes both by hand.
-     - `write: status`: Status, and possibly you as an assignee and the
-       comment. With no comment left, the user resets Status by hand.
+```bash
+lets go enter <i> --name <name> --schema <schema> --start <start> --base origin/<blocker-branch> --worktree
+```
 
-     Ask the user to inspect the issue. With a claim comment, they can
-     run `lets backlog release <i> --claim <claim>`. Do not release it
-     yourself. Stop, and run no step.
-   - **`branch-failed`:** show the branch's error it carries. When it
-     carries a release error too, show it, and say the issue may still
-     list you as an assignee, or hold its In Progress Status. Then stop.
-3. When you ran
-   [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint),
-   act on its result:
-   - **`imported`:** when a shape step ran in this run,
-     [commit the discovery map](references/shape.md#commit-the-discovery-map),
-     as for `no-owned-edits`.
-   - **`import-failed`:** report each cleanup failure it carries, and
-     what was kept, with how to recover, and stop.
-4. When `origin` has the branch, bring it up to date before you read any
-   record. On a change's branch too, [Check the issue](#check-the-issue)
-   found whether it does.
+The command looks for the branch again, just before it acts. It claims
+the issue and creates the branch only when the branch is neither here
+nor on `origin`. Otherwise it claims nothing, enters the branch that
+exists and brings it up to date from `origin`. In an epic run, it
+enters the branch in the story's own worktree, and the epic run's
+checkout stays where it is. `lets go enter --help` says what each key
+and each stop holds.
 
-   ```bash
-   git fetch origin <name>
-   git merge --ff-only origin/<name>
-   ```
+Act on what `lets go enter` prints:
 
-   In an epic run, run the merge in the story's worktree:
+- **exit 1:** act as [Backlog errors](#backlog-errors) says.
+- **exit 4:** show its stderr, and stop.
+- **No stop:** keep its `schema` as `<schema>` and its `claim` as
+  `<claim>`. In an epic run, keep its `path` as `<path>`: from here on,
+  every command of the story that reads or writes its branch runs in
+  `<path>`, each Git command with `git -C <path>` and each file read
+  under `<path>`. This holds for the import, the child session, and the
+  walk in this session when no child session can start. Stay on
+  `<name>` for the whole run.
 
-   ```bash
-   git -C <path> merge --ff-only origin/<name>
-   ```
+  When `created` is `true` and
+  [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
+  returned `verified`, run
+  [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint)
+  with the commits it carries, and act on its result:
+  - **`imported`:** go on, below.
+  - **`import-failed`:** report each cleanup failure it carries, and
+    what was kept, with how to recover, and stop. In an epic run,
+    remove the worktree with `git worktree remove <path>` before its
+    recovery deletes the branch.
 
-   Skip the fetch when you have just run it above. If the merge cannot
-   fast-forward, the branch and `origin` have diverged: the
-   [records disagree](references/records.md#records-that-disagree). If
-   any command here fails for another reason, show the user its error,
-   and stop.
-5. Set `<schema>` from the `schema:` line of the first of these files
-   that exists:
-   - the change's `openspec/changes/<name>/.openspec.yaml`;
-   - the archived change's
-     `openspec/changes/archive/<YYYY-MM-DD>-<name>/.openspec.yaml`, in
-     the folder whose whole name is `<YYYY-MM-DD>-<name>`.
-     `<YYYY-MM-DD>` is the date in the archive folder's name.
+  Then, when a shape step ran in this run,
+  [commit the discovery map](references/shape.md#commit-the-discovery-map).
+  In an epic run, use its
+  [epic-run form](references/shape.md#commit-the-map-in-an-epic-run),
+  in the epic run's own checkout and `<path>`, for the first story
+  this epic run claims, and for no later one. On its result:
+  - **`committed`:** go on.
+  - **`commit-failed`:** say Git's error, and stop, as
+    [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+    says: the story's reason is Git's error.
+  - **`restore-failed`:** say Git's error, and that the story's branch
+    holds the maps' edits, so the copies left in the epic run's
+    checkout can be discarded. Then stop, as
+    [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+    says: the story's reason is Git's error.
 
-   When neither exists, it is the schema [Route](#route) picked. Archive
-   keeps the file, so an archived change keeps the schema it was built
-   with, even when [Route](#route) would now pick another. In an epic
-   run, read these files under `<path>`.
+  A run with no shape step has no map to commit, and reads no part of
+  `references/shape.md`.
+- **`taken`:** another session has the issue. In an epic run, settle
+  the story with `not built, taken by <login>`, naming each login in
+  `assignees`, as
+  [Settle a story](references/epic-run.md#settle-a-story) says. Count
+  no lost claim, and go back to
+  [Run the epic](references/epic-run.md#run-the-epic), which picks
+  again. Otherwise, when the user named `<i>` or confirmed it, say who
+  has it, and stop. Otherwise `next` picked it: count the lost claim.
+  After the third lost claim in this run, say that other sessions keep
+  taking the picked issues, and to run `lets-go` again. Stop, claiming
+  nothing. This stop applies outside an epic run only: an epic run's
+  stories are a fixed set, so it always ends. Before that, leave out
+  every issue lost in this run: run
+  `lets go request --start <start> --exclude <lost>`, with no request,
+  where `<lost>` is the keys of the issues for which `lets go enter`
+  stopped with `taken`, joined with `,`, such as `149`. Leave out
+  `--start <start>` when `<start>` is `null`. On an error, act as
+  [Backlog errors](#backlog-errors) says. Otherwise act on its result
+  as the table of [Read the request](#read-the-request) says. Keep the
+  lines printed for the lost issue.
+- **`diverged`:** the
+  [records disagree](references/records.md#records-that-disagree).
+  Print what it says for a diverged branch, and stop.
+- **`worktree-changed`, `claim-failed`, `branch-failed`, `git-failed`, `sync-failed` or `schema-unreadable`:**
+  show the stop's `message`, and stop. In an epic run, the story's
+  reason is that message.
+
+In an epic run, on a stop too, keep `path` as `<path>` when it is not
+`null`: the story's line ends with it, as
+[A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+says.
 
 Next: [Set the question mode](#set-the-question-mode);
 [Read the request](#read-the-request) after a lost claim; in an epic
 run, [Run the epic](references/epic-run.md#run-the-epic) after a lost
 claim.
-
-### The story's worktree
-
-In an epic run, every story's branch is checked out in a git worktree
-of its own, `<path>`, even in a wave of one story, so the stories of a
-wave can run at the same time. The epic run's own checkout stays where
-it is for the whole epic run. [Claim](#claim) creates the
-worktree of a story with no branch. For a story whose branch exists,
-here or on `origin`, find or create it:
-
-1. Look for a worktree that has the branch checked out already. An
-   earlier epic run may have kept one, or the user may have made one:
-
-   ```bash
-   git worktree list --porcelain
-   ```
-
-   Each worktree is a group of lines, which starts with its
-   `worktree <path>` line. Find the group whose `branch` line is
-   `refs/heads/<name>`. When there is one, its path is `<path>`.
-   Check it for changes that are not committed, outside `.workspace/`:
-   staged, unstaged or untracked. Ignored files do not count.
-
-   ```bash
-   git -C <path> status --porcelain --untracked-files=all -- . ':(exclude).workspace'
-   ```
-
-   - **It prints nothing:** use that worktree for the story, and create
-     none. Go on to prepare it, below.
-   - **It prints a line:** say so, and stop, as
-     [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-     says: the story's reason is
-     `its worktree at <path> has changes that are not committed`.
-     Leave the worktree as it is, with its changes.
-
-   When there is none, go on to the next action.
-2. When `origin` has the branch, fetch it, so that `git worktree add`
-   can create the local branch from `origin/<name>`. Then add the
-   worktree. `<path>` is `.workspace/lets-go/worktrees/<name>`:
-
-   ```bash
-   git fetch origin <name>
-   git worktree add .workspace/lets-go/worktrees/<name> <name>
-   ```
-
-   When a command fails, say Git's error, and stop, as
-   [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-   says: the story's reason is Git's error.
-
-Then prepare the worktree, new or reused. A new worktree holds only
-what Git tracks. Find out once per epic run, in the epic run's own
-checkout, whether git ignores the project's lets-spec skills:
-
-```bash
-git check-ignore -q .agents/skills/lets-go
-```
-
-When it exits 0, git ignores them, so the worktree has no `lets-go`
-skill and no lets schemas. Write them with `lets sync`, run in the
-worktree with the epic run's environment:
-
-```bash
-(cd <path> && lets sync)
-```
-
-When `lets sync` exits non-zero, say its error, and stop, as
-[A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-says: the story's reason is
-`lets sync failed in its worktree: ` followed by its error. On any
-other exit of `git check-ignore`, run no `lets sync`.
-Prepare nothing else in the worktree: the steps install what they need,
-as in any fresh checkout.
-
-From here on, every command of the story that reads or writes its
-branch runs in `<path>`: the fast-forward, the import, the schema read,
-the child session, and the loop in this session when no child session
-can start. Run each Git command with `git -C <path>`, and read each
-file under `<path>`.
 
 ## Set the question mode
 
@@ -914,8 +817,8 @@ The run is over.
 ## Procedures
 
 A part or another procedure runs each procedure below, as
-[Claim](#claim) runs
-[Glossary preflight](references/glossary-handoff.md#glossary-preflight).
+[Check the issue](#check-the-issue) runs
+[Confirm the packet](#confirm-the-packet).
 Each one returns its result to what ran it.
 
 ### Find the source of demand
@@ -978,8 +881,9 @@ Take the first case that applies:
    candidate for which they return `resolved` and `complete`: the result
    is `picked`. Skip any other, and keep why: its prerequisite is
    unresolved, or its packet is not complete. Fetching, the commit
-   checks and the rehearsal wait for [Claim](#claim), and run only for
-   the candidate you pick. When no candidate is left, the result is
+   checks and the rehearsal wait for
+   [Enter the branch](#enter-the-branch), and run only for the
+   candidate you pick. When no candidate is left, the result is
    `nothing-ready`, and you pick no candidate.
 
 It returns one of these results:
@@ -1072,131 +976,6 @@ When [Find the source of demand](#find-the-source-of-demand) ran it, for
 a candidate of `next`, return to
 [Find the source of demand](#find-the-source-of-demand). Otherwise,
 return to the part that ran it, with the result.
-
-### Claim
-
-1. Name the change after the issue title. Every Kind's title is
-   `<kebab-name> — <one-line outcome>`, so the name is the part before
-   the dash.
-2. When the issue's body has no **Glossary handoff** section,
-   [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
-   returns `no-owned-edits`, and you read no file. Otherwise run
-   [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
-   against the proposed base, what the change's branch is created from
-   below: the default branch, or `<start>` in a checkout at the default
-   branch on a branch of its own. For a stacked story, the proposed
-   base is `origin/<blocker-branch>`. When it returns
-   `unresolved` or `checkpoint-failed`, return that result now, before
-   you assign the issue.
-3. Claim the issue. On an error, act as
-   [Backlog errors](#backlog-errors) says.
-
-   ```bash
-   lets backlog claim <i>
-   ```
-
-   It returns `result: taken` before any write if someone has the
-   issue. When two sessions claim at once, it normally picks one winner
-   and gives the other `result: taken`. The
-   [claim comment](../lets-shape/references/issue-comments.md#claim-comments)
-   reference describes its format and read-lag risk.
-
-   On its `result` field:
-   - **`result: claimed`:** keep its `claim` field as `<claim>` for
-     release, then go on, below.
-   - **`result: taken`:** another session has the issue. The result is
-     `taken`. Return it now.
-   - **`result: failed`:** a write failed. The result is
-     `claim-failed`. Return it now, before you create a branch, and
-     undo nothing.
-4. Create a branch with the change's name off the default branch.
-   Outside an epic run, on the default branch itself, create it off
-   `<default>` and switch this checkout to it:
-
-   ```bash
-   git switch -c <name> <default>
-   ```
-
-   Outside an epic run, in a checkout at the default branch on a branch
-   of its own, such as `t3/d0dcada9`, create it off `<start>` instead,
-   with no upstream, and switch this checkout to it:
-
-   ```bash
-   git switch --no-track -c <name> <start>
-   ```
-
-   `<start>` is the commit the run checked, so the branch starts there
-   even when the local `<default>` branch is behind, or a later fetch
-   moved `origin/<default>`. With no upstream, a plain `git push` never
-   targets the default branch. The branch the run started on stays at
-   the commit it started on.
-
-   In an epic run, create the branch and the story's worktree together,
-   so that the epic run's own checkout stays where it is. The worktree
-   is `<path>`. When the epic run started on the default branch itself,
-   create them off `<default>`:
-
-   ```bash
-   git worktree add -b <name> .workspace/lets-go/worktrees/<name> <default>
-   ```
-
-   When it started in a checkout at the default branch on a branch of
-   its own, create them off `<start>`, with no upstream, for the same
-   reasons as above:
-
-   ```bash
-   git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> <start>
-   ```
-
-   Use the same `<start>` for every story this creates, in every wave,
-   even after a fetch has moved `origin/<default>`.
-
-   For a story that
-   [Stack the story](references/epic-run.md#stack-the-story) stacked,
-   wherever the epic run started, create them off the blocker's branch
-   instead, with no upstream, so that a later plain `git push` never
-   pushes to the blocker's branch:
-
-   ```bash
-   git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> origin/<blocker-branch>
-   ```
-
-   Creating the branch also fails when a local branch with the
-   change's name appeared after [Check the issue](#check-the-issue)
-   looked. A branch that appeared
-   only on `origin` does not make it fail: the plan step's first push is
-   then rejected, and that step fails. If creating the branch fails,
-   release the claim. It releases only this session's claim:
-
-   ```bash
-   lets backlog release <i> --claim <claim>
-   ```
-
-   On `result: not-found`, ask the user to inspect the issue before retrying.
-   The result is then `branch-failed`.
-
-It returns one of these results:
-
-- `claimed`: the issue is yours, and the branch exists. It carries the
-  claim token and what
-  [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
-  returned: `no-owned-edits`, or `verified` with the checkpoint commits.
-- `taken`: another session has the issue. It carries who has it: the
-  names in the claim's `assignees` field.
-- `claim-failed`: a write of `lets backlog claim` failed, and no branch
-  exists. It carries the claim's `write` field, which names the write
-  that failed, its `message` field and, when present, its `claim`
-  field: the claim token, for recovery.
-- `unresolved` and `checkpoint-failed`:
-  [Glossary preflight](references/glossary-handoff.md#what-the-preflight-returns)
-  returned it, as its list says.
-- `branch-failed`: creating the branch failed. It carries the branch's
-  error. When the release prints `result: failed`, it also carries the
-  release's `write` field and `message` field. When the release prints
-  an `error` field instead, nothing was released, and it also carries
-  that error's `message` field.
-
-Return to the part that ran it, with the result.
 
 ## The step lines
 

@@ -41,8 +41,8 @@ is a
 
 3. Run none of [Check the issue](../SKILL.md#check-the-issue),
    [Route](../SKILL.md#route),
-   [Enter the branch](../SKILL.md#enter-the-branch),
-   [Claim](../SKILL.md#claim) and
+   [Enter the branch](../SKILL.md#enter-the-branch), with its
+   `lets go enter`, and
    [Set the question mode](../SKILL.md#set-the-question-mode): the epic
    run ran them for the story. Claim nothing, and stay on `<name>`.
 4. Give out the work that is due on the branch `<name>`, as

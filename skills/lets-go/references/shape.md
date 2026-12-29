@@ -27,7 +27,7 @@ input is an idea, or an issue `#<i>`.
    an epic that an idea's discovery filed names the idea.
 3. A kept parent is this input's discovery in any of three states:
    - **It says `Discovery status: in-progress`.** The discovery stopped
-     between rounds, or before [Claim](../SKILL.md#claim).
+     between rounds, or before `lets go enter` claimed the issue.
    - **It has no status line, and an earlier shape round of this input
      left answers.** That is, this input's answers file,
      `.workspace/lets-go/<shape-name>-shape-answers.yaml`, holds at
@@ -198,7 +198,7 @@ the epic.
 
 ### Name the maps' edits
 
-A run that stops after discovery and before [Claim](../SKILL.md#claim),
+A run that stops after discovery and before `lets go enter`,
 for any reason, leaves the maps' edits in this checkout. When the
 status command in [Commit the discovery map](#commit-the-discovery-map)
 lists a path, name each one, and say that they hold the discovery's
@@ -247,12 +247,11 @@ Return to the part that ran it.
 ### Commit the map in an epic run
 
 In an epic run, the story's branch is checked out in its own worktree,
-`<path>`. [Claim](../SKILL.md#claim) created it from a commit:
-`<default>`, or `<start>` in a checkout at the default branch on a
-branch of its own. So the edits stay behind in the epic run's own
-checkout. Carry them into the first story the epic run claims, then
-return the checkout to clean. Run this after
-[The story's worktree](../SKILL.md#the-storys-worktree) has prepared
+`<path>`. `lets go enter` created it from a commit: `<default>`, or
+`<start>` in a checkout at the default branch on a branch of its own.
+So the edits stay behind in the epic run's own checkout. Carry them
+into the first story the epic run claims, then return the checkout to
+clean. Run this after `lets go enter` has created and prepared
 `<path>`. Run this for the first story the epic run claims, and for no
 later one.
 

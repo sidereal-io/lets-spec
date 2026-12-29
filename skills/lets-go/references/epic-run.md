@@ -8,8 +8,9 @@ why each story waits. It then builds the stories of one wave at the
 same time, each in a git worktree of its own, and starts the next wave
 once every story of this one is settled. Each story ends at a pull
 request ready for review, and the epic run ends with one line per
-story. The epic run claims each story, routes it and creates its
-worktree itself, and its own checkout stays where it is. A
+story. The epic run routes each story, and claims it and creates or
+reuses its worktree with `lets go enter`, and its own checkout stays
+where it is. A
 child `lets-go` session then walks the story's steps in its worktree,
 in the background, so the epic run's context grows by a few lines per
 story. When no child session can start, the epic run walks the story's
@@ -532,7 +533,7 @@ run's checkout. Say to commit or discard them before the next run,
 because the next run stops on them. This is what
 [Name the maps' edits](shape.md#name-the-maps-edits) says
 for a run that stops after discovery and before
-[Claim](../SKILL.md#claim): the discovery has finished, so no later run
+`lets go enter`: the discovery has finished, so no later run
 resumes it.
 
 ## Start the story run
@@ -886,7 +887,7 @@ an epic run, for the story the epic run picked, when the story has an
 open blocker and no change's branch, here or on `origin`.
 [Take up a started story](#take-up-a-started-story) runs it too, for a
 story whose change's branch exists and has no pull request. For such a
-story, [Claim](../SKILL.md#claim) does not run: the step prompts'
+story, `lets go enter` claims nothing: the step prompts'
 `## Stack` section has the plan step open its pull request on
 `<blocker-branch>`. It decides whether the story stacks on a blocker's
 branch, before
@@ -946,8 +947,8 @@ It returns one of these results:
 
 - `stacked`: the story stacks on the base. It carries `<blocker>`,
   `<blocker-branch>` and `<blocker-pr>`. For a story with no branch,
-  [Claim](../SKILL.md#claim) creates the story's branch off
-  `origin/<blocker-branch>`.
+  `lets go enter --base origin/<blocker-branch>` creates the story's
+  branch off it.
 - `settled`: the story has its `not built` line. A settle here claims
   nothing, counts no lost claim and does not end the epic run.
 - `fetch-failed`: a blocker's branch could not be fetched. It carries
@@ -994,11 +995,13 @@ On a stop in a story run, take these actions in order.
    ```
 
    When the story's worktree exists, end its line with
-   `; its worktree is at <path>`. Leave the worktree as it is, with any
-   changes that are not committed: they are in the story's own
+   `; its worktree is at <path>`: `<path>` is the `path` key that
+   `lets go enter` printed, on a stop too. Leave the worktree as it is,
+   with any changes that are not committed: they are in the story's own
    worktree, and stop no other story. A story whose run stopped before
-   its worktree existed, such as on a failed claim write, has no such
-   ending. Nor has a story stopped because its worktree has changes
+   its worktree existed, such as on a failed claim write, or whose new
+   worktree `lets go enter` removed when it undid its work, has no such
+   ending: `path` is `null`. Nor has a story stopped because its worktree has changes
    that are not committed: its reason names the worktree.
 
    From here on, this story is `<failed>`.

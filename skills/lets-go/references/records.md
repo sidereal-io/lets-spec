@@ -15,13 +15,14 @@ choice.
 The records disagree in two ways. `lets go records <name>` lists each
 row it finds under `disagreements`, as an entry with a `row` and a
 `found`. For each entry, print its `found`, and the fix for its `row`
-from the table. [Enter the branch](../SKILL.md#enter-the-branch) finds
-the other way, a diverged branch, when it cannot fast-forward.
+from the table. `lets go enter`, which
+[Enter the branch](../SKILL.md#enter-the-branch) runs, finds the other
+way, a diverged branch, and stops with `diverged`.
 
 | Row | What was found | What to fix by hand |
 |---|---|---|
 | `dirty-tree` | A path outside `.workspace/` is not committed | Commit or discard the path. |
-| A diverged branch | The branch and `origin/<name>` have diverged. *Enter the branch* finds this | Reconcile the two, and push. |
+| A diverged branch | The branch and `origin/<name>` have diverged. `lets go enter` stops with `diverged` | Reconcile the two, and push. |
 | `change-and-archive` | A change folder and an archive folder for the same name | Keep the folder that is right, and remove the other. |
 | `archive-not-ready` | An archive folder, and the pull request is missing or a draft, or has no **Code review** section on `lets-standard` | Open the pull request, review it, or mark it ready, as `lets-review-build` does. Or revert the archive commit. |
 | `brainstorm-without-pull-request` | `brainstorm.md` is committed, and the branch has no pull request | Push the branch, and open the draft pull request with the `reference` field of `lets backlog item <i>` on its own line in the description. For a stacked story, open it with the blocker's branch as its base, and put the line `Stacked on #<blocker-pr>; merge that first.` on its own line after the reference. The base is the head branch of the blocker's pull request, and `<blocker-pr>` is that pull request's number. Do not copy a `Stacked on` line from its description: that one names the pull request below it. |
