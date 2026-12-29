@@ -12,6 +12,8 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -339,12 +341,8 @@ export function realIo(): Io {
       copyFileSync(src, dst);
       chmodSync(dst, statSync(src).mode & 0o7777);
     },
-    rename: () => {
-      throw new Error('not implemented');
-    },
-    realpath: () => {
-      throw new Error('not implemented');
-    },
+    rename: (from, to) => renameSync(from, to),
+    realpath: (path) => orNull(() => realpathSync(path)),
     listDirs: (path) =>
       readdirSync(path, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
