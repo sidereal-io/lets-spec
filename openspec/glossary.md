@@ -97,8 +97,8 @@ that comment.
 
 ## Part
 
-One named piece of a `lets-go` run, such as *Route* or *Walk the step
-table*. The overview table at the top of `lets-go` lists the parts in
+One named piece of a `lets-go` run, such as *Route* or *Give out the
+work*. The overview table at the top of `lets-go` lists the parts in
 order, with what each does, what comes next and when it stops. Each part
 runs in the `lets-go` session. A part may run a step, which runs in a
 session of its own. A part is not a step, a journey stage or a discovery
