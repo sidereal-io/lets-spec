@@ -13,8 +13,10 @@ file names the prompt `lets` saved,
 `.workspace/lets-delegate/<session>.prompt.md`. That file holds the
 prompt, with any answers added.
 
-1. Run that prompt in a subagent that starts with no context from this
-   session. It follows the saved prompt, works only in this repository
+1. Print the assignment line again, as
+   [Run a step](../SKILL.md#run-a-step) says, with
+   `a subagent of this session` as `<models>`. Then run that prompt in
+   a subagent that starts with no context from this session. It follows the saved prompt, works only in this repository
    on the branch `<name>`, or on `<start-branch>` for shape, and makes
    only the changes that the step calls for. In an epic run's walk, this
    repository is the story's worktree, `<path>`, as

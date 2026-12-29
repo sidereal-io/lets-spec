@@ -624,7 +624,9 @@ answers, report and meta files, stay in this checkout.
      model, and does not ask again. Write it to no file and change no
      config.
 4. **Start the child,** with one `--model` per ranked option, best
-   first:
+   first. Before it, print the assignment line, as
+   [Run a step](../SKILL.md#run-a-step) says, with `story #<i>` as
+   `<assignment>`, `<name>-story` as `<session>` and `story` as `<for>`:
 
    ```bash
    lets delegate step start --for story --name <name>-story \
@@ -648,11 +650,12 @@ answers, report and meta files, stay in this checkout.
    ```
 
    A story run may take up to 600 minutes. The epic run prints none of
-   the child's `Skipped`, `Done` or `Failed` lines: they stay in the
-   child session, which is kept when it does not finish. The user sees
-   only the epic run's own lines: the `Picked` or `Resumed` lines, the
-   `Stacks on` lines, the `Questions` lines, the questions it relays and
-   their answers, and the stories' lines.
+   the child's `Skipped`, `Done`, `Failed` or `Assigning` lines: they
+   stay in the child session, which is kept when it does not finish. The
+   user sees only the epic run's own lines: the `Picked` or `Resumed`
+   lines, the `Stacks on` lines, the `Questions` lines, the questions it
+   relays and their answers, the `Assigning` line of each story run it
+   starts, and the stories' lines.
 5. **Go back to [Run the epic](#run-the-epic),** which picks the next
    story at once, without waiting for the child.
    [Wait for the wave](#wait-for-the-wave) acts on the child once it
@@ -701,8 +704,9 @@ wait.
 3. Start the child again. First get the models again, as action 3 of
    [Start the story run](#start-the-story-run) says, giving the
    `lets-choose-model` skill the model the user allowed for this story's
-   run, if any, so the user is not asked again. Then
-   start it with the same prompt file and
+   run, if any, so the user is not asked again. Print the assignment
+   line, as [Run a step](../SKILL.md#run-a-step) says, with `story #<i>`
+   as `<assignment>`. Then start it with the same prompt file and
    `--answers-file .workspace/lets-go/<name>-story-answers.yaml` added:
 
    ```bash

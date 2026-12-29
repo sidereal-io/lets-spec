@@ -164,6 +164,8 @@ reads as it always has.
 | `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
 | `<first>` | The first model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<second>` | The second model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
+| `<assignment>` | The work that one assignment line names: a step or build round in plain words, as its `Done` line names it, `dispute round`, or `story #<i>` | [Run a step](#run-a-step), [Run a dispute round](#run-a-dispute-round), or [Start the story run](references/epic-run.md#start-the-story-run) and [Relay a story run's questions](references/epic-run.md#relay-a-story-runs-questions) |
+| `<models>` | The models that one assignment line names: the session's models, best first, joined with `, `, or `a subagent of this session` | [Run a step](#run-a-step), from the `lets-choose-model` skill's result, or [Run a step in a subagent](references/subagent.md#run-a-step-in-a-subagent) |
 | `<kebab-name>` | The part of an issue title before ` — `, in `lets-shape`'s template | The issue's title |
 | `<one-line outcome>` | The part of an issue title after ` — `, in `lets-shape`'s template | The issue's title |
 
@@ -1431,7 +1433,21 @@ says.
      the user nothing. Write the answer to no file and change no config.
      At any later step where the skill returns `none-allowed`, ask
      again.
-3. Run the step with one `--model` per ranked option, best first. An
+3. Print the assignment line, then run the step. The line says who has
+   the work:
+
+   ```text
+   Assigning <assignment> to <session>: role <for>; models <models>.
+   ```
+
+   `<assignment>` is the step or build round as its `Done` line names
+   it, such as `review plan`, and `<models>` is the models the command
+   passes as `--model`, best first, joined with `, `. Print it before
+   each round: a later round is a new delegate. Print no line for a
+   session that this session does not start, such as a step's reviewer,
+   or when no session starts.
+
+   Run the step with one `--model` per ranked option, best first. An
    earlier run may have left answers for this step. When
    `.workspace/lets-go/<session>-answers.yaml` exists before the
    step's first round, and holds at least one pair, add
@@ -1709,7 +1725,8 @@ and report never overwrite the build step's or the test step's.
 
 4. Run the session as [Run a step](#run-a-step) runs the test step,
    from its action 2: the models from the `lets-choose-model` skill for
-   `--for test`, the same actions on its result, and the same exit-code
+   `--for test`, the same actions on its result, the assignment line
+   with `dispute round` as `<assignment>`, and the same exit-code
    rules, with exit 3 going to the
    [subagent step](references/subagent.md#run-a-step-in-a-subagent).
    Give no `--answers-file`, even when a file of that name exists:
