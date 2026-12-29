@@ -347,9 +347,9 @@ says.
 1. Make the blocker read: the issue, its open blockers, and its
    `change-branch`, which says whether the change's branch exists. The
    `lets go request` that gave `<i>` in
-   [Read the request](#read-the-request) has made it. For any other
-   `<i>`, run it now: after a shape step, for the issue or the parent it
-   shaped; for an issue the user confirms in
+   [Read the request](#read-the-request) has made it, until a shape step
+   runs. Run it again: after a shape step, for the issue or the parent it
+   shaped, even when that is the same `<i>`; for an issue the user confirms in
    [Start from an idea](#start-from-an-idea) as the same work; and for
    each story an epic run picks. Leave out `--start <start>` when
    `<start>` is `null`. On an error, act as
