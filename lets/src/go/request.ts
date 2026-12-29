@@ -4,13 +4,20 @@
 // run cannot continue. Its one write is the fetch of origin/<default> that
 // the checkout decision makes. No process access here; everything comes
 // through deps.
-import { guarded } from '../delegate/guarded.ts';
-import type { Deps } from '../io.ts';
-import { UsageError } from '../resolvers/kit/errors.ts';
-import type { ItemView, ReadyIssue } from '../backlog/policy.ts';
+import type { Adapter, Ref } from '../backlog/adapter.ts';
+import { BacklogError } from '../backlog/adapter.ts';
+import type { OpenBacklog } from '../backlog/commands.ts';
+import { openBacklog } from '../backlog/commands.ts';
+import { realMoment } from '../backlog/plugin.ts';
+import type { ItemView, KeyLabel, ReadyIssue } from '../backlog/policy.ts';
+import { itemView, ready } from '../backlog/policy.ts';
 import type { Providers } from '../backlog/providers.ts';
 import { PROVIDERS } from '../backlog/providers.ts';
-import { oneLine } from './read.ts';
+import { guarded } from '../delegate/guarded.ts';
+import type { Deps, Io } from '../io.ts';
+import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { type Exec, exec, failed, oneLine, type Run, runner } from './read.ts';
+import { dirtyPaths, KEBAB } from './records.ts';
 
 // What the rest of the request is: an issue key, an idea in words, or
 // nothing.
@@ -95,8 +102,178 @@ export function run(
 ): Promise<number> {
   return guarded(deps, async () => {
     const { text, start, exclude } = checked(options);
-    throw new Error('not implemented');
+    const root = (await runner(deps.io, deps.cwd)('git', ['rev-parse', '--show-toplevel'])).trim();
+    const read = runner(deps.io, root);
+    const branch = (await read('git', ['branch', '--show-current'])).trim() || null;
+    const defaultBranch = (await read('gh', ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'])).trim();
+    if (defaultBranch === '') throw new SpawnError('gh repo view printed no default branch');
+    const facts: Facts = { io: deps.io, root, read, branch, defaultBranch, text, start, exclude };
+    // Several words need the backlog provider only for the title search
+    // of the checkout decision.
+    const searches = branch !== null && branch !== defaultBranch && start === undefined;
+    if (/\s/.test(text) && !searches) return print(deps, await lookup(facts, null));
+    const outcome = await openBacklog(deps, async (backlog) => {
+      // A failed git or gh read must still exit 4, not print as a backlog
+      // error, so it passes through openBacklog as a value.
+      try {
+        return { line: await lookup(facts, backlog) };
+      } catch (error) {
+        if (error instanceof SpawnError) return { failed: error };
+        throw error;
+      }
+    }, { providers });
+    if (!outcome.ok) {
+      deps.stdout(`${JSON.stringify(outcome.error)}\n`);
+      return 1;
+    }
+    if ('failed' in outcome.value) throw outcome.value.failed;
+    return print(deps, outcome.value.line);
   }, 'lets go: ');
+}
+
+function print(deps: Pick<Deps, 'stdout'>, line: RequestLine): number {
+  deps.stdout(`${JSON.stringify(line)}\n`);
+  return EXIT.ok;
+}
+
+// What lookup reads from: the repository, its current and default branches,
+// and the checked options.
+type Facts = {
+  io: Pick<Io, 'execFile'>;
+  root: string;
+  read: Run;
+  branch: string | null;
+  defaultBranch: string;
+  text: string;
+  start?: string;
+  exclude: string[];
+};
+
+// The line, from every read after the arguments and the two branches.
+// backlog is null only for several words that need no title search.
+async function lookup(facts: Facts, backlog: OpenBacklog | null): Promise<RequestLine> {
+  const { read, branch, defaultBranch, text } = facts;
+  const parsed = text === '' || /\s/.test(text) ? null : backlog!.selection.provider.parseKey(text);
+  const request: RequestKind = text === '' ? 'next' : parsed === null ? 'idea' : 'issue';
+  const adapter = () => backlog!.adapter();
+  const { atDefault, start, matches } = await checkout(facts, adapter);
+  const line: RequestLine = {
+    default: defaultBranch, branch, 'at-default': atDefault, start, request,
+    issue: null, name: null, blockers: null, 'change-branch': null, 'pull-request': null, candidates: null, stop: null,
+  };
+  const stop = (reason: StopReason, message: string) => ({ ...line, stop: { reason, message } });
+
+  let key: KeyLabel;
+  if (!atDefault) {
+    const shown = branch ?? 'HEAD';
+    const prefix = `"${shown} — "`;
+    if (request === 'idea') return stop('idea-needs-default-branch', 'An idea needs the default branch. Run lets-go with the idea in a checkout at the default branch.');
+    if (request === 'next' && matches.length === 0) return stop('no-change-issue', `No open issue's title starts with ${prefix}. lets-go runs in a checkout at the default branch or on a change's branch, and needs the issue number on a change's branch.`);
+    if (request === 'next' && matches.length > 1) return stop('several-change-issues', `Several open issues' titles start with ${prefix}: ${matches.map((m) => m.label).join(', ')}. lets-go needs the issue number.`);
+    if (request === 'issue' && !matches.some((m) => m.key === parsed!.key)) return stop('issue-branch-mismatch', `${parsed!.label} and the branch ${shown} do not match: the issue's title does not start with ${prefix}.`);
+    key = parsed ?? matches[0];
+  } else if (request === 'idea') {
+    return line;
+  } else if (request === 'next') {
+    const keys = facts.exclude.flatMap((typed) => backlog!.selection.provider.parseKey(typed)?.key ?? []);
+    return { ...line, candidates: ready(await (await adapter()).listCandidates({ blocked: false, started: false }), { exclude: keys }) };
+  } else {
+    key = parsed!;
+  }
+
+  const issue = itemView(await (await adapter()).readItem(key.key));
+  const name = atDefault ? changeName(issue.title) : branch;
+  const blockers = issue.blockedBy.filter((b) => b.state === 'OPEN');
+  const found: RequestLine = { ...line, issue, name, blockers };
+  let changeBranch: ChangeBranch | null = null;
+  let pr: PullRequest | null = null;
+  if (issue.kind !== 'Epic' && name !== null) {
+    changeBranch = {
+      here: (await read('git', ['branch', '--list', name])).trim() !== '',
+      origin: (await read('git', ['ls-remote', '--heads', 'origin', `refs/heads/${name}`])).trim() !== '',
+    };
+    pr = await pullRequest(exec(facts.io, facts.root), name);
+  }
+  const reached: RequestLine = { ...found, 'change-branch': changeBranch, 'pull-request': pr && { number: pr.number, url: pr.url, state: pr.state } };
+  const halt = (reason: StopReason, message: string) => ({ ...reached, stop: { reason, message } });
+  if (pr !== null && pr.state === 'MERGED') return halt('merged', `The change ${name} is merged, in ${pr.url}. The run is finished.`);
+  if (pr !== null && pr.state === 'CLOSED') {
+    return await reshaped(await adapter(), issue.key, pr.closedAt!)
+      ? halt('reshaped', `${issue.label} was shaped again after its pull request ${pr.url} closed. Give the issue a new change name with the lets-shape skill: change the part of its title before " — ". Then run lets-go again.`)
+      : halt('rejected', `The change ${name} was rejected: its pull request ${pr.url} is closed. There is nothing to resume.`);
+  }
+  if (blockers.length > 0 && (changeBranch === null || (!changeBranch.here && !changeBranch.origin))) {
+    return halt('blocked', `Open issues block ${issue.label}: ${blockers.map((b) => b.label).join(', ')}. Stack its branch on a blocker's branch by hand.`);
+  }
+  return reached;
+}
+
+// Whether the checkout is at the default branch, and the open issues whose
+// title starts with "<branch> — " when the title search ran. The first rule
+// that matches wins: the default branch itself, then --start, then the three
+// checks, up to the first that fails.
+async function checkout(facts: Facts, adapter: () => Promise<Adapter>): Promise<{ atDefault: boolean; start: string | null; matches: Ref[] }> {
+  const { read, branch, defaultBranch } = facts;
+  if (branch === defaultBranch) return { atDefault: true, start: null, matches: [] };
+  if (facts.start !== undefined) return { atDefault: true, start: facts.start, matches: [] };
+  // A detached HEAD has no name for a title to start with.
+  const matches = branch === null ? [] : (await (await adapter()).searchTitles(branch)).filter((ref) => ref.title.startsWith(`${branch} — `));
+  if (matches.length > 0) return { atDefault: false, start: null, matches };
+  if ((await dirtyPaths(read)).length > 0) return { atDefault: false, start: null, matches };
+  await read('git', ['fetch', '--quiet', 'origin', defaultBranch]);
+  const head = (await read('git', ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
+  const origin = (await read('git', ['rev-parse', '--verify', `refs/remotes/origin/${defaultBranch}^{commit}`])).trim();
+  return head === origin ? { atDefault: true, start: head, matches } : { atDefault: false, start: null, matches };
+}
+
+// The part of the title before " — ", when it is lower-case kebab-case.
+function changeName(title: string): string | null {
+  const at = title.indexOf(' — ');
+  if (at < 0) return null;
+  const name = title.slice(0, at);
+  return KEBAB.test(name) ? name : null;
+}
+
+type PullRequest = PullRequestView & { closedAt: string | null };
+
+const NO_PR = /no pull requests found/i;
+
+// The change's pull request, by the change's name, or null when gh finds
+// none. A MERGED or CLOSED pull request has a closedAt that is a timestamp.
+async function pullRequest(run: Exec, name: string): Promise<PullRequest | null> {
+  const result = await run('gh', ['pr', 'view', name, '--json', 'number,url,state,closedAt']);
+  if (result.code !== 0) {
+    if (!result.timedOut && NO_PR.test(result.stderr)) return null;
+    throw failed('gh pr view', result);
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(result.stdout);
+  } catch {
+    value = null;
+  }
+  const { number, url, state, closedAt } = (value !== null && typeof value === 'object' ? value : {}) as Partial<Record<keyof PullRequest, unknown>>;
+  const closed = state === 'MERGED' || state === 'CLOSED';
+  if (!Number.isInteger(number) || typeof url !== 'string' || typeof state !== 'string' || (closed && !(typeof closedAt === 'string' && realMoment(closedAt)))) {
+    throw new SpawnError(`gh pr view printed something other than JSON with a whole-number number, a string url, a string state and, for MERGED or CLOSED, a timestamp closedAt: ${oneLine(result.stdout).slice(0, 200)}`);
+  }
+  return { number: number as number, url, state, closedAt: typeof closedAt === 'string' ? closedAt : null };
+}
+
+// Whether the issue's body was last edited, or else created, after the pull
+// request closed, compared as points in time. A backlog provider that keeps
+// no thread cannot tell, so the change counts as rejected.
+async function reshaped(adapter: Adapter, key: string, closedAt: string): Promise<boolean> {
+  if (adapter.readThread === undefined) return false;
+  let edited: string;
+  try {
+    const thread = await adapter.readThread(key);
+    edited = thread.lastEditedAt ?? thread.createdAt;
+  } catch (error) {
+    if (error instanceof BacklogError && error.code === 'unsupported') return false;
+    throw error;
+  }
+  return Date.parse(edited) > Date.parse(closedAt);
 }
 
 // A full commit hash, as --start takes it.
