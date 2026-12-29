@@ -69,7 +69,9 @@ test('the only rows whose placeholder one section uses are among the six the spe
 
 test('no row under ## Placeholders links a heading that is gone', () => {
   const { placeholders } = uses();
-  for (const gone of ['#walk-the-step-table', '#the-step-table', '#the-changes-name']) {
+  for (const gone of ['#walk-the-step-table', '#the-step-table', '#the-changes-name', '#claim', '#the-storys-worktree']) {
     assert.ok(!placeholders.body.includes(gone), `## Placeholders still links ${gone}`);
   }
+  const claimRow = placeholders.body.split('\n').find((line) => line.startsWith('| `<claim>` |')) ?? '';
+  assert.ok(claimRow.includes('lets go enter'), `<claim> row names lets go enter: ${claimRow}`);
 });
