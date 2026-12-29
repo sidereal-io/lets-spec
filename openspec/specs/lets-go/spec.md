@@ -7,39 +7,39 @@ Says what the `lets-go` skill does for a shaped Chore, Bug or Story, or for an i
 ## Requirements
 
 ### Requirement: Start finds, confirms, routes and claims the issue
-`lets-go` SHALL hold *Find the source of demand*, *Confirm the packet*, *Route*, *Glossary preflight*, *Claim* and *Import the glossary checkpoint* as sections of its own. They SHALL sit under no `## Start` heading: the parts that *lets-go opens with an overview of its parts* lists call them. It SHALL name no section of `lets-build`. It SHALL run *Find the source of demand*, *Confirm the packet* and *Route* in its own session on every run. It SHALL run *Claim* only when no branch with the change's name exists, locally or on `origin`. *Check the issue* SHALL be the only part that looks for the branch, through the `change-branch` key of `lets go request`: *Claim* SHALL not look again, and SHALL have no `branch-exists` result. When a local branch with the change's name appears after *Check the issue* looked, creating it fails, and *Claim* SHALL release the claim and return `branch-failed`. A branch that appears only on `origin` does not make it fail: the plan step's first push is rejected, and that step fails. *Claim* claims the issue with `lets backlog claim <i>`, and releases it with `lets backlog release <i>`. It runs no `gh` command on the backlog. When the change's branch exists and `lets-go` is on the default branch, it SHALL run `git switch <name>`, and go on as on a change's branch. In an epic run it SHALL instead check the branch out in the story's own worktree, and stay on the default branch, as *An epic run gives each story run a worktree of its own* says. On a change's branch that `origin` has, it SHALL run `git fetch origin <name>` before it reads any record. A local branch behind `origin/<name>` SHALL be fast-forwarded with `git merge --ff-only origin/<name>`. A local branch that has diverged from `origin/<name>` is a disagreement. `lets-go` SHALL read the issue's blockers, and decide on an open one, before it runs *Find the source of demand* for that issue. The skill SHALL state this rule before that call, so that an agent that follows it in reading order decides on an open blocker before it reaches the section. The blocker read SHALL be `lets go request`, whose `issue`, `name` and `blockers` keys it uses, so the change's name is known as *Claim* names it, before *Confirm the packet* reads the title. *Confirm the packet* SHALL use that `issue` for the run's issue, and run no `lets backlog item <i>` for it. `lets-go` SHALL look for the change's branch as *lets-go looks for the change's branch before the packet check* says. When a blocker is open and the branch exists, locally or on `origin`, it SHALL name the open blockers and go on: the user has stacked the branch by hand. *Find the source of demand* SHALL still run *Check the prerequisite* for the issue. When it returns `unresolved`, `lets-go` SHALL report the unresolved owner or checkpoint, and stop, even on a stacked branch. When a blocker is open and no such branch exists, `lets go request` stops with `blocked`, and `lets-go` SHALL show the stop's `message`, and stop. In an epic run, for the story the epic run picked, *An epic run stacks a story on its met blocker* decides instead of that stop. The first case of *Find the source of demand*, for an issue the run already has, SHALL make no blocker decision of its own, because the blocker read has decided. That case SHALL cover an issue the user named, and an issue the run picked or shaped. Its heading SHALL not say the user named it: whether the user named it matters only to the shape step. Each procedure returns a result, and the part that ran it decides what comes next, as *Each lets-go procedure returns a result* says. *Check the issue* holds the blocker read. For an idea, `lets-go` SHALL run that section's second case, described work with no issue: the search for an existing issue. It SHALL show the user the matches and ask, in either mode, whether one is the same work. A yes SHALL make that issue `<i>`. On a no, or when the case returns `no-match`, `lets-go` SHALL run the shape step for the idea. With no number and no idea, `lets-go` SHALL run that section's third case, `next`, as *lets-go takes one issue number or an idea* says. After a shape report that names a parent and stories, `lets-go` SHALL go on as an epic run on that parent, as *A shape step that files a parent goes on as an epic run* says. It SHALL not run that third case again for the report's stories. When *Claim* returns `taken`, `lets-go` SHALL go on as *A lost claim drops the issue, and three lost claims stop the run* says. When *Confirm the packet* returns `needs-shape`, `lets-go` SHALL go on as *Only an idea or a named issue goes to the shape step* says. When it returns `epic`, `lets-go` SHALL shape the epic when it is empty, as *An epic run shapes an empty epic first* says; stop when it is finished, as *A finished epic stops the run* says; shape it when its discovery stopped partway, as *An epic run finishes a stopped discovery before it builds* says; and otherwise start an epic run, as *An epic run starts on an epic with open stories* says. Beside the commands those sections hold, the parts before *Give out the work* SHALL run only:
+`lets-go` SHALL hold *Find the source of demand*, *Confirm the packet*, *Route*, *Glossary preflight* and *Import the glossary checkpoint* as sections of its own, and SHALL hold no *Claim* section and no *The story's worktree* section. They SHALL sit under no `## Start` heading: the parts that *lets-go opens with an overview of its parts* lists call them. It SHALL name no section of `lets-build`. It SHALL run *Find the source of demand*, *Confirm the packet* and *Route* in its own session on every run. *Enter the branch* SHALL claim the issue and enter the change's branch with one `lets go enter <i>`, as the `go-enter` capability says, and act on its output as *Enter the branch acts on the result of lets go enter* says. The command looks for the branch again, here and on `origin`, just before it acts. It claims the issue and creates the branch only when neither has the branch, and otherwise claims nothing and enters the branch that exists, so a local branch that appears after *Check the issue* looked is entered, not claimed. A branch that appears only on `origin` after the command looked does not make it fail: the plan step's first push is rejected, and that step fails. `lets-go` SHALL run no `lets backlog claim <i>`, no `git switch` and no `git merge --ff-only` of its own, and no `gh` command on the backlog. On a change's branch, and whenever the change's branch exists, the command brings the branch up to date from `origin` before `lets-go` reads any record, and a local branch that has diverged from `origin/<name>` is a disagreement. In an epic run the command enters the branch in the story's own worktree, and the epic run's checkout stays where it is, as *An epic run gives each story run a worktree of its own* says. `lets-go` SHALL read the issue's blockers, and decide on an open one, before it runs *Find the source of demand* for that issue. The skill SHALL state this rule before that call, so that an agent that follows it in reading order decides on an open blocker before it reaches the section. The blocker read SHALL be `lets go request`, whose `issue`, `name` and `blockers` keys it uses, so the change's name is known as `lets go enter` names the branch, before *Confirm the packet* reads the title. *Confirm the packet* SHALL use that `issue` for the run's issue, and run no `lets backlog item <i>` for it. `lets-go` SHALL look for the change's branch as *lets-go looks for the change's branch before the packet check* says. When a blocker is open and the branch exists, locally or on `origin`, it SHALL name the open blockers and go on: the user has stacked the branch by hand. *Find the source of demand* SHALL still run *Check the prerequisite* for the issue. When it returns `unresolved`, `lets-go` SHALL report the unresolved owner or checkpoint, and stop, even on a stacked branch. When a blocker is open and no such branch exists, `lets go request` stops with `blocked`, and `lets-go` SHALL show the stop's `message`, and stop. In an epic run, for the story the epic run picked, *An epic run stacks a story on its met blocker* decides instead of that stop. The first case of *Find the source of demand*, for an issue the run already has, SHALL make no blocker decision of its own, because the blocker read has decided. That case SHALL cover an issue the user named, and an issue the run picked or shaped. Its heading SHALL not say the user named it: whether the user named it matters only to the shape step. Each procedure returns a result, and the part that ran it decides what comes next, as *Each lets-go procedure returns a result* says. *Check the issue* holds the blocker read. For an idea, `lets-go` SHALL run that section's second case, described work with no issue: the search for an existing issue. It SHALL show the user the matches and ask, in either mode, whether one is the same work. A yes SHALL make that issue `<i>`. On a no, or when the case returns `no-match`, `lets-go` SHALL run the shape step for the idea. With no number and no idea, `lets-go` SHALL run that section's third case, `next`, as *lets-go takes one issue number or an idea* says. After a shape report that names a parent and stories, `lets-go` SHALL go on as an epic run on that parent, as *A shape step that files a parent goes on as an epic run* says. It SHALL not run that third case again for the report's stories. When `lets go enter` stops with `taken`, `lets-go` SHALL go on as *A lost claim drops the issue, and three lost claims stop the run* says. When *Confirm the packet* returns `needs-shape`, `lets-go` SHALL go on as *Only an idea or a named issue goes to the shape step* says. When it returns `epic`, `lets-go` SHALL shape the epic when it is empty, as *An epic run shapes an empty epic first* says; stop when it is finished, as *A finished epic stops the run* says; shape it when its discovery stopped partway, as *An epic run finishes a stopped discovery before it builds* says; and otherwise start an epic run, as *An epic run starts on an epic with open stories* says. Beside the commands those sections hold, the parts before *Give out the work* SHALL run only:
 
 - `lets go questions`, run once when it reads the request, as *lets-go picks the question mode and says why* says;
 - `lets go request`, run after it, as *lets-go takes one issue number or an idea* says, and again for each issue that `next` picks, after a lost claim, for each story that an epic run picks, for an issue the user confirms as the same work as an idea, and after a shape step for the issue or parent it shaped. Each of these later calls SHALL carry `--start <start>` when `<start>` is not `null`. It finds the default branch and the current one, decides whether the checkout is at the default branch, and makes the blocker read above, the branch lookup and the ready listing of `next`;
 - `git branch --show-current`, in a story run's child only, which runs no `lets go request`;
 - the issue search of *lets-go takes one issue number or an idea*, for an idea;
 - `lets go shape-name`, run for each input whose shape step's name the run needs, as *The shape step shapes an idea or an unshaped issue* and *A stopped discovery resumes from its parent issue* say;
-- the fetch, switch and fast-forward above;
+- `lets go enter`, run in *Enter the branch* for the run's issue, for each issue that `next` picks again after a lost claim, and for each story that an epic run takes;
 - `lets go records <name>`, run before the walk, after each `done` report, and after each `needs-input` report from any step but shape, as *lets-go gives out the work that is due* and *A needs-input report is checked against the records* say. It makes the loop's reads of Git, GitHub and the change state, the reads of `lets-review-plan`'s *Check an earlier review* among them;
 - the parent query of *A stopped discovery resumes from its parent issue*, and its read of the answers files, run for an idea; for an issue `#<i>` when the discovery maps have uncommitted edits before the shape step, as *lets-go commits the discovery map on the story's branch* says; for an epic with open sub-issues, as *An epic run finishes a stopped discovery before it builds* says; and for a `complete` issue whose `Input:` line names the issue itself, as *An epic run shapes an empty epic first* says;
-- in an epic run only, the reads of *An epic run picks each story as next picks it*, the worktree commands and `lets sync` of *An epic run gives each story run a worktree of its own* and *An epic run reuses a story's clean worktree*, and the fetches and ancestry checks of *An epic run stacks a story on its met blocker*;
-- the `git status --porcelain -uall -- openspec/discovery.md openspec/discovery` before the shape step and after *Claim*, and the commit of the discovery maps it lists, that *lets-go commits the discovery map on the story's branch* says. In an epic run, these include the copy into the story's worktree and the restore of the epic run's checkout that *An epic run commits the discovery map on the first story it claims* says.
+- in an epic run only, the reads of *An epic run picks each story as next picks it*, and the fetches and ancestry checks of *An epic run stacks a story on its met blocker*;
+- the `git status --porcelain -uall -- openspec/discovery.md openspec/discovery` before the shape step and after `lets go enter`, and the commit of the discovery maps it lists, that *lets-go commits the discovery map on the story's branch* says. In an epic run, these include the copy into the story's worktree and the restore of the epic run's checkout that *An epic run commits the discovery map on the first story it claims* says.
 
 No part SHALL be a step: the parts before the walk SHALL run no `lets delegate step` command of their own, beside *Run the shape step*, and SHALL produce no step report. The shape step that *Run the shape step* runs is a step, and has a report.
 
 #### Scenario: The skill names the sections
 - **WHEN** a reader reads `skills/lets-go/SKILL.md`
-- **THEN** the reader finds *Find the source of demand*, *Confirm the packet*, *Route*, *Glossary preflight*, *Claim* and *Import the glossary checkpoint* as headings of `lets-go`. The reader also finds `lets go request` and `lets backlog claim <i>`, no `gh repo view`, no `git ls-remote --heads origin refs/heads/<name>`, no `gh issue view <i> --json createdAt`, no `gh project` and no `gh api graphql`, and no section named as `lets-build`'s
+- **THEN** the reader finds *Find the source of demand*, *Confirm the packet*, *Route*, *Glossary preflight* and *Import the glossary checkpoint* as headings of `lets-go`, and no *Claim* heading. The reader also finds `lets go request` and `lets go enter`, no `lets backlog claim <i>`, no `gh repo view`, no `git ls-remote --heads origin refs/heads/<name>`, no `gh issue view <i> --json createdAt`, no `gh project` and no `gh api graphql`, and no section named as `lets-build`'s
 
 #### Scenario: A lost race on next
-- **WHEN** `lets-go` ran alone, `next` picked #149, and *Claim* finds that #149 has an assignee
+- **WHEN** `lets-go` ran alone, `next` picked #149, and `lets go enter` stops with `taken` because #149 has an assignee
 - **THEN** `lets-go` leaves #149 out, runs `lets go request --exclude 149`, prints a new `Picked` line, and runs the blocker read, *Confirm the packet* and *Route* for the new issue
 
 #### Scenario: The branch exists
 - **WHEN** `lets-go` runs for #149 on the default branch, and `origin` has a branch `lets-go-chore`
-- **THEN** `lets-go` does not run *Claim*, switches to `lets-go-chore`, fetches it, and gives out the work that is due there
+- **THEN** `lets go enter` claims nothing, fetches `lets-go-chore` and switches to it, and `lets-go` gives out the work that is due there
 
 #### Scenario: A stale local branch
 - **WHEN** the local branch `lets-go-chore` is two commits behind `origin/lets-go-chore`, and has no commit of its own
-- **THEN** `lets-go` fast-forwards it before it reads the change state
+- **THEN** `lets go enter` fast-forwards it before `lets-go` reads the change state
 
 #### Scenario: Claim fails
-- **WHEN** the user named the issue, and *Claim* returns `taken` because someone else has it
+- **WHEN** the user named the issue, and `lets go enter` stops with `taken` because someone else has it
 - **THEN** `lets-go` says who has it and stops, and runs no step
 
 #### Scenario: A blocked story on its own branch
@@ -75,12 +75,12 @@ No part SHALL be a step: the parts before the walk SHALL run no `lets delegate s
 - **THEN** `lets-go` goes on from the blocker read in *Check the issue* with the epic as `<i>`, and does not run its own `next` case for the three stories
 
 #### Scenario: A branch made after the check
-- **WHEN** *Check the issue* found no branch `lets-go-chore` for #149, and someone creates a local branch `lets-go-chore` before *Claim* creates it
-- **THEN** *Claim* fails to create the branch, removes its assignment, sets #149's Status back to Todo and returns `branch-failed`, and `lets-go` shows the error and stops
+- **WHEN** *Check the issue* found no branch `lets-go-chore` for #149, and someone creates a local branch `lets-go-chore` before `lets go enter` looks
+- **THEN** `lets go enter` claims nothing and switches to `lets-go-chore`, and `lets-go` runs no *Import the glossary checkpoint*
 
 #### Scenario: An epic run checks a started story out in a worktree
 - **WHEN** an epic run on #278 picks #280, whose branch `epic-run-stacks` is on `origin` and is not checked out anywhere
-- **THEN** `lets-go` does not run *Claim* or `git switch`, runs `git fetch origin epic-run-stacks`, then `git worktree add .workspace/lets-go/worktrees/epic-run-stacks epic-run-stacks`, and the epic run's checkout stays on the default branch
+- **THEN** `lets-go` runs `lets go enter 280 --name epic-run-stacks --schema lets-standard --worktree`, which claims nothing, fetches `epic-run-stacks` and adds the worktree `.workspace/lets-go/worktrees/epic-run-stacks`, and the epic run's checkout stays on the default branch
 
 ### Requirement: A complete packet means shape is skipped, and the skip line says when
 When *Confirm the packet* returns `complete`, and no shape step ran in this run, `lets-go` SHALL print `Skipped shape: #<i>'s packet is complete, last edited <date>.`, once for that issue. `<date>` SHALL be the day of the issue's `lastEditedAt`, which `lets backlog thread <i>` returns in *Confirm the packet*, as `YYYY-MM-DD`. When `lastEditedAt` is null, `<date>` SHALL be the day of the issue's `createdAt`, from the same result: `lets-go` SHALL run no other command for it. When `lets backlog thread <i>` returned `error: unsupported`, the backlog gives neither date, and `lets-go` SHALL print `Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.` instead, once for that issue. When *Confirm the packet* returns `complete` after a shape step reported `done` in this run, `lets-go` SHALL print `Done shape: <date>. <evidence>` instead, with the report's `date` and its `evidence` joined with `; `. It SHALL print the `Done shape` line once per run: after a lost claim, *Check the issue* SHALL not print it again for the issue picked next, and in an epic run that a shape step started, it SHALL not print it again for any story. When *Confirm the packet* returns `needs-shape`, `lets-go` SHALL go on as *Only an idea or a named issue goes to the shape step* says, and print no skip line.
@@ -106,7 +106,7 @@ When *Confirm the packet* returns `complete`, and no shape step ran in this run,
 - **THEN** `lets-go` prints `Done shape: 2026-11-05T09:30:00Z.` followed by the report's evidence, and no `Skipped shape` line
 
 #### Scenario: Done shape after a lost claim
-- **WHEN** discovery filed the parent #190 with the stories #191 and #192, `lets-go` printed `Done shape:` before the waves for #190, *Claim* returned `taken` for #191, and the epic run then picked #192
+- **WHEN** discovery filed the parent #190 with the stories #191 and #192, `lets-go` printed `Done shape:` before the waves for #190, `lets go enter` stopped with `taken` for #191, and the epic run then picked #192
 - **THEN** `lets-go` prints no second `Done shape:` line, and no `Skipped shape:` line for #192
 
 ### Requirement: Review plan runs as a step, or is not in the route
@@ -393,9 +393,6 @@ The review build step SHALL run the `lets-review-build` skill. When the flow's s
 - `lets go records <name>`
 - `the step reported done, but lets go records <name> says it is not done`
 - `git status --porcelain`
-- `git fetch origin <name>`
-- `git merge --ff-only origin/<name>`
-- `git switch <name>`
 - `.workspace/lets-go/<session>-prompt.md`
 - `.workspace/lets-go/<session>-answers.yaml`
 - `--answers-file`
@@ -471,7 +468,7 @@ Both flows in `flows.json` SHALL ship `lets-go` and `lets-plan`. The routing tab
 ### Requirement: Records that disagree stop the run
 When the records disagree, `lets-go` SHALL print `Records disagree:` and what it found, say what to fix by hand, and stop before any step. It SHALL repair nothing. `lets-go` SHALL find a disagreement in one of two ways:
 
-- the local branch and `origin/<name>` have diverged, which `lets-go` finds when `git merge --ff-only origin/<name>` cannot fast-forward;
+- the local branch and `origin/<name>` have diverged, which `lets go enter` finds and stops on with `diverged`;
 - `lets go records <name>` prints an entry under its `disagreements` key, for one of the rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`, as *go-records* says.
 
 For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand that `references/records.md` gives for the entry's `row`. `references/records.md` SHALL give one fix for each of the six rows, under the row's name, and one for the diverged branch. `lets-go` SHALL not restate when a row matches. The fix for `brainstorm-without-pull-request` SHALL say to push the branch and open the draft pull request with the `reference` field of `lets backlog item <i>` on its own line in the description. For a stacked story it SHALL also say to open the pull request on the blocker's branch as its base, and to put the line `Stacked on #<blocker-pr>; merge that first.` on its own line after the reference, and that the base and that line come from the blocker's pull request. It SHALL name no `Closes #`.
@@ -482,7 +479,7 @@ For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand t
 
 #### Scenario: A diverged branch
 - **WHEN** the local branch `lets-go-chore` and `origin/lets-go-chore` each have a commit the other lacks
-- **THEN** `lets-go` prints `Records disagree:`, says the branch and `origin` have diverged, and runs no step
+- **THEN** `lets go enter` stops with `diverged`, and `lets-go` prints `Records disagree:`, says the branch and `origin` have diverged, and runs no step
 
 #### Scenario: Archived, but the pull request is a draft
 - **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"archive-not-ready","found":"isDraft: true"}`
@@ -533,7 +530,7 @@ For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand t
 - **THEN** its fix names `lets backlog item` and the `reference` field, holds `Stacked on #<blocker-pr>; merge that first.` and names the blocker's pull request, and it names no `Closes #`
 
 ### Requirement: A closed pull request ends the run
-`lets go request` SHALL stop the run before *Claim* on a merged or closed pull request for the change's name, as the `go-request` capability says, whether the change's branch still exists or not. `lets-go` SHALL show the stop's `message` and stop, claiming nothing and running no step: for `merged`, that the change is merged and the run is finished; for `rejected`, that the change was rejected and there is nothing to resume; for `reshaped`, that the story was shaped again after its pull request closed, and that it needs a new change name. Later in the run, when the `pull-request` key of `lets go records <name>` is `MERGED`, `lets-go` SHALL say the change is merged and the run is finished, and stop. When it is `CLOSED`, `lets-go` SHALL say the change was rejected and there is nothing to resume, and stop. Neither SHALL count as a disagreement, and neither SHALL run a step. `lets-go` SHALL check the `pull-request` key before the `disagreements` key, so a merged or closed change that also has a disagreement ends with this stop. The skill SHALL say when the `lets go records` stops run: when a pull request merges or closes while the run gives out the work, after `lets go request` has read it.
+`lets go request` SHALL stop the run before `lets go enter` on a merged or closed pull request for the change's name, as the `go-request` capability says, whether the change's branch still exists or not. `lets-go` SHALL show the stop's `message` and stop, claiming nothing and running no step: for `merged`, that the change is merged and the run is finished; for `rejected`, that the change was rejected and there is nothing to resume; for `reshaped`, that the story was shaped again after its pull request closed, and that it needs a new change name. Later in the run, when the `pull-request` key of `lets go records <name>` is `MERGED`, `lets-go` SHALL say the change is merged and the run is finished, and stop. When it is `CLOSED`, `lets-go` SHALL say the change was rejected and there is nothing to resume, and stop. Neither SHALL count as a disagreement, and neither SHALL run a step. `lets-go` SHALL check the `pull-request` key before the `disagreements` key, so a merged or closed change that also has a disagreement ends with this stop. The skill SHALL say when the `lets go records` stops run: when a pull request merges or closes while the run gives out the work, after `lets go request` has read it.
 #### Scenario: A merged pull request
 - **WHEN** `lets go records lets-go-chore` prints `"pull-request":"MERGED"`
 - **THEN** `lets-go` says the change is merged, and runs no step
@@ -552,7 +549,7 @@ For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand t
 
 #### Scenario: A rejected change is not claimed
 - **WHEN** the user runs `lets-go 149` on the default branch, the branch `lets-go-chore` was deleted, and its pull request #170 is closed without merging
-- **THEN** `lets go request` stops with `rejected`, `lets-go` says the change was rejected, runs no `lets backlog claim 149`, and creates no branch
+- **THEN** `lets go request` stops with `rejected`, `lets-go` says the change was rejected, runs no `lets go enter`, claims nothing and creates no branch
 
 #### Scenario: A story shaped again after its pull request closed
 - **WHEN** the user runs `lets-go 149` on the default branch, pull request #170 for `lets-go-chore` closed on 2026-12-10, and #149's body was last edited on 2026-12-12
@@ -824,10 +821,10 @@ For an idea, `lets-go` SHALL run this lookup before the title search of *Start f
 - **THEN** `lets-go` shows the error's message and stops, as *A backlog error stops the run* says, and runs no title search and no shape step
 
 ### Requirement: lets-go commits the discovery map on the story's branch
-Discovery edits the discovery maps in the working tree on the default branch: `openspec/discovery.md`, and in a repository with several products the files under `openspec/discovery/`. Before it runs the shape step, `lets-go` SHALL run `git status --porcelain -uall -- openspec/discovery.md openspec/discovery`, which names each changed file and works when the folder does not exist. When that lists a path, `lets-go` SHALL look for this input's discovery, for an idea or an issue `#<i>`, as *A stopped discovery resumes from its parent issue* says. For an idea, it SHALL use what *Start from an idea* found. When this input has a discovery, the edits are that discovery's confirmed phases, and `lets-go` SHALL go on and run the shape step, which resumes the discovery or finishes its Finalize. When it has none, `lets-go` SHALL say the maps have uncommitted edits, name each path, say to commit or discard them, and stop. When the check went on only because one or more parents with no status line were this input's discovery, and the shape step then shaped none of those parents: the one issue it reports, or the parent it reports, is not one of them, the edits may be another discovery's: `lets-go` SHALL print the `Done shape` line, name each path the status command lists, say to commit or discard them, and stop in *Run the shape step*, before *Check the issue*. It SHALL claim nothing and create no branch. The shape step SHALL end on the default branch with the tree clean, except the discovery maps when discovery ran. When the shape step ran in this run and *Claim* created the branch of the issue it shaped, outside an epic run, `lets-go` SHALL run that status command again, on the branch, before *lets-go gives out the work that is due* reads the tree. A shape step that files a parent and its stories starts an epic run, as *A shape step that files a parent goes on as an epic run* says. In an epic run, the story's branch is in its own worktree, and `lets-go` SHALL commit the maps as *An epic run commits the discovery map on the first story it claims* says instead. It SHALL commit each path it lists, new files included. The commit is `git add -- <paths>`, then `git commit -m "docs: the discovery map from #<parent>" -- <paths>`. It SHALL never pass `openspec/discovery` itself to `git add` or `git commit`, because both fail on a path that matches no file. `<parent>` is the parent's number, or the story's when the parent became the one story. It SHALL commit no other path. When no discovery map changed, or no shape step ran in this run, it SHALL make no commit. When the run stops after discovery and before *Claim*, `lets-go` SHALL say that the discovery maps it names hold the discovery's edits, uncommitted on the default branch. While *Find the input's discovery* still takes the parent as this input's discovery, it SHALL say to leave the maps as they are, because running `lets-go` again with the same input resumes the discovery and keeps its edits. Otherwise, it SHALL say to commit or discard them before the next run, because a run stops on a dirty tree.
+Discovery edits the discovery maps in the working tree on the default branch: `openspec/discovery.md`, and in a repository with several products the files under `openspec/discovery/`. Before it runs the shape step, `lets-go` SHALL run `git status --porcelain -uall -- openspec/discovery.md openspec/discovery`, which names each changed file and works when the folder does not exist. When that lists a path, `lets-go` SHALL look for this input's discovery, for an idea or an issue `#<i>`, as *A stopped discovery resumes from its parent issue* says. For an idea, it SHALL use what *Start from an idea* found. When this input has a discovery, the edits are that discovery's confirmed phases, and `lets-go` SHALL go on and run the shape step, which resumes the discovery or finishes its Finalize. When it has none, `lets-go` SHALL say the maps have uncommitted edits, name each path, say to commit or discard them, and stop. When the check went on only because one or more parents with no status line were this input's discovery, and the shape step then shaped none of those parents: the one issue it reports, or the parent it reports, is not one of them, the edits may be another discovery's: `lets-go` SHALL print the `Done shape` line, name each path the status command lists, say to commit or discard them, and stop in *Run the shape step*, before *Check the issue*. It SHALL claim nothing and create no branch. The shape step SHALL end on the default branch with the tree clean, except the discovery maps when discovery ran. When the shape step ran in this run and `lets go enter` created the branch of the issue it shaped, outside an epic run, `lets-go` SHALL run that status command again, on the branch, before *lets-go gives out the work that is due* reads the tree. A shape step that files a parent and its stories starts an epic run, as *A shape step that files a parent goes on as an epic run* says. In an epic run, the story's branch is in its own worktree, and `lets-go` SHALL commit the maps as *An epic run commits the discovery map on the first story it claims* says instead. It SHALL commit each path it lists, new files included. The commit is `git add -- <paths>`, then `git commit -m "docs: the discovery map from #<parent>" -- <paths>`. It SHALL never pass `openspec/discovery` itself to `git add` or `git commit`, because both fail on a path that matches no file. `<parent>` is the parent's number, or the story's when the parent became the one story. It SHALL commit no other path. When no discovery map changed, or no shape step ran in this run, it SHALL make no commit. When the run stops after discovery and before `lets go enter`, `lets-go` SHALL say that the discovery maps it names hold the discovery's edits, uncommitted on the default branch. While *Find the input's discovery* still takes the parent as this input's discovery, it SHALL say to leave the maps as they are, because running `lets-go` again with the same input resumes the discovery and keeps its edits. Otherwise, it SHALL say to commit or discard them before the next run, because a run stops on a dirty tree.
 
 #### Scenario: The map is committed
-- **WHEN** discovery changed `openspec/discovery.md`, the parent #190 became the one story `plugin-contract — ...`, and *Claim* created the branch `plugin-contract`
+- **WHEN** discovery changed `openspec/discovery.md`, the parent #190 became the one story `plugin-contract — ...`, and `lets go enter` created the branch `plugin-contract`
 - **THEN** `lets-go` commits `openspec/discovery.md` alone on `plugin-contract` as `docs: the discovery map from #190`, and `git status --porcelain` then lists no path outside `.workspace/`
 
 #### Scenario: A new map
@@ -844,7 +841,7 @@ Discovery edits the discovery maps in the working tree on the default branch: `o
 
 #### Scenario: A dirty map from the discovery it resumes
 - **WHEN** a run for `rewrite the backlog around a plugin model` stopped after Personas was confirmed, `git status --porcelain` lists ` M openspec/discovery.md`, and the open parent `Epic: plugin backlog` says `Discovery status: in-progress` with `Input: rewrite the backlog around a plugin model`
-- **THEN** `lets-go` runs the shape step, which resumes the parent at the journey map, and the map commit after *Claim* takes the edits
+- **THEN** `lets-go` runs the shape step, which resumes the parent at the journey map, and the map commit after `lets go enter` takes the edits
 
 #### Scenario: A dirty map after a stop during Finalize
 - **WHEN** a run for `#180` stopped during Finalize, `git status --porcelain` lists ` M openspec/discovery.md`, the open parent `Epic: plugin backlog` has `Input: #180` and no status line, and `.workspace/lets-go/issue-180-shape-answers.yaml` holds the Phase 5 story table confirmed
@@ -863,15 +860,15 @@ Discovery edits the discovery maps in the working tree on the default branch: `o
 - **THEN** `lets-go` prints the `Done shape` line, names `openspec/discovery.md`, says to commit or discard it, and stops before *Check the issue*. It starts no epic run, claims nothing and makes no map commit
 
 #### Scenario: A later run with no shape step
-- **WHEN** the user runs `lets-go #191` after the map was committed by hand, #191's packet is complete, and *Claim* creates the branch
+- **WHEN** the user runs `lets-go #191` after the map was committed by hand, #191's packet is complete, and `lets go enter` creates the branch
 - **THEN** `lets-go` makes no map commit
 
 #### Scenario: A discovery that fits one story
-- **WHEN** discovery edited the map and the parent became story #190, and *Claim* created #190's branch
+- **WHEN** discovery edited the map and the parent became story #190, and `lets go enter` created #190's branch
 - **THEN** `lets-go` commits the map as `docs: the discovery map from #190`
 
 #### Scenario: A product's map and the root
-- **WHEN** discovery moved the old map to `openspec/discovery/web-shop.md`, rewrote `openspec/discovery.md` as the root, and created `openspec/discovery/warehouse.md`, the parent became the one story `stock-alerts — ...`, and *Claim* created the branch `stock-alerts`
+- **WHEN** discovery moved the old map to `openspec/discovery/web-shop.md`, rewrote `openspec/discovery.md` as the root, and created `openspec/discovery/warehouse.md`, the parent became the one story `stock-alerts — ...`, and `lets go enter` created the branch `stock-alerts`
 - **THEN** `lets-go` commits those three paths, and no other, on `stock-alerts` in one commit, `docs: the discovery map from #<parent>`
 
 #### Scenario: A dirty product map before the shape step
@@ -910,7 +907,7 @@ Every placeholder in `skills/lets-go/SKILL.md` and in each file in `skills/lets-
 - `<session>` is a session label: for each step of the loop, the `session` key of the step's entry in the `steps` key of `lets go records <name>`; `<shape-name>-shape` for shape; and the label that *Run a dispute round* and *Start the story run* give their sessions.
 - `<assignment>` is the work that one assignment line names: a step or a build round in plain words, as its `Done` line names it, `dispute round`, or `story #<i>`.
 - `<models>` is the models that one assignment line names: the ranked models of the session, best first, joined with `, `, or `a subagent of this session` for the subagent step.
-- `<claim>` is the unique session token returned by `lets backlog claim <i>`, kept by *Claim* for release.
+- `<claim>` is the unique session token in the `claim` key that `lets go enter` prints, kept for *Import the glossary checkpoint* to release.
 - `<idea>` is the idea in the user's words.
 
 Neither `SKILL.md` nor any reference file SHALL hold `<n>`, `<p>`, `<url>`, `<issue URL>`, `<words>`, `<project>`, `<owner>` or `<repo>`. The table's *Where the run sets it* column SHALL name the part or section that sets each placeholder, never a step number.
@@ -928,7 +925,7 @@ Neither `SKILL.md` nor any reference file SHALL hold `<n>`, `<p>`, `<url>`, `<is
 - **THEN** the rows are those of `<request>`, `<kebab-name>`, `<one-line outcome>`, `<skill>`, `<plain-language-path>` and `<the sentence above>`, and no other
 
 #### Scenario: A placeholder with no row
-- **WHEN** an edit adds `<base>` to *Claim* in `SKILL.md` and to *Stack the story* in `skills/lets-go/references/epic-run.md`, and adds no row for it
+- **WHEN** an edit adds `<base>` to *Enter the branch* in `SKILL.md` and to *Stack the story* in `skills/lets-go/references/epic-run.md`, and adds no row for it
 - **THEN** the edit breaks this requirement, because two sections use `<base>` and it has no row under `## Placeholders`
 
 #### Scenario: A placeholder with no row, in a reference file
@@ -945,11 +942,11 @@ Neither `SKILL.md` nor any reference file SHALL hold `<n>`, `<p>`, `<url>`, `<is
 
 #### Scenario: The Project and the issue
 - **WHEN** `lets-go` claims #197
-- **THEN** it runs `lets backlog claim 197`, and no placeholder stands for the Project
+- **THEN** it runs `lets go enter 197`, and no placeholder stands for the Project
 
 #### Scenario: The change's name after shape
 - **WHEN** the shape step ran as `issue-180-shape` and reported `done` with `issue #181: lets-sync-quiet — lets sync takes a --quiet flag`
-- **THEN** `<name>` is `lets-sync-quiet`, and *Claim* creates the branch `lets-sync-quiet`, not `issue-180`
+- **THEN** `<name>` is `lets-sync-quiet`, and `lets go enter` creates the branch `lets-sync-quiet`, not `issue-180`
 
 ### Requirement: Each numbered list in lets-go starts at 1 under its heading
 In `skills/lets-go/SKILL.md` and every `skills/lets-go/references/*.md`, the first numbered item after each heading, outside fenced code blocks, SHALL be numbered `1.`. A list SHALL not carry on its numbers from the list under an earlier heading. *Check the prerequisite* SHALL number its steps 1 to 4, and *Check the checkpoint* SHALL number its steps from 1. Where one of these sections sends the agent to the other, it SHALL name the other section and link to it, and SHALL not refer to it by step number.
@@ -967,18 +964,18 @@ In `skills/lets-go/SKILL.md` and every `skills/lets-go/references/*.md`, the fir
 - **THEN** the section meets this requirement, because the line in the code block is no numbered item
 
 ### Requirement: The checkpoint names the prerequisite check it repeats
-*Check the checkpoint* SHALL end by saying that, when the owner of the glossary definitions or the proposed base changed since *Find the source of demand* ran *Check the prerequisite*, the agent runs [Check the prerequisite](#check-the-prerequisite) again, before *Claim* claims the issue. It SHALL name that section and link to it. It SHALL not say `repeat steps 1 to 3`, and SHALL not say to go on with the packet, blocker and routing checks, which *Start* ran before *Claim*. When that second run finds an unresolved prerequisite, `lets-go` SHALL report it and stop, claiming nothing, whether the user named the issue or `next` picked it.
+*Check the checkpoint* SHALL end by saying that, when the owner of the glossary definitions or the proposed base changed since *Find the source of demand* ran *Check the prerequisite*, the agent runs [Check the prerequisite](#check-the-prerequisite) again, before `lets go enter` claims the issue. It SHALL name that section and link to it. It SHALL not say `repeat steps 1 to 3`, and SHALL not say to go on with the packet, blocker and routing checks, which *Start* ran before `lets go enter`. When that second run finds an unresolved prerequisite, `lets-go` SHALL report it and stop, claiming nothing, whether the user named the issue or `next` picked it.
 
 #### Scenario: The rerun is named
 - **WHEN** a reader reads *Check the checkpoint* in `lets-go`
 - **THEN** the reader finds a link to `#check-the-prerequisite` there, and no file of `lets-go` says `repeat steps 1 to 3` or `Go on with the normal packet, blocker and routing checks`
 
 #### Scenario: The owner changed after next picked the story
-- **WHEN** `next` picked #152, *Check the checkpoint* runs inside *Claim* step 2, and #152's glossary owner has changed to #150, whose pull request has not merged
+- **WHEN** `next` picked #152, *Check the checkpoint* runs inside *Glossary preflight*, which *Enter the branch* runs, and #152's glossary owner has changed to #150, whose pull request has not merged
 - **THEN** `lets-go` runs *Check the prerequisite* again, reports that #150 owns the definitions and has not merged, and stops without assigning #152 or creating a branch
 
 ### Requirement: A failed checkpoint check stops before the claim and repairs nothing
-Each check in *Check the checkpoint* that fails SHALL make it return `checkpoint-failed`, with what it found. *Claim* SHALL then return `checkpoint-failed` before it assigns the issue or creates a branch, and *Enter the branch* SHALL report what was found and stop. The run SHALL repair nothing: it SHALL not recover a missing commit, resolve a patch, drop or rewrite a commit, or change the working tree. The checks that can fail are:
+Each check in *Check the checkpoint* that fails SHALL make it return `checkpoint-failed`, with what it found. *Glossary preflight* SHALL then return `checkpoint-failed`, and *Enter the branch* SHALL report what was found and stop before it runs `lets go enter`, so that nothing is assigned and no branch is created. The run SHALL repair nothing: it SHALL not recover a missing commit, resolve a patch, drop or rewrite a commit, or change the working tree. The checks that can fail are:
 
 - a checkpoint commit or the recorded head is missing, or exists only in a local checkout;
 - the range from the base to the head holds a merge, a commit that is not recorded, or a commit that touches a path other than the recorded glossary paths;
@@ -1042,7 +1039,7 @@ An edit that the rehearsal finds already present on the base SHALL not be a fail
 - **THEN** the edit breaks this requirement, because the overview does not name every part
 
 ### Requirement: Each part ends by saying what comes next
-Every part but *End of the run* SHALL end its own text with a line that starts `Next:`, in the file that holds the part's heading. A part's own text runs from its heading to the next heading of any level, so the line comes before any subsection of the part. The line SHALL link the part or parts that can follow, and give the condition for each when there is more than one. A procedure that a part runs, such as *Find the source of demand*, *Confirm the packet* or *Claim*, SHALL say that it returns to the part that ran it, and SHALL have no `Next:` line. *End of the run* SHALL say that the run is over.
+Every part but *End of the run* SHALL end its own text with a line that starts `Next:`, in the file that holds the part's heading. A part's own text runs from its heading to the next heading of any level, so the line comes before any subsection of the part. The line SHALL link the part or parts that can follow, and give the condition for each when there is more than one. A procedure that a part runs, such as *Find the source of demand*, *Confirm the packet* or *Glossary preflight*, SHALL say that it returns to the part that ran it, and SHALL have no `Next:` line. *End of the run* SHALL say that the run is over.
 
 #### Scenario: Route says what comes next
 - **WHEN** a reader reads the *Route* section of `skills/lets-go/SKILL.md`
@@ -1092,7 +1089,7 @@ This holds for `skills/lets-go/SKILL.md` and for each file in `skills/lets-go/re
 - **THEN** every link in each installed file of `lets-go` resolves to a file and a heading inside the installed skills
 
 ### Requirement: Each lets-go procedure returns a result
-Each procedure of `lets-go` SHALL end by returning to the part that ran it, with a result. A procedure is a section under `## Procedures` in `SKILL.md`, or one of *Glossary preflight*, *Import the glossary checkpoint*, *Commit the discovery map*, *Find the input's discovery*, *Read a pull request's base*, *Take up a started story* and *Stack the story* in a reference file. *Glossary preflight*, which only *Claim* runs, SHALL return to *Claim*. A procedure SHALL not tell the agent to stop, and SHALL not name the part that runs next: the part that ran it decides. Outside code, a procedure's text, its subsections included, SHALL not hold the word `stop` or `stops`, in any case. A procedure that can end more than one way SHALL list its results in one closing list, after its steps. Each result in the list is a name in backticks, with when it is returned and what it carries, such as the issue, who has it, or what to tell the user. Within the procedure, the closing list SHALL be the only place that says what a result carries. A step of the procedure that returns a result SHALL name the result and the condition that selects it, and SHALL not say what it carries. A procedure that passes on a result of another procedure SHALL name it in its own list and link the list of the procedure that returns it, and SHALL not describe it again. The results SHALL be these:
+Each procedure of `lets-go` SHALL end by returning to the part that ran it, with a result. A procedure is a section under `## Procedures` in `SKILL.md`, or one of *Glossary preflight*, *Import the glossary checkpoint*, *Commit the discovery map*, *Find the input's discovery*, *Read a pull request's base*, *Take up a started story* and *Stack the story* in a reference file. *Glossary preflight*, which only *Enter the branch* runs, SHALL return to *Enter the branch*. A procedure SHALL not tell the agent to stop, and SHALL not name the part that runs next: the part that ran it decides. Outside code, a procedure's text, its subsections included, SHALL not hold the word `stop` or `stops`, in any case. A procedure that can end more than one way SHALL list its results in one closing list, after its steps. Each result in the list is a name in backticks, with when it is returned and what it carries, such as the issue, who has it, or what to tell the user. Within the procedure, the closing list SHALL be the only place that says what a result carries. A step of the procedure that returns a result SHALL name the result and the condition that selects it, and SHALL not say what it carries. A procedure that passes on a result of another procedure SHALL name it in its own list and link the list of the procedure that returns it, and SHALL not describe it again. The results SHALL be these:
 
 | Procedure | Results |
 |---|---|
@@ -1101,26 +1098,25 @@ Each procedure of `lets-go` SHALL end by returning to the part that ran it, with
 | *Check the prerequisite* | `resolved`, `unresolved` |
 | *Check the checkpoint* | `verified`, `checkpoint-failed`, `unresolved` |
 | *Glossary preflight* | `no-owned-edits`, `verified`, `unresolved`, `checkpoint-failed` |
-| *Claim* | `claimed`, `taken`, `claim-failed`, `unresolved`, `checkpoint-failed`, `branch-failed` |
 | *Import the glossary checkpoint* | `imported`, `import-failed` |
 | *Commit the map in an epic run* | `committed`, `commit-failed`, `restore-failed` |
 | *Read a pull request's base* | `on-story`, `not-stacked`, `edit-failed` |
 | *Take up a started story* | `stacked`, `not-stacked`, `settled`, `fetch-failed`, `edit-failed`, `read-failed` |
 | *Stack the story* | `stacked`, `settled`, `fetch-failed` |
 
-*Glossary preflight* returns `no-owned-edits` when the story owns no glossary edits, and otherwise passes on what *Check the checkpoint* returns. `verified` carries the checkpoint commits to import. *Claim*'s `claimed` carries what *Glossary preflight* returned, so *Enter the branch* runs *Import the glossary checkpoint* only after `verified`. *Commit the discovery map* ends one way only, so it names no result. Its epic-run form, *Commit the map in an epic run*, can fail after its commit, so it names its results: `committed` when the story's branch holds the maps' edits or no map changed, `commit-failed` with Git's error when the edits are still only in the epic run's checkout, and `restore-failed` with Git's error when the story's commit holds the edits but the checkout could not be restored. *Find the input's discovery* ends one way too: it returns each discovery it found, or none, and names no result.
+*Glossary preflight* returns `no-owned-edits` when the story owns no glossary edits, and otherwise passes on what *Check the checkpoint* returns. `verified` carries the checkpoint commits to import. *Enter the branch* runs *Import the glossary checkpoint* only after *Glossary preflight* returned `verified` and `lets go enter` created the branch. *Commit the discovery map* ends one way only, so it names no result. Its epic-run form, *Commit the map in an epic run*, can fail after its commit, so it names its results: `committed` when the story's branch holds the maps' edits or no map changed, `commit-failed` with Git's error when the edits are still only in the epic run's checkout, and `restore-failed` with Git's error when the story's commit holds the edits but the checkout could not be restored. *Find the input's discovery* ends one way too: it returns each discovery it found, or none, and names no result.
 
 #### Scenario: Every procedure returns
 - **WHEN** a reader reads each procedure of `lets-go`, in `SKILL.md` and in its reference files
-- **THEN** each one says it returns to the part that ran it, or, for *Glossary preflight*, to *Claim*, has no `Next:` line, and holds no `stop` or `stops` outside code
+- **THEN** each one says it returns to the part that ran it, or, for *Glossary preflight*, to *Enter the branch*, has no `Next:` line, and holds no `stop` or `stops` outside code
 
 #### Scenario: A procedure that stops
 - **WHEN** an edit makes *Confirm the packet* say ``Say to run the `lets-shape` skill on `#<i>`, and stop.``
 - **THEN** the edit breaks this requirement, because a procedure returns a result and holds no `stop`
 
 #### Scenario: Claim lists its results
-- **WHEN** a reader reads *Claim*
-- **THEN** the reader finds `claimed`, `taken`, `claim-failed`, `unresolved`, `checkpoint-failed` and `branch-failed`
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and `lets go enter --help`
+- **THEN** the reader finds no *Claim* section in the skill, and the help names each stop reason of `lets go enter`
 
 #### Scenario: Confirm the packet lists its results
 - **WHEN** a reader reads *Confirm the packet*
@@ -1135,16 +1131,16 @@ Each procedure of `lets-go` SHALL end by returning to the part that ran it, with
 - **THEN** the reader finds one closing list that holds `imported` and `import-failed`, each with when it is returned and what it carries
 
 #### Scenario: A step names the result it returns
-- **WHEN** a reader reads step 3 of *Claim*, where `lets backlog claim` prints `result: taken`
-- **THEN** the step says that the result is `taken` and to return it now, and only *Claim*'s closing list says that `taken` carries the names in the `assignees` field
+- **WHEN** a reader reads step 3 of *Stack the story*, where a blocker's branch cannot be fetched
+- **THEN** the step says to return `fetch-failed`, and only *Stack the story*'s closing list says that `fetch-failed` carries `<blocker-branch>` and Git's error
 
 #### Scenario: A step says again what a result carries
-- **WHEN** an edit makes step 3 of *Claim* say ``The result is `taken`, with the names in its `assignees` field.``
-- **THEN** the edit breaks this requirement, because the closing list already says what `taken` carries
+- **WHEN** an edit makes step 3 of *Stack the story* say ``When a fetch fails, return `fetch-failed`, with `<blocker-branch>` and Git's error.``
+- **THEN** the edit breaks this requirement, because the closing list already says what `fetch-failed` carries
 
 #### Scenario: A passed-on result links its list
-- **WHEN** a reader reads the results of *Glossary preflight*, and of *Claim*
-- **THEN** *Glossary preflight* describes `no-owned-edits`, and for `verified`, `checkpoint-failed` and `unresolved` links the list of *Check the checkpoint*; *Claim*'s list, for `unresolved` and `checkpoint-failed`, links the list of *Glossary preflight*; neither says again what those results carry
+- **WHEN** a reader reads the results of *Glossary preflight*
+- **THEN** *Glossary preflight* describes `no-owned-edits`, and for `verified`, `checkpoint-failed` and `unresolved` links the list of *Check the checkpoint*, and does not say again what those results carry
 
 ### Requirement: Each part names the action for each result
 A part that runs a procedure SHALL name each result the procedure can return there. For each one, it SHALL say what to do: go on, run another part, or tell the user what the result carries and stop. The part SHALL give the action only. It SHALL not say again when the procedure returns the result, or what the result means, since the procedure's closing list says that. Where the action uses something the result carries, the part SHALL name that thing, such as `show the branch's error it carries`. A part SHALL not hold a catch-all such as `any other stop stands`. The overview's *Stops when* column SHALL name the results a part stops on.
@@ -1155,22 +1151,22 @@ A part that runs a procedure SHALL name each result the procedure can return the
 
 #### Scenario: Enter the branch acts on the claim's results
 - **WHEN** a reader reads *Enter the branch*
-- **THEN** the reader finds `claimed`, `taken`, `unresolved`, `checkpoint-failed` and `branch-failed`, each with its action, and no `branch-exists`
+- **THEN** the reader finds `unresolved`, `checkpoint-failed`, and each of the eight stop reasons of `lets go enter`, each with its action, and no `claimed` and no `branch-exists`
 
 #### Scenario: A part gives the action only
 - **WHEN** a reader reads the `branch-failed` action in *Enter the branch*
-- **THEN** it says to show the branch's error and any release error that the result carries, and to stop, and it does not say again that *Claim* tried to release the claim
+- **THEN** it says to show the stop's message, and to stop, and it does not say what the command undid
 
 #### Scenario: A part restates a result
 - **WHEN** an edit makes the `complete` action in *Check the issue* say that, for a Story with a parent, the result carries the parent's **Shared decisions**
 - **THEN** the edit breaks this requirement, because *Confirm the packet*'s closing list already says what `complete` carries
 
 #### Scenario: A claim with owned glossary edits
-- **WHEN** *Glossary preflight* returns `verified` with two checkpoint commits, and *Claim* then returns `claimed`
+- **WHEN** *Glossary preflight* returns `verified` with two checkpoint commits, and `lets go enter` then prints `"created":true` and no stop
 - **THEN** *Enter the branch* runs *Import the glossary checkpoint* with those two commits before it commits the discovery map
 
 #### Scenario: A claim with no owned edits
-- **WHEN** *Glossary preflight* returns `no-owned-edits`, and *Claim* returns `claimed`
+- **WHEN** *Glossary preflight* returns `no-owned-edits`, and `lets go enter` prints no stop
 - **THEN** *Enter the branch* runs no import
 
 #### Scenario: An epic stops the run
@@ -1193,7 +1189,7 @@ A part that runs a procedure SHALL name each result the procedure can return the
 - **THEN** the skill meets this requirement, because `stands for` is allowed
 
 ### Requirement: lets-go looks for the change's branch before the packet check
-*Check the issue* SHALL look for the change's branch once for each issue it checks, through the `change-branch` key of the `lets go request` that read the issue. That read SHALL come before *Find the source of demand* and *Confirm the packet*, whether a blocker is open or not. `lets-go` SHALL run no `git branch --list <name>` and no `git ls-remote --heads origin refs/heads/<name>` itself. On a change's branch, the branch exists. *Enter the branch* SHALL use what *Check the issue* found, and SHALL not look again. After a shape step, *Check the issue* SHALL run `lets go request` again for the shaped issue, whose title gives the name. Sometimes the branch exists and *Confirm the packet* returns `needs-shape`. Then `lets-go` SHALL say that the change has started on `<name>`, and why the packet needs shaping. It SHALL say to run `lets-shape` on `#<i>`, and stop. It SHALL do the same on the default branch and on the change's branch.
+*Check the issue* SHALL look for the change's branch once for each issue it checks, through the `change-branch` key of the `lets go request` that read the issue. That read SHALL come before *Find the source of demand* and *Confirm the packet*, whether a blocker is open or not. `lets-go` SHALL run no `git branch --list <name>` and no `git ls-remote --heads origin refs/heads/<name>` itself. On a change's branch, the branch exists. *Enter the branch* SHALL use what *Check the issue* found only to decide whether to run *Glossary preflight*: `lets go enter` looks for the branch again, just before it acts, as the `go-enter` capability says. After a shape step, *Check the issue* SHALL run `lets go request` again for the shaped issue, whose title gives the name. Sometimes the branch exists and *Confirm the packet* returns `needs-shape`. Then `lets-go` SHALL say that the change has started on `<name>`, and why the packet needs shaping. It SHALL say to run `lets-shape` on `#<i>`, and stop. It SHALL do the same on the default branch and on the change's branch.
 
 #### Scenario: The lookup comes before the packet check
 - **WHEN** a reader reads *Check the issue*
@@ -1208,7 +1204,7 @@ A part that runs a procedure SHALL name each result the procedure can return the
 - **THEN** `lets-go` says the same, and stops
 
 ### Requirement: Only an idea or a named issue goes to the shape step
-`lets-go` SHALL run the shape step before *Claim* only for an idea, or for an issue the user named or confirmed as the same work. On `needs-shape`, `lets-go` SHALL run the shape step only when all three of these hold:
+`lets-go` SHALL run the shape step before `lets go enter` only for an idea, or for an issue the user named or confirmed as the same work. On `needs-shape`, `lets-go` SHALL run the shape step only when all three of these hold:
 
 - the user named the issue, or confirmed it as the same work;
 - the change's branch does not exist, locally or on `origin`;
@@ -1233,26 +1229,26 @@ Otherwise it SHALL say why the packet needs shaping, say to run `lets-shape` on 
 - **THEN** `lets-go` runs the shape step for #180
 
 ### Requirement: A lost claim drops the issue, and three lost claims stop the run
-When *Claim* returns `taken` for an issue the user named or confirmed as the same work, `lets-go` SHALL say who has it, and stop. In an epic run, the epic run picked each story, whether the user named the epic or the shape step filed it. When *Claim* returns `taken` for such a story, `lets-go` SHALL settle the story with the line `#<story> <story-name>: not built, taken by <login>`, naming each assignee *Claim* returns. It SHALL count no lost claim, and SHALL pick again as *An epic run picks each story as next picks it* says. The three-lost-claims stop SHALL not apply in an epic run: the epic's stories are a fixed set, so the run always ends. When `next` picked the issue, `lets-go` SHALL leave out every issue lost in this run. It SHALL run `lets go request` again with no request, with every lost issue in `--exclude`, and take the first ready candidate that is left. It SHALL print the `Picked` line in the same form as the first pick: `Picked #<i>: <title>, the next ready issue.` It SHALL keep the lines it printed already. It SHALL go on from the blocker read with the new issue. When no candidate is left, it SHALL stop as when nothing is ready. Outside an epic run, after the third lost claim in one run, `lets-go` SHALL say that other sessions keep taking the picked issues, say to run `lets-go` again, and stop, claiming nothing.
+When `lets go enter` stops with `taken` for an issue the user named or confirmed as the same work, `lets-go` SHALL say who has it, and stop. In an epic run, the epic run picked each story, whether the user named the epic or the shape step filed it. When `lets go enter` stops with `taken` for such a story, `lets-go` SHALL settle the story with the line `#<story> <story-name>: not built, taken by <login>`, naming each login in the `assignees` key that the command prints. It SHALL count no lost claim, and SHALL pick again as *An epic run picks each story as next picks it* says. The three-lost-claims stop SHALL not apply in an epic run: the epic's stories are a fixed set, so the run always ends. When `next` picked the issue, `lets-go` SHALL leave out every issue lost in this run. It SHALL run `lets go request` again with no request, with every lost issue in `--exclude`, and take the first ready candidate that is left. It SHALL print the `Picked` line in the same form as the first pick: `Picked #<i>: <title>, the next ready issue.` It SHALL keep the lines it printed already. It SHALL go on from the blocker read with the new issue. When no candidate is left, it SHALL stop as when nothing is ready. Outside an epic run, after the third lost claim in one run, `lets-go` SHALL say that other sessions keep taking the picked issues, say to run `lets-go` again, and stop, claiming nothing.
 
 #### Scenario: The lost issue is not picked again
-- **WHEN** `next` picked #149, *Claim* returns `taken` for it, and the candidate list read before the claim still holds #149
+- **WHEN** `next` picked #149, `lets go enter` stops with `taken` for it, and the candidate list read before the claim still holds #149
 - **THEN** `lets-go` leaves #149 out, runs `lets go request --exclude 149`, and picks another issue
 
 #### Scenario: A lost story under a parent
-- **WHEN** discovery filed #190 with the stories #191 and #192, the epic run on #190 picked #191, and *Claim* returns `taken` for it with the assignee `octocat`
+- **WHEN** discovery filed #190 with the stories #191 and #192, the epic run on #190 picked #191, and `lets go enter` stops with `taken` for it with the assignee `octocat`
 - **THEN** `lets-go` settles #191 with `#191 plugin-contract: not built, taken by octocat`, picks #192 next, and picks no issue outside #190's stories
 
 #### Scenario: Three lost claims
-- **WHEN** *Claim* returns `taken` for three picked issues in one run
+- **WHEN** `lets go enter` stops with `taken` for three picked issues in one run
 - **THEN** `lets-go` says other sessions keep taking the picked issues, says to run `lets-go` again, claims nothing and stops
 
 #### Scenario: A lost story in an epic run
-- **WHEN** an epic run on #278 picked #279, and *Claim* returns `taken` for it with the assignee `octocat`
+- **WHEN** an epic run on #278 picked #279, and `lets go enter` stops with `taken` for it with the assignee `octocat`
 - **THEN** `lets-go` settles #279 with `#279 epic-run-skeleton: not built, taken by octocat`, runs `lets backlog ready` again with `--exclude 279`, and does not stop
 
 #### Scenario: Three lost stories in an epic run
-- **WHEN** an epic run on #278 has five stories, and *Claim* returns `taken` for three of them in turn
+- **WHEN** an epic run on #278 has five stories, and `lets go enter` stops with `taken` for three of them in turn
 - **THEN** `lets-go` does not say that other sessions keep taking the picked issues, and goes on to pick from the two stories left
 
 ### Requirement: A done report is checked against its record
@@ -1299,15 +1295,16 @@ After a `done` report from plan, review plan, build contracts, test, build or re
 - When each procedure result is returned and what it carries, in the procedure's closing list, as *Each lets-go procedure returns a result* says.
 - What a placeholder that one section uses stands for, in that section, as *Each placeholder in lets-go names one thing* says.
 - Each step's done test, and each disagreement but the diverged branch: in none of `lets-go`'s files. `lets go records <name>` applies them, as *go-records* says, and the loop acts on what it prints.
+- The claim, the branch and the worktree of a run's issue, the fast-forward, the schema read, the undo after a failure, and the message of each stop of `lets go enter`: in none of `lets-go`'s files. `lets go enter` does them, as *go-enter* says, and *Enter the branch* acts on what it prints.
 
-A rule written once MAY run more than once. `next` runs *Check the prerequisite* and *Confirm the packet* on each candidate, and *Check the issue* runs both again for the picked issue. *Claim*'s *Glossary preflight* SHALL run only *Check the checkpoint*, which runs *Check the prerequisite* again only when the owner of the glossary definitions or the proposed base has changed. *Find the source of demand* SHALL not say that it returns to *Claim*, because *Claim* never runs it.
+A rule written once MAY run more than once. `next` runs *Check the prerequisite* and *Confirm the packet* on each candidate, and *Check the issue* runs both again for the picked issue. *Enter the branch*'s *Glossary preflight* SHALL run only *Check the checkpoint*, which runs *Check the prerequisite* again only when the owner of the glossary definitions or the proposed base has changed. *Find the source of demand* SHALL not say that it returns to *Enter the branch*, because *Enter the branch* never runs it.
 
 #### Scenario: Each line form is written once
 - **WHEN** a reader reads `lets-go`
 - **THEN** the reader finds `Done shape: <date>. <evidence>` and `Skipped shape: #<i>'s packet is complete, last edited <date>.` once each
 
 #### Scenario: Each preflight result is described once
-- **WHEN** a reader reads `skills/lets-go/references/glossary-handoff.md` and *Claim*
+- **WHEN** a reader reads `skills/lets-go/references/glossary-handoff.md` and *Enter the branch*
 - **THEN** the reader finds what `verified` and `checkpoint-failed` carry once, in the closing list of *Check the checkpoint*, and what `unresolved` carries once, in the closing list of *Check the prerequisite*
 
 #### Scenario: No done test is restated
@@ -1315,16 +1312,16 @@ A rule written once MAY run more than once. `next` runs *Check the prerequisite*
 - **THEN** the reader finds `lets go records <name>` and no ordered list of the tests that say when plan, review plan, build or review build is done
 
 #### Scenario: Claim looks for no branch
-- **WHEN** a reader reads *Claim* in `lets-go`
-- **THEN** the reader finds no `branch-exists`, and no branch lookup
+- **WHEN** a reader reads *Enter the branch* in `lets-go`
+- **THEN** the reader finds no `branch-exists`, no `git branch --list` and no `git ls-remote`
 
 #### Scenario: The preflight in Claim checks no prerequisite first
-- **WHEN** `lets-go` runs *Claim* for #152, whose **Glossary handoff** names #150 as the owner of its definitions, #150's pull request has merged, and neither the owner nor the base has changed since *Check the issue*
-- **THEN** *Claim* runs *Check the checkpoint* only when #152 owns the edits, and does not run *Check the prerequisite* again
+- **WHEN** `lets-go` runs *Enter the branch* for #152, whose **Glossary handoff** names #150 as the owner of its definitions, #150's pull request has merged, and neither the owner nor the base has changed since *Check the issue*
+- **THEN** *Glossary preflight* runs *Check the checkpoint* only when #152 owns the edits, and does not run *Check the prerequisite* again
 
 #### Scenario: No return to Claim
 - **WHEN** a reader reads *Find the source of demand*
-- **THEN** it does not say `When *Claim* ran it, return to *Claim*`
+- **THEN** it does not say `When *Enter the branch* ran it, return to *Enter the branch*`
 
 ### Requirement: lets-go keeps what only some runs need in reference files
 `skills/lets-go/references/` SHALL hold these seven files, and no other. Each SHALL open with a `#` title and one line that says when a run reads it.
@@ -1366,11 +1363,11 @@ A rule written once MAY run more than once. `next` runs *Check the prerequisite*
 - **THEN** `references/story-run.md` opens with a `#` title and a line that says a run reads it only in a story run's child session, and `SKILL.md` holds none of its headings
 
 ### Requirement: lets-go reads the glossary file only for a story with a glossary handoff
-`SKILL.md` SHALL say to read `references/glossary-handoff.md` only when the issue's body has a **Glossary handoff** section. Where *Find the source of demand* runs *Check the prerequisite*, and where *Claim* runs *Glossary preflight*, `SKILL.md` SHALL say what each returns for an issue with no such section: `resolved` and `no-owned-edits`, without reading the file. These are the results the moved text already gives for a story with no glossary handoff.
+`SKILL.md` SHALL say to read `references/glossary-handoff.md` only when the issue's body has a **Glossary handoff** section. Where *Find the source of demand* runs *Check the prerequisite*, and where *Enter the branch* runs *Glossary preflight*, `SKILL.md` SHALL say what each returns for an issue with no such section: `resolved` and `no-owned-edits`, without reading the file. These are the results the moved text already gives for a story with no glossary handoff.
 
 #### Scenario: An issue with no glossary handoff
-- **WHEN** a reader reads *Find the source of demand* and *Claim* in `SKILL.md`
-- **THEN** each names **Glossary handoff** and links `references/glossary-handoff.md`, *Find the source of demand* names `resolved`, and *Claim* names `no-owned-edits`
+- **WHEN** a reader reads *Find the source of demand* and *Enter the branch* in `SKILL.md`
+- **THEN** each names **Glossary handoff** and links `references/glossary-handoff.md`, *Find the source of demand* names `resolved`, and *Enter the branch* names `no-owned-edits`
 
 ### Requirement: lets-go carries the glossary's entries for its own terms
 `skills/lets-go/references/terms.md` SHALL hold the entries of `openspec/glossary.md` for *Part*, *Procedure*, *Step*, *Build round*, *Step report*, *Test writer*, *Dispute round*, *Question mode*, *Packet*, *Checkout at the default branch*, *Assignment* and *Delegate*. Each entry SHALL be a `##` heading with the term, as in the glossary, and its text SHALL be the glossary entry's text, word for word. The file SHALL hold no other entry. An installed skill cannot link `openspec/glossary.md`: in a project that installs `lets-go`, that path is the project's own glossary. So this file is how the definitions travel with the skill. The Node terms check, `tests/contracts/terms.test.ts`, SHALL fail when an entry's text differs from the glossary's, or when the glossary has no entry for a term that `terms.md` holds, and SHALL name the term. It SHALL read the terms from the `##` headings of `terms.md`, not from a list typed into the test. An entry missing from `terms.md` that `lets-go` links fails the Node link check instead.
@@ -1392,7 +1389,7 @@ A rule written once MAY run more than once. `next` runs *Check the prerequisite*
 - **THEN** the Node link check fails, and its output names `SKILL.md` and the link
 
 ### Requirement: lets-go links each glossary term at its first use
-In `skills/lets-go/SKILL.md`, the first mention of each of *Packet*, *Step*, *Build round*, *Step report*, *Question mode*, *Checkout at the default branch*, *Assignment* and *Delegate*, in any case and outside the frontmatter and code, SHALL sit in a link to that term's heading in `references/terms.md`, such as `[step report](references/terms.md#step-report)`. A mention of *Step report* SHALL not count as a mention of *Step*. The skill SHALL not repeat a definition that `terms.md` holds, so the opening paragraphs of `SKILL.md` SHALL link *Build round* and SHALL not say again what a build round is. The skill SHALL use the word assignment only in the sense of the glossary's *Assignment*. For an issue that lists this session's user, it SHALL say assignee, such as `the issue may still list you as an assignee`.
+In `skills/lets-go/SKILL.md`, the first mention of each of *Packet*, *Step*, *Build round*, *Step report*, *Question mode*, *Checkout at the default branch*, *Assignment* and *Delegate*, in any case and outside the frontmatter and code, SHALL sit in a link to that term's heading in `references/terms.md`, such as `[step report](references/terms.md#step-report)`. A mention of *Step report* SHALL not count as a mention of *Step*. The skill SHALL not repeat a definition that `terms.md` holds, so the opening paragraphs of `SKILL.md` SHALL link *Build round* and SHALL not say again what a build round is. The skill SHALL use the word assignment only in the sense of the glossary's *Assignment*. For an issue that lists this session's user, it SHALL say assignee, such as `the issue may still list you as an assignee`. The messages of `lets go enter` say what a failed claim or release leaves, so *Enter the branch* holds no such text of its own.
 
 #### Scenario: Each term links at its first mention
 - **WHEN** a reader finds, in `SKILL.md` outside the frontmatter and code, the first line that mentions each of `packet`, `step`, `build round`, `step report`, `question mode`, `checkout at the default branch`, `assignment` and `delegate`
@@ -1403,8 +1400,8 @@ In `skills/lets-go/SKILL.md`, the first mention of each of *Packet*, *Step*, *Bu
 - **THEN** the edit breaks this requirement, because the first line that mentions `packet` has no link
 
 #### Scenario: An issue's assignee is not an assignment
-- **WHEN** a reader reads *Backlog errors* and the `claim-failed` and `branch-failed` results in `SKILL.md`
-- **THEN** none of them holds `your assignment` or `assignment of yours`, and each says `assignee` where it names what the issue may still hold
+- **WHEN** a reader reads *Backlog errors* and *Enter the branch* in `SKILL.md`
+- **THEN** neither holds `your assignment` or `assignment of yours`, and *Backlog errors* says `assignee` where it names what the issue may still hold
 
 #### Scenario: The step table's intro
 - **WHEN** a reader reads the opening paragraphs of `SKILL.md`, before the overview table
@@ -1502,11 +1499,11 @@ No line of `skills/lets-go/SKILL.md` or of a file in `skills/lets-go/references/
 - **THEN** `**3**: no fresh session can run here, for example because no resolver started one` spans more than one line
 
 ### Requirement: lets-go links each section it names
-`skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/` SHALL name a section of a file by a link to its heading, every time, in prose and in table cells, the overview's *Next* column included. A link to a section of another `lets-go` file, or of another skill, SHALL use a path relative to the linking file, as *Every link inside lets-go names one of its headings* says. A section of another skill that a published flow does not install, such as *Check an earlier review* in `lets-review-plan`, which the `minimal` flow leaves out, SHALL stay in italics, so that every link resolves in both flows. A heading inside a step's prompt or a story prompt, which is not a heading of the file, SHALL be written as it is typed, in a code span, such as `## Stack`. `references/terms.md` is exempt: it copies `openspec/glossary.md` word for word, and the glossary names sections such as *Route* and *Claim* in italics.
+`skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/` SHALL name a section of a file by a link to its heading, every time, in prose and in table cells, the overview's *Next* column included. A link to a section of another `lets-go` file, or of another skill, SHALL use a path relative to the linking file, as *Every link inside lets-go names one of its headings* says. A section of another skill that a published flow does not install, such as *Check an earlier review* in `lets-review-plan`, which the `minimal` flow leaves out, SHALL stay in italics, so that every link resolves in both flows. A heading inside a step's prompt or a story prompt, which is not a heading of the file, SHALL be written as it is typed, in a code span, such as `## Stack`. `references/terms.md` is exempt: it copies `openspec/glossary.md` word for word, and the glossary names sections such as *Route* and *Glossary preflight* in italics.
 
 #### Scenario: Every section reference is a link
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`, outside code
-- **THEN** the reader finds no italic text that equals a heading of those files, such as `*Claim*` or `*Check the issue*`
+- **THEN** the reader finds no italic text that equals a heading of those files, such as `*Route*` or `*Check the issue*`
 
 #### Scenario: An italic section name comes back
 - **WHEN** an edit makes `skills/lets-go/SKILL.md`, which has a heading `## Route`, say `otherwise *Route*`
@@ -1570,11 +1567,11 @@ In prose, `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references
 - **THEN** `Failed review build: <reason>` and `Failed shape: <reason>` are lines of a `text` block
 
 ### Requirement: lets-go reads and claims the backlog only through lets backlog
-`lets-go` SHALL read the run's issue, its blockers, the ready issues of `next` and the issues whose title starts with the branch's name through `lets go request`, which reads them as `lets backlog item <i>`, `lets backlog ready` and `lets backlog find` do. In an epic run it SHALL read the ready issues with `lets backlog ready`. It SHALL read a candidate's packet with `lets backlog item <i>`, read an issue's comment thread with `lets backlog thread <i>`, through the *Issue comments* reference, search titles with `lets backlog find`, claim with `lets backlog claim <i>` and release with `lets backlog release <i>`. It SHALL run no `gh project` command and no Project query. It SHALL run no `gh api graphql` thread query and no `gh issue view <i> --json createdAt`: the creation date comes from `lets backlog thread <i>`. It SHALL list the discovery parents with `lets backlog parents`, for *A stopped discovery resumes from its parent issue*, and SHALL run no `lets backlog unmarked`, no `gh issue` and no `gh label` command. Pull request reads and edits stay as `gh pr` commands.
+`lets-go` SHALL read the run's issue, its blockers, the ready issues of `next` and the issues whose title starts with the branch's name through `lets go request`, which reads them as `lets backlog item <i>`, `lets backlog ready` and `lets backlog find` do. In an epic run it SHALL read the ready issues with `lets backlog ready`. It SHALL read a candidate's packet with `lets backlog item <i>`, read an issue's comment thread with `lets backlog thread <i>`, through the *Issue comments* reference, search titles with `lets backlog find`, and claim the issue with `lets go enter <i>`, which claims and releases as `lets backlog claim <i>` and `lets backlog release <i>` do. It SHALL run `lets backlog release <i>` only where *Import the glossary checkpoint* releases the claim, and SHALL run no `lets backlog claim <i>`. It SHALL run no `gh project` command and no Project query. It SHALL run no `gh api graphql` thread query and no `gh issue view <i> --json createdAt`: the creation date comes from `lets backlog thread <i>`. It SHALL list the discovery parents with `lets backlog parents`, for *A stopped discovery resumes from its parent issue*, and SHALL run no `lets backlog unmarked`, no `gh issue` and no `gh label` command. Pull request reads and edits stay as `gh pr` commands.
 
 #### Scenario: No backlog gh in the skill
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
-- **THEN** the reader finds no `gh project`, no `projectsV2`, no `--add-assignee`, no `--remove-assignee`, no `gh issue`, no `gh label`, no `lets backlog key` and no `lets backlog unmarked`, and finds `lets go request`, `lets backlog ready`, `lets backlog item <i>`, `lets backlog find`, `lets backlog claim <i>`, `lets backlog release <i>` and `lets backlog parents`
+- **THEN** the reader finds no `gh project`, no `projectsV2`, no `--add-assignee`, no `--remove-assignee`, no `gh issue`, no `gh label`, no `lets backlog key` and no `lets backlog unmarked`, and finds `lets go request`, `lets backlog ready`, `lets backlog item <i>`, `lets backlog find`, `lets go enter <i>`, `lets backlog release <i>` and `lets backlog parents`, and no `lets backlog claim <i>`
 
 #### Scenario: Why no shaped story is ready
 - **WHEN** a shape step files #190 with the stories #191 and #192 in one wave, the epic run on #190 runs `lets backlog ready --only 191,192`, which returns no issues, and `lets backlog item 191` returns `"assignees": ["octocat"]`
@@ -1589,7 +1586,7 @@ In prose, `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references
 - **THEN** it reads the parent's **Shared decisions** from the `parent` that `lets backlog item <i>` returned, and runs no `gh issue view 52`
 
 ### Requirement: A backlog error stops the run
-When a `lets backlog` command or `lets go request` returns an `error`, `lets-go` SHALL stop, claim nothing more and run no step. For `no-backlog` it SHALL say to run the `lets-setup-backlog` skill. For `several-backlogs` it SHALL list each Project's title and URL, ask the user to unlink the extras, and never pick one. For any other error it SHALL show the error's `message`. The one exception is `error: unsupported` from `lets backlog thread <i>`: the backlog keeps no comments, so `lets-go` SHALL read it as an issue with no comments and go on, as the `issue-comments` capability says. *Backlog errors* SHALL hold this rule and its exception, and every part that runs a `lets backlog` command or `lets go request` SHALL link to it. When `lets go request` exits 4, `lets-go` SHALL show its stderr, and stop, claiming nothing and running no step.
+When a `lets backlog` command, `lets go request` or `lets go enter` returns an `error`, `lets-go` SHALL stop, claim nothing more and run no step. For `no-backlog` it SHALL say to run the `lets-setup-backlog` skill. For `several-backlogs` it SHALL list each Project's title and URL, ask the user to unlink the extras, and never pick one. For any other error it SHALL show the error's `message`. The one exception is `error: unsupported` from `lets backlog thread <i>`: the backlog keeps no comments, so `lets-go` SHALL read it as an issue with no comments and go on, as the `issue-comments` capability says. *Backlog errors* SHALL hold this rule and its exception, and every part that runs a `lets backlog` command, `lets go request` or `lets go enter` SHALL link to it. When `lets go request` or `lets go enter` exits 4, `lets-go` SHALL show its stderr, and stop, claiming nothing and running no step.
 
 #### Scenario: No Project
 - **WHEN** no Project is linked to the repository, and the user runs `lets-go` on the branch `fix-typo`
@@ -1616,48 +1613,26 @@ When a `lets backlog` command or `lets go request` returns an `error`, `lets-go`
 - **THEN** `lets-go` shows `HTTP 502`, claims nothing and stops
 
 ### Requirement: A failed claim write stops the run
-When `lets backlog claim <i>` returns `failed`, *Claim* SHALL return `claim-failed` with the write and the message, before it creates a branch. `lets-go` SHALL show which write failed and the message, say what the issue may be left holding, such as the user's assignment, and stop. It SHALL not release the claim, and SHALL run no step. When creating the branch fails and `lets backlog release <i>` then returns `failed`, *Claim* SHALL return `branch-failed` with both errors.
+When the claim that `lets go enter` makes prints `result: failed`, the command stops with `claim-failed` before it creates a branch, as the `go-enter` capability says. `lets-go` SHALL show the stop's message, which names the write that failed, its message and what the issue may be left holding, such as the user as an assignee, and stop. It SHALL not release the claim, and SHALL run no step. When creating the branch fails and the release then fails too, the command stops with `branch-failed`, and `lets-go` SHALL show the stop's message, which holds both errors, and stop.
 
 #### Scenario: The Status write fails
-- **WHEN** `lets backlog claim 149` returns `"result": "failed"`, `"write": "status"` and `"message": "field not found"`
-- **THEN** `lets-go` says the Status write failed with `field not found`, that #149 may still be assigned to the user, creates no branch and stops
+- **WHEN** the claim in `lets go enter 149 --name lets-go-chore --schema lets-minimal` prints `"result": "failed"`, `"write": "status"` and `"message": "field not found"`
+- **THEN** `lets-go` shows the stop's message, which says that the `status` write failed with `field not found` and that #149 may still list the user as an assignee, creates no branch and stops
 
 #### Scenario: Release fails after a branch failure
-- **WHEN** creating the branch `lets-go-chore` fails, and `lets backlog release 149` returns `failed` with `"write": "unassign"`
-- **THEN** *Claim* returns `branch-failed`, and `lets-go` shows the branch error and the release error, and stops
-
-### Requirement: Claim instructions describe session arbitration
-Claim SHALL state that an assigned issue returns taken before any write, and that concurrent claims normally produce one winner and one taken result, with a link to the read-lag risk. It SHALL link to the claim comment format. It SHALL pass the returned claim token to release on branch creation or glossary import failure. Existing lost-claim routing SHALL remain unchanged.
-
-#### Scenario: An assigned issue
-- **WHEN** the assignee read finds a nonzero count
-- **THEN** Claim returns taken before assignment or Status changes
-
-#### Scenario: Branch creation fails
-- **WHEN** the session wins a claim and cannot create its branch
-- **THEN** it releases with its own claim token
-
-### Requirement: Claim recovery names the next action
-On a failed assignment without a token, the skill SHALL stop and ask the user to inspect the assignment. On release returning `not-found`, it SHALL ask the user to inspect the issue before retrying.
-
-#### Scenario: Assignment fails without a token
-- **WHEN** claim reports a failed assignment with no token
-- **THEN** the skill stops and asks the user to inspect the assignment
-
-#### Scenario: Release finds no comment
-- **WHEN** release returns `not-found`
-- **THEN** the skill asks the user to inspect the issue before retrying
+- **WHEN** creating the branch `lets-go-chore` fails, and the release prints `failed` with `"write": "unassign"`
+- **THEN** `lets go enter` stops with `branch-failed`, and `lets-go` shows its message, which holds the branch error and the release error, and stops
 
 ### Requirement: lets-go shows an item by its label and runs commands with its key
 `lets-go` shows an item to a person in the lines it prints, the questions it asks and the text it writes in an issue. There, `#<i>`, `#<parent>` and `#<story>` SHALL stand for that item's `label`, as `lets backlog` returns it. Where `lets-go` runs a command, `<i>`, `<parent>` and `<story>` SHALL stand for the item's `key`. The `## Placeholders` section of `skills/lets-go/SKILL.md` SHALL say so once. With the GitHub backlog provider the label is `#` and the issue number, so every line reads as it did before.
 
 #### Scenario: A GitHub pick
 - **WHEN** `next` picks the issue whose `key` is `149` and whose `label` is `#149`
-- **THEN** `lets-go` prints `Picked #149: <title>, the next ready issue.` and runs `lets backlog claim 149`
+- **THEN** `lets-go` prints `Picked #149: <title>, the next ready issue.` and runs `lets go enter 149`
 
 #### Scenario: A pick on another backlog provider
 - **WHEN** `next` picks the item whose `key` and `label` are both `PROJ-12`
-- **THEN** `lets-go` prints `Picked PROJ-12: <title>, the next ready issue.` and runs `lets backlog claim PROJ-12`
+- **THEN** `lets-go` prints `Picked PROJ-12: <title>, the next ready issue.` and runs `lets go enter PROJ-12`
 
 ### Requirement: An epic run starts on an epic with open stories
 When *Confirm the packet* returns `epic` for the run's issue, the run started on the default branch, the epic has open sub-issues, and *An epic run finishes a stopped discovery before it builds* found no discovery in progress, `lets-go` SHALL start an epic run on that epic, `#<parent>`. On a change's branch it SHALL say that an epic run needs the default branch, and stop: an epic has no change's branch. The epic's stories SHALL be the open sub-issues that `lets backlog item <parent>` printed in *Check the issue*, in the order it printed them. They SHALL stay the same set for the whole epic run: a sub-issue added or closed during the run does not change it. `lets-go` SHALL claim nothing on the epic, and create no branch for it: it claims each story it builds, as for any picked issue. Before the epic run starts, *Check the issue* SHALL run only these checks on the epic:
@@ -1694,7 +1669,7 @@ When the case returns `nothing-ready`, every story of the current wave not settl
 
 #### Scenario: The first pick
 - **WHEN** an epic run on #278 starts, nothing is settled, wave 1 holds only #279, `lets backlog ready --only 279` lists #279, and its prerequisite and packet pass
-- **THEN** `lets-go` prints `Picked #279: epic-run-skeleton — lets-go on an epic with open stories builds each ready story in turn, and ends with one line per story, the next ready story under #278.`, reads #279's blockers, and runs *Claim* for it
+- **THEN** `lets-go` prints `Picked #279: epic-run-skeleton — lets-go on an epic with open stories builds each ready story in turn, and ends with one line per story, the next ready story under #278.`, reads #279's blockers, and runs `lets go enter` for it
 
 #### Scenario: Two stories of one wave start at once
 - **WHEN** the waves are `Wave 1: #279` and `Wave 2: #280, #281`, #279 is settled with its pull request ready for review, and both #280 and #281 are ready
@@ -1800,8 +1775,8 @@ The rule's text SHALL appear once, under the heading *A stop in an epic run* in 
 - **THEN** #391's line is `#391 <story-name>: stopped: ` followed by the disagreement and its worktree ending, no story gets a `depends on` line, and the epic run goes on
 
 #### Scenario: A failed claim write
-- **WHEN** *Claim* for #391 returns `claim-failed`
-- **THEN** `lets-go` shows what *Claim* says for `claim-failed`, settles #391 with `#391 <story-name>: stopped: ` followed by the reason, and picks again
+- **WHEN** `lets go enter` for #391 stops with `claim-failed`
+- **THEN** `lets-go` shows the stop's message, settles #391 with `#391 <story-name>: stopped: ` followed by that message, and picks again
 
 #### Scenario: Uncommitted changes after a failure
 - **WHEN** the build step of #391 reports `failed`, #394 has no open blocker, and `git status` in #391's worktree shows a modified file `skills/lets-go/SKILL.md` that is not committed
@@ -1870,13 +1845,13 @@ In an epic run, when *Check the issue* finds that the story the epic run picked 
 1. When an open blocker is not met, as *An epic run counts a blocker as met when its story's pull request is ready* says, `lets-go` SHALL settle the story with `not built, blocked by #<blocker>`, naming each open blocker that is not met, and pick again.
 2. Otherwise `lets-go` SHALL fetch each open blocker's branch with `git fetch origin <blocker-branch>`. The base is the open blocker whose branch contains every other open blocker's branch: for each other open blocker, `git merge-base --is-ancestor origin/<other-branch> origin/<blocker-branch>` succeeds. With one open blocker, that blocker is the base. When two blockers' branches point at the same commit, the base is the first of them in the epic's order.
 3. When no open blocker's branch contains all the others, `lets-go` SHALL settle the story with `not built, blocked by #<a> and #<b>, on different branches`, naming every open blocker, and pick again. Three or more blockers are named as `#<a>, #<b> and #<c>`.
-4. With a base, `lets-go` SHALL print `Stacks on #<blocker>: <blocker-branch>, pull request #<blocker-pr>.`, before *Claim* runs, and go on with the story. The story is stacked on `#<blocker>` until it is settled.
+4. With a base, `lets-go` SHALL print `Stacks on #<blocker>: <blocker-branch>, pull request #<blocker-pr>.`, before `lets go enter` runs, and go on with the story. The story is stacked on `#<blocker>` until it is settled.
 
-A settle in steps 1 and 3 SHALL claim nothing, count no lost claim and not end the epic run. For a stacked story with no branch, *Claim* SHALL create the story's branch off `origin/<blocker-branch>`, with no upstream, instead of off the default branch. *Glossary preflight*'s proposed base SHALL be `origin/<blocker-branch>`. A stacked story whose branch exists runs no *Claim*: its step prompts hold the `## Stack` section, so the plan step opens its pull request on `<blocker-branch>`. A started story with a pull request takes its stack from that pull request, as *A resumed story's pull request sets its stack* says. A run that is not an epic run SHALL not stack: an open blocker with no change's branch still stops it.
+A settle in steps 1 and 3 SHALL claim nothing, count no lost claim and not end the epic run. For a stacked story, `lets-go` SHALL pass `--base origin/<blocker-branch>` to `lets go enter`, so that a story with no branch gets its branch off `origin/<blocker-branch>`, with no upstream, instead of off the default branch. *Glossary preflight*'s proposed base SHALL be `origin/<blocker-branch>`. A stacked story whose branch exists is not claimed again: its step prompts hold the `## Stack` section, so the plan step opens its pull request on `<blocker-branch>`. A started story with a pull request takes its stack from that pull request, as *A resumed story's pull request sets its stack* says. A run that is not an epic run SHALL not stack: an open blocker with no change's branch still stops it.
 
 #### Scenario: One met blocker
 - **WHEN** an epic run picks #280, whose only open blocker is #279, and #279's pull request #290 from `epic-run-skeleton` is open and ready for review
-- **THEN** `lets-go` prints `Stacks on #279: epic-run-skeleton, pull request #290.`, and *Claim* creates the branch `epic-run-stacks` off `origin/epic-run-skeleton`
+- **THEN** `lets-go` prints `Stacks on #279: epic-run-skeleton, pull request #290.`, and `lets go enter` creates the branch `epic-run-stacks` off `origin/epic-run-skeleton`
 
 #### Scenario: Two blockers on one stack
 - **WHEN** an epic run picks #281, whose open blockers are #279 and #280, both met, and `origin/epic-run-stacks` contains `origin/epic-run-skeleton`
@@ -1896,7 +1871,7 @@ A settle in steps 1 and 3 SHALL claim nothing, count no lost claim and not end t
 
 #### Scenario: A resumed story with a branch and no pull request
 - **WHEN** the epic run resumes #282, whose branch `epic-run-resume` exists and has no pull request, and whose only open blocker #281 has the pull request #292 from `epic-run-failures`, open and ready for review
-- **THEN** `lets-go` prints `Stacks on #281: epic-run-failures, pull request #292.`, runs no *Claim*, and the plan step's prompt holds a `## Stack` section with `--base epic-run-failures`
+- **THEN** `lets-go` prints `Stacks on #281: epic-run-failures, pull request #292.`, `lets go enter` claims nothing, and the plan step's prompt holds a `## Stack` section with `--base epic-run-failures`
 
 #### Scenario: Outside an epic run
 - **WHEN** the user runs `lets-go 280` on the default branch, #279 is open and its pull request is ready for review, and no branch `epic-run-stacks` exists
@@ -1965,11 +1940,11 @@ A story whose pull request is an open draft, or that has no pull request, SHALL 
 ### Requirement: An epic run resumes the stories this user started
 A started story SHALL be an open story of the epic, in this repository, that is assigned to the signed-in user, and whose change's branch exists here or on `origin`. A story assigned to the signed-in user with no such branch is not started: its line stays `not built, assigned to <login>`. When an epic run starts, `lets-go` SHALL look for each story's change's branch, here and on `origin`. Each pick SHALL pass every story of the epic in this repository, not settled yet, that has its change's branch, in `--started`. `lets backlog ready` keeps those assigned to the signed-in user as candidates, as *ready lists the ready issues in rank order* says. A started story SHALL rank like any other candidate, and the met-blocker rule SHALL apply to it.
 
-When the pick is a story passed in `--started`, `lets-go` SHALL print `Resumed #<i>: <title>, started in an earlier run, under #<parent>.` in place of the `Picked` line. It SHALL then go on with the story from the blocker read in *Check the issue*, as for a picked story. The branch exists, so `lets-go` SHALL not claim the story again: it switches to the branch, and the walk goes on from the first unfinished step.
+When the pick is a story passed in `--started`, `lets-go` SHALL print `Resumed #<i>: <title>, started in an earlier run, under #<parent>.` in place of the `Picked` line. It SHALL then go on with the story from the blocker read in *Check the issue*, as for a picked story. The branch exists, so `lets-go` SHALL not claim the story again: `lets go enter` enters the branch in the story's worktree, and the walk goes on from the first unfinished step.
 
 #### Scenario: A story claimed in an earlier run
 - **WHEN** an epic run on #278 starts, #282 is assigned to the signed-in user and In Progress, `origin` has the branch `epic-run-resume`, #282 has no pull request, and it has no open blocker
-- **THEN** the pick passes `--started 282`, and when it picks #282, `lets-go` prints `Resumed #282: epic-run-resume — running lets-go on the epic again goes on with its unfinished stories, started in an earlier run, under #278.`, runs no *Claim*, and switches to `epic-run-resume`
+- **THEN** the pick passes `--started 282`, and when it picks #282, `lets-go` prints `Resumed #282: epic-run-resume — running lets-go on the epic again goes on with its unfinished stories, started in an earlier run, under #278.`, and `lets go enter` claims nothing and enters `epic-run-resume` in its worktree
 
 #### Scenario: A started story ranks like any other
 - **WHEN** #283 is Must and nobody has started it, and #282 is Should and started
@@ -2225,52 +2200,53 @@ The waves SHALL hold for the whole epic run. Running `lets-go` on the epic again
 ### Requirement: An epic run gives each story run a worktree of its own
 In an epic run, every story run SHALL work in a git worktree of its own, even in a wave of one story. The epic run's own checkout SHALL stay where it is for the whole epic run: on the branch and at the commit it started on, whether that is the default branch or another branch of a checkout at the default branch. `<path>` is the story's worktree: `.workspace/lets-go/worktrees/<name>` in the epic run's checkout for a worktree the epic run creates, or the path `git worktree list --porcelain` prints for one it reuses, as *An epic run reuses a story's clean worktree* says.
 
-Where *Enter the branch* checks the story's branch out, the epic run SHALL create the worktree instead:
+*Enter the branch* SHALL run `lets go enter` with `--worktree` for each story that the epic run takes, so that the command creates the story's branch and worktree, or finds and reuses them, as the `go-enter` capability says. `<path>` SHALL be the `path` key that the command prints. `lets-go` SHALL pass:
 
-- **A story with no branch:** *Claim* SHALL create the branch and its worktree together, off the default branch. When the epic run started on the default branch itself, it SHALL run `git worktree add -b <name> .workspace/lets-go/worktrees/<name> <default>`. When it started in a checkout at the default branch on a branch of its own, it SHALL create them off the commit that check 3 of *Read the settings* verified, with no upstream, with `git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> <start>`, where `<start>` is that commit. It SHALL use that same commit for every story it creates this way, in every wave. For a stacked story it SHALL create them off the blocker's branch, with no upstream, with `git worktree add --no-track -b <name> .workspace/lets-go/worktrees/<name> origin/<blocker-branch>`. When the command fails, *Claim* SHALL release the claim and return `branch-failed`, as it does when creating a branch fails.
-- **A story whose branch exists, here or on `origin`, and is checked out in no worktree:** the epic run SHALL run `git fetch origin <name>` when `origin` has it, then `git worktree add .workspace/lets-go/worktrees/<name> <name>`. When the command fails, the story's run SHALL stop with `stopped: ` followed by Git's error.
+- `--start <start>` when the epic run started in a checkout at the default branch on a branch of its own, where `<start>` is the `start` that the first `lets go request` printed. It SHALL pass that same commit for every story, in every wave, even after a fetch has moved `origin/<default>`;
+- `--base origin/<blocker-branch>` for a stacked story.
 
-When git ignores the project's lets-spec skills, as `git check-ignore -q .agents/skills/lets-go` says in the epic run's checkout, the epic run SHALL then run `lets sync` with `<path>` as its working directory, so the child finds the `lets-go` skill and the lets schemas. It SHALL prepare nothing else in the worktree. When `lets sync` exits non-zero, the story's run SHALL stop with `stopped: lets sync failed in its worktree: ` followed by its error.
+When the command stops, the story's run SHALL stop with `stopped: ` followed by the stop's message, as *A failure or a stop skips only the stories that depend on it* says. The stop `taken` is the exception, as *A lost claim drops the issue, and three lost claims stop the run* says. The command runs `lets sync` in the worktree when git ignores the project's lets-spec skills, so the child finds the `lets-go` skill and the lets schemas. `lets-go` SHALL run no `git worktree add`, no `git check-ignore` and no `lets sync` of its own for the story.
 
-From then on, every command of the story that reads or writes its branch SHALL run in `<path>`: the fetch and fast-forward of *Enter the branch*, *Import the glossary checkpoint*, the schema read, the child session, and the walk in this session when no child session can start.
+From then on, every command of the story that reads or writes its branch SHALL run in `<path>`: *Import the glossary checkpoint*, the child session, and the walk in this session when no child session can start.
 
 #### Scenario: A new story's worktree
 - **WHEN** an epic run on #278 claims #279, which has no branch and no open blocker, on a repository whose default branch is `main`
-- **THEN** *Claim* runs `git worktree add -b epic-run-skeleton .workspace/lets-go/worktrees/epic-run-skeleton main`, and `git branch --show-current` in the epic run's checkout still prints `main`
+- **THEN** `lets go enter` creates the worktree `.workspace/lets-go/worktrees/epic-run-skeleton` with the new branch `epic-run-skeleton` off `main`, and `git branch --show-current` in the epic run's checkout still prints `main`
 
 #### Scenario: A new story's worktree from a T3 Code worktree
 - **WHEN** an epic run on #278 starts in a checkout at the default branch on `t3/d0dcada9`, on a repository whose default branch is `main`, and claims #279, which has no branch and no open blocker
-- **THEN** *Claim* runs `git worktree add --no-track -b epic-run-skeleton .workspace/lets-go/worktrees/epic-run-skeleton <C>`, where `<C>` is the full commit that HEAD and `origin/main` shared when check 3 ran, and `git branch --show-current` in the epic run's checkout still prints `t3/d0dcada9`
+- **THEN** `lets-go` passes `--start <C>` to `lets go enter`, where `<C>` is the full commit that HEAD and `origin/main` shared, the command creates `epic-run-skeleton` and its worktree at `<C>` with no upstream, and `git branch --show-current` in the epic run's checkout still prints `t3/d0dcada9`
 
 #### Scenario: A new story's worktree when the local default branch is behind
 - **WHEN** an epic run on #278 starts in a checkout at the default branch on `t3/d0dcada9`, local `main` is at commit `C1`, HEAD and `origin/main` are at `C2`, the commits `C1..C2` changed `openspec/discovery.md`, the shape step's discovery left that file edited, and the epic run claims #279 first
-- **THEN** *Claim* creates `.workspace/lets-go/worktrees/epic-run-skeleton` at `C2`, and the map commit `docs: the discovery map from #278` in that worktree holds the discovery's edits and none of the `C1..C2` changes
+- **THEN** `lets go enter` creates `.workspace/lets-go/worktrees/epic-run-skeleton` at `C2`, and the map commit `docs: the discovery map from #278` in that worktree holds the discovery's edits and none of the `C1..C2` changes
 
 #### Scenario: A later wave after `origin/main` moved
 - **WHEN** an epic run that started in a checkout at the default branch on `t3/d0dcada9`, with HEAD and `origin/main` at `C2`, claims #281 in its second wave after a fetch moved `origin/main` to `C3`, and #281 has no branch and is not stacked
-- **THEN** *Claim* creates #281's branch and worktree at `C2`, not at `C3`
+- **THEN** `lets go enter` creates #281's branch and worktree at `C2`, not at `C3`
 
 #### Scenario: A stacked story's worktree
 - **WHEN** the epic run claims #280, stacked on #279, whose branch is `epic-run-skeleton`
-- **THEN** *Claim* runs `git worktree add --no-track -b epic-run-stacks .workspace/lets-go/worktrees/epic-run-stacks origin/epic-run-skeleton`
+- **THEN** `lets-go` passes `--base origin/epic-run-skeleton` to `lets go enter`, which creates `epic-run-stacks` and its worktree `.workspace/lets-go/worktrees/epic-run-stacks` off `origin/epic-run-skeleton`, with no upstream
 
 #### Scenario: Ignored skills
 - **WHEN** the epic run's checkout ignores `.agents/skills/lets-go`, and the epic run creates the worktree for #279
-- **THEN** it runs `lets sync` in `.workspace/lets-go/worktrees/epic-run-skeleton` before the story's child session starts
+- **THEN** `lets go enter` runs `lets sync` in `.workspace/lets-go/worktrees/epic-run-skeleton` before the story's child session starts
 
 #### Scenario: Committed skills
 - **WHEN** git tracks `.agents/skills/lets-go` in the epic run's checkout
-- **THEN** the epic run runs no `lets sync` in the story's worktree
+- **THEN** `lets go enter` runs no `lets sync` in the story's worktree
 
 #### Scenario: A worktree that cannot be created
 - **WHEN** `git worktree add` fails for #280, whose branch exists, with the error `fatal: '.workspace/lets-go/worktrees/epic-run-stacks' already exists`
-- **THEN** #280's line is `#280 epic-run-stacks: stopped: fatal: '.workspace/lets-go/worktrees/epic-run-stacks' already exists`, and the epic run goes on with the other stories
+- **THEN** `lets go enter` stops with `git-failed`, and #280's line is `#280 epic-run-stacks: stopped: fatal: '.workspace/lets-go/worktrees/epic-run-stacks' already exists`, and the epic run goes on with the other stories
+
+#### Scenario: lets sync fails in a new worktree
+- **WHEN** `lets go enter` for #279 created its branch and worktree, and stops with `sync-failed` and the message `lets sync failed in its worktree: no release folder`
+- **THEN** #279's line is `#279 epic-run-skeleton: stopped: lets sync failed in its worktree: no release folder`, with no worktree ending, and `.workspace/lets-go/worktrees/epic-run-skeleton` does not exist
 
 ### Requirement: An epic run reuses a story's clean worktree
-Before it creates a worktree for a story whose branch exists, the epic run SHALL look for a worktree that already has the branch checked out, with `git worktree list --porcelain`: an entry whose `branch` line is `refs/heads/<name>`. An earlier epic run may have kept one, or the user may have made one. When one exists, its path is `<path>`, and the epic run SHALL check it for changes that are not committed, outside `.workspace/`, with `git -C <path> status --porcelain --untracked-files=all -- . ':(exclude).workspace'`:
-
-- **It prints nothing:** the epic run SHALL use that worktree for the story's run, and create none. It SHALL bring the branch up to date in it, as *Enter the branch* does, and run `lets sync` in it, as for a new worktree, when git ignores the project's lets-spec skills.
-- **It prints a line:** the epic run SHALL settle the story with `stopped: its worktree at <path> has changes that are not committed`, leave the worktree as it is, and go on with the other stories, as *A failure or a stop skips only the stories that depend on it* says.
+Before it creates a worktree for a story whose branch exists, `lets go enter` looks for a worktree that already has the branch checked out, as the `go-enter` capability says. An earlier epic run may have kept one, or the user may have made one. When it has no changes that are not committed outside `.workspace/`, the command uses it for the story's run, creates none, brings the branch up to date in it and prepares it as a new worktree, and `<path>` is its path. When it has such changes, the command stops with `worktree-changed`, and the epic run SHALL settle the story with `stopped: its worktree at <path> has changes that are not committed`, leave the worktree as it is, and go on with the other stories, as *A failure or a stop skips only the stories that depend on it* says.
 
 #### Scenario: A clean worktree kept by an earlier run
 - **WHEN** an earlier epic run stopped #281 and kept `.workspace/lets-go/worktrees/epic-run-failures`, which has no changes outside `.workspace/`, and the user runs `lets-go #278` again
@@ -2283,7 +2259,7 @@ Before it creates a worktree for a story whose branch exists, the epic run SHALL
 ### Requirement: An epic run removes a built story's worktree
 When a story run ends with the story's pull request ready for review, the epic run SHALL remove the story's worktree with `git worktree remove <path>`, before it settles the story, and SHALL keep the branch. It SHALL remove only a worktree under `.workspace/lets-go/worktrees/`: a worktree it reused from elsewhere stays as it is. When the removal fails, the epic run SHALL keep the worktree, and the story's line SHALL end with `; its worktree at <path> could not be removed: ` followed by Git's error.
 
-When a story's run stops or fails, the epic run SHALL keep its worktree as it is, and the story's line SHALL end with `; its worktree is at <path>`. A story whose run stopped before its worktree existed has no such ending.
+When a story's run stops or fails, the epic run SHALL keep its worktree as it is, and the story's line SHALL end with `; its worktree is at <path>`. `<path>` is the `path` key that `lets go enter` printed, on a stop too. A story whose run stopped before its worktree existed, or whose new worktree `lets go enter` removed when it undid its work, has no such ending: `path` is `null`. A story that `lets go enter` stopped with `worktree-changed` has no such ending either, because its reason names the worktree.
 
 #### Scenario: A built story
 - **WHEN** the child for #279 ends with a `done` report, and #279's pull request is open and ready for review
@@ -2298,7 +2274,7 @@ When a story's run stops or fails, the epic run SHALL keep its worktree as it is
 - **THEN** the epic run removes no worktree, and #391's line is `#391 <story-name>: failed at build: tests fail on main; its worktree is at .workspace/lets-go/worktrees/<story-name>`
 
 #### Scenario: A stop before the worktree exists
-- **WHEN** *Claim* for #391 returns `claim-failed`
+- **WHEN** `lets go enter` for #391 stops with `claim-failed`
 - **THEN** #391's line is `#391 <story-name>: stopped: ` followed by the reason, with no worktree ending
 
 ### Requirement: An epic run waits for the children of a wave
@@ -2438,7 +2414,7 @@ When *Confirm the packet* returns `epic` for an epic with open sub-issues, on th
 - **THEN** `lets-go` runs no shape step and starts the epic run on #301 to #303
 
 ### Requirement: An epic run commits the discovery map on the first story it claims
-When a shape step ran in this run, and the epic run's *Claim* creates a story's branch and worktree, `lets-go` SHALL run `git status --porcelain -uall -- openspec/discovery.md openspec/discovery` in the epic run's own checkout. When it lists a path, `lets-go` SHALL carry each listed map into the story's worktree as it stands in the epic run's checkout, and commit them there, alone, as `docs: the discovery map from #<parent>`, before the story's child session starts. It SHALL then return each listed map in the epic run's checkout to its committed state, removing a map that was new, so that the checkout stays clean on the default branch. `lets-go` SHALL run this only for the first story the epic run claims, so a later story's claim makes no map commit, even when the first one failed. When the epic run claims no story, or a story it claims stops before its map commit, the maps' edits SHALL stay in the epic run's checkout. Before *End of the run*, whenever a shape step ran in this run, `lets-go` SHALL run the status command again in the epic run's checkout, and when it lists a path, SHALL say so as *lets-go commits the discovery map on the story's branch* says for a run that stops before *Claim*. When the shape step leaves the epic with no stories, or a shape step already ran when *Check the issue* finds a stopped discovery, `lets-go` SHALL name the maps' edits the same way before it stops.
+When a shape step ran in this run, and the epic run's `lets go enter` creates a story's branch and worktree, `lets-go` SHALL run `git status --porcelain -uall -- openspec/discovery.md openspec/discovery` in the epic run's own checkout. When it lists a path, `lets-go` SHALL carry each listed map into the story's worktree as it stands in the epic run's checkout, and commit them there, alone, as `docs: the discovery map from #<parent>`, before the story's child session starts. It SHALL then return each listed map in the epic run's checkout to its committed state, removing a map that was new, so that the checkout stays clean on the default branch. `lets-go` SHALL run this only for the first story the epic run claims, so a later story's claim makes no map commit, even when the first one failed. When the epic run claims no story, or a story it claims stops before its map commit, the maps' edits SHALL stay in the epic run's checkout. Before *End of the run*, whenever a shape step ran in this run, `lets-go` SHALL run the status command again in the epic run's checkout, and when it lists a path, SHALL say so as *lets-go commits the discovery map on the story's branch* says for a run that stops before `lets go enter`. When the shape step leaves the epic with no stories, or a shape step already ran when *Check the issue* finds a stopped discovery, `lets-go` SHALL name the maps' edits the same way before it stops.
 
 #### Scenario: The first claimed story carries the map
 - **WHEN** the shape step for #300 changed `openspec/discovery.md`, and the epic run claims #301 first, with the worktree `.workspace/lets-go/worktrees/plugin-contract`
@@ -2517,7 +2493,7 @@ When the command exits non-zero, `lets-go` SHALL show the user its stderr, name 
 - **THEN** the reader finds `lets go step-prompt` in *Run a step* and in *Start the story run*, and no line `The question mode is <mode>. At auto, the lets-go session answers each` and no line `You run a story run of a lets-go epic run: #<i>, for the change <name>, under #<parent>.`
 
 ### Requirement: lets-go decides once whether the run starts in a checkout at the default branch
-The first `lets go request` of the run, in *Read the request*, SHALL decide whether the run starts in a checkout at the default branch, as the glossary's *Checkout at the default branch* defines it and the `go-request` capability says. `lets-go` SHALL keep its `default`, `branch`, `at-default` and `start` keys to the end of the run as `<default>`, `<start-branch>`, the answer and `<start>`. When `branch` is `null`, on a detached HEAD, `<start-branch>` SHALL be `HEAD`. Edits that a shape step makes during the run SHALL not change the answer. Each later `lets go request` of the run SHALL carry `--start <start>` when `<start>` is not `null`, so that it runs none of the three checks again. `lets-go` SHALL run none of the three checks itself: no `lets backlog find <branch>`, no `git status --porcelain` for this decision, and no `git fetch origin <default>`.
+The first `lets go request` of the run, in *Read the request*, SHALL decide whether the run starts in a checkout at the default branch, as the glossary's *Checkout at the default branch* defines it and the `go-request` capability says. `lets-go` SHALL keep its `default`, `branch`, `at-default` and `start` keys to the end of the run as `<default>`, `<start-branch>`, the answer and `<start>`. When `branch` is `null`, on a detached HEAD, `<start-branch>` SHALL be `HEAD`. Edits that a shape step makes during the run SHALL not change the answer. Each later `lets go request` of the run SHALL carry `--start <start>` when `<start>` is not `null`, so that it runs none of the three checks again. Each `lets go enter` of the run SHALL carry the same `--start <start>`, so that a new branch starts from that commit. `lets-go` SHALL run none of the three checks itself: no `lets backlog find <branch>`, no `git status --porcelain` for this decision, and no `git fetch origin <default>`.
 
 When the request starts with `You run a story run of a lets-go epic run:`, the session is a story run's child, and `lets-go` SHALL run no `lets go request`. The child reads its branch with `git branch --show-current`, and checks only that it is the story's, as *Take up the story run* says.
 #### Scenario: A clean T3 Code worktree at the default branch's commit
@@ -2557,19 +2533,19 @@ When the request starts with `You run a story run of a lets-go epic run:`, the s
 - **THEN** the child runs no `lets go request`, and neither `lets backlog find step-strategy` nor `git fetch origin main`, before it takes up the story run
 
 ### Requirement: A run in a checkout at the default branch acts as on the default branch
-A run that starts in a checkout at the default branch SHALL act as a run on the default branch does, wherever these requirements say what a run does on the default branch or that something needs the default branch: the entry table, the shape step, the `epic` case of *Check the issue*, *Enter the branch*, *Claim* and the epic run. On the default branch itself, `lets-go` SHALL create each change's branch and each story's worktree from `<default>`. In a checkout at the default branch on a branch of its own, it SHALL create each of them from `<start>`: the commit that the first `lets go request` of the run printed in its `start` key, which HEAD and `origin/<default>` shared after the fetch. It SHALL keep that commit for the whole run, so a later fetch that moves `origin/<default>` does not change where a new branch starts, and it SHALL give the new branch no upstream, so a plain `git push` never targets the default branch. There, *Glossary preflight*'s proposed base SHALL be that same commit. Uncommitted edits to the discovery maps SHALL then move to the new branch unchanged, even when the local `<default>` branch is behind `origin/<default>`. A stacked story SHALL start from `origin/<blocker-branch>`, wherever the run started, as *An epic run stacks a story on its met blocker* says. Outside an epic run, the run SHALL switch its checkout to the change's branch, as on the default branch, and leave the branch it started on as it was. A run on any other branch SHALL act as it does on a change's branch.
+A run that starts in a checkout at the default branch SHALL act as a run on the default branch does, wherever these requirements say what a run does on the default branch or that something needs the default branch: the entry table, the shape step, the `epic` case of *Check the issue*, *Enter the branch* and the epic run. On the default branch itself, `lets-go` SHALL create each change's branch and each story's worktree from `<default>`. In a checkout at the default branch on a branch of its own, it SHALL create each of them from `<start>`: the commit that the first `lets go request` of the run printed in its `start` key, which HEAD and `origin/<default>` shared after the fetch. It SHALL keep that commit for the whole run, so a later fetch that moves `origin/<default>` does not change where a new branch starts, and it SHALL give the new branch no upstream, so a plain `git push` never targets the default branch. There, *Glossary preflight*'s proposed base SHALL be that same commit. Uncommitted edits to the discovery maps SHALL then move to the new branch unchanged, even when the local `<default>` branch is behind `origin/<default>`. A stacked story SHALL start from `origin/<blocker-branch>`, wherever the run started, as *An epic run stacks a story on its met blocker* says. Outside an epic run, the run SHALL switch its checkout to the change's branch, as on the default branch, and leave the branch it started on as it was. A run on any other branch SHALL act as it does on a change's branch.
 
 #### Scenario: A story from a T3 Code worktree
 - **WHEN** the user runs `lets-go 308` in a checkout at the default branch on `t3/d0dcada9`, and #308, titled `step-strategy — ...`, has no branch here or on `origin`
-- **THEN** *Claim* claims #308 and creates `step-strategy` off the commit that `lets go request` printed as `start`, the run goes on with `git branch --show-current` printing `step-strategy`, `git rev-parse --abbrev-ref step-strategy@{upstream}` fails because the branch has no upstream, and `t3/d0dcada9` still points at the commit it started on
+- **THEN** `lets go enter`, with `--start` the commit that `lets go request` printed as `start`, claims #308 and creates `step-strategy` off that commit, the run goes on with `git branch --show-current` printing `step-strategy`, `git rev-parse --abbrev-ref step-strategy@{upstream}` fails because the branch has no upstream, and `t3/d0dcada9` still points at the commit it started on
 
 #### Scenario: A story from a T3 Code worktree whose local default branch is behind
 - **WHEN** the user runs `lets-go` with an idea in a checkout at the default branch on `t3/d0dcada9`, local `main` is at commit `C1`, HEAD and `origin/main` are at `C2`, the commits `C1..C2` changed `openspec/discovery.md`, and the shape step's discovery left that file edited and turned the idea into the one story #362, titled `fresh-start-point — ...`
-- **THEN** *Claim* runs `git switch --no-track -c fresh-start-point <C2>`, with the full commit of `C2`, and it succeeds; the map commit `docs: the discovery map from #362` on `fresh-start-point` holds the discovery's edits and none of the `C1..C2` changes; and that commit's parent is `C2`
+- **THEN** `lets go enter` runs `git switch --no-track -c fresh-start-point <C2>`, with the full commit of `C2`, and it succeeds; the map commit `docs: the discovery map from #362` on `fresh-start-point` holds the discovery's edits and none of the `C1..C2` changes; and that commit's parent is `C2`
 
 #### Scenario: A story on the default branch itself
 - **WHEN** the user runs `lets-go 308` on `main`, and #308, titled `step-strategy — ...`, has no branch here or on `origin`
-- **THEN** *Claim* runs `git switch -c step-strategy main`, as before this change
+- **THEN** `lets go enter` runs `git switch --no-track -c step-strategy main`
 
 #### Scenario: An epic from a T3 Code worktree
 - **WHEN** the user runs `lets-go #278` in a checkout at the default branch on `t3/d0dcada9`, and #278's Kind is Epic with open sub-issues
@@ -2930,7 +2906,7 @@ The child's part SHALL be written in `skills/lets-go/references/story-run.md`, w
 
 #### Scenario: A child on its branch
 - **WHEN** a child session starts on the branch `story-run-child-sessions` with a story prompt for #284
-- **THEN** it runs no `lets backlog claim`, no *Route* and no *Set the question mode*, and runs `lets go records story-run-child-sessions` before it gives out any step
+- **THEN** it runs no `lets go enter`, no *Route* and no *Set the question mode*, and runs `lets go records story-run-child-sessions` before it gives out any step
 
 #### Scenario: A child on another branch
 - **WHEN** a child session starts on the branch `main` with a story prompt for the change `story-run-child-sessions`
@@ -3037,3 +3013,33 @@ The rule SHALL be written once, in *Run a step*. *Start the story run* and *Rela
 #### Scenario: The table names each result
 - **WHEN** a reader reads *Read the request* in `skills/lets-go/SKILL.md`
 - **THEN** the reader finds a table with a row for a `stop`, for `request: issue`, for `request: idea` and for `request: next`, and no `lets backlog key`
+
+### Requirement: Enter the branch acts on the result of lets go enter
+*Enter the branch* SHALL first run *Glossary preflight* when the issue's body has a **Glossary handoff** section and the `change-branch` key of `lets go request` found the branch neither here nor on `origin`. On `unresolved` or `checkpoint-failed` it SHALL report what the result carries and stop, before any claim. It SHALL then run `lets go enter <i> --name <name> --schema <schema>`, where `<schema>` is the schema that *Route* picked, with `--start <start>` when `<start>` is not `null`, with `--base origin/<blocker-branch>` for a stacked story, and with `--worktree` in an epic run. It SHALL act on the command's output:
+
+- exit 1: as *A backlog error stops the run* says;
+- exit 4: show its stderr, and stop;
+- no stop: keep `schema` as `<schema>` and `claim` as `<claim>`, and in an epic run `path` as `<path>`. When `created` is `true` and *Glossary preflight* returned `verified`, run *Import the glossary checkpoint* with the commits it carries. Then commit the discovery map when a shape step ran in this run, as *lets-go commits the discovery map on the story's branch* says;
+- `taken`: as *A lost claim drops the issue, and three lost claims stop the run* says;
+- `diverged`: stop as *Records that disagree stop the run* says;
+- `worktree-changed`, `claim-failed`, `branch-failed`, `git-failed`, `sync-failed` or `schema-unreadable`: show the stop's message, and stop. In an epic run, the story's reason is that message.
+
+In an epic run, on a stop too, it SHALL keep `path` as `<path>` when `path` is not `null`, for the ending of the story's line that *An epic run removes a built story's worktree* gives.
+
+*Enter the branch* SHALL hold no copy of a stop's message, and no `git switch`, `git worktree add`, `git merge --ff-only`, `git check-ignore` or `lets sync` command.
+
+#### Scenario: A new issue on the default branch
+- **WHEN** a run on `main` for #149 found no branch `lets-go-chore` here or on `origin`, #149 has no **Glossary handoff**, and *Route* picked `lets-minimal`
+- **THEN** `lets-go` runs `lets go enter 149 --name lets-go-chore --schema lets-minimal`, and sets `<schema>` from the `schema` key it prints
+
+#### Scenario: A stop with its message
+- **WHEN** `lets go enter` stops with `branch-failed` and the message `fatal: a branch named 'lets-go-chore' already exists`
+- **THEN** `lets-go` shows that message, stops and runs no step
+
+#### Scenario: A branch that appeared runs no import
+- **WHEN** *Glossary preflight* returned `verified`, and `lets go enter` prints `"created":false` and no stop
+- **THEN** `lets-go` runs no *Import the glossary checkpoint*
+
+#### Scenario: Enter the branch runs no Git command of its own
+- **WHEN** a reader reads *Enter the branch* in `skills/lets-go/SKILL.md`
+- **THEN** the reader finds `lets go enter`, and no `git switch`, no `git worktree add`, no `git merge --ff-only`, no `git check-ignore` and no `lets sync`
