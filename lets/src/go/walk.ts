@@ -158,9 +158,20 @@ function skippedLine(step: Step, changeSchema: string | null, answers: Done, rec
       const record = records['review-plan'];
       return record && `Skipped review plan: the Plan review in pull request #${record.pr} says ${record.verdict} for ${record.commit}, committed ${record.date}.`;
     }
-    case 'build-contracts':
-    case 'test':
-      return null;
+    case 'build-contracts': {
+      const record = records['build-contracts'];
+      if (record) return `Skipped build contracts: contracts committed ${record.date} (${record.commit}).`;
+      return answers.build
+        ? 'Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.'
+        : 'Skipped build contracts: the delta specs add, change or remove no requirement.';
+    }
+    case 'test': {
+      const record = records.test;
+      if (record) return `Skipped test: failing tests committed ${record.date} (${record.commit}).`;
+      return answers.build
+        ? 'Skipped test: every task is ticked, and no test step is on record since the contracts round.'
+        : 'Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.';
+    }
     case 'build': {
       const record = records.build;
       return record && `Skipped build: every task is ticked, last task commit ${record.date} (${record.commit}).`;
