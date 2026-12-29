@@ -864,7 +864,7 @@ describe('merged and closed pull requests', () => {
 
   test('a closed pull request with a backlog provider that keeps no comments stops with rejected', async (t) => {
     const acme12 = pluginItem('ACME-12', { title: 'lets-go-chore — chore', kind: 'Chore' });
-    const p = withPlugin(t, { items: { 'ACME-12': acme12 }, leaveOut: ['readThread'] });
+    const p = withPlugin(t, { items: { 'ACME-12': acme12 }, leaveOut: ['readThread', 'postComment'] });
     const { run } = setupPluginRepo(t, p, [
       prView('lets-go-chore', { number: 170, url: PR_URL(170), state: 'CLOSED', closedAt: '2026-12-10T10:00:00Z' }),
     ]);
