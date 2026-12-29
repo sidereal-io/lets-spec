@@ -1138,14 +1138,14 @@ describe('backlog errors, failed reads and usage errors', () => {
 });
 
 describe('help', () => {
-  test('lets go --help names request', async () => {
-    const result = await runLets(['go', '--help'], {});
+  test('lets go --help names request', async (t) => {
+    const result = await runLets(['go', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
     assert.match(result.stdout, /\brequest\b/);
   });
 
-  test('lets go request --help names each key, option, request value, stop reason and exit code', async () => {
-    const result = await runLets(['go', 'request', '--help'], {});
+  test('lets go request --help names each key, option, request value, stop reason and exit code', async (t) => {
+    const result = await runLets(['go', 'request', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
     const words = [
       'default', 'branch', 'at-default', 'start', 'request', 'issue', 'name', 'blockers', 'change-branch', 'pull-request', 'candidates', 'stop',

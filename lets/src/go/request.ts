@@ -4,10 +4,13 @@
 // run cannot continue. Its one write is the fetch of origin/<default> that
 // the checkout decision makes. No process access here; everything comes
 // through deps.
+import { guarded } from '../delegate/guarded.ts';
 import type { Deps } from '../io.ts';
+import { UsageError } from '../resolvers/kit/errors.ts';
 import type { ItemView, ReadyIssue } from '../backlog/policy.ts';
 import type { Providers } from '../backlog/providers.ts';
 import { PROVIDERS } from '../backlog/providers.ts';
+import { oneLine } from './read.ts';
 
 // What the rest of the request is: an issue key, an idea in words, or
 // nothing.
@@ -90,5 +93,24 @@ export function run(
   deps: Pick<Deps, 'env' | 'io' | 'cwd' | 'stdout' | 'stderr'>,
   providers: Providers = PROVIDERS,
 ): Promise<number> {
-  throw new Error('not implemented');
+  return guarded(deps, async () => {
+    const { text, start, exclude } = checked(options);
+    throw new Error('not implemented');
+  }, 'lets go: ');
+}
+
+// A full commit hash, as --start takes it.
+const FULL_HASH = /^[0-9a-f]{40}$/i;
+
+// The options, checked before any read: the request with the white space at
+// each end taken off, --start, and the keys --exclude names, as typed.
+function checked({ words, start, exclude }: RequestOptions): { text: string; start?: string; exclude: string[] } {
+  if (words.length > 1) throw new UsageError(`give the rest of the request as one argument after --, not ${words.length}: ${oneLine(words.join(' ')).slice(0, 200)}`);
+  const text = (words[0] ?? '').trim();
+  if (start !== undefined && !FULL_HASH.test(start)) throw new UsageError(`--start must be a full commit hash of 40 hexadecimal digits, as an earlier lets go request printed it: ${oneLine(start).slice(0, 200)}`);
+  if (exclude === undefined) return { text, start, exclude: [] };
+  if (text !== '') throw new UsageError('--exclude is only for a request that names nothing, not for an issue or an idea');
+  const keys = exclude.split(',').map((part) => part.trim());
+  if (keys.some((key) => key === '')) throw new UsageError(`--exclude needs item keys such as 149,152: ${oneLine(exclude).slice(0, 200)}`);
+  return { text, start, exclude: keys };
 }
