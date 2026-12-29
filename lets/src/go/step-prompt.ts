@@ -74,7 +74,9 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     } else {
       // Shape has no change yet, so it names no schema and reads no config.
       const head = step === 'shape' ? shapeHead(value) : walkHead(step, value, flowSchema(root, deps));
-      prompt = stepPrompt(head, [stack, dispute], writingStandardPath(root, deps), value('questions'));
+      // Shape runs before the change has a branch, so it has no records to leave in agreement.
+      const change = step === 'shape' ? null : value('name');
+      prompt = stepPrompt(head, [stack, dispute], writingStandardPath(root, deps), value('questions'), change);
     }
     deps.stdout(`${prompt}\n`);
     return EXIT.ok;
@@ -150,9 +152,9 @@ function writingStandardPath(root: string, deps: Pick<Deps, 'io'>): string {
 
 // extra: the sections between ## What to run and ## Writing, in order, null
 // for one the step does not have.
-function stepPrompt(head: string[], extra: (string | null)[], writingStandard: string, mode: string): string {
+function stepPrompt(head: string[], extra: (string | null)[], writingStandard: string, mode: string, change: string | null): string {
   const parts = [...head, ...extra.filter((section) => section !== null)];
-  parts.push(writing(writingStandard), questions(mode), REPORT);
+  parts.push(writing(writingStandard), questions(mode, change), REPORT);
   return parts.join('\n\n');
 }
 
@@ -281,8 +283,12 @@ next action. Preserve exact report keys, markers and allowed values.
 Make evidence, reasons and questions clear without changing permissions.`;
 }
 
-function questions(mode: string): string {
-  return `## Questions
+// change: the change's name for a walk step, null for shape. A walk step
+// gets the rule for what it leaves before needs-input (ADR-056), because
+// lets-go checks that report against lets go records and fails a round
+// that left a dirty tree or a finished step.
+function questions(mode: string, change: string | null): string {
+  const text = `## Questions
 
 The question mode is ${mode}. At auto, the lets-go session answers each
 question that has a recommendation, tells the user what it chose, and
@@ -304,6 +310,30 @@ accepted the step's recommendation; the user did not decide)" is not the
 user's: record it as Assumption in a brainstorm ledger. Record any other
 answer as User. An answer of yes to the confirmation question confirms
 the ledger: the brainstorm may set \`Confirmed by user: yes\`.`;
+  return change === null ? text : `${text}\n\n${leaveRule(change)}`;
+}
+
+function leaveRule(change: string): string {
+  return `Before you write a needs-input report, leave the records in
+agreement and this step not done, so that lets-go can give the answers
+to this step when it runs it again:
+
+- Discard, and do not commit, work that would make this step done:
+  \`tasks.md\` for plan, and for build contracts and test, the edits of
+  the one commit that carries the step's \`Lets-Step\` trailer. The
+  next round writes them again.
+- Commit each other file that you wrote outside \`.workspace/\`, or
+  discard an edit that your skill says to discard before you ask. Then
+  \`git status\` lists no path outside \`.workspace/\`.
+- When you commit \`brainstorm.md\`, commit it on its own as \`docs:\`,
+  with the \`issue_kind\` line in the change's \`.openspec.yaml\`, as the
+  brainstorm instruction says. When the branch then has no pull
+  request, push the branch and open the draft pull request, as the
+  brainstorm instruction says, and as the Stack section says when this
+  prompt has one. When the branch has a pull request, open no second
+  one.
+- Then run \`lets go records ${change}\`. Check that \`disagreements\` is
+  empty, and that this step's key under \`done\` is \`false\`.`;
 }
 
 const REPORT = `## The report

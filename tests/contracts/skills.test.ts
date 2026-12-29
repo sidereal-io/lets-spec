@@ -572,3 +572,47 @@ test('the choose-model check names a caller that keeps then the order the option
     { file: 'skills/lets-go/references/epic-run.md', name: 'then the order the options came in' },
   ]);
 });
+
+const STORY_RUN = 'skills/lets-go/references/story-run.md';
+
+/** The lines under heading `title` in `path`, up to the next heading of the same or higher level. */
+function sectionBody(path: string, title: string): string {
+  const text = readText(repo, path);
+  const at = text.headings.findIndex((heading) => heading.text === title);
+  assert.notEqual(at, -1, `${path} has a section called ${title}`);
+  const next = text.headings.find((heading, index) => index > at && heading.level <= text.headings[at].level);
+  const lines = text.source.split('\n').slice(text.headings[at].line, next ? next.line - 1 : undefined);
+  return lines.join('\n');
+}
+
+test('lets-go holds the fixed parts of the needs-input record-check failure reasons', () => {
+  const flat = fold(readText(repo, GO).source);
+  for (const reason of [
+    'the step reported needs-input, but lets go records <name> finds records that disagree',
+    'the step reported needs-input, but lets go records <name> says it is done',
+  ]) {
+    assert.ok(flat.includes(reason), `${GO} does not hold: ${reason}`);
+  }
+});
+
+test("lets-go's *Walk the step table* names the needs-input report where it runs lets go records again", () => {
+  const body = sectionBody(GO, 'Walk the step table');
+  const blocks = body.split(/\n\s*\n|\n(?=- )/).map(fold);
+  const rerunBlocks = blocks.filter((block) => /runs\s+`?lets go records <name>`?\s+again/i.test(block));
+  assert.ok(rerunBlocks.length > 0, `expected a block in *Walk the step table* saying it runs lets go records <name> again:\n${body}`);
+  assert.ok(
+    rerunBlocks.some((block) => block.includes('needs-input')),
+    `expected *Walk the step table* to name needs-input where it runs lets go records <name> again:\n${rerunBlocks.join('\n\n')}`,
+  );
+});
+
+test("story-run.md's *End the story run* failed-step bullet names a needs-input report that the records do not bear out beside done", () => {
+  const body = sectionBody(STORY_RUN, 'End the story run');
+  const start = body.indexOf('- **A failed step:**');
+  assert.notEqual(start, -1, `${STORY_RUN} has a failed-step bullet under End the story run`);
+  const next = body.indexOf('\n- **', start + 1);
+  const bullet = fold(body.slice(start, next === -1 ? undefined : next));
+  assert.ok(bullet.includes('done'), bullet);
+  assert.ok(bullet.includes('needs-input'), bullet);
+  assert.match(bullet, /\bneeds-input\b[^.]*\bnot bear out\b|\bnot bear out\b[^.]*\bneeds-input\b/, bullet);
+});

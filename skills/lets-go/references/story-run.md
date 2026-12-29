@@ -198,7 +198,8 @@ run settles the story from the report. The report is one of these:
 
 - **A failed step:** [Read the report](../SKILL.md#read-the-report)
   ended the walk on a `failed` report, including a `done` report that
-  its record does not bear out. Print the step's `Failed` line, then
+  its record does not bear out and a `needs-input` report that the
+  records do not bear out. Print the step's `Failed` line, then
   end with a `failed` report whose reason is `failed at <step name>: `
   followed by the step's reason. `<step name>` is the step's name in
   plain words, as its `Failed` line names it, such as `review build`.

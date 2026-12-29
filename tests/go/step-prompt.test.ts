@@ -264,6 +264,87 @@ describe('how the step asks and reports', () => {
   });
 });
 
+describe('what a step leaves when it stops to ask', () => {
+  test('the plan prompt states the rule for what a step leaves before needs-input', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run(walk('plan', { name: 'lets-go-chore' })));
+    const questions = section(prompt, '## Questions');
+    const flat = questions.replace(/\s+/g, ' ');
+    for (const text of [
+      'lets go records lets-go-chore',
+      'disagreements',
+      'done',
+      'false',
+      '.workspace/',
+      'tasks.md',
+      'brainstorm.md',
+      'issue_kind',
+      'draft pull request',
+      'git status',
+      'docs:',
+      '.openspec.yaml',
+      'needs-input',
+    ]) {
+      assert.ok(flat.includes(text), `${text} in ${questions}`);
+    }
+    assert.match(flat, /\bbefore\b/i, questions);
+
+    const other = section(printed(await repo.run(walk('plan', { name: 'other-change' }))), '## Questions').replace(/\s+/g, ' ');
+    assert.ok(other.includes('lets go records other-change'), other);
+    assert.ok(!other.includes('lets go records lets-go-chore'), other);
+
+    const stackedPrompt = printed(await repo.run([...walk('plan', { name: 'lets-go-chore' }), ...stacked('279', 'epic-run-skeleton', '290')]));
+    assert.equal(section(stackedPrompt, '## Questions'), questions);
+  });
+
+  test('every step on a change branch states the rule in ## Questions', async (t) => {
+    const repo = promptRepo(t);
+    for (const step of ['review-plan', 'build-contracts', 'test', 'build', 'review-build']) {
+      const questions = section(printed(await repo.run(walk(step, { name: 'lets-go-chore' }))), '## Questions');
+      const flat = questions.replace(/\s+/g, ' ');
+      for (const text of ['lets go records lets-go-chore', 'disagreements', 'done']) {
+        assert.ok(flat.includes(text), `${step}: ${text} in ${questions}`);
+      }
+    }
+  });
+
+  test('the test prompt says to discard, not commit, the edits of a Lets-Step commit', async (t) => {
+    const repo = promptRepo(t);
+    const questions = section(printed(await repo.run(walk('test', { name: 'lets-go-chore' }))), '## Questions');
+    const flat = questions.replace(/\s+/g, ' ');
+    assert.ok(flat.includes('Lets-Step'), questions);
+    assert.match(flat, /\bdiscard/i, questions);
+    assert.match(flat, /\b(?:not|never) commit\b/i, questions);
+  });
+
+  test('the rule is the same at both question modes: ask and auto differ only in the question mode line', async (t) => {
+    const repo = promptRepo(t);
+    const askPrompt = printed(await repo.run(walk('plan', { name: 'lets-go-chore', questions: 'ask' })));
+    const autoPrompt = printed(await repo.run(walk('plan', { name: 'lets-go-chore', questions: 'auto' })));
+    assert.ok(section(askPrompt, '## Questions').replace(/\s+/g, ' ').includes('lets go records lets-go-chore'), askPrompt);
+    assert.ok(section(autoPrompt, '## Questions').replace(/\s+/g, ' ').includes('lets go records lets-go-chore'), autoPrompt);
+    assert.equal(askPrompt.replace('The question mode is ask.', 'The question mode is auto.'), autoPrompt);
+  });
+
+  test('the shape prompt does not state the rule, while the plan prompt does', async (t) => {
+    const repo = promptRepo(t);
+    for (const [shapeArgs, mode] of [[shapeIssue, 'ask'], [shapeIdea, 'auto']] as const) {
+      const shapePrompt = printed(await repo.run(shapeArgs));
+      const planPrompt = printed(await repo.run(walk('plan', { questions: mode })));
+      assert.ok(!shapePrompt.includes('lets go records'), shapePrompt);
+      assert.ok(section(planPrompt, '## Questions').replace(/\s+/g, ' ').includes('lets go records'), planPrompt);
+    }
+  });
+
+  test('the story prompt does not state the rule, while the plan prompt does', async (t) => {
+    const repo = promptRepo(t);
+    const storyPrompt = printed(await repo.run(story({ questions: 'auto' })));
+    const planPrompt = printed(await repo.run(walk('plan', { questions: 'auto' })));
+    assert.ok(!storyPrompt.includes('lets go records'), storyPrompt);
+    assert.ok(section(planPrompt, '## Questions').replace(/\s+/g, ' ').includes('lets go records'), planPrompt);
+  });
+});
+
 const IDEA = 'add a --quiet flag to lets sync';
 const shapeIssue = ['go', 'step-prompt', '--for', 'shape', '--issue', '180', '--issue-url', 'https://github.com/o/r/issues/180', '--branch', 'main', '--questions', 'ask'];
 const shapeIdea = ['go', 'step-prompt', '--for', 'shape', '--idea', IDEA, '--branch', 'main', '--questions', 'auto'];
