@@ -884,7 +884,7 @@ describe('merged and closed pull requests', () => {
     const out = printed(await r.request(['--', '149']));
     assert.deepEqual(out['pull-request'], { number: 171, url: PR_URL(171), state: 'OPEN' });
     assert.equal(out.stop, null);
-    assert.ok(!r.gh.calls().some((c) => c.includes('--paginate')), JSON.stringify(r.gh.calls()));
+    assert.ok(!r.gh.calls().some((c) => c.some((arg) => arg.startsWith('query=') && arg.includes('comments('))), JSON.stringify(r.gh.calls()));
   });
 
   test('a merged or closed pull request stops the run before an open blocker does', async (t) => {
