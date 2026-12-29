@@ -27,7 +27,7 @@
 
 ## Journey Map
 
-Stage status checked against the code on 2026-12-24.
+Stage status checked against the code on 2026-12-29.
 
 ### People who use Let's Spec
 
@@ -52,14 +52,14 @@ Stage status checked against the code on 2026-12-24.
 ```
   Steer the team ──► Hand over a goal ──► Form the team ──► Do the work ──► Follow and answer ──► Take the pull requests
         │                   │                   │                │                  │                       │
-     partial            supported              gap            partial            partial                 partial
+     partial            supported            partial          partial            partial                 partial
 ```
 
 1. **Steer the team** — say in the lets config who may work on a goal, and how — partial: the config names the resolvers and ranks the models for each step, but cannot set the team's size, its roles or its limits ([#438](https://github.com/sidereal-io/lets-spec/issues/438)), and the operator cannot state a project's own check patterns ([#445](https://github.com/sidereal-io/lets-spec/issues/445)).
 2. **Hand over a goal** — give `lets-go` an idea, an epic, a story, a bug or a chore, or nothing for the next ready issue — supported.
-3. **Form the team** — the run decides what work the goal needs and who does it — gap: every goal walks the same step table, with one session for each step. Open: a loop that gives out the work that is due ([#433](https://github.com/sidereal-io/lets-spec/issues/433)), one delegate for several steps of a small goal ([#440](https://github.com/sidereal-io/lets-spec/issues/440)), added work such as research or a second reviewer ([#441](https://github.com/sidereal-io/lets-spec/issues/441)), a named team pattern to start from for each kind of goal ([#451](https://github.com/sidereal-io/lets-spec/issues/451)), and a short list of rules that the run judges by ([#450](https://github.com/sidereal-io/lets-spec/issues/450)).
+3. **Form the team** — the run decides what work the goal needs and who does it — partial: a loop gives out the work that is due, and the run prints who has each assignment. But every goal gets the same steps, with one session for each step. Open: one delegate for several steps of a small goal ([#440](https://github.com/sidereal-io/lets-spec/issues/440)), added work such as research or a second reviewer ([#441](https://github.com/sidereal-io/lets-spec/issues/441)), a named team pattern to start from for each kind of goal ([#451](https://github.com/sidereal-io/lets-spec/issues/451)), and a short list of rules that the run judges by ([#450](https://github.com/sidereal-io/lets-spec/issues/450)).
 4. **Do the work** — the team plans, tests, builds and reviews — partial: an epic's stories run at the same time, in waves, but inside one story the steps run one at a time, and so do the tasks of a build ([#446](https://github.com/sidereal-io/lets-spec/issues/446)).
-5. **Follow and answer** — see who works on what, and answer what the team cannot — partial: questions reach the user under the question mode, and a stopped run resumes from Git and GitHub, but progress is one line per finished step or story, and nothing records which delegate has which work ([#442](https://github.com/sidereal-io/lets-spec/issues/442)). A run's last report does not open with the goal, and does not give the evidence for each claim ([#450](https://github.com/sidereal-io/lets-spec/issues/450)). The team's messages are in local files, so the user can follow a run only in the session that started it ([#452](https://github.com/sidereal-io/lets-spec/issues/452)), and can answer only there ([#453](https://github.com/sidereal-io/lets-spec/issues/453)).
+5. **Follow and answer** — see who works on what, and answer what the team cannot — partial: questions reach the user under the question mode, and a stopped run resumes from Git and GitHub, but progress is one line when a session starts and one line per finished step or story, and nothing records which delegate has which work ([#442](https://github.com/sidereal-io/lets-spec/issues/442)). A run's last report does not open with the goal, and does not give the evidence for each claim ([#450](https://github.com/sidereal-io/lets-spec/issues/450)). The team's messages are in local files, so the user can follow a run only in the session that started it ([#452](https://github.com/sidereal-io/lets-spec/issues/452)), and can answer only there ([#453](https://github.com/sidereal-io/lets-spec/issues/453)).
 6. **Take the pull requests** — each change ends at a pull request ready for review, with the checks that fit it — partial: which reviews a change gets follows its flow's schema, not what the change touched ([#439](https://github.com/sidereal-io/lets-spec/issues/439), [#445](https://github.com/sidereal-io/lets-spec/issues/445)). A change to a user interface gets no screenshots in its pull request ([#454](https://github.com/sidereal-io/lets-spec/issues/454)).
 
 ### People who build Let's Spec
