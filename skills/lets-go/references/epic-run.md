@@ -20,141 +20,55 @@ when it has open stories.
 
 ## Run the epic
 
-`#<parent>` is the epic. Its stories are the open sub-issues in the
-`issue` that `lets go request` printed in
-[Check the issue](../SKILL.md#check-the-issue), in the order it printed
-them. They stay the same set for the whole epic run: a sub-issue added
-or closed during the run does not change it. Claim nothing on the epic,
-and create no branch for it. The epic run claims each story it builds,
-as for any picked issue.
+`#<parent>` is the epic. Its stories are its open sub-issues when the
+epic run starts, in the epic's order. They stay the same set for the
+whole epic run: a sub-issue added or closed during the run does not
+change it. Claim nothing on the epic, and create no branch for it. The
+epic run claims each story it builds, as for any picked issue.
+
+The epic run keeps its record through its epic calls, one for each
+event of the run, from the first one in action 1. Each call prints one
+JSON line. When it returns, print each line of its `print` key as it
+is, in order: the waves, the `Picked` and `Resumed` lines and every
+story's line come from there.
+When a call exits 1, 2 or 4, act as
+[Backlog errors](../SKILL.md#backlog-errors) says: it ends the epic
+run.
 
 1. **Start the epic run,** the first time the run reaches this part.
-   First write `.workspace/lets-go/epic-<parent>-lines.txt` afresh,
-   empty, and `.workspace/lets-go/epic-<parent>-children.txt` beside
-   it, so that nothing of an earlier epic run mixes into this one. The
-   lines file holds each story's line, and the children file each child
-   this run waits for, as [Wait for the wave](#wait-for-the-wave) says:
+   Write `.workspace/lets-go/epic-<parent>-children.txt` afresh, empty,
+   so that no child of an earlier epic run mixes into this one. It
+   lists each child this run waits for, as
+   [Wait for the wave](#wait-for-the-wave) says. Then start the
+   record, which settles each story an earlier run finished and sorts
+   the rest into waves:
 
    ```bash
    mkdir -p .workspace/lets-go
-   : > .workspace/lets-go/epic-<parent>-lines.txt
    : > .workspace/lets-go/epic-<parent>-children.txt
+   lets go epic start <parent>
    ```
 
-   Then, before the first pick, read what an earlier epic run left of
-   each story, in the epic's order, and settle the stories it finished,
-   as [Settle a story](#settle-a-story) says:
-
-   - **A story whose `url` names another repository:** settle it with
-     `not built, in another repository`. Never pass a sub-issue in
-     another repository in `--only`: its key can name an issue of this
-     repository.
-   - **Any other story:** look for its change's branch, here and on
-     `origin`, with these two commands. `<story-name>` is the story's
-     change name:
-
-     ```bash
-     git branch --list <story-name>
-     git ls-remote --heads origin refs/heads/<story-name>
-     ```
-
-     When either command prints a line, the story has its change's
-     branch. Keep that for *Pick the next story*, below. Then read the
-     story's pull requests:
-
-     ```bash
-     gh pr list --head <story-name> --state all --limit 100 --json number,url,state,isDraft,baseRefName,isCrossRepository,createdAt
-     ```
-
-     Drop each entry whose `isCrossRepository` is `true`: a pull
-     request from a fork can share the name. The story's pull request
-     is the entry whose `state` is `OPEN`; else the one whose `state` is
-     `MERGED`; else the `CLOSED` one with the latest `createdAt`. Its
-     `url` is `<pr-url>`. Settle the story by its pull request:
-     - **Open, and its `isDraft` is `false`:** the pull request is
-       ready for review. `<story-pr>` is its `number`, and `<pr-base>`
-       its `baseRefName`: run
-       [Read a pull request's base](#read-a-pull-requests-base) for the
-       story. On `on-story`, settle the story with its stacked line,
-       naming the `<blocker>` it carries. On `not-stacked`, settle it
-       with its built line. On `edit-failed`, say which pull request's
-       base could not be moved, with gh's error. Settle the story with
-       its `stopped` line, as
-       [A stop in an epic run](#a-stop-in-an-epic-run) writes it, where
-       the reason is gh's error.
-       Either way, the epic run runs none of its steps, and *Pick the
-       next story* finds it met while its pull request stays ready.
-     - **Merged:** settle the story with its merged line. It is not
-       resumed.
-     - **Closed:** settle the story with
-       `not built, its pull request was closed: <pr-url>`. It is not
-       resumed.
-     - **An open draft, or no pull request:** settle nothing. The story
-       is not finished, and a pick can take it.
-
-   A story settled here as merged or closed that blocks another story
-   leaves that story blocked while its issue is open: the blocked story
-   gets its own `not built, blocked by #<blocker>` line when no
-   candidate is left.
-   The branches found here hold for the whole epic run. A branch created
-   later belongs to a story this run claimed, and that story is settled
-   before the next pick.
-
-   Last, sort the stories not settled yet into waves: sets of stories
-   that no chain of blocked-by links joins, and whose packets name no
-   overlapping path that both stories may change: a path under
-   **Changed paths**, or under **Relevant code** for a packet that has no
-   **Changed paths** line. A story that waits over a shared path, with
-   no blocked-by link, only waits so that the two stories do not change
-   the same files at the same time. It is not stacked: its branch starts
-   from the default branch, without the earlier story's changes, and its
-   pull request targets the default branch. The two pull requests can
-   conflict: either one can merge first, and the one merged second may
-   need its conflicts resolved. Only a blocked-by link stacks a story, as
-   [Stack the story](#stack-the-story) says. When every story is
-   settled here, run no `waves` command and print no waves: go to
-   [End of the run](../SKILL.md#end-of-the-run), once you have
-   [reported the maps' edits](#report-the-maps-edits). Otherwise,
-   `<keys>` are the keys of the epic's stories in this repository that
-   are not settled yet, in the epic's order, joined by commas, such as
-   `283,285,286,287`:
+   Print its `print`. Each entry of its `base-moves` key is a story
+   whose pull request targets the branch of a blocker that has merged
+   into the default branch. For each entry, in order, `<story>` is its
+   `key` and `<story-pr>` its `pull-request`. Move the pull request to
+   the default branch, and rebase nothing: only its target changes.
 
    ```bash
-   lets backlog waves --only <keys> > .workspace/lets-go/epic-<parent>-waves.json
+   gh pr edit <story-pr> --base <default>
    ```
 
-   The command writes the file afresh, and the waves in it hold for the
-   whole epic run: *Pick the next story* reads it before each pick. On
-   exit 1, act as [Backlog errors](../SKILL.md#backlog-errors) says,
-   with the error the file holds.
+   When the edit succeeds, run
+   `lets go epic settle <parent> <story> --done`. When it fails, say
+   which pull request's base could not be moved, with gh's error, and
+   run `lets go epic settle <parent> <story> --stopped '<reason>'`,
+   where the reason is gh's error. Print the `print` of each settle.
 
-   Otherwise print the waves, from the file's `waves` field, in order. First
-   print:
-
-   ```text
-   Waves for #<parent>:
-   ```
-
-   Then print each wave's line. `<wave>` is the wave's number,
-   counted from 1. `<wave-stories>` is the `label` field of each of
-   the wave's stories, in the order the command gives, joined by `, `:
-
-   ```text
-   Wave <wave>: <wave-stories>
-   ```
-
-   After each wave's line but the first, print one line for each story
-   of that wave, in the same order. `#<other>` is the label in the story's
-   `waitsFor` field, and `<reason>` is its `reason` field, as the
-   command prints them:
-
-   ```text
-   #<story> waits for #<other>: <reason>.
-   ```
-
-   Print the waves once in an epic run, even when there is only one
-   wave. The wave lines are not story lines: append none of them to the
-   lines file.
+   Then, when the `then` of the first call is `end`, every story is
+   settled: go to [End of the run](../SKILL.md#end-of-the-run), once you
+   have [reported the maps' edits](#report-the-maps-edits). Otherwise
+   go on to *Pick the next story*.
 2. **Settle the story whose run ended,** when the run comes back to
    this part from [Wait for the wave](#wait-for-the-wave), or from
    [Give out the work](../SKILL.md#give-out-the-work) after this
@@ -164,70 +78,22 @@ as for any picked issue.
    remove the worktree it runs in.
 
    After a walk in this session, the story's pull request is ready for
-   review. Read its URL as `<pr-url>`. The story's line is its built
-   line, or, while the story is stacked, its stacked line, as
-   [Settle a story](#settle-a-story) says:
-
-   ```bash
-   gh pr view <name> --json url --jq .url
-   ```
-
-   After a child session, find the story's line from the exit code that
-   `lets delegate step wait` gave for its child, and the report in
-   `.workspace/lets-go/<name>-story-report.json`:
-
-   - **Exit 0, `done`:** check the child's word against the pull
-     request's record:
-
-     ```bash
-     gh pr view <name> --json url,state,isDraft
-     ```
-
-     When its `state` is `OPEN` and its `isDraft` is `false`, its `url`
-     is `<pr-url>`. The line is its built line, or, while the story is
-     stacked, its stacked line. Otherwise the line is
-     `stopped: the story run reported done, but ` and what the record
-     holds, such as `the pull request is a draft`,
-     `the pull request is merged` or `the branch has no pull request`.
-   - **Exit 0, `failed`:** a `reason` that starts
-     `failed at <step name>: ` or `stopped: ` follows the story's name
-     as it is, such as `failed at build: tests fail on main`. Any
-     other reason, including one that `lets` wrote because the child
-     gave no valid report, gives `stopped: <reason>`.
-   - **Exit 2, 4 or 6:** the line is `stopped: <reason>`, where the
-     reason is the error in `.workspace/lets-go/<name>-story-meta.txt`.
-     A child that did not finish in time exits 6.
-
-   Exit 3 is not settled here:
+   review. Run
+   `lets go epic settle <parent> <story> --done --worktree <path>`.
+   After a child session, run
+   `lets go epic settle <parent> <story> --child <exit> --worktree <path>`,
+   where `<exit>` is the exit code that `lets delegate step wait` gave
+   for the child. The call reads the child's report and meta file, and
+   removes the worktree of a story whose pull request is ready for
+   review. Exit 3 is not settled here:
    [Wait for the wave](#wait-for-the-wave) keeps the story, walks its
    steps in this session once no child runs, and the run comes back
    here when that walk ends.
 
-   Every line but a built or stacked line is a stop in a story run.
-   Settle the story with it, as [Settle a story](#settle-a-story) says,
-   and end its line with `; its worktree is at <path>`, as the second
-   action of [A stop in an epic run](#a-stop-in-an-epic-run) says. Keep
-   the worktree. Then go on from the third action of
-   [A stop in an epic run](#a-stop-in-an-epic-run): the dependents, and
-   the way back to [Wait for the wave](#wait-for-the-wave). Start no
-   child session again for the story in this run.
-
-   Only for a built or stacked line, remove the story's
-   worktree, and keep its branch: the pull request needs it. Remove only
-   a worktree under `.workspace/lets-go/worktrees/`, which the epic run
-   created. A worktree it reused from elsewhere stays as it is. Without
-   `--force`, Git refuses a worktree that holds files that are not
-   committed, so nothing is lost:
-
-   ```bash
-   git worktree remove <path>
-   ```
-
-   When it fails, keep the worktree, and end the story's line with
-   `; its worktree at <path> could not be removed: ` followed by Git's
-   error.
-
-   Then settle the story with its line, and go back to
+   Print the call's `print`: the story's line, then the line of each
+   story that depends on it, when the story did not finish. Settle the
+   story as [Settle a story](#settle-a-story) says, and start no child
+   session again for it in this run. Then go back to
    [Wait for the wave](#wait-for-the-wave).
 
    After a lost claim, the run comes back from
@@ -237,86 +103,34 @@ as for any picked issue.
    After a stop in a story run, the run comes back from
    [A stop in an epic run](#a-stop-in-an-epic-run), which has settled
    the story and its dependents, and says where the run goes on.
-3. **Pick the next story.** First find the met stories: the stories
-   whose pull request is ready for review, so a story they block can
-   stack on them. Read the open pull requests, and run this once, before
-   each pick:
+3. **Pick the next story.** Run this before each pick, and print its
+   `print`: the waves on the first call, and the line of each story it
+   settles.
 
    ```bash
-   gh pr list --state open --limit 1000 --json number,url,isDraft,headRefName,isCrossRepository
+   lets go epic next <parent>
    ```
 
-   A story of the epic, in this repository, is met when an entry's
-   `headRefName` is the story's change name, and that entry's `isDraft`
-   and `isCrossRepository` are both `false`. Its change name is the
-   part of its title before ` — `, or the whole title when it has none.
-   A pull request from a fork can share the name, but its branch is not
-   on `origin`, so it is never met. Keep each met story's branch, its
-   `headRefName`, and its pull request's `number`:
-   [Stack the story](#stack-the-story) uses them. It does not matter
-   whether this epic run or an earlier one built the story.
+   Act on its `then`:
+   - **`pick`:** its `candidates` key holds the only candidates, in
+     its order: the stories of the current wave that can start now.
+     Run the third case, `next`, of
+     [Find the source of demand](../SKILL.md#find-the-source-of-demand)
+     on them: check the prerequisite and confirm the packet of each, as
+     `next` does, with each candidate as `<i>` while you check it. For
+     each candidate it skips, run
+     `lets go epic skipped <parent> <i> --why packet` for a packet that
+     is not complete, or with `--why glossary` for an unresolved
+     prerequisite. When every candidate is skipped, run
+     `lets go epic next <parent>` again.
 
-   Before each pick, read
-   `.workspace/lets-go/epic-<parent>-waves.json`, which *Start the epic
-   run* wrote. The current wave is the first in its `waves` field that
-   holds a story not settled yet. A wave can have no such
-   story before its turn, such as when each of its stories depends on a
-   story that stopped: skip it.
-
-   Run the third case, `next`, of
-   [Find the source of demand](../SKILL.md#find-the-source-of-demand),
-   with one narrowing: the candidates are the stories of the current
-   wave that are not settled yet, and no other issue. A story of a later
-   wave is not a candidate while the current wave holds a story not
-   settled yet, whatever its Priority. Pass the keys of the current
-   wave's stories as `--only`, and every story settled or started in
-   this epic run as `--exclude`: a started story is claimed, and its
-   child runs.
-   Pass every met story as `--met-blockers`. Pass every story not
-   settled yet that has its change's branch as `--started`, as *Start
-   the epic run* found it. `lets backlog ready` keeps those assigned to
-   the signed-in user, and ranks them with the others. With the waves
-   `Wave 1: #279` and `Wave 2: #280, #281`, once #279 is settled, the
-   pick is:
-
-   ```bash
-   lets backlog ready --only 280,281 --exclude 279 --met-blockers 279 --started 281
-   ```
-
-   Once #280's child has started, the next pick is:
-
-   ```bash
-   lets backlog ready --only 280,281 --exclude 279,280 --met-blockers 279 --started 281
-   ```
-
-   With no story settled or started, pass no `--exclude`. With no met
-   story, pass no `--met-blockers`. With no such story, pass no
-   `--started`. A story with its branch that is assigned to someone
-   else is passed, but not listed: it gets
-   `not built, assigned to <login>`, below. When every story is settled
-   or started, the result
-   is `nothing-ready`, and you run no command. Rank, check the
-   prerequisite and confirm the packet of each candidate as `next` does.
-   Rank the stories again for every pick: a story built in this run can
-   change what is ready. On an error, act as
-   [Backlog errors](../SKILL.md#backlog-errors) says.
-4. On its result:
-   - **`picked`:** print:
-
-     ```text
-     Picked #<i>: <title>, the next ready story under #<parent>.
-     ```
-
-     When `<i>` was passed in `--started`, print this line instead of
-     the `Picked` line. Its branch exists, so an earlier run started it:
-
-     ```text
-     Resumed #<i>: <title>, started in an earlier run, under #<parent>.
-     ```
-
-     That story is `<i>`, and `<story>` until it is settled. Go on from
-     the blocker read in [Check the issue](../SKILL.md#check-the-issue)
-     with it, as for an issue number. The story runs through
+     For the candidate it picks, run
+     `lets go epic picked <parent> <i>` first, and print its `print`:
+     the `Picked` line, or the `Resumed` line for a story an earlier
+     run started. That story is `<i>`, and `<story>` until it is
+     settled. Go on from the blocker read in
+     [Check the issue](../SKILL.md#check-the-issue) with it, as for an
+     issue number. The story runs through
      [Check the issue](../SKILL.md#check-the-issue),
      [Route](../SKILL.md#route),
      [Enter the branch](../SKILL.md#enter-the-branch) and
@@ -325,33 +139,11 @@ as for any picked issue.
      starts the story's steps in a child session, and comes back to
      *Pick the next story*. The epic run picks the next story at once,
      so the stories of one wave run at the same time.
-   - **`nothing-ready`:** settle each story of the current wave not
-     settled yet, in the epic's order, with its `not built` line, as
-     [Settle a story](#settle-a-story) says. Its reason is one of
-     these:
-     - For a candidate that `next` skipped, why it skipped it:
-       `its packet is not complete` or
-       `its glossary prerequisite is unresolved`.
-     - For a story that `lets backlog ready` did not list, read why
-       with `lets backlog item <story>`. On an error, act as
-       [Backlog errors](../SKILL.md#backlog-errors) says. The reason is
-       `blocked by #<blocker>`, naming each open issue in its
-       `blockedBy` field that is not a met story; else
-       `assigned to <login>`, naming each login in its `assignees`
-       field; else its `status` field, `kind` field or `priority` field,
-       such as `its Status is Done`.
-       For a story passed in `--started`, `lets backlog ready` keeps one
-       assigned to the signed-in user, so that assignee is no reason:
-       name only the other logins, and with none, go on to the next
-       reason. Read the signed-in user's login once:
-
-       ```bash
-       gh auth status --active --json hosts --jq '.hosts[][].login'
-       ```
-
-     A story whose child this run started is not settled by the pick:
-     give no `not built` line to a story that the children file lists.
-     Then go to [Wait for the wave](#wait-for-the-wave).
+   - **`wait`:** the call has settled each story of the current wave
+     that did not start. Go to [Wait for the wave](#wait-for-the-wave).
+   - **`end`:** every story is settled. Go to
+     [End of the run](../SKILL.md#end-of-the-run), once you have
+     [reported the maps' edits](#report-the-maps-edits).
 
 Next: [Check the issue](../SKILL.md#check-the-issue), with the story the
 epic run picked; [End of the run](../SKILL.md#end-of-the-run) when no
@@ -359,69 +151,23 @@ story is left.
 
 ### Settle a story
 
-A story is settled once the epic run has given it its line. To settle a
-story, print its line, and append it to
-`.workspace/lets-go/epic-<parent>-lines.txt`. Print each line as the
-story settles, before the next `Picked` or `Resumed` line. When the
-children file lists the story, remove the story's line from
-`.workspace/lets-go/epic-<parent>-children.txt`, so no wait names its
-child again:
+A story is settled once an epic call, such as `lets go epic settle`,
+has given it its line.
+The epic run writes no line itself: it prints the call's `print` as it
+is, when the call returns, so each line comes before the next `Picked`
+or `Resumed` line. When the children file lists a settled story, remove
+the story's line from it, so no wait names its child again:
 
 ```bash
 grep -v '^<story> ' .workspace/lets-go/epic-<parent>-children.txt > .workspace/lets-go/epic-<parent>-children.new
 mv .workspace/lets-go/epic-<parent>-children.new .workspace/lets-go/epic-<parent>-children.txt
 ```
 
-`<story-name>` is the part of the story's title before ` — `, or the
-whole title when it has none.
-
-A story whose pull request is ready for review gets this line, with the
-pull request's URL. So does a story whose pull request was ready for
-review when the epic run started:
-
-```text
-#<story> <story-name>: <pr-url>
-```
-
-A built story stacked on `#<blocker>` gets this line instead, whether
-[Stack the story](#stack-the-story),
-[Take up a started story](#take-up-a-started-story) or
-[Read a pull request's base](#read-a-pull-requests-base) found the
-stack. The lines then show the merge order: its pull request merges
-after its blocker's.
-
-```text
-#<story> <story-name>: <pr-url>, stacked on #<blocker>
-```
-
-A story whose pull request merged gets this line, with the merged pull
-request's URL:
-
-```text
-#<story> <story-name>: merged, <pr-url>
-```
-
-A story that was not built gets this line:
-
-```text
-#<story> <story-name>: not built, <reason>
-```
-
-The reason says why, such as `in another repository`,
-`taken by <login>`, `blocked by #<blocker>`,
-`blocked by #<a> and #<b>, on different branches`,
-`assigned to <login>`, `its packet is not complete`,
-`its pull request was closed: <pr-url>` or
-`it depends on #<failed>, which did not finish`.
-
-A story whose walk stopped, or whose step failed, gets the line that
-[A stop in an epic run](#a-stop-in-an-epic-run) gives it, with no
-`not built`.
-
 ### Wait for the wave
 
-*Pick the next story* runs this once its pick has returned
-`nothing-ready`, and the stories it left are settled. It waits for the
+*Pick the next story* runs this once `lets go epic next` has given
+`then: wait`, and so has settled the stories of the wave that did not
+start. It waits for the
 children [Start the story run](#start-the-story-run) started for the
 current wave, and acts on each one as it ends, one at a time.
 `.workspace/lets-go/epic-<parent>-children.txt` lists them, one line
@@ -475,9 +221,9 @@ for a story whose child could not start, which this session walks.
    - **Any other:** the epic run cannot wait for its children. Say the
      command's error, and name each child the file lists as `running`,
      with its worktree: the children go on running, and their reports
-     stay in their report files. Print every line of
-     `.workspace/lets-go/epic-<parent>-lines.txt`, in order, as
-     [End of the run](../SKILL.md#end-of-the-run) does, and stop.
+     stay in their report files. Run `lets go epic lines <parent>`, and
+     print its `print`, as [End of the run](../SKILL.md#end-of-the-run)
+     does. Then stop.
 2. Once no child runs, walk each story the file lists as `walk`, one at
    a time, in the file's order. For each one, print:
 
@@ -509,10 +255,9 @@ for a story whose child could not start, which this session walks.
    [Run the epic](#run-the-epic), which settles the story and comes
    back here.
 3. Once no child runs and the file lists no `walk` story, the current
-   wave is settled. When a later wave holds a story not settled yet,
-   go back to *Pick the next story*, which picks from that wave.
-   Otherwise go to [End of the run](../SKILL.md#end-of-the-run), once
-   you have [reported the maps' edits](#report-the-maps-edits).
+   wave is settled. Go back to *Pick the next story*, in
+   [Run the epic](#run-the-epic): `lets go epic next` picks from the
+   next wave that holds a story not settled yet, or gives `then: end`.
 
 ### Report the maps' edits
 
@@ -749,10 +494,8 @@ wait.
 
 ## Read a pull request's base
 
-[Run the epic](#run-the-epic) runs this procedure at the start, for each
-story whose pull request is ready for review.
-[Take up a started story](#take-up-a-started-story) runs it for a
-resumed story's open pull request. It says whether the pull request
+[Take up a started story](#take-up-a-started-story) runs this procedure
+for a resumed story's open pull request. It says whether the pull request
 stacks the story on another story, and moves the pull request off the
 branch of a blocker that has merged. `<story>` is the story,
 `<story-name>` its change name, `<story-pr>` its pull request's
@@ -839,14 +582,8 @@ its change name. The open blockers are the entries of the story's
    [Read a pull request's base](#read-a-pull-requests-base) for the
    story, and act on its result:
    - **`on-story`:** read the open pull requests, and find the met
-     stories as *Pick the next story*, in
-     [Run the epic](#run-the-epic), does:
-
-     ```bash
-     gh pr list --state open --limit 1000 --json number,url,isDraft,headRefName,isCrossRepository
-     ```
-
-     When the `<blocker>` it carries is met, the story stays stacked on
+     stories, as the first action of [Stack the story](#stack-the-story)
+     says. When the `<blocker>` it carries is met, the story stays stacked on
      it, with `<blocker-branch>`. `<blocker-pr>` is the number of its
      pull request. Return `stacked`. Otherwise leave the base as it is,
      and return `not-stacked`.
@@ -895,19 +632,25 @@ branch, before
 for the story. The open blockers are the entries of the story's
 `blockedBy` field, from the blocker read, whose `state` is `OPEN`.
 
-1. Read the open pull requests again, and find the met stories as
-   *Pick the next story*, in [Run the epic](#run-the-epic), does. A
-   blocker's pull request can have become a draft since the pick.
+1. Read the open pull requests, and find the met stories. A blocker's
+   pull request can have become a draft since `lets go epic next` gave
+   the story.
 
    ```bash
    gh pr list --state open --limit 1000 --json number,url,isDraft,headRefName,isCrossRepository
    ```
 
-2. When an open blocker is not met, settle the story, as
-   [Settle a story](#settle-a-story) says, with
-   `not built, blocked by #<blocker>`, naming each open blocker that is
-   not met. A blocker that is not one of the epic's stories is never
-   met; name one in another repository by its `url`. Return `settled`.
+   A story of the epic, in this repository, is met when an entry's
+   `headRefName` is the story's change name, and that entry's `isDraft`
+   and `isCrossRepository` are both `false`. Its change name is the
+   part of its title before ` — `, or the whole title when it has none.
+   A pull request from a fork can share the name, but its branch is not
+   on `origin`, so it is never met. A met story's branch is the entry's
+   `headRefName`, and its pull request the entry's `number`.
+2. When an open blocker is not met, run
+   `lets go epic settle <parent> <story> --blocked`, and print its
+   `print`. Its line names each open blocker that is not met. Return
+   `settled`.
 3. Otherwise every open blocker is met, and its branch is
    `<blocker-branch>`. Fetch each one's branch:
 
@@ -927,12 +670,9 @@ for the story. The open blockers are the entries of the story's
    With one open blocker, that blocker is the base. When two blockers'
    branches point at the same commit, the command succeeds both ways:
    the base is the first of them in the epic's order.
-5. When no open blocker's branch contains all the others, settle the
-   story with
-   `not built, blocked by #<a> and #<b>, on different branches`, naming
-   every open blocker. Name three or more as `#<a>, #<b> and #<c>`:
-   `<c>` is the third such open blocker, as its key, as `<a>` and `<b>`
-   are the first and second. Return `settled`.
+5. When no open blocker's branch contains all the others, run
+   `lets go epic settle <parent> <story> --on-different-branches`, and
+   print its `print`. Return `settled`.
 6. With a base, `<blocker>` is the base, `<blocker-branch>` its branch
    and `<blocker-pr>` the number of its pull request. Print:
 
@@ -949,8 +689,9 @@ It returns one of these results:
   `<blocker-branch>` and `<blocker-pr>`. For a story with no branch,
   `lets go enter --base origin/<blocker-branch>` creates the story's
   branch off it.
-- `settled`: the story has its `not built` line. A settle here claims
-  nothing, counts no lost claim and does not end the epic run.
+- `settled`: `lets go epic settle` gave the story its `not built`
+  line. A settle here claims nothing, counts no lost claim and does not
+  end the epic run.
 - `fetch-failed`: a blocker's branch could not be fetched. It carries
   `<blocker-branch>` and Git's error.
 
@@ -972,7 +713,7 @@ or a worktree that cannot be created or that has changes that are not
 committed, except the lost claim:
 [Enter the branch](../SKILL.md#enter-the-branch) settles a lost story,
 and goes back to [Run the epic](#run-the-epic). A stop between stories,
-such as a `lets backlog` error in a pick, still ends the epic run, as
+such as a failed `lets go epic next`, still ends the epic run, as
 [Backlog errors](../SKILL.md#backlog-errors) says. When children of the
 wave run at that stop, first start no other story, and walk none: wait
 for each child that runs, and settle its story, as
@@ -986,58 +727,35 @@ On a stop in a story run, take these actions in order.
    pull request's URL.
 2. Settle the story, as [Settle a story](#settle-a-story) says. For a
    failed step, `<step name>` is the step's name in plain words, as its
-   `Failed` line names it, such as `review build`. For any other stop,
-   the reason is what the stop said:
+   `Failed` line names it, such as `review build`. For any other stop, pass `--stopped '<reason>'` in
+   place of `--failed` and `--reason`, where the reason is what the
+   stop said:
 
-   ```text
-   #<story> <story-name>: failed at <step name>: <reason>
-   #<story> <story-name>: stopped: <reason>
+   ```bash
+   lets go epic settle <parent> <story> --failed '<step name>' --reason '<reason>' --worktree <path>
    ```
 
-   When the story's worktree exists, end its line with
-   `; its worktree is at <path>`: `<path>` is the `path` key that
-   `lets go enter` printed, on a stop too. Leave the worktree as it is,
-   with any changes that are not committed: they are in the story's own
-   worktree, and stop no other story. A story whose run stopped before
-   its worktree existed, such as on a failed claim write, or whose new
-   worktree `lets go enter` removed when it undid its work, has no such
-   ending: `path` is `null`. Nor has a story stopped because its worktree has changes
+   Pass `--worktree <path>` only when the story's worktree exists:
+   `<path>` is the `path` key that `lets go enter` printed, on a stop
+   too. Pass none when `path` is `null`: the run stopped before the
+   worktree existed, such as on a failed claim write, or
+   `lets go enter` removed its new worktree when it undid its work. Pass
+   none either for a story stopped because its worktree has changes
    that are not committed: its reason names the worktree.
 
-   From here on, this story is `<failed>`.
-3. Find the stories that depend on `<failed>`, and settle them. For
-   each story of the epic, in this repository and not settled yet, run
-   `lets backlog item <story>`. Keep the `key` of each entry of its
-   `blockedBy` field whose `state` is `OPEN` and whose `url` is the `url` of
-   a story of the epic in this repository. A blocker in another
-   repository can share its key with a story here, so a key alone never
-   makes a story a dependent.
-
-   Then mark the dependents, through any number of stories. A story not
-   settled yet is a dependent when one of its kept keys is `<failed>`
-   or a dependent. Repeat until no new story is marked. A link through
-   an issue outside the epic, or through a story settled before this
-   stop, makes no dependent.
-
-   Settle each dependent, in the epic's order, right after the line of
-   `<failed>`, with this line. It names `<failed>` itself, even when
-   the dependence goes through other stories:
-
-   ```text
-   #<story> <story-name>: not built, it depends on #<failed>, which did not finish
-   ```
-
-   With no dependent, settle no story here. A `lets backlog` error in
-   this action is a stop between stories, as
-   [Backlog errors](../SKILL.md#backlog-errors) says: it ends the epic
-   run.
-4. Go back to where the epic run was: *Pick the next story*, in
+   Print the call's `print`: the story's line, then the line of each
+   story that depends on it, which the call settles too. Leave the
+   worktree as it is, with any changes that are not committed: they are
+   in the story's own worktree, and stop no other story. When the call
+   itself fails, do not come back to this section:
+   [Backlog errors](../SKILL.md#backlog-errors) says how the epic run
+   ends.
+3. Go back to where the epic run was: *Pick the next story*, in
    [Run the epic](#run-the-epic), when the stop came before the story's
    child started, or [Wait for the wave](#wait-for-the-wave) when it
-   came from a child's report or a walk in this session. Every story
-   settled in actions 2 and 3 is passed in `--exclude` of the next
-   pick, so none of them is picked. Run no `git switch`: the epic run's
-   checkout stays where it is.
+   came from a child's report or a walk in this session.
+   `lets go epic next` gives none of the stories settled in action 2.
+   Run no `git switch`: the epic run's checkout stays where it is.
 
 The epic run retries no failed step: running `lets-go` again on the
 failed story's branch carries on, as for any run. The end of the epic

@@ -4,6 +4,7 @@
 // between the commands, not each command: the tests beside each command
 // group do that.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -46,19 +47,29 @@ const waveStory = (n: number, path: string, blockedBy: number[] = []) => viewed(
   blockedBy: { nodes: blockedBy.map((b) => ({ number: b, state: 'OPEN', url: url(b) })) },
 });
 
+const EPIC_STORIES = [53, 54, 55];
+const EPIC_WAVE: Record<number, ReturnType<typeof waveStory>> = {
+  53: waveStory(53, 'lets/src/one.ts'),
+  54: waveStory(54, 'lets/src/two.ts'),
+  55: waveStory(55, 'lets/src/three.ts', [53]),
+};
+
 // The stand-in gh of the epic-wave journey: epic 52, whose open stories
 // are 53, 54 and 55. 53 and 54 touch different code, and 55 is blocked by
-// 53, so the first wave is 53 and 54.
+// 53, so the first wave is 53 and 54. No story has a pull request, and only
+// 53 and 54 are ready.
 const EPIC_GH: StandInRow[] = [
   ...LOOKUP_ONE,
   itemRead(52, viewed(52, {
     subIssues: { nodes: [53, 54, 55].map((n) => ({ number: n, title: title(n), state: 'OPEN', url: url(n) })), totalCount: 3 },
   }), [{ project: PROJECT, ...selectFields({ ...story(52, 'Must'), kind: 'Epic' }) }]),
-  waveRead([
-    waveStory(53, 'lets/src/one.ts'),
-    waveStory(54, 'lets/src/two.ts'),
-    waveStory(55, 'lets/src/three.ts', [53]),
-  ]),
+  waveRead(EPIC_STORIES.map((n) => EPIC_WAVE[n])),
+    { args: ['pr', 'list'], prefix: true, ...json([]) },
+    ...EPIC_STORIES.map((n) => itemRead(n, EPIC_WAVE[n], [{ project: PROJECT, ...selectFields(story(n, 'Must')) }])),
+    itemList(EPIC_STORIES.map((n) => story(n, 'Must'))),
+    { args: ['issue', 'list', '--search', 'is:open no:assignee -is:blocked'], prefix: true, ...json([53, 54].map((n) => ({ number: n, createdAt: new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString() }))) },
+    { args: ['issue', 'list', '--search', 'is:open no:assignee is:blocked'], prefix: true, ...json([{ number: 55, createdAt: new Date(Date.UTC(2026, 0, 1, 0, 55)).toISOString(), blockedBy: EPIC_WAVE[55].blockedBy }]) },
+    { args: ['issue', 'list', '--search', 'is:open assignee:@me'], prefix: true, ...json([]) },
 ];
 
 // A final message whose step report is done, with evidence naming what.
@@ -210,21 +221,34 @@ test('the subagent journey: step run with no config exits 3 and saves the prompt
   assert.equal(read.stderr, '');
 });
 
-test('the epic-wave journey: item and waves, then a story run for each story of the first wave, waited on', async (t) => {
+test('the epic-wave journey: lets go epic start and next, then a story run for each story of the first wave, waited on', async (t) => {
   const repo = delegateRepo(t, { user: CLI });
-  standIn(repo.standIns, 'gh', EPIC_GH);
+  const origin = tempDir(t);
+  execFileSync('git', ['init', '-q', '--bare', origin]);
+  execFileSync('git', ['remote', 'add', 'origin', origin], { cwd: repo.cwd });
+  const branch = execFileSync('git', ['branch', '--show-current'], { cwd: repo.cwd, encoding: 'utf8' }).trim();
+  standIn(repo.standIns, 'gh', [
+    ...EPIC_GH,
+    { args: ['repo', 'view', '--json', 'defaultBranchRef'], prefix: true, stdout: `${branch}\n` },
+  ]);
 
-  const epic = printed(await repo.run(['backlog', 'item', '52']), 'backlog item 52');
-  const keys = epic.subIssues.map((sub: { key: string }) => sub.key);
+  const start = printed(await repo.run(['go', 'epic', 'start', '52']), 'go epic start 52');
+  const keys = start.stories.map((story: { key: string }) => story.key);
   assert.deepEqual(keys, ['53', '54', '55']);
-  const only = keys.join(',');
-  const { waves } = printed(await repo.run(['backlog', 'waves', '--only', only]), `backlog waves --only ${only}`);
-  const wave = waves[0].stories.map((s: { key: string }) => s.key);
+  assert.equal(start.then, 'next');
+  const next = printed(await repo.run(['go', 'epic', 'next', '52']), 'go epic next 52');
+  assert.equal(next.then, 'pick');
+  assert.equal(next.wave, 1);
+  const wave = next.candidates.map((candidate: { key: string }) => candidate.key);
   assert.deepEqual(wave, ['53', '54']);
+  for (const key of wave) {
+    const picked = printed(await repo.run(['go', 'epic', 'picked', '52', key]), `go epic picked 52 ${key}`);
+    assert.equal(picked.stories.find((story: { key: string }) => story.key === key).state, 'started');
+  }
 
   // codex answers each story's session, told apart by the file its last
   // message goes to.
-  const titles = new Map<string, string>(epic.subIssues.map((sub: { key: string; title: string }) => [sub.key, sub.title]));
+  const titles = new Map<string, string>(start.stories.map((story: { key: string; title: string }) => [story.key, story.title]));
   const sessions = wave.map((key: string) => ({ key, name: sessionName(titles.get(key)!, 'story') }));
   codex(repo.standIns, [], { rows: sessions.map(({ key, name }: { key: string; name: string }) => ({
     args: codexWrite(repo.cwd, { name }),
