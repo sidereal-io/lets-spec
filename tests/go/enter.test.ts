@@ -840,6 +840,18 @@ describe('schema resolution', () => {
     assert.equal(out.schema, 'lets-minimal');
   });
 
+  test('a schema line that holds only a comment stops with schema-unreadable', async (t) => {
+    const r = setupRepo(t);
+    r.pushToOrigin('lets-go-chore', {
+      'openspec/changes/lets-go-chore/.openspec.yaml': 'schema: # todo\n',
+    });
+
+    const out = printed(await r.enter(['149', '--name', 'lets-go-chore', '--schema', 'lets-standard']));
+
+    assert.equal(out.schema, null);
+    assert.equal(out.stop.reason, 'schema-unreadable');
+  });
+
   test('an .openspec.yaml with no schema line stops with schema-unreadable, names the file, and keeps an existing branch', async (t) => {
     const r = setupRepo(t);
     r.pushToOrigin('lets-go-chore', {

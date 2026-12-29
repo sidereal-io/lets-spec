@@ -458,7 +458,7 @@ function schemaOf({ io }: Deps, dir: string, name: string, fallback: string): { 
     return { unreadable: `${file} cannot be read, so the change's schema is unknown: ${oneLine(messageOf(error))}` };
   }
   if (text === null) return { unreadable: `${file} cannot be read, so the change's schema is unknown.` };
-  const value = /^schema:[ \t]*(\S+)/m.exec(text)?.[1]?.replace(/^(['"])(.*)\1$/, '$2');
+  const value = /^schema:[ \t]*([^\s#]\S*)/m.exec(text)?.[1]?.replace(/^(['"])(.*)\1$/, '$2');
   if (value === undefined || value === '') return { unreadable: `${file} has no schema: line, so the change's schema is unknown. Add one, such as schema: ${fallback}.` };
   return { value };
 }
