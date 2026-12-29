@@ -101,7 +101,8 @@ procedure ranks it.
 | [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
 
-Any part also stops when a `lets backlog` command returns an error, as
+Any part also stops when a `lets backlog` command or `lets go request`
+returns an error, as
 [Backlog errors](#backlog-errors) says. In an epic run, a stop while
 the run is on a story ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
@@ -283,7 +284,7 @@ first row that matches wins:
 | A `stop` | Show the stop's `message`, and stop, claiming nothing and running no step |
 | `request: issue`, or `request: next` with an issue in `issue` | The word you took off names the question mode: keep it for [Set the question mode](#set-the-question-mode). The `key` field of `issue` is `<i>`. Go to [Check the issue](#check-the-issue) |
 | `request: idea` | Ask about the word, below, when you took one off. Then name the shape step, below, and go to [Start from an idea](#start-from-an-idea) |
-| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, run `lets go request --start <start> -- '<i>'` for the picked key, and act on its result by this table. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
+| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, run `lets go request --start <start> -- '<i>'` for the picked key, and act on its result, an error included, as this part says. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
 
 The `Picked` line:
 
@@ -626,7 +627,8 @@ says.
      run `lets go request --start <start> --exclude <lost>`, with no
      request, where `<lost>` is the keys of the issues for which
      [Claim](#claim) returned `taken`, joined with `,`, such as `149`.
-     Leave out `--start <start>` when `<start>` is `null`. Act on its
+     Leave out `--start <start>` when `<start>` is `null`. On an error,
+     act as [Backlog errors](#backlog-errors) says. Otherwise act on its
      result as the table of [Read the request](#read-the-request) says.
      Keep the lines printed for the lost issue.
    - **`unresolved`:** report the owner or the definitions it carries,
