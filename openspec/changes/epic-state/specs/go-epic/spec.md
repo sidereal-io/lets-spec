@@ -152,7 +152,7 @@ For every other pull request, `start` SHALL settle the story in this way:
 Each entry of `stories` SHALL be an object with exactly these keys, in this order: `key`, `label`, `title`, `name`, `url`, `state`, `pull-request`, `reason` and `line`.
 
 - `name` SHALL be the story's change name, or `null` when it has none.
-- `pull-request` SHALL be `{"number","url","state","isDraft","base"}`, as the command's last read of the story's pull request gave it, or `null` when that read found none, or made none.
+- `pull-request` SHALL be `{"number","url","state","isDraft","base"}`, as the last `start` or `settle` read of the story's pull request gave it, or `null` when that read found none, or made none. `next` SHALL not change it: its read of the open pull requests only finds the met stories, and gives no `state` or `base`.
 - `line` SHALL be the story's line once it is settled, else `null`.
 
 A settled story's `state` SHALL come from its line:

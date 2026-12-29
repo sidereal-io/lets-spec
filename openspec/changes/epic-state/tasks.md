@@ -21,7 +21,7 @@
 
 ## 4. Integration [depends-on: 3]
 
-- [ ] 4.1 [medium] Every requirement in `specs/go-epic/spec.md` has a black-box test in `tests/go/epic.test.ts`. Every skill-text requirement in `specs/lets-go/spec.md` is met by the text or by a contract test. The pull request description states the line counts before and after. The project's checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test)
+- [ ] 4.1 [medium] Every requirement in `specs/go-epic/spec.md` has a black-box test in `tests/go/epic.test.ts`. Every skill-text requirement in `specs/lets-go/spec.md` is met by the text or by a contract test. The pull request description states the line counts before and after. The project's checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test && nix flake check && mise run check)
 
 ## Deviations Ledger
 
