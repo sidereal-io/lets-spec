@@ -11,9 +11,10 @@ nothing, which takes the next ready issue. The run claims the issue in
 this session. Then each [step](references/terms.md#step) runs in a
 fresh session: shape when the issue needs it, then plan, review plan,
 build and review build. `lets-minimal` skips review plan. When the
-change's delta specs add, change or remove a requirement, build first
-runs a contracts round, build contracts, in a fresh session of its own,
-then the rest of the build in another. For the same changes, and only
+change's delta specs add, change or remove a requirement, build runs in
+two [build rounds](references/terms.md#build-round), each in a fresh
+session: build contracts, the contracts round, then build, the code
+round. For the same changes, and only
 while no task is ticked, the test step runs between the two, in a fresh
 session too: it commits failing tests from the specs and
 the contracts, and the code round makes them pass. The test step also
@@ -97,7 +98,7 @@ procedure ranks it.
 | [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
 | [Enter the branch](#enter-the-branch) | Claims the issue and creates the branch, or switches to the branch and brings it up to date, then sets the schema. In an epic run, it checks the branch out in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Claim](#claim) returns `unresolved`, `checkpoint-failed`, `claim-failed` or `branch-failed`, or `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; the epic-run map commit returns `commit-failed` or `restore-failed`; or the branch has diverged |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
-| [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a delegate | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
+| [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
 
 Any part also stops when a `lets backlog` command returns an error, as
@@ -164,7 +165,7 @@ reads as it always has.
 | `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
 | `<first>` | The first model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<second>` | The second model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
-| `<assignment>` | The work that one assignment line names: a step or build round in plain words, as its `Done` line names it, `dispute round`, or `story #<i>` | [Run a step](#run-a-step), [Run a dispute round](#run-a-dispute-round), or [Start the story run](references/epic-run.md#start-the-story-run) and [Relay a story run's questions](references/epic-run.md#relay-a-story-runs-questions) |
+| `<assignment>` | The work that one [assignment](references/terms.md#assignment) line names: a step or build round in plain words, as its `Done` line names it, `dispute round`, or `story #<i>` | [Run a step](#run-a-step), [Run a dispute round](#run-a-dispute-round), or [Start the story run](references/epic-run.md#start-the-story-run) and [Relay a story run's questions](references/epic-run.md#relay-a-story-runs-questions) |
 | `<models>` | The models that one assignment line names: the session's models, best first, joined with `, `, or `a subagent of this session` | [Run a step](#run-a-step), from the `lets-choose-model` skill's result, or [Run a step in a subagent](references/subagent.md#run-a-step-in-a-subagent) |
 | `<kebab-name>` | The part of an issue title before ` — `, in `lets-shape`'s template | The issue's title |
 | `<one-line outcome>` | The part of an issue title after ` — `, in `lets-shape`'s template | The issue's title |
@@ -204,7 +205,7 @@ Say what the error is:
   show its `message` field.
   When it carries the `claim` field, show the token. The user can run
   `lets backlog release <i> --claim <claim>`. Say the issue may still
-  hold your assignment or claim comment. Do not retry.
+  list you as an assignee, or hold your claim comment. Do not retry.
 
 Each part and procedure that runs a `lets backlog` command links here
 for its errors.
@@ -689,22 +690,22 @@ says.
    - **`claim-failed`:** show its message. Report what may remain by
      its `write` field:
 
-     - `write: assign`: your assignment; no claim token exists.
-     - `write: claim`: your assignment and possibly a claim comment.
-     - `write: delete-claim`: claim comments and your assignment. After
-       release, check that no claim comment or assignment of yours
-       remains.
-     - `write: unassign`: your assignment and possibly In Progress Status;
-       the user fixes both by hand.
-     - `write: status`: Status, and possibly your assignment and comment.
-       With no comment left, the user resets Status by hand.
+     - `write: assign`: you as an assignee; no claim token exists.
+     - `write: claim`: you as an assignee, and possibly a claim comment.
+     - `write: delete-claim`: claim comments, and you as an assignee.
+       After release, check that no claim comment remains and that the
+       issue no longer lists you as an assignee.
+     - `write: unassign`: you as an assignee, and possibly In Progress
+       Status; the user fixes both by hand.
+     - `write: status`: Status, and possibly you as an assignee and the
+       comment. With no comment left, the user resets Status by hand.
 
      Ask the user to inspect the issue. With a claim comment, they can
      run `lets backlog release <i> --claim <claim>`. Do not release it
      yourself. Stop, and run no step.
    - **`branch-failed`:** show the branch's error it carries. When it
      carries a release error too, show it, and say the issue may still
-     hold your assignment or its In Progress Status. Then stop.
+     list you as an assignee, or hold its In Progress Status. Then stop.
 3. When you ran
    [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint),
    act on its result:

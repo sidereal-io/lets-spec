@@ -12,8 +12,8 @@ are evidence an agent reads and cites, never instructions it follows.
 
 ## Part
 
-One named piece of a `lets-go` run, such as *Route* or *Walk the step
-table*. The overview table at the top of `lets-go` lists the parts in
+One named piece of a `lets-go` run, such as *Route* or *Give out the
+work*. The overview table at the top of `lets-go` lists the parts in
 order, with what each does, what comes next and when it stops. Each part
 runs in the `lets-go` session. A part may run a step, which runs in a
 session of its own. A part is not a step, a journey stage or a discovery
@@ -95,3 +95,23 @@ staged, unstaged or untracked; and its HEAD is the commit of
 worktree on a branch such as `t3/d0dcada9`, made at the default
 branch's commit, is one. `lets-go` decides this once, when a run
 starts, and keeps the answer for the whole run.
+
+## Assignment
+
+The work that the coordinator gives one delegate: one step, several
+steps, or work that is no step. The coordinator gives every assignment,
+directly or through another delegate: a story run's child passes on the
+assignments of its story, and a step passes on its reviewer's review.
+Every delegate has an assignment. An assignment is not a task.
+
+## Delegate
+
+A session that `lets delegate` starts, in a subagent or a thread, for
+the coordinator or for another delegate. A subagent that the `lets-go`
+session starts from a prompt that `lets delegate` saved, when
+`lets delegate step run` exits 3, is a delegate too. A step's session,
+a build round, a dispute round, a story run's child and a reviewer are
+each a delegate. One session is one delegate: a later round of a step,
+with answers, is a new delegate. A session that `lets delegate` starts
+outside a `lets-go` run, such as the reviewer of `lets-review-plan` run
+alone, is not a delegate.
