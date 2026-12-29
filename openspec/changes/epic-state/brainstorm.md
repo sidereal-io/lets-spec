@@ -14,18 +14,18 @@ https://github.com/sidereal-io/lets-spec/issues/436
 | D5 | How does the command tell a rejected story from one shaped again, when its pull request is closed? | By date, as `lets go request` does: the issue's body edited, or else created, after the pull request closed means shaped again. A provider with no thread gives rejected. | Evidence: #436 packet, **Scope** in; `lets/src/go/request.ts`, `reshaped` |
 | D6 | Do the lines change their words? | No. Each story's line keeps the words it has today. | Evidence: #436 packet, **Scope** in 4 |
 | D7 | How does a test run the command? | Black-box, in a temporary Git repository with a bare repository as `origin`, and a stand-in `gh` on `PATH`, as `tests/support/lets.ts` gives. | Evidence: `tests/support/lets.ts`; `tests/go/request.test.ts` |
-
-Open questions, not yet settled (see the step report):
-
-1. Where does the epic run's state stay between two calls of the command: the waves, the lines that only the skill knows (a stop, a failed step, a lost claim, a packet that is not complete, an unresolved glossary prerequisite), the order of the lines, and the stories whose run has started?
-2. Does the command also settle the dependents of a stopped story, with `not built, it depends on #<failed>, which did not finish`?
-3. Which state does a story get when `lets backlog ready` leaves it out for a reason other than an open blocker: another assignee, or its Status, Kind or Priority?
-4. Which line does a story get when its pull request closed and the story was shaped again after that?
-5. At the start of the run, a ready pull request can target the branch of a blocker that has merged. Who moves its base to the default branch?
-6. Does the command print the lines as text that `lets-go` shows as they are?
+| D8 | Where does the epic run's state stay between two calls of the command: the waves, the lines that only the skill knows, the order the lines settled in, and the stories whose run has started? | In a record that only `lets` writes, under `.workspace/lets-go/`. The first call of an epic run starts it afresh. The skill gives the command each stop and each skipped candidate. The waves stay fixed, the lines keep their settle order, and the agent writes no file by hand. | Assumption |
+| D9 | Does the command also settle the dependents of a stopped story? | Yes, with the line `not built, it depends on #<failed>, which did not finish`. Today action 3 of *A stop in an epic run* does this in the skill; the command already reads each story's blockers. | Assumption |
+| D10 | Which state does a story get when `lets backlog ready` leaves it out for a reason other than an open blocker, such as another assignee or its Status, Kind or Priority? | A ninth state, not-ready, with today's reason, such as `assigned to octocat` or `its Status is Done`. Blocked keeps one meaning: an open blocked-by link. | Assumption |
+| D11 | Which line does a story get when its pull request closed and the story was shaped again after that? | A rejected story keeps `not built, its pull request was closed: <pr-url>`. A story shaped again gets a new reason that says to give it a new change name, as the `reshaped` stop of `lets go request` says. | Assumption |
+| D12 | At the start of the run, a ready pull request can target the branch of a blocker that has merged. Who moves its base to the default branch? | The skill, as today. The command reports the story as built and names the pull request whose base must move. *Read a pull request's base* stays in the skill until #444. | Assumption |
+| D13 | Does the command print the lines as text that `lets-go` shows as they are? | Yes: each story line, the wave lines and the Picked or Resumed line, as `lets go records` gives the step lines. The skill holds no copy of the line formats. | Assumption |
 
 ## Changes from the story
 
-None yet.
+- **Added:** the command keeps the epic run's record under `.workspace/lets-go/`, and the skill gives it each stop and skipped candidate (D8). The record replaces the lines file that **Scope** in 3 removes.
+- **Added:** the command settles the dependents of a stopped story (D9). The packet does not name this; it moves a fixed sequence out of the skill, as #432 asks.
+- **Added:** a ninth state, not-ready (D10). **Scope** in 1 lists eight states, and none fits a story that `lets backlog ready` leaves out for a reason other than a blocker.
+- **Added:** a new line for a story shaped again after its pull request closed (D11). Every other line keeps its words, as **Scope** in 4 asks.
 
 Confirmed by user: no
