@@ -1082,7 +1082,7 @@ describe('undo after a failure following a write', () => {
     assert.equal(out3.stop.reason, 'git-failed');
     assert.ok(out3.stop.message.includes('Your local changes would be overwritten by merge'), out3.stop.message);
     assert.ok(!out3.stop.message.includes('\n'), out3.stop.message);
-    assert.equal(r3.g('branch', '--list', 'lets-go-chore'), 'lets-go-chore');
+    assert.equal(r3.g('branch', '--list', '--format=%(refname:short)', 'lets-go-chore'), 'lets-go-chore');
   });
 
   test('a secret setting is redacted from undo failure messages', async (t) => {
