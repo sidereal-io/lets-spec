@@ -1122,13 +1122,14 @@ describe('backlog errors, failed reads and usage errors', () => {
   });
 
   test('when git or gh cannot start, it exits 4', async (t) => {
+    // Only the stand-ins on PATH, so execvp does not fall through to the real gh or git after ENOENT.
     const r1 = setupRepo(t, []);
     unstartable(r1.bin, 'gh');
-    failedWith(await r1.request(['--', '149']), 4, 'gh');
+    failedWith(await r1.request(['--', '149'], { PATH: r1.bin }), 4, 'gh');
 
     const r2 = setupRepo(t, []);
     unstartable(r2.bin, 'git');
-    failedWith(await r2.request(['--', '149']), 4, 'git');
+    failedWith(await r2.request(['--', '149'], { PATH: r2.bin }), 4, 'git');
   });
 
   test('two arguments exit 2 with stdout empty', async (t) => {
