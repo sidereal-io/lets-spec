@@ -56,6 +56,14 @@ Leave these in plain code font, without the word field:
   `blockedBy`, `parent` and `subIssues`, and backend values such as
   `OPEN` or `Epic`. Review checks these.
 
+## Changes to a skill
+
+When a change touches a file in `skills/`, look first for a fix that
+removes text. Look next for a fix that moves a rule into `lets` code,
+where a test can check it. Say a rule in one place, and link to it from
+the other places. A change that adds more lines to `skills/` than it
+removes says why no smaller fix works.
+
 
 <!-- BEGIN lets-spec rules. lets sync rewrites this block: change lets-spec, not this text. -->
 ## Workflow
