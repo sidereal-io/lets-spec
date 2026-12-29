@@ -444,7 +444,9 @@ function schemaOf({ io }: Deps, dir: string, name: string, fallback: string): { 
       } catch (error) {
         return { unreadable: `${ARCHIVE} cannot be read, so the change's schema is unknown: ${oneLine(messageOf(error))}` };
       }
-      const archived = folders.filter((f) => DATED.test(f) && f.slice(11) === name).sort()[0];
+      const archived = folders
+        .filter((f) => DATED.test(f) && f.slice(11) === name && io.exists(join(dir, ARCHIVE, f, '.openspec.yaml')))
+        .sort()[0];
       if (archived !== undefined) file = `${ARCHIVE}/${archived}/.openspec.yaml`;
     }
   }

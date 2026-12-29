@@ -800,6 +800,31 @@ describe('schema resolution', () => {
     assert.equal(printed(await r2.enter(['149', '--name', 'lets-go-chore', '--schema', 'lets-standard'])).schema, 'lets-standard');
   });
 
+  test('an archive folder with no .openspec.yaml is skipped for a later one that has it', async (t) => {
+    const r = setupRepo(t);
+    r.pushToOrigin('lets-go-chore', {
+      'openspec/changes/archive/2026-12-01-lets-go-chore/proposal.md': '# Proposal\n',
+      'openspec/changes/archive/2026-12-15-lets-go-chore/.openspec.yaml': 'schema: lets-minimal\n',
+    });
+
+    const out = printed(await r.enter(['149', '--name', 'lets-go-chore', '--schema', 'lets-standard']));
+
+    assert.equal(out.stop, null);
+    assert.equal(out.schema, 'lets-minimal');
+  });
+
+  test('an archive folder with no .openspec.yaml falls back to --schema', async (t) => {
+    const r = setupRepo(t);
+    r.pushToOrigin('lets-go-chore', {
+      'openspec/changes/archive/2026-12-01-lets-go-chore/proposal.md': '# Proposal\n',
+    });
+
+    const out = printed(await r.enter(['149', '--name', 'lets-go-chore', '--schema', 'lets-standard']));
+
+    assert.equal(out.stop, null);
+    assert.equal(out.schema, 'lets-standard');
+  });
+
   test('with --worktree, schema is read from the worktree rather than the main checkout', async (t) => {
     const r = setupRepo(t, {
       number: 279,
