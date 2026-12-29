@@ -517,7 +517,7 @@ describe('start settles stories an earlier run finished', () => {
         }),
         'ACME-2': pluginItem('ACME-2', { title: 'fix-bug — fix it', kind: 'Story', priority: 'Should', status: 'Todo' }),
       },
-      leaveOut: ['readThread'],
+      leaveOut: ['readThread', 'postComment'],
     });
     const pr: MockPr = { number: 50, state: 'CLOSED', headRefName: 'fix-bug', closedAt: '2026-12-10T00:00:00Z' };
     const { epic } = setupPluginRepo(t, p, [pr]);
