@@ -618,12 +618,12 @@ Act on what `lets go enter` prints:
   [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
   returned `verified`, run
   [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint)
-  with the commits it carries, and act on its result:
+  with the commits it carries. In an epic run, when the import fails,
+  remove the worktree with `git worktree remove <path>` before its
+  recovery deletes the branch. Act on its result:
   - **`imported`:** go on, below.
   - **`import-failed`:** report each cleanup failure it carries, and
-    what was kept, with how to recover, and stop. In an epic run,
-    remove the worktree with `git worktree remove <path>` before its
-    recovery deletes the branch.
+    what was kept, with how to recover, and stop.
 
   Then, when a shape step ran in this run,
   [commit the discovery map](references/shape.md#commit-the-discovery-map).
