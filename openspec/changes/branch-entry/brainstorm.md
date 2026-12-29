@@ -27,4 +27,4 @@ https://github.com/sidereal-io/lets-spec/issues/435
 - Changed: a failed `lets sync` in a new worktree now undoes the claim, the branch and the worktree. Today it keeps them (D8).
 - Kept out: the commit of the discovery map stays in `references/shape.md` (D12). The packet does not name it, so this only records the boundary.
 
-Confirmed by user: no
+Confirmed by user: yes
