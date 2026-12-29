@@ -28,4 +28,4 @@ https://github.com/sidereal-io/lets-spec/issues/436
 - **Added:** a ninth state, not-ready (D10). **Scope** in 1 lists eight states, and none fits a story that `lets backlog ready` leaves out for a reason other than a blocker.
 - **Added:** a new line for a story shaped again after its pull request closed (D11). Every other line keeps its words, as **Scope** in 4 asks.
 
-Confirmed by user: no
+Confirmed by user: yes
