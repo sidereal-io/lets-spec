@@ -2,7 +2,7 @@
 
 ## 1. Shared contracts
 
-- [ ] 1.1 [medium] `lets backlog` opens its backlog provider through one exported helper in `lets/src/backlog/commands.ts`: it selects the provider, resolves its settings, builds the adapter, and turns a `BacklogError` into the `{ error, message, ... }` object with every secret redacted, as `run` does today. It selects the provider first and builds the adapter only when a read needs it, so a caller that only parses a key resolves no setting and runs no backend command. Every `lets backlog` command prints the same objects and exit codes as before (design decision 3) (verify: pnpm run test:backlog)
+- [x] 1.1 [medium] `lets backlog` opens its backlog provider through one exported helper in `lets/src/backlog/commands.ts`: it selects the provider, resolves its settings, builds the adapter, and turns a `BacklogError` into the `{ error, message, ... }` object with every secret redacted, as `run` does today. It selects the provider first and builds the adapter only when a read needs it, so a caller that only parses a key resolves no setting and runs no backend command. Every `lets backlog` command prints the same objects and exit codes as before (design decision 3) (verify: pnpm run test:backlog) (✓ pnpm run test:backlog passed, 578 tests; tsc --noEmit passed)
 - [ ] 1.2 [medium] `lets go request` exists, in a new `lets/src/go/request.ts` wired into `lets/src/main.ts`, with the help that *The help says what each key holds* in the `go-request` delta lists: the twelve keys, `--start`, `--exclude`, `issue`, `idea`, `next`, the eight stop reasons and the exit codes 0, 1, 2 and 4. `lets go --help` names `request`. Two arguments, a `--start` that is not a 40-digit hex hash, and `--exclude` with an issue or an idea each exit 2, with stdout empty and one `lets go: ` line on stderr. New test file `tests/go/request.test.ts`, with a temporary Git repository whose `origin` is a bare repository, and the backlog's `gh` rows from `tests/backlog/github.ts` (verify: node --test tests/go/request.test.ts)
 
 ## 2. The command [depends-on: 1]
@@ -27,3 +27,6 @@
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
+- The shared helper is openBacklog(deps, work, { providers, selection }); it takes an optional selection so lets backlog run can still select before it parses, for its help text.
+- lets go request takes [request...] and an unparsed --start and --exclude, so run, not commander, makes each usage error, with a lets go: line on stderr.
+- GO_REQUEST_HELP lives in lets/src/main.ts, beside the other lets go help texts.
