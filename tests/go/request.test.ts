@@ -1136,3 +1136,27 @@ describe('backlog errors, failed reads and usage errors', () => {
     failedWith(await r.request(['--', '149', '152']), 2);
   });
 });
+
+describe('help', () => {
+  test('lets go --help names request', async () => {
+    const result = await runLets(['go', '--help'], {});
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, /\brequest\b/);
+  });
+
+  test('lets go request --help names each key, option, request value, stop reason and exit code', async () => {
+    const result = await runLets(['go', 'request', '--help'], {});
+    assert.equal(result.code, 0, result.output);
+    const words = [
+      'default', 'branch', 'at-default', 'start', 'request', 'issue', 'name', 'blockers', 'change-branch', 'pull-request', 'candidates', 'stop',
+      '--start', '--exclude', 'idea', 'next',
+      'idea-needs-default-branch', 'no-change-issue', 'several-change-issues', 'issue-branch-mismatch', 'merged', 'reshaped', 'rejected', 'blocked',
+    ];
+    for (const word of words) {
+      const escaped = word.replace(/[-]/g, '\\-');
+      assert.match(result.stdout, new RegExp(`(^|[^\\w-])${escaped}($|[^\\w-])`, 'm'), `the help names ${word}`);
+    }
+    const exits = result.stdout.slice(result.stdout.indexOf('Exit codes:'));
+    for (const code of ['0', '1', '2', '4']) assert.match(exits, new RegExp(`^\\s+${code}\\s`, 'm'), `the help names exit code ${code}`);
+  });
+});
