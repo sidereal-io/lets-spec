@@ -97,3 +97,42 @@ export function disagreements(facts: Facts, answers: Done): Disagreement[] {
   add('null-record', STEPS.filter((step) => answers[step] && !facts.recorded[step] && !skip(step)));
   return found;
 }
+
+// What each step of the loop runs: the skill, and the --for value that
+// starts its own session. No entry is review-plan or review-build: those
+// values start a read-only reviewer, which the review step's skill starts.
+export const STEP_SKILL: Record<Step, string> = {
+  plan: 'lets-plan', 'review-plan': 'lets-review-plan', 'build-contracts': 'lets-build', test: 'lets-test', build: 'lets-build', 'review-build': 'lets-review-build',
+};
+export const STEP_FOR: Record<Step, 'plan' | 'build' | 'test'> = {
+  plan: 'plan', 'review-plan': 'plan', 'build-contracts': 'build', test: 'test', build: 'build', 'review-build': 'build',
+};
+
+export type CommitRecord = { commit: string; date: string };
+
+// The six records that lets go records prints, by step.
+export type Records = {
+  plan: CommitRecord | null;
+  'review-plan': (CommitRecord & { pr: number; verdict: string }) | null;
+  'build-contracts': CommitRecord | null;
+  test: CommitRecord | null;
+  build: CommitRecord | null;
+  'review-build': (CommitRecord & { pr: number | null }) | null;
+};
+
+// One entry of the steps key. line is the step's Skipped line, or null when
+// the step is not done or a value the line needs is null.
+export type StepEntry = {
+  step: Step;
+  done: boolean;
+  skill: string;
+  for: 'plan' | 'build' | 'test';
+  session: string;
+  line: string | null;
+};
+
+// The steps key: one entry per step, in STEPS order. changeSchema is the
+// schema that review plan's done answer reads.
+export function steps(_name: string, _changeSchema: string | null, _answers: Done, _records: Records): StepEntry[] {
+  throw new Error('not implemented');
+}

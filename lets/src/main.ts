@@ -336,7 +336,7 @@ step left in the current branch's history and in the branch's pull
 request, whether each step is done, and which records disagree. It reads
 with git, gh pr view and openspec instructions apply, and writes nothing.
 
-stdout: one JSON line, an object with nine keys, in this order.
+stdout: one JSON line, an object with ten keys, in this order.
 
 The first six hold each step's record, or null when the step left none:
 
@@ -393,6 +393,24 @@ adds pr, which is null when the branch has no pull request.
                  is done on a lets-minimal change; otherwise its answer applies
                  Check an earlier review in the lets-review-plan skill,
                  mechanically, without reading a fix's diff
+  steps          a list of six entries, one for each step, in the order
+                 plan, review-plan, build-contracts, test, build,
+                 review-build. This order is lets-go's loop. Each entry
+                 is {"step","done","skill","for","session","line"}:
+                   step     the step's key
+                   done     the step's value in done
+                   skill    the skill the step runs, such as lets-plan
+                   for      the --for value that starts the step's
+                            session: plan, build or test, never
+                            review-plan or review-build
+                   session  the session label, <name>-<step>
+                   line     the step's Skipped line, filled from the
+                            step's record, such as "Skipped plan: the
+                            plan is ready, tasks.md committed
+                            2026-11-03 (2bbc7d0)." null when the step
+                            is not done, or when a value that the line
+                            needs is null; disagreements then names
+                            that record
   disagreements  a list of {"row":<row>,"found":<what was found>}, one for
                  each row that matches, in this order, or []:
                    dirty-tree        git status lists a path outside .workspace/
@@ -423,6 +441,12 @@ adds pr, which is null when the branch has no pull request.
    "review-build":null,
    "done":{"plan":true,"review-plan":true,"build-contracts":true,"test":true,
            "build":true,"review-build":false},
+   "steps":[{"step":"plan","done":true,"skill":"lets-plan","for":"plan",
+             "session":"lets-go-chore-plan",
+             "line":"Skipped plan: the plan is ready, tasks.md committed 2026-11-03 (2bbc7d0)."},
+            ...,
+            {"step":"review-build","done":false,"skill":"lets-review-build",
+             "for":"build","session":"lets-go-chore-review-build","line":null}],
    "disagreements":[],"pull-request":"OPEN"}
 
 Exit codes:
