@@ -15,9 +15,9 @@ Says how `lets go enter` claims a `lets-go` run's issue and enters the change's 
 
 It SHALL print one JSON line on stdout and exit 0 whenever it can say how the run entered the branch, a stop included. The line SHALL be an object with exactly these seven keys, in this order:
 
-- `created`: `true` when this call created the branch, `false` when the branch existed, or `null` when the command stopped before it entered a branch;
-- `claim`: the claim token, when this call claimed the issue and kept the claim, else `null`;
-- `path`: the absolute path of the story's worktree, with `--worktree`, else `null`;
+- `created`: `true` when this call created the branch and the branch remains, `false` when the branch existed before the call, or `null` when the command stopped before it entered a branch or its undo deleted the branch it created;
+- `claim`: the claim token, when this call claimed the issue and the claim remains, else `null`;
+- `path`: with `--worktree`, the absolute path of the story's worktree when a worktree that has `<name>` checked out exists when the command ends: on success, on a stop with a reused worktree, on `worktree-changed`, or when the undo could not remove a worktree it added. Else `null`;
 - `schema`: the change's schema, or `null` on a stop;
 - `assignees`: for the stop `taken`, the logins that have the issue, else `null`;
 - `remains`: what this call made and could not undo, as a list of `{"what":<what>,"cleanup":<command>}`, in the order the undo ran; `[]` when nothing remains;
@@ -31,6 +31,10 @@ It SHALL print one JSON line on stdout and exit 0 whenever it can say how the ru
 - **WHEN** the user runs `lets go enter 149 --name Lets_Go --schema lets-minimal`
 - **THEN** it exits 2, stdout is empty, stderr starts `lets go: `, and no branch is created and nothing is claimed
 
+#### Scenario: A base that is an option
+- **WHEN** the user runs `lets go enter 149 --name lets-go-chore --schema lets-minimal --base --orphan`
+- **THEN** it exits 2, stdout is empty, stderr starts `lets go: `, and no branch is created and nothing is claimed
+
 ### Requirement: The command looks for the change's branch just before it acts
 The command SHALL look for the branch `<name>` itself, here with `git branch --list <name>` and on `origin` with `git ls-remote --heads origin refs/heads/<name>`, before it claims, creates or switches anything. It SHALL take no branch fact from its caller. When neither has the branch, it SHALL claim the issue and create the branch. When either has it, it SHALL claim nothing and enter the branch that exists.
 
@@ -39,7 +43,7 @@ The command SHALL look for the branch `<name>` itself, here with `git branch --l
 - **THEN** it claims nothing, the stand-in `gh` gets no assignee or comment write, the checkout is on `lets-go-chore` at the commit of `origin/lets-go-chore`, and the line has `"created":false` and `"claim":null`
 
 ### Requirement: With no branch, the command claims the issue and creates the branch from the run's base
-When the branch does not exist, the command SHALL claim the issue as `lets backlog claim <i>` does, with the same arbitration between two sessions. On `result: claimed` it SHALL create the branch `<name>` with no upstream, from the first of these that is given: `--base`, `--start`, the default branch as `gh repo view` names it. Without `--worktree` it SHALL run `git switch --no-track -c <name> <base>`, so that the checkout is on the new branch, and the branch that the checkout was on stays at its commit. With `--worktree` it SHALL run `git worktree add --no-track -b <name> <path> <base>`, where `<path>` is `.workspace/lets-go/worktrees/<name>` under the repository's top folder, and the checkout stays where it is.
+When the branch does not exist, the command SHALL claim the issue as `lets backlog claim <i>` does, with the same arbitration between two sessions. The base of the new branch is the first of these that is given: `--base`, `--start`, the default branch as `gh repo view` names it. The command SHALL run `gh repo view` before the claim, and only when the branch does not exist and neither `--base` nor `--start` is given. On `result: claimed` it SHALL create the branch `<name>` with no upstream, from that base. Without `--worktree` it SHALL run `git switch --no-track -c <name> <base>`, so that the checkout is on the new branch, and the branch that the checkout was on stays at its commit. With `--worktree` it SHALL run `git worktree add --no-track -b <name> <path> <base>`, where `<path>` is `.workspace/lets-go/worktrees/<name>` under the repository's top folder, and the checkout stays where it is.
 
 #### Scenario: A new branch from the start commit
 - **WHEN** the checkout is on `t3/d0dcada9` at commit `C`, and the user runs `lets go enter 308 --name step-strategy --schema lets-standard --start <C>`, with the full commit of `C`
@@ -96,7 +100,7 @@ Then, when `origin` has the branch, it SHALL bring the branch up to date in the 
 - **THEN** the line has the stop `worktree-changed` with the message `its worktree at /repo/.workspace/lets-go/worktrees/epic-run-failures has changes that are not committed`, and the modified file is still there
 
 ### Requirement: A worktree is prepared with lets sync when git ignores the lets-spec skills
-With `--worktree`, after the command has added or reused the worktree, it SHALL run `git check-ignore -q .agents/skills/lets-go` in the checkout it was started in. When that exits 0, it SHALL run `lets sync` with the worktree as its working folder and the command's own environment. On any other exit it SHALL run no `lets sync`. It SHALL prepare nothing else in the worktree. When `lets sync` fails, the command SHALL stop with `sync-failed` and the message `lets sync failed in its worktree: ` followed by its error, on one line.
+With `--worktree`, after the command has added or reused the worktree, it SHALL run `git check-ignore -q .agents/skills/lets-go` in the checkout it was started in. When that exits 0, it SHALL run `lets sync` with the worktree as its working folder and the command's own environment. On any other exit it SHALL run no `lets sync`. It SHALL prepare nothing else in the worktree. When `lets sync` fails, the command SHALL stop with `sync-failed` and the message `lets sync failed in its worktree: ` followed by its error, on one line. An error that `lets sync` throws, in place of a non-zero exit, SHALL be a failure of `lets sync` too, so the undo runs.
 
 #### Scenario: Ignored skills
 - **WHEN** the checkout ignores `.agents/skills/lets-go`, and the user runs `lets go enter 279 --name epic-run-skeleton --schema lets-standard --worktree`
@@ -130,10 +134,10 @@ When neither exists, `schema` SHALL be the value of `--schema`. When the first f
 When a step fails after the command has written something, it SHALL undo what this call made, in reverse order, and then stop:
 
 - a worktree it added, with `git worktree remove --force <path>`;
-- a branch it created from the base, with `git branch -D <name>`, after it has switched the checkout back to the branch it started on when the checkout is on `<name>`;
+- a branch it created from the base, with `git branch -D <name>`. When the checkout is on `<name>`, the command SHALL first switch it back to where it started: with `git switch <branch>` to the branch it started on, or, on a detached HEAD, with `git switch --detach <commit>` to the commit it started on, which it records before its first write;
 - the claim it made, with the release that `lets backlog release <i> --claim <claim>` makes.
 
-It SHALL never remove a worktree it reused, and never delete a branch that existed before the call or that exists on `origin`. When an undo fails, `remains` SHALL list each thing that remains, with the command that cleans it up: `git worktree remove --force <path>`, `git branch -D <name>` or `lets backlog release <i> --claim <claim>`. The message SHALL end with one sentence for each entry, naming it and its command. When the release prints `result: failed`, the message SHALL also hold the release's `write` field and its `message` field, and say that the issue may still list you as an assignee or hold its In Progress Status. When the release prints `result: not-found`, the message SHALL ask the user to inspect the issue before a retry, and `remains` SHALL hold no entry for the claim. `claim` SHALL be `null` after a release that succeeded, and the claim token while an entry for the claim remains. The stops after a write SHALL be:
+It SHALL never remove a worktree it reused, and never delete a branch that existed before the call or that exists on `origin`. When an undo fails, `remains` SHALL list each thing that remains, with the command that cleans it up: `git worktree remove --force <path>`, `git branch -D <name>` or `lets backlog release <i> --claim <claim>`. The message SHALL end with one sentence for each entry, naming it and its command. When the release prints `result: failed`, the message SHALL also hold the release's `write` field and its `message` field, and say that the issue may still list you as an assignee or hold its In Progress Status. When the release fails with an error, such as a failed read of the claim comments, the command SHALL treat the claim as not released: `remains` holds the entry for the claim, the message holds the error's message, and the undo goes on. When the release prints `result: not-found`, the message SHALL ask the user to inspect the issue before a retry, and `remains` SHALL hold no entry for the claim. `claim` SHALL be the claim token while an entry for the claim remains, else `null`. The command SHALL redact every secret setting of the backlog from each message it prints, as `lets backlog` redacts the message of a failed result. The stops after a write SHALL be:
 
 - `branch-failed`: creating the branch, or the branch and its worktree together, failed. Its message SHALL start with Git's error;
 - `git-failed`: a fetch, a switch, a `git worktree add` of an existing branch, or a fast-forward failed for a reason other than a divergence. Its message SHALL be Git's error, on one line;
@@ -151,12 +155,20 @@ It SHALL never remove a worktree it reused, and never delete a branch that exist
 - **WHEN** creating the branch `lets-go-chore` fails, and the release prints `"result": "failed"` with `"write": "unassign"` and `"message": "HTTP 502"`
 - **THEN** the line has the stop `branch-failed`, `claim` is the token, `remains` is `[{"what":"the claim of #149","cleanup":"lets backlog release 149 --claim <claim>"}]` with the token in place of `<claim>`, and the message holds Git's error, `unassign`, `HTTP 502` and `lets backlog release 149 --claim`
 
+#### Scenario: The release fails with an error
+- **WHEN** creating the branch `lets-go-chore` fails, and the release's read of the claim comments fails with `HTTP 503`
+- **THEN** the line has the stop `branch-failed`, `claim` is the token, `remains` holds the entry for the claim of #149, and the message holds Git's error and `HTTP 503`
+
+#### Scenario: A branch made on a detached HEAD is deleted
+- **WHEN** the checkout is on a detached HEAD at commit `C`, the command has claimed #308 and created `step-strategy` from `--start <C>`, and the schema read stops with `schema-unreadable`
+- **THEN** the checkout is on a detached HEAD at `C`, no branch `step-strategy` exists, the claim is released, and the line has `"created":null` and `"remains":[]`
+
 #### Scenario: A reused worktree is never removed
 - **WHEN** the command reused the clean worktree of `epic-run-failures`, and the fast-forward in it finds the branch has diverged
-- **THEN** the worktree is still there, the branch is at the commit it was at before, and the line has the stop `diverged` and `"remains":[]`
+- **THEN** the worktree is still there, the branch is at the commit it was at before, and the line has the stop `diverged`, `"remains":[]`, `"created":false` and the worktree's absolute path as `path`
 
 ### Requirement: A backlog error, a failed read or a bad argument stops the command
-When the backlog cannot answer, the command SHALL print the object that `lets backlog claim <i>` would print, `{ error, message }` with any other field the error carries, such as `claim` when the claim had written something, on stdout, and exit 1, with every secret setting redacted. It SHALL then create no branch and no worktree. It SHALL exit 4, with stdout empty and one line on stderr that starts `lets go: ` and names the command that failed and its error, when a read before any write fails: `git` or `gh` cannot start, the current folder is not in a Git repository, `gh repo view` fails, `git branch --list`, `git ls-remote`, `git worktree list` or `git status` fails. It SHALL exit 2, with stdout empty and one line on stderr that starts `lets go: `, for a usage error: no key or more than one argument, a missing or bad `--name`, a missing `--schema`, a bad `--start`, or an empty `--base`. On exit 2 and exit 4 it SHALL write nothing.
+When the backlog cannot answer the claim, or before it, the command SHALL print the object that `lets backlog claim <i>` would print, `{ error, message }` with any other field the error carries, such as `claim` when the claim had written something, on stdout, and exit 1, with every secret setting redacted. It SHALL then create no branch and no worktree. It SHALL exit 4, with stdout empty and one line on stderr that starts `lets go: ` and names the command that failed and its error, when a read before any write fails: `git` or `gh` cannot start, the current folder is not in a Git repository, `gh repo view` fails, `git branch --list`, `git ls-remote`, `git worktree list` or `git status` fails. It SHALL exit 2, with stdout empty and one line on stderr that starts `lets go: `, for a usage error: no key, an empty key or more than one argument, a missing or bad `--name`, a missing or empty `--schema`, a bad `--start`, or a `--base` that is empty or starts with `-`. On exit 2 and exit 4 it SHALL write nothing.
 
 #### Scenario: No Project
 - **WHEN** no Project is linked to the repository, and the user runs `lets go enter 149 --name lets-go-chore --schema lets-minimal`

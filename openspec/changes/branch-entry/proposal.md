@@ -52,6 +52,9 @@ black-box test can check (D1, D5).
   - A failed `lets sync` in a new worktree now undoes the worktree, the
     branch and the claim. Today it keeps all three (D8).
   - A diverged branch in a new worktree now undoes that worktree (D8).
+  - A change's `.openspec.yaml` that has no `schema:` line, or cannot
+    be read, is the stop `schema-unreadable`. Today the skill does not
+    say what to do then (design decision 10).
 - **What stays:** the glossary preflight and the import of a glossary
   checkpoint keep their reference (D2). The choice of a stacked story's
   base stays with *Stack the story* until #444 (D2). A story run's child
@@ -90,6 +93,10 @@ black-box test can check (D1, D5).
   `references/subagent.md`.
 - **Specs:** `openspec/specs/go-enter/spec.md` is new;
   `openspec/specs/lets-go/spec.md` changes.
+- **Glossary:** *Procedure* in `openspec/glossary.md`, and its copy in
+  `references/terms.md`, gives *Claim* as its example. *Claim* leaves
+  the skill, so the example becomes *Glossary preflight*, which *Enter
+  the branch* runs. The term's meaning does not change.
 - **Tests:** new `tests/go/enter.test.ts`, black-box, in a temporary Git
   repository with a bare `origin` and a stand-in `gh`. The contract tests
   in `tests/contracts/` that read *Enter the branch* or *Claim* change

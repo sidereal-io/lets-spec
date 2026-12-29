@@ -10,6 +10,8 @@
 - `diverged`: stop as *Records that disagree stop the run* says;
 - `worktree-changed`, `claim-failed`, `branch-failed`, `git-failed`, `sync-failed` or `schema-unreadable`: show the stop's message, and stop. In an epic run, the story's reason is that message.
 
+In an epic run, on a stop too, it SHALL keep `path` as `<path>` when `path` is not `null`, for the ending of the story's line that *An epic run removes a built story's worktree* gives.
+
 *Enter the branch* SHALL hold no copy of a stop's message, and no `git switch`, `git worktree add`, `git merge --ff-only`, `git check-ignore` or `lets sync` command.
 
 #### Scenario: A new issue on the default branch
@@ -586,7 +588,7 @@ A rule written once MAY run more than once. `next` runs *Check the prerequisite*
 - **THEN** each names **Glossary handoff** and links `references/glossary-handoff.md`, *Find the source of demand* names `resolved`, and *Enter the branch* names `no-owned-edits`
 
 ### Requirement: lets-go links each section it names
-`skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/` SHALL name a section of a file by a link to its heading, every time, in prose and in table cells, the overview's *Next* column included. A link to a section of another `lets-go` file, or of another skill, SHALL use a path relative to the linking file, as *Every link inside lets-go names one of its headings* says. A section of another skill that a published flow does not install, such as *Check an earlier review* in `lets-review-plan`, which the `minimal` flow leaves out, SHALL stay in italics, so that every link resolves in both flows. A heading inside a step's prompt or a story prompt, which is not a heading of the file, SHALL be written as it is typed, in a code span, such as `## Stack`. `references/terms.md` is exempt: it copies `openspec/glossary.md` word for word, and the glossary names sections such as *Route* and *Confirm the packet* in italics.
+`skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/` SHALL name a section of a file by a link to its heading, every time, in prose and in table cells, the overview's *Next* column included. A link to a section of another `lets-go` file, or of another skill, SHALL use a path relative to the linking file, as *Every link inside lets-go names one of its headings* says. A section of another skill that a published flow does not install, such as *Check an earlier review* in `lets-review-plan`, which the `minimal` flow leaves out, SHALL stay in italics, so that every link resolves in both flows. A heading inside a step's prompt or a story prompt, which is not a heading of the file, SHALL be written as it is typed, in a code span, such as `## Stack`. `references/terms.md` is exempt: it copies `openspec/glossary.md` word for word, and the glossary names sections such as *Route* and *Glossary preflight* in italics.
 
 #### Scenario: Every section reference is a link
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`, outside code
@@ -893,7 +895,7 @@ Before it creates a worktree for a story whose branch exists, `lets go enter` lo
 ### Requirement: An epic run removes a built story's worktree
 When a story run ends with the story's pull request ready for review, the epic run SHALL remove the story's worktree with `git worktree remove <path>`, before it settles the story, and SHALL keep the branch. It SHALL remove only a worktree under `.workspace/lets-go/worktrees/`: a worktree it reused from elsewhere stays as it is. When the removal fails, the epic run SHALL keep the worktree, and the story's line SHALL end with `; its worktree at <path> could not be removed: ` followed by Git's error.
 
-When a story's run stops or fails, the epic run SHALL keep its worktree as it is, and the story's line SHALL end with `; its worktree is at <path>`. A story whose run stopped before its worktree existed, or whose new worktree `lets go enter` removed when it undid its work, has no such ending.
+When a story's run stops or fails, the epic run SHALL keep its worktree as it is, and the story's line SHALL end with `; its worktree is at <path>`. `<path>` is the `path` key that `lets go enter` printed, on a stop too. A story whose run stopped before its worktree existed, or whose new worktree `lets go enter` removed when it undid its work, has no such ending: `path` is `null`. A story that `lets go enter` stopped with `worktree-changed` has no such ending either, because its reason names the worktree.
 
 #### Scenario: A built story
 - **WHEN** the child for #279 ends with a `done` report, and #279's pull request is open and ready for review
@@ -1049,6 +1051,107 @@ When the request starts with `You run a story run of a lets-go epic run:`, the s
 - **WHEN** an epic run starts a story run's child on `step-strategy`, with a request that starts with `You run a story run of a lets-go epic run:`
 - **THEN** the child runs no `lets go request`, and neither `lets backlog find step-strategy` nor `git fetch origin main`, before it takes up the story run
 
+### Requirement: The prose holds the fixed lines the tests check
+`skills/lets-go/SKILL.md`, or a file in `skills/lets-go/references/`, SHALL hold each of these strings, exactly as written: they are lines `lets-go` prints, commands it runs, and names, paths and markers that its steps and other skills read. A string may wrap across lines. `## Placeholders` SHALL be in `SKILL.md` itself, as *Each placeholder in lets-go names one thing* says:
+
+- `Skipped shape: #<i>'s packet is complete, last edited <date>.`
+- `Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.`
+- `Done shape: <date>. <evidence>`
+- `Done plan: <date>. <evidence>`
+- `Done review plan: <date>. <evidence>`
+- `Done build contracts: <date>. <evidence>`
+- `Done test: <date>. <evidence>`
+- `Done build: <date>. <evidence>`
+- `Done review build: <date>. <evidence>`
+- `Records disagree:`
+- `Assigning <assignment> to <session>: role <for>; models <models>.`
+- `Questions: <mode>, because #<i> is a <Kind>.`
+- `Questions: <mode>, because you asked for it.`
+- `Questions: ask, because shape has not run yet.`
+- `Questions: <mode>, because your lets config sets go.questions.`
+- `lets go questions`
+- `issue #<i>: <title>`
+- `epic #<parent>: <title>`
+- `story #<story>: <title>`
+- `Plan review: <verdict> for <sha>`
+- `Picked #<i>: <title>, the next ready issue.`
+- `docs: the discovery map from #<parent>`
+- `Discovery status: in-progress`
+- `lets backlog parents`
+- `lets go shape-name --issue <i>`
+- `lets go shape-name --idea`
+- `--for review-plan`
+- `lets go records <name>`
+- `the step reported done, but lets go records <name> says it is not done`
+- `git status --porcelain`
+- `.workspace/lets-go/<session>-prompt.md`
+- `.workspace/lets-go/<session>-answers.yaml`
+- `--answers-file`
+- `.workspace/lets-delegate/<session>.prompt.md`
+- `step-report`
+- `asked a settled question again`
+- `**3**: no fresh session can run here`
+- `## Placeholders`
+- `<shape-name>`
+- `<session>`
+
+Below, the skill means `SKILL.md` together with its reference files. The skill SHALL not hold `review.md`, `VERDICT:`, `#152 adds`, `#153 adds` or `#154 adds`. The skill SHALL not hold `Mark these open issues as discovery parents`: only `lets-setup-backlog` asks that question. The skill SHALL not say that `lets-go` takes chores only, or that `lets-go` needs an issue number on the default branch. The skill SHALL not say that review plan runs inside plan or inside build, or that `lets-go` reuses the `lets-build` skill. The skill SHALL not hold `Done review plan: the Plan review` or `with a Code review section`. The skill SHALL not hold the in-progress-only discovery query `gh issue list --state open --search '"Discovery status: in-progress" in:body' --json number,title,body`, which matches no parent during Finalize, and SHALL not hold the old parent query `gh issue list --state open --limit 500 --search '"Input:" in:body' --json number,title,body`, which stopped at 500 issues. The skill SHALL not say that a too-large idea ends the shape step with a `failed` report. The skill SHALL not hold `the first ready story under`, and SHALL have no heading *Pick the first ready story*. The skill SHALL not hold `--diff-filter` or `--format=%as`, and SHALL have no heading *Read the records*: `lets go records` makes those reads. The skill SHALL not hold `Skipped plan:`, `Skipped review plan:`, `Skipped build contracts:`, `Skipped test:`, `Skipped build:` or `Skipped review build:`, and SHALL have no heading *The step table*, *Walk the step table* or *The change's name*: the `line` key of each entry of the `steps` key of `lets go records <name>` holds each of those lines, as *go-records* says. *The step lines* SHALL stay as a `##` section of `SKILL.md`, and SHALL hold only shape's `Skipped` lines and the `Done` and `Failed` line forms. The skill SHALL not hold `openspec instructions apply`, `isDraft,body`, `git merge-base --is-ancestor <sha>` or `git show`, because `lets go records` makes the done tests' reads too. The skill SHALL not hold `idea-<slug>` or `<slug>`, and SHALL have no heading *The shape step's name*: the `go-shape-name` capability holds the naming rule. The README's `lets-go` section SHALL not say that an idea too large for one issue stops the run, or that review plan runs inside build.
+
+#### Scenario: The fixed lines
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds every string this requirement lists, and does not find `review.md`, `VERDICT:`, `#152 adds`, `#153 adds`, `#154 adds`, `Mark these open issues as discovery parents`, `reuses the \`lets-build\` skill`, `runs inside build`, `Done review plan: the Plan review` or `with a Code review section`
+
+#### Scenario: The too-large idea
+- **WHEN** a reader reads `skills/lets-go/SKILL.md`, the files in `skills/lets-go/references/` and `README.md`
+- **THEN** the skill does not say `end with a failed report that says so and names`, and the README does not say `An idea too large for one issue stops the run`
+
+#### Scenario: The first-ready-story pick is gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader does not find `the first ready story under`, and no heading is `Pick the first ready story`
+
+#### Scenario: The old discovery query
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds `lets backlog parents`, and does not find `gh issue list --state open --limit 500 --search '"Input:" in:body' --json number,title,body` or `gh issue list --state open --search '"Discovery status: in-progress" in:body' --json number,title,body`
+
+#### Scenario: The record reads are gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds `lets go records <name>`, does not find `--diff-filter` or `--format=%as`, and no heading is `Read the records`
+
+#### Scenario: The done tests' reads are gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader does not find `openspec instructions apply`, `isDraft,body`, `git merge-base --is-ancestor <sha>` or `git show`
+
+#### Scenario: The step table header changes
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** no table has a header that starts `| Step | Skill |`, because `lets go records <name>` holds the steps
+
+#### Scenario: The Skip lines of the loop are gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds `Skipped shape: #<i>'s packet is complete, last edited <date>.`, does not find `Skipped plan:`, `Skipped review plan:`, `Skipped build contracts:`, `Skipped test:`, `Skipped build:` or `Skipped review build:`, no heading is `The step table`, `Walk the step table` or `The change's name`, and `## The step lines` is a heading of `SKILL.md`
+
+#### Scenario: The slug rule is gone
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
+- **THEN** the reader finds `lets go shape-name --issue <i>` and `lets go shape-name --idea`, does not find `idea-<slug>`, `<slug>` or `Join the first five words`, and no heading is `The shape step's name`
+
+### Requirement: lets-go links each glossary term at its first use
+In `skills/lets-go/SKILL.md`, the first mention of each of *Packet*, *Step*, *Build round*, *Step report*, *Question mode*, *Checkout at the default branch*, *Assignment* and *Delegate*, in any case and outside the frontmatter and code, SHALL sit in a link to that term's heading in `references/terms.md`, such as `[step report](references/terms.md#step-report)`. A mention of *Step report* SHALL not count as a mention of *Step*. The skill SHALL not repeat a definition that `terms.md` holds, so the opening paragraphs of `SKILL.md` SHALL link *Build round* and SHALL not say again what a build round is. The skill SHALL use the word assignment only in the sense of the glossary's *Assignment*. For an issue that lists this session's user, it SHALL say assignee, such as `the issue may still list you as an assignee`. The messages of `lets go enter` say what a failed claim or release leaves, so *Enter the branch* holds no such text of its own.
+
+#### Scenario: Each term links at its first mention
+- **WHEN** a reader finds, in `SKILL.md` outside the frontmatter and code, the first line that mentions each of `packet`, `step`, `build round`, `step report`, `question mode`, `checkout at the default branch`, `assignment` and `delegate`
+- **THEN** that line holds a link to `references/terms.md#packet`, `#step`, `#build-round`, `#step-report`, `#question-mode`, `#checkout-at-the-default-branch`, `#assignment` or `#delegate`, as the term is
+
+#### Scenario: A term used before its link
+- **WHEN** an edit makes `SKILL.md` say `the issue's packet` on one line, and link `[packet](references/terms.md#packet)` only on a later line
+- **THEN** the edit breaks this requirement, because the first line that mentions `packet` has no link
+
+#### Scenario: An issue's assignee is not an assignment
+- **WHEN** a reader reads *Backlog errors* and *Enter the branch* in `SKILL.md`
+- **THEN** neither holds `your assignment` or `assignment of yours`, and *Backlog errors* says `assignee` where it names what the issue may still hold
+
+#### Scenario: The step table's intro
+- **WHEN** a reader reads the opening paragraphs of `SKILL.md`, before the overview table
+- **THEN** it links `[build rounds](references/terms.md#build-round)` or `[build round](references/terms.md#build-round)`, and does not hold `commits the shared contracts only and ticks no task`, a phrase of the *Build round* entry in `terms.md`
+
 ## REMOVED Requirements
 
 ### Requirement: Claim instructions describe session arbitration
@@ -1057,4 +1160,4 @@ When the request starts with `You run a story run of a lets-go epic run:`, the s
 
 ### Requirement: Claim recovery names the next action
 **Reason**: *Claim* leaves `lets-go`. The next action after a failed claim write or a failed release is now part of the stop's message that `lets go enter` prints.
-**Migration**: the `go-enter` capability's *A failed claim write is a stop that says what may remain* and *A failure after a write undoes only what this call made* say what the message asks the user to do, `result: not-found` included. `lets-go` shows the message.
+**Migration**: the `go-enter` capability's *A failed claim write is a stop that says what may remain* and *A failure after a write undoes only what this call made* say what the message asks the user to do, `result: not-found` included. `lets-go` shows the message. *Recover from a failed import* in `references/glossary-handoff.md` still runs its own release, so it says there that on `result: not-found` the agent asks the user to inspect the issue before a retry.

@@ -106,7 +106,10 @@
 5. **The lookup comes first, then the worktree check, then the claim**
    (D7). The worktree check with `git status` is a read, so a
    `worktree-changed` stop happens before any write. The claim is the
-   first write, so a lost claim creates nothing (D11).
+   first write, so a lost claim creates nothing (D11). When no branch
+   exists and neither `--base` nor `--start` is given, `gh repo view`
+   reads the default branch before the claim too, so its failure is an
+   exit 4 with nothing written, and no claim is left without a branch.
 
 6. **The undo is a stack.** Each write pushes its undo: the claim
    pushes a release, a new branch pushes a switch back and a
@@ -117,6 +120,13 @@
    branch that existed before the call or exists on `origin`, push
    nothing (D8). `--force` is safe on a worktree that this call added,
    because it holds only what `git worktree add` and `lets sync` wrote.
+   Before its first write, the command records where the checkout
+   started: the branch, or the commit on a detached HEAD. The undo of a
+   new branch switches back with `git switch <branch>`, or with
+   `git switch --detach <commit>`, before `git branch -D`. A release
+   that throws, such as `BacklogError` from a failed read of the claim
+   comments, counts as a failed undo: the claim goes in `remains`, the
+   message holds the error, and the stack goes on.
 
 7. **The fast-forward tests ancestry before it merges.** With
    `git merge-base --is-ancestor HEAD origin/<name>`, then the reverse,
@@ -129,7 +139,11 @@
 8. **`lets sync` runs in process.** The command calls the sync `run`
    with the worktree as `cwd` and captures what it writes, so its
    output never mixes with the JSON line. The message takes the first
-   line of what it wrote on stderr. A spawned `lets sync` would need the
+   line of what it wrote on stderr. The call is in a `try`: an error
+   that the sync `run` throws, which it does for any error but its own
+   usage errors, is `sync-failed` with the error's first line, so the
+   undo still runs. The sync `run` takes `packageRoot` from the same
+   `deps` that `lets/src/main.ts` gives every command. A spawned `lets sync` would need the
    path of the running `lets`, which a test and a release install
    find differently.
 
@@ -137,7 +151,10 @@
    a `BacklogError`, the command prints the object that
    `lets backlog claim` prints, with its `claim` field when one exists,
    and exits 1. It creates no branch. *Backlog errors* then stops the
-   run, as for `lets backlog claim` today.
+   run, as for `lets backlog claim` today. Every message the command
+   prints on exit 0 is redacted with the secrets that `openBacklog`
+   returns, as `lets backlog` redacts a failed result's message, so a
+   failed claim or release write never prints a secret setting.
 
 10. **The schema read is last, from the files in the checkout or the
     worktree.** The files are on disk once the branch is entered, so no
