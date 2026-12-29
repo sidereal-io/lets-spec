@@ -22,4 +22,4 @@ https://github.com/sidereal-io/lets-spec/issues/434
 - The command's output also holds the change's pull request: its number, URL and state (D7).
 - The command takes over the key check of *Read the request* (D9), so the skill loses the `lets backlog` key text there too.
 
-Confirmed by user: no
+Confirmed by user: yes
