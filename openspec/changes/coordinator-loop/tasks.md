@@ -20,7 +20,7 @@
 
 ## 4. Integration [depends-on: 1, 2, 3]
 
-- [ ] 4.1 [easy] Every requirement of the change's delta specs has at least one black-box or invariant test, `git diff --numstat <base>..HEAD -- skills/` shows more lines removed than added, and the project's three checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test && nix flake check && mise run check)
+- [x] 4.1 [easy] Every requirement of the change's delta specs has at least one black-box or invariant test, `git diff --numstat <base>..HEAD -- skills/` shows more lines removed than added, and the project's three checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test: 1793 pass, 0 fail; nix flake check: all checks passed; mise run check: 30 passed, 0 failed; skills/ since the base branch: 175 lines added, 207 removed)
 
 ## Deviations Ledger
 
@@ -32,3 +32,4 @@
 - tests/contracts/placeholders.test.ts is new: no test checked *Each placeholder in lets-go names one thing*. It found the `<note>` row, used by one section before this change, so that row goes too, and *Act on the round's outcome* says what `<note>` and `<sha>` stand for. `<skill>`, `<plain-language-path>` and `<the sentence above>` appear nowhere in the skill, so the test checks that no one-section row is outside the six, not that all six exist.
 - The check that the removed strings, headings and table headers stay gone is the test writer's, in tests/contracts/lets-go-loop.test.ts. Task 3.3 adds no copy of it to tests/contracts/skills.test.ts, so the rule is checked in one place.
 - The Assigning line check is the test writer's, in tests/contracts/lets-go-loop.test.ts, not in tests/contracts/skills.test.ts as task 3.4 says. Task 3.4 adds no copy.
+- tests/contracts/lets-go-text.test.ts is new. It gives a test to each requirement that the test commit's `No test:` paragraph listed as a MODIFIED requirement with no changed scenario, and to the two whose reason was that the text already held: the overview, the reference files, the bold sections, the plain step names, the text blocks, the resumed story's stack, the epic run with no child session, the discovery map and review build. Those texts held before this change, so the tests passed when they were written. *A needs-input report is checked against the records* counts tests/contracts/needs-input-check.test.ts, and *Review plan runs as a step, or is not in the route* counts the lets-minimal test of tests/go/records.test.ts.
