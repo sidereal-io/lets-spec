@@ -258,3 +258,41 @@ staged, unstaged or untracked; and its HEAD is the commit of
 worktree on a branch such as `t3/d0dcada9`, made at the default
 branch's commit, is one. `lets-go` decides this once, when a run
 starts, and keeps the answer for the whole run.
+
+## Goal
+
+What the user asks the coordinator to deliver: an idea, an epic, a
+story, a bug or a chore. One run serves one goal.
+
+## Coordinator
+
+The `lets-go` session that the user starts. It decides what work the
+goal needs, gives out the assignments and tracks progress until the
+goal is delivered. A story run's child `lets-go` session is a delegate,
+not a coordinator.
+
+## Assignment
+
+The work that the coordinator gives one delegate: one step, several
+steps, or work that is no step. The coordinator gives every assignment,
+directly or through another delegate: a story run's child passes on the
+assignments of its story, and a step passes on its reviewer's review.
+Every delegate has an assignment. An assignment is not a task.
+
+## Delegate
+
+A session that `lets delegate` starts, in a subagent or a thread, for
+the coordinator or for another delegate. A subagent that the `lets-go`
+session starts from a prompt that `lets delegate` saved, when
+`lets delegate step run` exits 3, is a delegate too. A step's session,
+a build round, a dispute round, a story run's child and a reviewer are
+each a delegate. One session is one delegate: a later round of a step,
+with answers, is a new delegate. A session that `lets delegate` starts
+outside a `lets-go` run, such as the reviewer of `lets-review-plan` run
+alone, is not a delegate.
+
+## Team
+
+Every delegate for one goal, over the whole run, including the
+delegates that are finished. The team holds every delegate of the run,
+not only the delegates that the coordinator starts itself.
