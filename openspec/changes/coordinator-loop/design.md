@@ -122,6 +122,16 @@ step as constants. `records.ts` calls it and adds the key between
 `lets delegate step` takes, so no entry holds `review-plan` or
 `review-build`.
 
+`lets/src/go/step-prompt.ts` holds a `SKILL` map of the same six
+skills. It takes each step's skill from the `walk.ts` constant instead,
+so the two cannot drift. `tests/contracts/skills.test.ts` reads that
+constant too: today it counts a skill as reached by `lets-go`, and as
+one that every flow ships, only when a file of `skills/lets-go/` names
+it, and *The step table* is the only text that names the `lets-test`
+skill. The test counts each step's skill from `walk.ts` as a skill that
+`lets-go` names, so `lets-test` stays reached and required when the
+table goes.
+
 ### D-4: The part is renamed *Give out the work*
 
 *Walk the step table* names a table that no longer exists, so the part
@@ -162,13 +172,26 @@ several sections use them. *Assignment* and *Delegate* get entries in
 
 ### D-6: The skill text that goes
 
-*The step table*, *The step lines* except shape's line and the `Done`
-and `Failed` forms, and *The change's name* leave `SKILL.md`. The rules
+*The step table* and *The change's name* leave `SKILL.md`. *The step
+lines* stays, as a `##` section, and keeps only shape's `Skipped` lines
+and the `Done` and `Failed` forms, so its ten links and the main spec's
+scenarios that read it still hold. The rules
 of *The change's name* that are not values, such as "never pass
 `--for review-plan`" and the test step's guidance, move into *Run a
 step*, which already says how the models are got. The `<step>`, `<for>`
 and `<session>` rows of `## Placeholders` say where the loop takes each
-value. `story-run.md` links *Give out the work* in place of its own
+value. Each other row is counted again by the rule of *Each placeholder
+in lets-go names one thing*: `<verdict>` loses its last use, and `<pr>`,
+`<sha>` and `<date>` can drop to one section, so their rows go or move,
+and no row links a removed heading.
+
+`SKILL.md` uses "your assignment" six times, in *Claim* and in the
+`lets backlog` errors, for an issue that lists you as an assignee. The
+glossary's *Assignment* is the coordinator's work for one delegate, and
+the first mention of the word must link it. So those six mentions say
+"assignee" instead, such as "the issue may still list you as an
+assignee", and every "assignment" in the skill means the glossary
+term. `story-run.md` links *Give out the work* in place of its own
 walk sentence.
 
 ## Risks / Trade-offs

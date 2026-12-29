@@ -9,7 +9,7 @@
 
 #### Scenario: The story prompt
 - **WHEN** the user runs `lets go step-prompt --for story --name story-run-child-sessions --issue 284 --issue-url https://github.com/o/r/issues/284 --parent 278 --checkout .workspace/lets-go/worktrees/story-run-child-sessions --schema lets-minimal --route "Route: lets-minimal, because #284 is a Size S Story." --questions auto`, in a repository whose `openspec/config.yaml` says `schema: lets-standard`
-- **THEN** it exits 0, the first line is `You run a story run of a lets-go epic run: #284, for the change story-run-child-sessions, under #278.`, the second is `Issue: #284, https://github.com/o/r/issues/284. Branch: story-run-child-sessions. Change schema: lets-minimal. Flow schema: lets-standard. Route: lets-minimal, because #284 is a Size S Story.`, and stdout names `The question mode is auto.` and the worktree `.workspace/lets-go/worktrees/story-run-child-sessions`
+- **THEN** it exits 0, the first line is `You run a story run of a lets-go epic run: #284, for the change story-run-child-sessions, under #278.`, the second is `Issue: #284, https://github.com/o/r/issues/284. Branch: story-run-child-sessions. Change schema: lets-minimal. Flow schema: lets-standard. Route: lets-minimal, because #284 is a Size S Story.`, stdout names `The question mode is auto.` and the worktree `.workspace/lets-go/worktrees/story-run-child-sessions`, and its `## What to run` section says `gives out the work that is due` and does not hold `Walk the step table`
 
 #### Scenario: The story prompt's sections
 - **WHEN** the user runs `lets go step-prompt --for story` with the required flags and no stack flags

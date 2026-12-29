@@ -66,7 +66,7 @@ None.
 - **Code:** `lets/src/go/records.ts` and `lets/src/go/walk.ts` build
   the `steps` key. `lets/src/main.ts` adds it to the help.
   `lets/src/go/step-prompt.ts` changes one sentence of the story
-  prompt.
+  prompt, and takes each step's skill from `walk.ts`.
 - **Skills:** `skills/lets-go/SKILL.md`,
   `skills/lets-go/references/story-run.md`,
   `skills/lets-go/references/epic-run.md`,
@@ -78,6 +78,8 @@ None.
 - **Tests:** `tests/go/records.test.ts` and the step prompt tests check
   the new output. `tests/contracts/skills.test.ts` and
   `tests/contracts/needs-input-check.test.ts` read the renamed part.
+  `tests/contracts/skills.test.ts` also counts the step skills in
+  `walk.ts` as skills that `lets-go` names.
 - **Docs:** `openspec/glossary.md`.
 - **Changes from the story:** `lets/src/go/step-prompt.ts`,
   `skills/lets-go/references/subagent.md`,

@@ -60,7 +60,7 @@ The entries SHALL not depend on the pull request, the change state or any record
 
 #### Scenario: Every entry agrees with the done key
 - **WHEN** a test runs `lets go records` on each repository of this spec's scenarios
-- **THEN** in every output, the `steps` key lists the six step keys in the order `plan`, `review-plan`, `build-contracts`, `test`, `build`, `review-build`, each entry's `done` equals the `done` key's value for its step, and each entry's `line` is `null` exactly when its `done` is `false`, or when the `disagreements` key names its record in a `null-record`, `archive-not-ready` or `archive-without-plan-review` entry
+- **THEN** in every output, the `steps` key lists the six step keys in the order `plan`, `review-plan`, `build-contracts`, `test`, `build`, `review-build`, each entry's `done` equals the `done` key's value for its step, and each entry's `line` is `null` exactly when one of these holds: its `done` is `false`; the `disagreements` key has a `null-record` entry whose `found` is its step; its step is `review-plan` and the `disagreements` key has an `archive-without-plan-review` entry; or its step is `review-build` and the `disagreements` key has an `archive-not-ready` entry whose `found` is `no pull request`
 
 ### Requirement: A done step's line is its Skipped line
 When a step's entry has `"done":true`, its `line` SHALL be the step's `Skipped` line, filled from the record under the step's key in the same output: `<date>` from the record's `date`, `<sha>` from its `commit`, `<pr>` from its `pr` and `<verdict>` from its `verdict`. The lines are:
