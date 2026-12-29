@@ -24,9 +24,12 @@ sequence into one `lets go` command that a black-box test can check
 - **The command keeps the epic run's record** under
   `.workspace/lets-go/`. Only `lets` writes it. The first call of an
   epic run starts it afresh. The record holds the waves, each story's
-  line in the order it settled, and the stories whose run started (D8).
-  It replaces the lines file and the waves file that the agent writes
-  today.
+  line in the order it settled, the stories whose run started, and each
+  story's last state, pull request and reason (D8, D15). It replaces
+  the lines file and the waves file that the agent writes today.
+- **A story is started only while its run, started in this epic run,
+  has no line** (D16). A settled story's state comes from its line
+  (D14).
 - **The skill tells the command what happened,** and the command gives
   the line: a story picked, the candidates that the skill skipped and
   why, a story whose run ended, a lost claim, and a stop (D8). For a
@@ -34,8 +37,10 @@ sequence into one `lets go` command that a black-box test can check
   meta file, and checks a `done` against the pull request.
 - **The command prints ready-made text** that `lets-go` shows as it is:
   each story line, the wave lines, and the `Picked` or `Resumed` line
-  (D13). Each line keeps the words it has today (D6), with one new
-  reason, below.
+  (D13). Each line keeps the words it has today (D6). The new words are
+  the reason below, two `stopped:` reasons for a child whose files give
+  nothing to read, `not set` for a field the backlog does not set, and
+  one way to join a list of issues or logins.
 - **The command settles the dependents of a stopped story,** with
   `not built, it depends on #<failed>, which did not finish` (D9).
 - **A story shaped again after its pull request closed** gets a new
@@ -69,8 +74,10 @@ sequence into one `lets go` command that a black-box test can check
 - `lets-go`: an epic run calls `lets go epic` to start, to pick, to
   settle each story and to end. It prints the text that the command
   gives, and writes no lines file and no waves file. A story shaped
-  again after its pull request closed gets a new line. A
-  `lets go epic` error stops the epic run as a backlog error does.
+  again after its pull request closed gets a new line. A failed
+  `lets go epic` call ends the epic run, as a stop between stories.
+  The main spec's requirements on backlog errors, the stack's settles
+  and the wait for a wave change to name the `lets go epic` calls.
 
 ## Impact
 
@@ -78,15 +85,20 @@ sequence into one `lets go` command that a black-box test can check
   subcommand and its help. The command reuses `placeWaves` and
   `wavePaths` from `lets/src/backlog/waves.ts`, `ready` and `itemView`
   from `lets/src/backlog/policy.ts`, the backlog opening of
-  `lets/src/backlog/commands.ts`, the report reader of
-  `lets/src/delegate/report.ts`, and the `reshaped` test of
-  `lets/src/go/request.ts`.
+  `lets/src/backlog/commands.ts`, the provider's `parseKey` to tell a
+  story in another repository, and `reshaped` and `changeName` of
+  `lets/src/go/request.ts`. `lets/src/io.ts` gains `rename`, for the
+  record's write, and `realpath`, for the worktree check;
+  `tests/lets/delegate/fixtures/fake-io.ts` gains both.
 - **Skill:** `skills/lets-go/references/epic-run.md` (*Run the epic*,
   *Settle a story*, *Wait for the wave* where it settles, *A stop in an
   epic run*), and `skills/lets-go/SKILL.md` (*End of the run*, *The run
   at a glance*, *Placeholders*, and the epic-run sentences of *Enter
   the branch* and *Find the source of demand* that name the moved
-  text). The skill loses more lines than it gains.
+  text). The skill names the command only with a call, such as
+  `lets go epic next`, because `tests/contracts/commands.test.ts`
+  rejects a mention of a command family. The skill loses more lines
+  than it gains.
 - **Specs:** `openspec/specs/go-epic/spec.md` is new;
   `openspec/specs/lets-go/spec.md` changes.
 - **Tests:** new `tests/go/epic.test.ts`, black-box, in a temporary Git

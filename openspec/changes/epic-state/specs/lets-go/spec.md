@@ -1,7 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: An epic run keeps its record through lets go epic
-An epic run SHALL keep its record only through `lets go epic`, as the `go-epic` capability says. `lets-go` SHALL run `lets go epic start <parent>` once, when the epic run starts. It SHALL tell the command each event of the run: `picked` for each story it picks, `skipped` for each candidate it skips, and `settle` for each story it settles. It SHALL show each line of the `print` key as it is, in order, when the call returns, and SHALL hold no copy of a story line, a wave line, the `Picked` line of an epic run or the `Resumed` line. It SHALL write no lines file and no waves file. When a `lets go epic` call exits 1, `lets-go` SHALL act as *A backlog error stops the run* says. When it exits 2 or 4, `lets-go` SHALL show its stderr and act on it as on a backlog error: in a story's run it ends that story's run, and between stories it ends the epic run.
+An epic run SHALL keep its record only through `lets go epic`, as the `go-epic` capability says. `lets-go` SHALL run `lets go epic start <parent>` once, when the epic run starts. It SHALL tell the command each event of the run: `picked` for each story it picks, `skipped` for each candidate it skips, and `settle` for each story it settles. It SHALL show each line of the `print` key as it is, in order, when the call returns, and SHALL hold no copy of a story line, a wave line, the `Picked` line of an epic run or the `Resumed` line. It SHALL write no lines file and no waves file. The skill SHALL name the command only with one of its calls, such as `lets go epic next`, and never alone.
+
+A `lets go epic` call that exits 1, 2 or 4 SHALL be a stop between stories, wherever the epic run is: it ends the epic run, and never only a story's run. On exit 1, `lets-go` SHALL act on the error object as *A backlog error stops the run* says. On exit 2 or 4, it SHALL show the command's stderr. Then:
+
+- After a failed `lets go epic settle`, `lets-go` SHALL settle no other story and start none. It SHALL name each child that still runs, with its worktree, print the `print` of `lets go epic lines <parent>` when that call exits 0, and stop.
+- After any other failed call, `lets-go` SHALL stop as *A failure or a stop skips only the stories that depend on it* says for a stop between stories.
 
 #### Scenario: No lines file
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
@@ -12,8 +17,12 @@ An epic run SHALL keep its record only through `lets go epic`, as the `go-epic` 
 - **THEN** the reader finds none of `Waves for #<parent>:`, `#<story> waits for #<other>: <reason>.`, `the next ready story under #<parent>.`, `started in an earlier run, under #<parent>.`, `#<story> <story-name>: merged, <pr-url>` and `it depends on #<failed>, which did not finish`
 
 #### Scenario: A failed record write
-- **WHEN** `lets go epic settle 278 391 --failed build --reason 'tests fail on main'` exits 4, because the record cannot be written
-- **THEN** `lets-go` shows the command's stderr, and stops as *Backlog errors* says for a stop between stories
+- **WHEN** #280's child runs, and `lets go epic settle 278 391 --failed build --reason 'tests fail on main'` exits 4, because the record cannot be written
+- **THEN** `lets-go` shows the command's stderr, runs no other `lets go epic settle`, names #280's child and its worktree, prints the `print` of `lets go epic lines 278`, starts no other story and stops
+
+#### Scenario: A settle that fails in a story's run
+- **WHEN** `lets go epic settle 278 391 --stopped 'records disagree'` exits 2
+- **THEN** `lets-go` does not go back to *A stop in an epic run* for #391, and ends the epic run
 
 ## MODIFIED Requirements
 
@@ -239,7 +248,7 @@ For each entry of `base-moves`, the story's pull request targets the branch of a
 - **THEN** `lets go epic start 278` settles no line for #282
 
 ### Requirement: An epic run resumes the stories this user started
-A started story SHALL be an open story of the epic, in this repository, that is assigned to the signed-in user, and whose change's branch exists here or on `origin` when the epic run starts. A story assigned to the signed-in user with no such branch is not started: its line stays `not built, assigned to <login>`. `lets go epic start` SHALL find each story's change's branch, and `lets go epic next` SHALL keep the started stories as candidates, as the `go-epic` capability says. A started story SHALL rank like any other candidate, and the met-blocker rule SHALL apply to it.
+A started story SHALL be an open story of the epic, in this repository, that is assigned to the signed-in user, and whose change's branch exists here or on `origin` when the epic run starts. A story assigned to the signed-in user with no such branch is not started: its line stays `not built, assigned to <login>`. `lets go epic start` SHALL find each story's change's branch, and `lets go epic next` SHALL keep the started stories as candidates, as the `go-epic` capability says. A started story SHALL rank like any other candidate, and the met-blocker rule SHALL apply to it. Its branch counts only through `--started` and the `Resumed` line: in the `stories` of `lets go epic`, its state is `started` only once `lets go epic picked` has recorded it.
 
 When the pick is a started story, `lets go epic picked` SHALL give `Resumed #<i>: <title>, started in an earlier run, under #<parent>.` in place of the `Picked` line, and `lets-go` SHALL print it. It SHALL then go on with the story from the blocker read in *Check the issue*, as for a picked story. The branch exists, so `lets-go` SHALL not claim the story again: `lets go enter` enters the branch in the story's worktree, and the walk goes on from the first unfinished step.
 
@@ -343,7 +352,7 @@ When a story's run stops or fails, the worktree SHALL stay as it is, and the sto
 - **THEN** the reader finds no `git worktree remove`
 
 ### Requirement: A lost claim drops the issue, and three lost claims stop the run
-When `lets go enter` stops with `taken` for an issue the user named or confirmed as the same work, `lets-go` SHALL say who has it, and stop. In an epic run, the epic run picked each story, whether the user named the epic or the shape step filed it. When `lets go enter` stops with `taken` for such a story, `lets-go` SHALL run `lets go epic settle <parent> <story> --taken <logins>`, naming each login in the `assignees` key that `lets go enter` prints, and print the line it gives: `#<story> <story-name>: not built, taken by <login>`. It SHALL count no lost claim, and SHALL pick again as *An epic run picks each story as next picks it* says. The three-lost-claims stop SHALL not apply in an epic run: the epic's stories are a fixed set, so the run always ends. When `next` picked the issue, `lets-go` SHALL leave out every issue lost in this run. It SHALL run `lets go request` again with no request, with every lost issue in `--exclude`, and take the first ready candidate that is left. It SHALL print the `Picked` line in the same form as the first pick: `Picked #<i>: <title>, the next ready issue.` It SHALL keep the lines it printed already. It SHALL go on from the blocker read with the new issue. When no candidate is left, it SHALL stop as when nothing is ready. Outside an epic run, after the third lost claim in one run, `lets-go` SHALL say that other sessions keep taking the picked issues, say to run `lets-go` again, and stop, claiming nothing.
+When `lets go enter` stops with `taken` for an issue the user named or confirmed as the same work, `lets-go` SHALL say who has it, and stop. In an epic run, the epic run picked each story, whether the user named the epic or the shape step filed it. When `lets go enter` stops with `taken` for such a story, `lets-go` SHALL run `lets go epic settle <parent> <story> --taken <logins>`, where `<logins>` is each login in the `assignees` key that `lets go enter` prints, joined by commas, and print the line it gives: `#<story> <story-name>: not built, taken by <login>`. It SHALL count no lost claim, and SHALL pick again as *An epic run picks each story as next picks it* says. The three-lost-claims stop SHALL not apply in an epic run: the epic's stories are a fixed set, so the run always ends. When `next` picked the issue, `lets-go` SHALL leave out every issue lost in this run. It SHALL run `lets go request` again with no request, with every lost issue in `--exclude`, and take the first ready candidate that is left. It SHALL print the `Picked` line in the same form as the first pick: `Picked #<i>: <title>, the next ready issue.` It SHALL keep the lines it printed already. It SHALL go on from the blocker read with the new issue. When no candidate is left, it SHALL stop as when nothing is ready. Outside an epic run, after the third lost claim in one run, `lets-go` SHALL say that other sessions keep taking the picked issues, say to run `lets-go` again, and stop, claiming nothing.
 
 #### Scenario: The lost issue is not picked again
 - **WHEN** `next` picked #149, `lets go enter` stops with `taken` for it, and the candidate list read before the claim still holds #149
@@ -366,11 +375,11 @@ When `lets go enter` stops with `taken` for an issue the user named or confirmed
 - **THEN** `lets-go` does not say that other sessions keep taking the picked issues, and goes on to pick from the two stories left
 
 ### Requirement: lets-go reads and claims the backlog only through lets backlog
-`lets-go` SHALL read the run's issue, its blockers, the ready issues of `next` and the issues whose title starts with the branch's name through `lets go request`, which reads them as `lets backlog item <i>`, `lets backlog ready` and `lets backlog find` do. In an epic run it SHALL read the epic's stories, the ready issues and why a story is not ready through `lets go epic`, which reads them as `lets backlog item`, `lets backlog waves` and `lets backlog ready` do. It SHALL read a candidate's packet with `lets backlog item <i>`, read an issue's comment thread with `lets backlog thread <i>`, through the *Issue comments* reference, search titles with `lets backlog find`, and claim the issue with `lets go enter <i>`, which claims and releases as `lets backlog claim <i>` and `lets backlog release <i>` do. It SHALL run `lets backlog release <i>` only where *Import the glossary checkpoint* releases the claim, and SHALL run no `lets backlog claim <i>`. It SHALL run no `gh project` command and no Project query. It SHALL run no `gh api graphql` thread query and no `gh issue view <i> --json createdAt`: the creation date comes from `lets backlog thread <i>`. It SHALL list the discovery parents with `lets backlog parents`, for *A stopped discovery resumes from its parent issue*, and SHALL run no `lets backlog unmarked`, no `gh issue` and no `gh label` command. Pull request reads and edits stay as `gh pr` commands.
+`lets-go` SHALL read the run's issue, its blockers, the ready issues of `next` and the issues whose title starts with the branch's name through `lets go request`, which reads them as `lets backlog item <i>`, `lets backlog ready` and `lets backlog find` do. In an epic run it SHALL read the epic's stories, the ready issues and why a story is not ready through `lets go epic start` and `lets go epic next`, which read them as `lets backlog item`, `lets backlog waves` and `lets backlog ready` do. It SHALL read a candidate's packet with `lets backlog item <i>`, read an issue's comment thread with `lets backlog thread <i>`, through the *Issue comments* reference, search titles with `lets backlog find`, and claim the issue with `lets go enter <i>`, which claims and releases as `lets backlog claim <i>` and `lets backlog release <i>` do. It SHALL run `lets backlog release <i>` only where *Import the glossary checkpoint* releases the claim, and SHALL run no `lets backlog claim <i>`. It SHALL run no `gh project` command and no Project query. It SHALL run no `gh api graphql` thread query and no `gh issue view <i> --json createdAt`: the creation date comes from `lets backlog thread <i>`. It SHALL list the discovery parents with `lets backlog parents`, for *A stopped discovery resumes from its parent issue*, and SHALL run no `lets backlog unmarked`, no `gh issue` and no `gh label` command. Pull request reads and edits stay as `gh pr` commands.
 
 #### Scenario: No backlog gh in the skill
 - **WHEN** a reader reads `skills/lets-go/SKILL.md` and every file in `skills/lets-go/references/`
-- **THEN** the reader finds no `gh project`, no `projectsV2`, no `--add-assignee`, no `--remove-assignee`, no `gh issue`, no `gh label`, no `lets backlog key` and no `lets backlog unmarked`, and finds `lets go request`, `lets go epic`, `lets backlog item <i>`, `lets backlog find`, `lets go enter <i>`, `lets backlog release <i>` and `lets backlog parents`, and no `lets backlog claim <i>`
+- **THEN** the reader finds no `gh project`, no `projectsV2`, no `--add-assignee`, no `--remove-assignee`, no `gh issue`, no `gh label`, no `lets backlog key` and no `lets backlog unmarked`, and finds `lets go request`, `lets go epic next`, `lets backlog item <i>`, `lets backlog find`, `lets go enter <i>`, `lets backlog release <i>` and `lets backlog parents`, and no `lets backlog claim <i>`
 
 #### Scenario: Why no shaped story is ready
 - **WHEN** a shape step files #190 with the stories #191 and #192 in one wave, and the epic run on #190 runs `lets go epic next 190`, which finds no candidate, and #191 is assigned to `octocat`
@@ -383,3 +392,99 @@ When `lets go enter` stops with `taken` for an issue the user named or confirmed
 #### Scenario: The parent's Shared decisions
 - **WHEN** `lets-go` confirms the packet of a Story whose parent is #52
 - **THEN** it reads the parent's **Shared decisions** from the `parent` that `lets backlog item <i>` returned, and runs no `gh issue view 52`
+
+### Requirement: A backlog error stops the run
+When a `lets backlog` command, `lets go request`, `lets go enter` or a `lets go epic` call returns an `error`, `lets-go` SHALL stop, claim nothing more and run no step. For `no-backlog` it SHALL say to run the `lets-setup-backlog` skill. For `several-backlogs` it SHALL list each Project's title and URL, ask the user to unlink the extras, and never pick one. For any other error it SHALL show the error's `message`. The one exception is `error: unsupported` from `lets backlog thread <i>`: the backlog keeps no comments, so `lets-go` SHALL read it as an issue with no comments and go on, as the `issue-comments` capability says. *Backlog errors* SHALL hold this rule and its exception, and every part that runs a `lets backlog` command, `lets go request`, `lets go enter` or a `lets go epic` call SHALL link to it. When `lets go request` or `lets go enter` exits 4, `lets-go` SHALL show its stderr, and stop, claiming nothing and running no step. A `lets go epic` call that exits 1, 2 or 4 SHALL stop the epic run as *An epic run keeps its record through lets go epic* says.
+
+#### Scenario: No Project
+- **WHEN** no Project is linked to the repository, and the user runs `lets-go` on the branch `fix-typo`
+- **THEN** `lets go request` returns `no-backlog`, and `lets-go` says to run the `lets-setup-backlog` skill and stops
+
+#### Scenario: Two Projects
+- **WHEN** two open Projects are linked to the repository, and the user runs `lets-go` on the default branch
+- **THEN** `lets-go` lists both titles and URLs from the `several-backlogs` error, asks the user to unlink the extras, claims nothing and stops
+
+#### Scenario: gh fails
+- **WHEN** `lets backlog item 149` returns `"error": "backend-failed"` with the message `gh auth login required`
+- **THEN** `lets-go` shows `gh auth login required` and stops
+
+#### Scenario: An unknown backlog provider
+- **WHEN** the user's lets config sets `backlog.provider` to `jria`, and `lets backlog ready` returns `"error": "unknown-backlog-provider"`
+- **THEN** `lets-go` shows the error's `message`, which names `jria`, and stops
+
+#### Scenario: A backlog without comments
+- **WHEN** `lets backlog thread ACME-12` returns `"error": "unsupported"`, and the packet of `ACME-12` is complete
+- **THEN** `lets-go` does not stop: *Confirm the packet* returns `complete` and the run goes on to *Route*
+
+#### Scenario: An epic call that fails
+- **WHEN** `lets go epic next 278` exits 4, and no child runs
+- **THEN** `lets-go` shows the command's stderr, picks no story and stops
+
+#### Scenario: A thread read that fails
+- **WHEN** `lets backlog thread 149` returns `"error": "backend-failed"` with the message `HTTP 502`
+- **THEN** `lets-go` shows `HTTP 502`, claims nothing and stops
+
+### Requirement: An epic run stacks a story on its met blocker
+In an epic run, when *Check the issue* finds that the story the epic run picked has an open blocker, and either no change's branch here or on `origin`, or a change's branch and no pull request, `lets-go` SHALL decide as follows, in this order, before it runs *Find the source of demand* for the story:
+
+1. When an open blocker is not met, as *An epic run counts a blocker as met when its story's pull request is ready* says, `lets-go` SHALL run `lets go epic settle <parent> <story> --blocked`, print the line it gives, and pick again. The command names each open blocker that is not met, as the `go-epic` capability says.
+2. Otherwise `lets-go` SHALL fetch each open blocker's branch with `git fetch origin <blocker-branch>`. The base is the open blocker whose branch contains every other open blocker's branch: for each other open blocker, `git merge-base --is-ancestor origin/<other-branch> origin/<blocker-branch>` succeeds. With one open blocker, that blocker is the base. When two blockers' branches point at the same commit, the base is the first of them in the epic's order.
+3. When no open blocker's branch contains all the others, `lets-go` SHALL run `lets go epic settle <parent> <story> --on-different-branches`, print the line it gives, and pick again. The line is `not built, blocked by #<a> and #<b>, on different branches`, naming every open blocker, three or more as `#<a>, #<b> and #<c>`.
+4. With a base, `lets-go` SHALL print `Stacks on #<blocker>: <blocker-branch>, pull request #<blocker-pr>.`, before `lets go enter` runs, and go on with the story. The story is stacked on `#<blocker>` until it is settled.
+
+A settle in steps 1 and 3 SHALL claim nothing, count no lost claim and not end the epic run. For a stacked story, `lets-go` SHALL pass `--base origin/<blocker-branch>` to `lets go enter`, so that a story with no branch gets its branch off `origin/<blocker-branch>`, with no upstream, instead of off the default branch. *Glossary preflight*'s proposed base SHALL be `origin/<blocker-branch>`. A stacked story whose branch exists is not claimed again: its step prompts hold the `## Stack` section, so the plan step opens its pull request on `<blocker-branch>`. A started story with a pull request takes its stack from that pull request, as *A resumed story's pull request sets its stack* says. A run that is not an epic run SHALL not stack: an open blocker with no change's branch still stops it.
+
+#### Scenario: One met blocker
+- **WHEN** an epic run picks #280, whose only open blocker is #279, and #279's pull request #290 from `epic-run-skeleton` is open and ready for review
+- **THEN** `lets-go` prints `Stacks on #279: epic-run-skeleton, pull request #290.`, and `lets go enter` creates the branch `epic-run-stacks` off `origin/epic-run-skeleton`
+
+#### Scenario: Two blockers on one stack
+- **WHEN** an epic run picks #281, whose open blockers are #279 and #280, both met, and `origin/epic-run-stacks` contains `origin/epic-run-skeleton`
+- **THEN** `lets-go` prints `Stacks on #280: epic-run-stacks, pull request #<pr>.`, and creates #281's branch off `origin/epic-run-stacks`
+
+#### Scenario: Two blockers on the same commit
+- **WHEN** an epic run picks #287, whose open blockers #284 and #285 are both met, the epic lists #284 before #285, and `origin/<#284's branch>` and `origin/<#285's branch>` point at the same commit
+- **THEN** `lets-go` stacks #287 on #284, and prints `Stacks on #284: <#284's branch>, pull request #<pr>.`
+
+#### Scenario: Two blockers on different branches
+- **WHEN** an epic run picks #286, whose open blockers #284 and #285 are both met, and neither one's branch contains the other's
+- **THEN** `lets-go` runs `lets go epic settle 278 286 --on-different-branches`, prints `#286 <story-name>: not built, blocked by #284 and #285, on different branches`, claims nothing, and picks again
+
+#### Scenario: A blocker that stopped being met
+- **WHEN** `lets go epic next 278` gave #280 while #279 was met, and #279's pull request was marked as a draft before *Check the issue* read #280
+- **THEN** `lets-go` runs `lets go epic settle 278 280 --blocked`, prints `#280 epic-run-stacks: not built, blocked by #279`, claims nothing, and picks again
+
+#### Scenario: A resumed story with a branch and no pull request
+- **WHEN** the epic run resumes #282, whose branch `epic-run-resume` exists and has no pull request, and whose only open blocker #281 has the pull request #292 from `epic-run-failures`, open and ready for review
+- **THEN** `lets-go` prints `Stacks on #281: epic-run-failures, pull request #292.`, `lets go enter` claims nothing, and the plan step's prompt holds a `## Stack` section with `--base epic-run-failures`
+
+#### Scenario: Outside an epic run
+- **WHEN** the user runs `lets-go 280` on the default branch, #279 is open and its pull request is ready for review, and no branch `epic-run-stacks` exists
+- **THEN** `lets-go` says #279 blocks #280, creates no branch, and claims nothing
+
+### Requirement: An epic run waits for the children of a wave
+Once `lets go epic next <parent>` gives `then: wait`, and so has settled the stories of the current wave that did not start, the epic run SHALL wait for the children it started for that wave. While one or more children run, it SHALL run `lets delegate step wait`, with `--timeout-minutes 5` and one `--name <name>-story` for each child that runs, so that the wait returns before an agent host stops a long command, and act on the child it names, from the exit code it gives and the report in that story's report file:
+
+- **`needs-input`:** relay the questions, as *The epic run relays a story run's questions* says, and start that child again.
+- **Exit 3:** keep the story for later, as *With no child session, the epic run walks the story itself* says.
+- **Any other:** settle the story, as *The epic run settles a story from its child's report* says.
+
+When `lets delegate step wait` exits 6, the epic run SHALL run it again with the same names. When it exits with any other code, the epic run SHALL say its error, and end the epic run: it SHALL name each child still running and its worktree, and print every line, from `lets go epic lines <parent>`, as *End of the run* does.
+
+Once no child of the wave runs, the epic run SHALL walk each story kept for later, one at a time. Then it SHALL run `lets go epic next <parent>` again, which picks from the next wave that holds a story not settled yet, or gives `then: end`, as *An epic run ends with one line per story* says. It SHALL start no story of a later wave while a story of the current wave is not settled.
+
+#### Scenario: Two children of a wave
+- **WHEN** the epic run has started the children of #280 and #281, and `lets go epic next 278` gives `then: wait`
+- **THEN** the epic run runs `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story --name epic-run-failures-story`
+
+#### Scenario: One child ends first
+- **WHEN** `lets delegate step wait` names `epic-run-failures-story` with exit 0, and #281's report is `done` with its pull request ready for review
+- **THEN** the epic run settles #281, then runs `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story`
+
+#### Scenario: The next wave waits for the whole wave
+- **WHEN** the waves are `Wave 1: #280, #281` and `Wave 2: #282`, and #281 has settled while #280's child still runs
+- **THEN** the epic run runs no `lets go epic next 278` until #280 has settled, and the `lets go epic next 278` after that gives #282
+
+#### Scenario: A wait that passes its limit
+- **WHEN** `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story` exits 6
+- **THEN** the epic run runs `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story` again, and settles nothing
