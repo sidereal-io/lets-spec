@@ -134,13 +134,42 @@ export type StepEntry = {
 
 // The steps key: one entry per step, in STEPS order. changeSchema is the
 // schema that review plan's done answer reads.
-export function steps(name: string, _changeSchema: string | null, answers: Done, _records: Records): StepEntry[] {
+export function steps(name: string, changeSchema: string | null, answers: Done, records: Records): StepEntry[] {
   return STEPS.map((step) => ({
     step,
     done: answers[step],
     skill: STEP_SKILL[step],
     for: STEP_FOR[step],
     session: `${name}-${step}`,
-    line: null,
+    line: answers[step] ? skippedLine(step, changeSchema, answers, records) : null,
   }));
+}
+
+// A done step's Skipped line, or null when a value it needs is null. The
+// disagreements key then names that record, so lets-go stops first.
+function skippedLine(step: Step, changeSchema: string | null, answers: Done, records: Records): string | null {
+  switch (step) {
+    case 'plan': {
+      const record = records.plan;
+      return record && `Skipped plan: the plan is ready, tasks.md committed ${record.date} (${record.commit}).`;
+    }
+    case 'review-plan': {
+      if (changeSchema === 'lets-minimal') return 'Skipped review plan: not in the lets-minimal route.';
+      const record = records['review-plan'];
+      return record && `Skipped review plan: the Plan review in pull request #${record.pr} says ${record.verdict} for ${record.commit}, committed ${record.date}.`;
+    }
+    case 'build-contracts':
+    case 'test':
+      return null;
+    case 'build': {
+      const record = records.build;
+      return record && `Skipped build: every task is ticked, last task commit ${record.date} (${record.commit}).`;
+    }
+    case 'review-build': {
+      const record = records['review-build'];
+      return record && record.pr !== null
+        ? `Skipped review build: archived ${record.date} (${record.commit}); pull request #${record.pr} is ready for review.`
+        : null;
+    }
+  }
 }
