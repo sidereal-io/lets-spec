@@ -143,9 +143,10 @@ asks the user. Take these actions in place of
 When the story prompt ends with an `## Answers` section, the epic run
 has answered the questions of this story run's last `needs-input`
 report. Each `- Q:` and `A:` pair is one question and its answer.
-At the first entry of the `steps` key whose `done` is `false`, give
-them to the step that asked, in place of giving that step out as
-[Give out the work](../SKILL.md#give-out-the-work) says:
+At the first entry of the `steps` key whose `done` is `false`, take
+its `step` as `<step>`, its `for` as `<for>` and its `session` as
+`<session>`. Give the answers to the step that asked, in place of giving
+that step out as [Give out the work](../SKILL.md#give-out-the-work) says:
 
 1. Read `.workspace/lets-go/<session>-report.json`, the step's last
    report. Check it before you write anything. When it is not a
