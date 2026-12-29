@@ -129,3 +129,104 @@ test('review build says only the flow\'s schema decides the code review', () => 
   assert.ok(start.includes("Only the flow's schema decides the code review."), start);
   assert.ok(start.includes("Neither the change's schema nor the route line in a `lets-go` step prompt does"), start);
 });
+
+/** The data rows of each Markdown table in `body`, as arrays of trimmed cell strings. */
+function tableRows(body: string): string[][] {
+  return body.split('\n')
+    .filter((line) => line.startsWith('|') && !/^\|(?:\s*:?-{3,}:?\s*\|)+$/.test(line.trim()))
+    .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+}
+
+test('Read the request holds a table for the results of lets go request and no lets backlog key', () => {
+  const body = sectionBody(GO, 'Read the request');
+  const rows = tableRows(body);
+  assert.ok(rows.length >= 5, `expected header + 4 rows in Read the request table, got ${rows.length}`);
+  const firstCells = rows.slice(1).map((row) => row[0]);
+  assert.ok(firstCells.some((cell) => /\bstop\b/.test(cell)), `table has a row for stop: ${firstCells.join(' | ')}`);
+  assert.ok(firstCells.some((cell) => /request:\s*issue|\bissue\b/.test(cell)), `table has a row for request: issue: ${firstCells.join(' | ')}`);
+  assert.ok(firstCells.some((cell) => /request:\s*idea|\bidea\b/.test(cell)), `table has a row for request: idea: ${firstCells.join(' | ')}`);
+  assert.ok(firstCells.some((cell) => /request:\s*next|\bnext\b/.test(cell)), `table has a row for request: next: ${firstCells.join(' | ')}`);
+  assert.ok(!body.includes('lets backlog key'), 'Read the request holds no lets backlog key');
+});
+
+test('removed requirement: An entry table says where the run goes after the request', () => {
+  const body = sectionBody(GO, 'Read the request');
+  // Surviving boundary: Read the request still runs lets go request.
+  assert.ok(body.includes('lets go request'), 'Read the request names lets go request');
+  // Removed behavior: the old 6-cell checkout-by-request table is gone.
+  const rows = tableRows(body);
+  assert.ok(!rows.some((row) => row[0] === 'The checkout'), 'Read the request no longer has a checkout column');
+  assert.ok(!rows.some((row) => /A checkout at the default branch/i.test(row[0]) || /Another branch/i.test(row[0])), 'Read the request no longer has checkout rows');
+});
+
+test('Start finds, confirms, routes and claims the issue: SKILL.md names the sections, lets go request and no gh repo view or git ls-remote', () => {
+  const skill = readText(repo, GO);
+  const headings = new Set(skill.headings.map((heading) => heading.text));
+  for (const name of ['Find the source of demand', 'Confirm the packet', 'Route', 'Glossary preflight', 'Claim', 'Import the glossary checkpoint']) {
+    assert.ok(headings.has(name) || skill.source.includes(name), `${GO} names ${name}`);
+  }
+  assert.ok(skill.source.includes('lets go request'), `${GO} names lets go request`);
+  assert.ok(skill.source.includes('lets backlog claim <i>'), `${GO} names lets backlog claim <i>`);
+  for (const gone of ['gh repo view', 'git ls-remote --heads origin refs/heads/<name>', 'gh issue view <i> --json createdAt', 'gh project', 'gh api graphql', 'lets-build']) {
+    assert.ok(!skill.source.includes(gone), `${GO} still holds ${gone}`);
+  }
+  const check = sectionBody(GO, 'Check the issue');
+  const reqIdx = check.indexOf('lets go request');
+  const demandIdx = check.indexOf('#find-the-source-of-demand');
+  assert.ok(reqIdx !== -1 && demandIdx !== -1 && reqIdx < demandIdx, 'Check the issue names lets go request before #find-the-source-of-demand');
+  assert.ok(!sectionBody(GO, 'Find the source of demand').includes('If an open issue blocks it, say so and stop'));
+});
+
+test('lets-go passes the rest of the request to lets go request after -- with single-quote escaping and runs no lets backlog key', () => {
+  const body = fold(sectionBody(GO, 'Read the request'));
+  assert.ok(body.includes('lets go request --'), 'Read the request passes the request after -- to lets go request');
+  assert.ok(body.includes("'\\''"), 'Read the request keeps single-quote escaping');
+  assert.ok(!body.includes('lets backlog key'), 'Read the request holds no lets backlog key');
+});
+
+test('Check the issue reads change-branch from lets go request before #confirm-the-packet and runs no git ls-remote or git branch --list', () => {
+  const body = sectionBody(GO, 'Check the issue');
+  const confirmIdx = body.indexOf('#confirm-the-packet');
+  const reqIdx = body.indexOf('lets go request');
+  const branchIdx = body.indexOf('change-branch');
+  assert.ok(confirmIdx !== -1, 'Check the issue links #confirm-the-packet');
+  assert.ok(reqIdx !== -1 && reqIdx < confirmIdx, 'lets go request comes before #confirm-the-packet');
+  assert.ok(branchIdx !== -1 && branchIdx < confirmIdx, 'change-branch comes before #confirm-the-packet');
+  assert.ok(!body.includes('git ls-remote'), 'Check the issue holds no git ls-remote');
+  assert.ok(!body.includes('git branch --list <name>'), 'Check the issue holds no git branch --list <name>');
+});
+
+test('a lost claim on next retries with lets go request --exclude instead of lets backlog ready --exclude', () => {
+  const skill = readText(repo, GO).source;
+  assert.match(skill, /lets go request\b[^`\n]*--exclude/, 'SKILL.md uses lets go request with --exclude for a lost claim');
+  assert.ok(!sectionBody(GO, 'Find the source of demand').includes('lets backlog ready --exclude 149'));
+});
+
+test('lets-go reads and claims the backlog only through lets backlog and lets go request, with no gh backlog commands or lets backlog key', () => {
+  const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
+  const combined = files.map((file) => file.source).join('\n');
+  for (const gone of ['gh project', 'projectsV2', '--add-assignee', '--remove-assignee', 'gh issue', 'gh label', 'lets backlog key', 'lets backlog unmarked']) {
+    for (const file of files) {
+      assert.ok(!file.source.includes(gone), `${file.path} still holds ${gone}`);
+    }
+  }
+  for (const present of ['lets go request', 'lets backlog ready', 'lets backlog item <i>', 'lets backlog find', 'lets backlog claim <i>', 'lets backlog release <i>', 'lets backlog parents']) {
+    assert.ok(combined.includes(present), `skills/lets-go names ${present}`);
+  }
+});
+
+test('Backlog errors covers lets go request errors and SKILL.md handles exit 4', () => {
+  const body = fold(sectionBody(GO, 'Backlog errors'));
+  const whole = fold(readText(repo, GO).source);
+  assert.ok(body.includes('lets go request'), 'Backlog errors names lets go request');
+  assert.match(whole, /\bexits?\s+4\b|\bexit code\s+4\b/, 'SKILL.md handles lets go request exit 4');
+});
+
+test('lets-go delegates the checkout decision to lets go request and passes --start <start> on later calls', () => {
+  const skill = fold(readText(repo, GO).source);
+  const settings = sectionBody(GO, 'Read the settings');
+  assert.ok(!skill.includes('lets backlog find <branch>'), 'SKILL.md holds no lets backlog find <branch>');
+  assert.ok(!skill.includes('git fetch origin <default>'), 'SKILL.md holds no git fetch origin <default>');
+  assert.ok(!settings.includes('git status --porcelain'), 'Read the settings holds no git status --porcelain');
+  assert.ok(skill.includes('--start <start>'), 'SKILL.md passes --start <start> on later lets go request calls');
+});

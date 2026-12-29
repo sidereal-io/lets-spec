@@ -6,7 +6,7 @@
 import { resolve } from 'node:path';
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import type { Deps } from '../io.ts';
-import type { Adapter, WaveItem } from './adapter.ts';
+import type { Adapter, ErrorCode, WaveItem } from './adapter.ts';
 import { BacklogError } from './adapter.ts';
 import type { Selection } from './config.ts';
 import { selectProvider } from './config.ts';
@@ -194,6 +194,79 @@ function redactFailed(result: unknown, secrets: readonly Secret[]): unknown {
   const { result: outcome, message } = result as { result?: unknown; message?: unknown };
   if (outcome !== 'failed' || typeof message !== 'string') return result;
   return { ...result, message: redact(message, secrets) };
+}
+
+// What lets backlog prints, with exit 1, when the backlog cannot answer:
+// { error, message } and each field the error carries, such as projects for
+// several-backlogs, with every secret redacted from the message.
+export type BacklogErrorObject = { error: ErrorCode; message: string } & Record<string, unknown>;
+
+// The backlog that openBacklog opened for its work. selection is the backlog
+// provider selected; when work gets it, no setting is resolved and no
+// backend command has run. adapter() resolves the settings and builds the
+// adapter on its first call, and gives that same adapter on each later call.
+// It throws BacklogError, such as bad-backlog-settings, before any backend
+// command runs.
+export type OpenBacklog = {
+  selection: Selection;
+  adapter(): Promise<Adapter>;
+};
+
+// What openBacklog gives. ok: the value work returned, and the secrets of the
+// settings adapter() resolved, [] when it was never called, to redact a
+// failed result's message with. Not ok: the object to print, with exit 1.
+export type BacklogOutcome<T> =
+  | { ok: true; value: T; secrets: readonly Secret[] }
+  | { ok: false; error: BacklogErrorObject };
+
+// Opens the backlog provider that the lets config in effect selects, and
+// runs work on it. lets backlog and lets go request both open the backlog
+// here, so they select, build and fail in the same way.
+//
+// selection, when given, is the one the caller already made, or the
+// BacklogError selectProvider threw; otherwise openBacklog selects with
+// providers. It selects first, and builds the adapter only when work calls
+// adapter(), so work that only parses a key resolves no setting and runs no
+// backend command.
+//
+// Not ok when the selection failed, or when work throws BacklogError: its
+// code, message and extra fields, the message redacted once settings are
+// resolved. Another error that work throws after adapter() resolved the
+// settings is backend-failed, "The backlog provider <name> failed: <error>",
+// redacted and cut to its first line. Another error before then is thrown
+// on, as lets backlog does today.
+export async function openBacklog<T>(
+  deps: Pick<Deps, 'env' | 'io' | 'cwd'>,
+  work: (backlog: OpenBacklog) => Promise<T>,
+  options: { providers?: Providers; selection?: Selection | BacklogError } = {},
+): Promise<BacklogOutcome<T>> {
+  let chosen = options.selection;
+  // The secrets of the settings adapter() resolved. From then on, the message
+  // of each failure is redacted, and an error that is not lets backlog's own
+  // is backend-failed.
+  let secrets: Secret[] | undefined;
+  try {
+    chosen ??= await selectProvider(deps, options.providers ?? PROVIDERS);
+    if (chosen instanceof BacklogError) throw chosen;
+    const selection = chosen;
+    let built: Promise<Adapter> | undefined;
+    const adapter = () => built ??= (async () => {
+      const { provider, section, config } = selection;
+      const resolved = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
+      if (resolved.faults.length > 0) throw settingsError(section!, resolved.faults);
+      secrets = resolved.secrets;
+      return provider.create(deps.io, deps.cwd, resolved.values);
+    })();
+    const value = await work({ selection, adapter });
+    return { ok: true, value, secrets: secrets ?? [] };
+  } catch (error) {
+    if (error instanceof BacklogError) {
+      return { ok: false, error: { error: error.code, message: secrets === undefined ? error.message : redact(error.message, secrets), ...error.extra } };
+    }
+    if (secrets === undefined) throw error;
+    const name = chosen === undefined || chosen instanceof BacklogError ? 'in use' : chosen.name;
+    return { ok: false, error: { error: 'backend-failed', message: redact(`The backlog provider ${name} failed: ${messageOf(error)}`, secrets).split('\n')[0] } };
+  }
 }
 
 // The adapter methods a backlog provider may leave out.
@@ -533,20 +606,12 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
     return 2;
   }
 
-  // The secrets passed to create, once the settings are resolved for it.
-  // From then on, the message of each failure printed is redacted, and an
-  // error that is not lets backlog's own prints as backend-failed.
-  let secrets: Secret[] | undefined;
-  try {
-    if (selection instanceof BacklogError) throw selection;
-    const answered = answer?.(selection);
-    if (answered !== undefined) {
-      print(answered);
-      return 0;
-    }
+  const outcome = await openBacklog(deps, async ({ selection: chosen, adapter }) => {
+    const answered = answer?.(chosen);
+    if (answered !== undefined) return answered;
     // A key the backlog provider does not use names no item: not-found,
     // before the adapter is built, so no backend command runs.
-    const { name, provider } = selection;
+    const { name, provider } = chosen;
     const key = typed === undefined ? '' : provider.parseKey(typed)?.key;
     if (key === undefined) throw new BacklogError('not-found', `${typed} is not a key of the ${name} backlog provider, so it names no item.`);
     const keys = (texts: string[]) => texts.flatMap((text) => provider.parseKey(text)?.key ?? []);
@@ -556,22 +621,12 @@ export async function run(argv: string[], deps: Pick<Deps, 'env' | 'io' | 'cwd' 
       return parsed;
     };
     for (const text of refs) ref(text);
-    const { section, config } = selection;
-    const resolved = resolveSettings({ section, declared: provider.settings, document: config.document, fileAt: config.fileAt, env: deps.env });
-    if (resolved.faults.length > 0) throw settingsError(section!, resolved.faults);
-    secrets = resolved.secrets;
-    const result = await work!(await provider.create(deps.io, deps.cwd, resolved.values), key, keys, ref, provider);
-    print(redactFailed(result, secrets));
-    return 0;
-  } catch (error) {
-    if (error instanceof BacklogError) {
-      print({ error: error.code, message: secrets === undefined ? error.message : redact(error.message, secrets), ...error.extra });
-      return 1;
-    }
-    if (secrets === undefined) throw error;
-    const name = selection instanceof BacklogError ? 'in use' : selection.name;
-    const message = redact(`The backlog provider ${name} failed: ${messageOf(error)}`, secrets).split('\n')[0];
-    print({ error: 'backend-failed', message });
+    return work!(await adapter(), key, keys, ref, provider);
+  }, { providers, selection });
+  if (!outcome.ok) {
+    print(outcome.error);
     return 1;
   }
+  print(redactFailed(outcome.value, outcome.secrets));
+  return 0;
 }

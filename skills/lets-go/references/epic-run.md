@@ -19,8 +19,8 @@ when it has open stories.
 
 ## Run the epic
 
-`#<parent>` is the epic. Its stories are the open sub-issues that
-`lets backlog item <parent>` printed in
+`#<parent>` is the epic. Its stories are the open sub-issues in the
+`issue` that `lets go request` printed in
 [Check the issue](../SKILL.md#check-the-issue), in the order it printed
 them. They stay the same set for the whole epic run: a sub-issue added
 or closed during the run does not change it. Claim nothing on the epic,
@@ -49,9 +49,8 @@ as for any picked issue.
      another repository in `--only`: its key can name an issue of this
      repository.
    - **Any other story:** look for its change's branch, here and on
-     `origin`, with the commands
-     [Check the issue](../SKILL.md#check-the-issue) uses.
-     `<story-name>` is the story's change name:
+     `origin`, with these two commands. `<story-name>` is the story's
+     change name:
 
      ```bash
      git branch --list <story-name>
@@ -852,11 +851,12 @@ its change name. The open blockers are the entries of the story's
      and return `not-stacked`.
    - **`not-stacked`:** return `not-stacked`.
    - **`edit-failed`:** return `edit-failed`.
-3. With a pull request whose `state` is `MERGED` or `CLOSED`, return
-   `not-stacked`, and run no [Stack the story](#stack-the-story): it is
-   for a branch with no pull request.
-   [Give out the work](../SKILL.md#give-out-the-work) reads the
-   pull request again, and acts on its state as for any run.
+3. A pull request whose `state` is `MERGED` or `CLOSED` does not reach
+   this procedure, even one that merged or closed during the epic run:
+   the story's `lets go request` in
+   [Check the issue](../SKILL.md#check-the-issue) stopped it first, with
+   `merged`, `reshaped` or `rejected`, and that stop ends only the
+   story's run.
 4. With no pull request and an open blocker, run
    [Stack the story](#stack-the-story), and return its result.
 5. With no pull request and no open blocker, return `not-stacked`.

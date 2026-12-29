@@ -10,7 +10,7 @@ import { readText, skillFiles, type Text } from './texts.ts';
 
 const GO = 'skills/lets-go/SKILL.md';
 const PLACEHOLDERS = 'Placeholders';
-const KEPT = ['<word>', '<kebab-name>', '<one-line outcome>', '<skill>', '<plain-language-path>', '<the sentence above>'];
+const KEPT = ['<request>', '<kebab-name>', '<one-line outcome>', '<skill>', '<plain-language-path>', '<the sentence above>'];
 const PLACEHOLDER = /<[A-Za-z][^<>\n`]*>/g;
 
 type Section = { file: string; title: string; body: string };

@@ -133,7 +133,7 @@ async function reviewPlanRecord(git: Run, read: Exec, pr: PullRequest | null, re
 // is followed by its old path. That path is named only for a rename into
 // .workspace/: otherwise the new path already names the entry, and a copy
 // leaves its old path as it was.
-async function dirtyPaths(git: Run): Promise<string[]> {
+export async function dirtyPaths(git: Run): Promise<string[]> {
   const entries = (await git('git', ['status', '--porcelain=v1', '-z'])).split('\0');
   const outside = (path: string) => path !== '.workspace/' && !path.startsWith('.workspace/');
   const paths: string[] = [];

@@ -89,10 +89,10 @@ procedure ranks it.
 
 | Part | What it does | Runs in | Next | Stops when |
 |---|---|---|---|---|
-| [Read the settings](#read-the-settings) | Reads the default question mode, the default branch and the current branch, and decides whether the run is in a checkout at the default branch | this session | [Read the request](#read-the-request) | `lets go questions` fails, or `git fetch origin <default>` fails |
-| [Read the request](#read-the-request) | Takes a question mode off the request, after asking the user when the mode word sits beside an idea, then finds the issue from the branch and the request | this session | [Check the issue](#check-the-issue), or [Start from an idea](#start-from-an-idea) for an idea; [Take up the story run](references/story-run.md#take-up-the-story-run) in a story run's child | An idea outside a checkout at the default branch, an idea `lets go shape-name` rejects, no issue that matches the branch, or [Find the source of demand](#find-the-source-of-demand) returns `nothing-ready` |
+| [Read the settings](#read-the-settings) | Reads the default question mode, and the current branch in a story run's child | this session | [Read the request](#read-the-request) | `lets go questions` fails |
+| [Read the request](#read-the-request) | Takes a question mode word off the request, and runs `lets go request`, which reads the checkout, the request, and the issue or the ready candidates. Asks the user about the mode word only when it sits beside an idea | this session | [Check the issue](#check-the-issue), or [Start from an idea](#start-from-an-idea) for an idea; [Take up the story run](references/story-run.md#take-up-the-story-run) in a story run's child | `lets go request` prints a `stop` or fails, `lets go shape-name` rejects an idea, or [Find the source of demand](#find-the-source-of-demand) returns `nothing-ready` |
 | [Start from an idea](#start-from-an-idea) | Resumes a discovery of the idea, or searches for an issue that is the same work | this session | [Check the issue](#check-the-issue) for the same work; otherwise [Run the shape step](#run-the-shape-step) | Never |
-| [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story) settles a story, or when a stop ends a story's run; otherwise [Route](#route) | An open blocker with no branch, outside an epic run; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
+| [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story) settles a story, or when a stop ends a story's run; otherwise [Route](#route) | `lets go request` prints a `stop`, except `blocked` for a story an epic run picked, or fails; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
 | [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children |
 | [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
@@ -101,7 +101,8 @@ procedure ranks it.
 | [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
 
-Any part also stops when a `lets backlog` command returns an error, as
+Any part also stops when a `lets backlog` command or `lets go request`
+returns an error, as
 [Backlog errors](#backlog-errors) says. In an epic run, a stop while
 the run is on a story ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
@@ -142,16 +143,16 @@ reads as it always has.
 | `<pr-base>` | The base branch of a story's pull request, its `baseRefName` | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
 | `<story-pr>` | The number of a story's pull request, which [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) edits by | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
 | `<pr-url>` | The URL of a story's pull request, in an epic run | [Run the epic](references/epic-run.md#run-the-epic), when it settles a built story, or [End the story run](references/story-run.md#end-the-story-run), in a story run's child |
-| `<name>` | The change's name: the part of `<i>`'s title before ` — `. On a change's branch, it is `<branch>` | [Check the issue](#check-the-issue), from the blocker read's title. After a shape step, [Check the issue](#check-the-issue) sets it again from the shaped issue's title |
-| `<branch>` | The branch the run started on, when the checkout is not at the default branch. In a story run's child, the branch it started on, whatever it is | [Read the settings](#read-the-settings), from `git branch --show-current` |
-| `<default>` | The repository's default branch | [Read the settings](#read-the-settings) |
-| `<start-branch>` | The branch the run started on, whatever it is: `<default>`, or the branch of a checkout at the default branch on a branch of its own, such as `t3/d0dcada9`. The shape step's prompt names it | [Read the settings](#read-the-settings), from `git branch --show-current` |
-| `<start>` | The full commit that HEAD and `origin/<default>` shared when check 3 passed. It is set only in a checkout at the default branch on a branch of its own, and it stays the same for the whole run | [Read the settings](#read-the-settings), from check 3's `git rev-parse` |
+| `<name>` | The change's name: the part of `<i>`'s title before ` — `. On a change's branch, it is `<branch>` | [Check the issue](#check-the-issue), from the `name` key of `lets go request`. After a shape step, [Check the issue](#check-the-issue) sets it again from the shaped issue's title |
+| `<branch>` | The branch the run started on, when the checkout is not at the default branch. In a story run's child, the branch it started on, whatever it is | [Read the request](#read-the-request), from the `branch` key of `lets go request`; in a story run's child, [Read the settings](#read-the-settings), from `git branch --show-current` |
+| `<default>` | The repository's default branch | [Read the request](#read-the-request), from the `default` key of `lets go request` |
+| `<start-branch>` | The branch the run started on, whatever it is: `<default>`, or the branch of a checkout at the default branch on a branch of its own, such as `t3/d0dcada9`, or `HEAD` on a detached HEAD. The shape step's prompt names it | [Read the request](#read-the-request), from the `branch` key of `lets go request` |
+| `<start>` | The full commit that HEAD and `origin/<default>` shared when `lets go request` decided the checkout. It is set only in a checkout at the default branch on a branch of its own, and it stays the same for the whole run | [Read the request](#read-the-request), from the `start` key of `lets go request` |
 | `<path>` | A story's git worktree in an epic run: `.workspace/lets-go/worktrees/<name>` in the epic run's checkout for a worktree the epic run creates, or the path `git worktree list --porcelain` prints for one it reuses | [Claim](#claim) or [The story's worktree](#the-storys-worktree) |
 | `<shape-name>` | The shape step's name: the `name` that `lets go shape-name` prints for the step's input | [Read the request](#read-the-request) for an idea, [Check the issue](#check-the-issue) for an issue, [Find the input's discovery](references/shape.md#find-the-inputs-discovery) for the input an epic's `Input:` line names, and [Read the report](#read-the-report) for the inputs whose answers it removes |
 | `<claim>` | The unique token of this session's claim | [Claim](#claim), from the command's `claim` field |
 | `<idea>` | The idea, in the user's words | [Read the request](#read-the-request), or, for an epic's stopped discovery, the epic's `Input:` line in [Find the input's discovery](references/shape.md#find-the-inputs-discovery) and [Run the shape step](#run-the-shape-step) |
-| `<word>` | The one word left of the request, before `lets backlog key` says whether it names an issue | [Read the request](#read-the-request) |
+| `<request>` | The rest of the request, after the question mode word is taken off, which `lets go request` reads | [Read the request](#read-the-request) |
 | `<step>` | One step or the contracts round, as `--name`, file names and `lets go records` name it: `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. A review step's own session and the contracts round run with `<for>`, not `<step>` | [Give out the work](#give-out-the-work), from the `step` of the entry it gives out, or `shape` in [Run the shape step](#run-the-shape-step) |
 | `<for>` | The `--for` value that starts a session: for a step's own session, never `review-plan` or `review-build` | [Give out the work](#give-out-the-work), from the `for` of the entry it gives out; `shape` in [Run the shape step](#run-the-shape-step); `test` in [Run a dispute round](#run-a-dispute-round); `story` in [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<session>` | A session label, which names the session and its files | [Give out the work](#give-out-the-work), from the `session` of the entry it gives out; `<shape-name>-shape` for shape, in [Run the shape step](#run-the-shape-step); [Start the round](#start-the-round) for a dispute round; `<name>-story` in [Start the story run](references/epic-run.md#start-the-story-run) |
@@ -172,12 +173,18 @@ reads as it always has.
 
 ## Backlog errors
 
-The run reads and claims the backlog through `lets backlog`, and lists
-the discovery parents of
+The run reads the backlog where it starts through `lets go request`,
+reads and claims it elsewhere through `lets backlog`, and lists the
+discovery parents of
 [Find the input's discovery](references/shape.md#find-the-inputs-discovery)
 with `lets backlog parents`. Each `lets backlog` command prints one JSON
 object. When the object
-holds the `error` field, the backlog cannot answer.
+holds the `error` field, the backlog cannot answer. `lets go request`
+prints the same object, and exits 1.
+
+When `lets go request` exits 4, a `git` or `gh` read failed. When it
+exits 2, the call was wrong. Either way, show its stderr, and stop,
+claiming nothing and running no step.
 
 The one exception is `error: unsupported` from `lets backlog thread <i>`:
 the backlog keeps no comments. Do not stop. Read it as an issue with no
@@ -207,13 +214,13 @@ Say what the error is:
   `lets backlog release <i> --claim <claim>`. Say the issue may still
   list you as an assignee, or hold your claim comment. Do not retry.
 
-Each part and procedure that runs a `lets backlog` command links here
-for its errors.
+Each part and procedure that runs a `lets backlog` command or
+`lets go request` links here for its errors.
 
 ## Read the settings
 
 Read the user's default question mode. Run this once, before anything
-asks GitHub:
+asks the backlog:
 
 ```bash
 lets go questions
@@ -222,62 +229,13 @@ lets go questions
 It prints one JSON line, such as `{"questions":"auto"}`. Keep its
 `questions` for the whole run: `ask`, `auto`, or `null` when the
 `lets` config sets none. If it exits non-zero, show the user its
-stderr and stop: claim nothing, and run no step. Then find the
-default branch with
-`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`,
-and run `git branch --show-current`.
+stderr and stop: claim nothing, and run no step.
 
-Then decide, once, whether the run is in a
-[checkout at the default branch](references/terms.md#checkout-at-the-default-branch).
-Keep the answer to the end of the run. A shape step's edits to the
-discovery map do not change it, and no later part runs these checks
-again. The first of these that matches wins:
-
-- **`git branch --show-current` prints `<default>`:** the checkout is
-  at the default branch. Run none of the checks below, whatever changes
-  the checkout holds.
-- **The request starts with `You run a story run of a lets-go epic run:`:**
-  this session is a story run's child. Run none of the checks below:
-  [Take up the story run](references/story-run.md#take-up-the-story-run)
-  checks only that `<branch>` is `<name>`.
-- **Any other branch, `<branch>`:** run the three checks below, in
-  order. The checkout is at the default branch only when all three
-  pass. Stop checking at the first that fails: the checkout is then
-  not at the default branch.
-
-  1. Search for the change's issue. On an error, act as
-     [Backlog errors](#backlog-errors) says.
-
-     ```bash
-     lets backlog find <branch>
-     ```
-
-     Keep the entries of its `issues` field whose title starts with
-     `<branch> — `: these are the matches, which
-     [Read the request](#read-the-request) reads. The check passes when
-     there are none. A match means `<branch>` is a change's branch.
-  2. Check that the checkout has no changes outside `.workspace/`:
-     staged, unstaged or untracked. Ignored files do not count.
-
-     ```bash
-     git status --porcelain -- . ':(exclude).workspace'
-     ```
-
-     The check passes when it prints nothing.
-  3. Check that HEAD is the commit of `origin/<default>`:
-
-     ```bash
-     git fetch origin <default>
-     git rev-parse HEAD origin/<default>
-     ```
-
-     The check passes when `git rev-parse` prints the same commit on
-     both lines. Keep that full commit as `<start>` for the whole run:
-     [Claim](#claim) creates each new branch from it, so a later fetch
-     that moves `origin/<default>` cannot move where a branch starts.
-     When the fetch fails, show Git's error and stop: claim nothing,
-     and run no step. Without the fetch, the run cannot tell where it
-     is.
+When the request starts with `You run a story run of a lets-go epic run:`,
+this session is a story run's child. Run `git branch --show-current`,
+and keep what it prints as `<branch>`. Run no `lets go request`:
+[Take up the story run](references/story-run.md#take-up-the-story-run)
+checks only that `<branch>` is `<name>`.
 
 Next: [Read the request](#read-the-request).
 
@@ -291,56 +249,65 @@ and read nothing else here. An epic run wrote that request, and has
 claimed the story already. Otherwise, go on below.
 
 Read the request. A leading or trailing `ask` or `auto` may name the
-question mode. When the rest of the request is a number or nothing, the
-word names the question mode: take it off, and keep it for
-[Set the question mode](#set-the-question-mode). When the rest is
-words, in a checkout at the default branch, ask the user whether the
-word names the question mode or is part of the idea. Show both readings: for
+question mode. Take that word off, and keep it until the table below
+says what it is. `<request>` is what is left, or the whole request when
+it has no such word. Pass it to `lets go request` as one argument in
+single quotes, after `--`, and write each `'` in it as `'\''`:
+
+```bash
+lets go request -- '<request>'
+# example
+lets go request -- 'can'\''t'
+```
+
+Run it once here. It decides whether the run is in a
+[checkout at the default branch](references/terms.md#checkout-at-the-default-branch),
+reads what the request names, and prints one JSON line. Its `--help`
+says how it decides each key. Keep these keys for the whole run: a shape
+step's edits do not change them.
+
+- `default` is `<default>`.
+- `branch` is `<start-branch>`, or `HEAD` when it is `null`. When
+  `at-default` is `false`, it is also `<branch>`.
+- `at-default` says whether the run is in a checkout at the default
+  branch.
+- `start` is `<start>`. Each later `lets go request` of the run carries
+  `--start <start>` when `<start>` is not `null`, so the command does not
+  decide the checkout again. Leave the option out when it is `null`.
+
+On an error, or when it exits non-zero, act as
+[Backlog errors](#backlog-errors) says. Otherwise act on the result. The
+first row that matches wins:
+
+| The result | Do |
+|---|---|
+| A `stop` | Show the stop's `message`, and stop, claiming nothing and running no step |
+| `request: issue`, or `request: next` with an issue in `issue` | The word you took off names the question mode: keep it for [Set the question mode](#set-the-question-mode). The `key` field of `issue` is `<i>`. Go to [Check the issue](#check-the-issue) |
+| `request: idea` | Ask about the word, below, when you took one off. Then name the shape step, below, and go to [Start from an idea](#start-from-an-idea) |
+| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, run `lets go request --start <start> -- '<i>'` for the picked key, and act on its result, an error included, as this part says. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
+
+The `Picked` line:
+
+```text
+Picked #<i>: <title>, the next ready issue.
+```
+
+For `request: idea`, ask the user whether the word you took off names
+the question mode or is part of the idea. Show both readings: for
 `ask before deleting the branch`, the question mode `ask` with the idea
 `before deleting the branch`, or the idea
 `ask before deleting the branch`. Ask it in either mode, before
 [Start from an idea](#start-from-an-idea) runs: it asks what the
 request says, not which question mode to use. When the user says the
-word names the question mode, take it off, and keep it for
-[Set the question mode](#set-the-question-mode). Otherwise the word
-stays in the idea, and [Set the question mode](#set-the-question-mode)
-takes the question mode from its next source. On another branch, ask
-nothing about the word: words stop the run there.
+word names the question mode, keep it for
+[Set the question mode](#set-the-question-mode), and the idea is
+`<request>`. Otherwise the word stays in the idea, and
+[Set the question mode](#set-the-question-mode) takes the question mode
+from its next source. Outside a checkout at the default branch, an idea
+stops in `lets go request`, so you ask nothing.
 
-What is left is one of these:
-- **A number:** one word that is one of the backlog provider's item
-  keys, such as `#149` or `149` on GitHub, or `PROJ-12` on Jira. It
-  names the issue.
-- **Words:** anything else. They are an idea, kept word for word.
-- **Nothing.**
-
-When what is left is one word, ask `lets backlog key` whether it is one
-of the backlog provider's item keys. Pass the word as one argument in
-single quotes, after `--`, and write each `'` in it as `'\''`:
-
-```bash
-lets backlog key -- '<word>'
-# example
-lets backlog key -- 'can'\''t'
-```
-
-When it prints a key in its `key` field, the word names an issue, and
-that key is `<i>`. On `key: null`, the word is words, such as `refactor`.
-Ask it before the discovery query and the title search. On an error,
-act as [Backlog errors](#backlog-errors) says.
-
-Then find the issue, `<i>`, from the checkout the run started in, as
-[Read the settings](#read-the-settings) decided, and what is left of the
-request:
-
-| The checkout | A number | An idea | Nothing |
-|---|---|---|---|
-| A checkout at the default branch | The number is `<i>`. Go to [Check the issue](#check-the-issue) | Run `lets go shape-name --idea`. When it fails, stop. Otherwise go to [Start from an idea](#start-from-an-idea) | Run `next`. Its pick is `<i>`: print the `Picked` line, and go to [Check the issue](#check-the-issue). When nothing is ready, stop |
-| Another branch, `<branch>` | When the number is one of the matches, it is `<i>`: go to [Check the issue](#check-the-issue). Otherwise stop | Stop: an idea needs the default branch | When exactly one issue matches, it is `<i>`: go to [Check the issue](#check-the-issue). When none or several do, stop |
-
-With an idea in a checkout at the default branch, name its shape step
-first. Pass the idea as one argument in single quotes, and write each
-`'` in it as `'\''`, as for `lets backlog key`:
+For an idea, name its shape step first. Pass the idea as one argument
+in single quotes, and write each `'` in it as `'\''`:
 
 ```bash
 lets go shape-name --idea '<idea>'
@@ -358,32 +325,8 @@ and its `answers` as the idea's answers file. A letter in any script
 counts: `ログを直す` is an idea, and its `<shape-name>` is
 `idea-ログを直す-bffc2164`.
 
-With nothing in a checkout at the default branch, run the `next` case
-of [Find the source of demand](#find-the-source-of-demand), over the
-whole backlog. On its result:
-- **`picked`:** print:
-
-  ```text
-  Picked #<i>: <title>, the next ready issue.
-  ```
-
-  That issue is `<i>`.
-- **`nothing-ready`:** say the backlog has nothing ready, suggest the
-  `lets-shape` skill to shape more, and stop, claiming nothing.
-
-On another branch, `<branch>`, when the request is words, say that an
-idea needs the default branch, and stop. Otherwise read the matches
-that [Read the settings](#read-the-settings) kept: the open issues whose
-title starts with `<branch> — `. Do not search again. When the user
-gave a number, `<i>` must be the `key` field of one of them. If it is not, say that the issue and the branch do not match,
-and stop. When they gave none, exactly one match is the issue. If none
-matches, say that `lets-go` runs in a checkout at the default branch or
-on a change's branch, and needs the issue number on a change's
-branch. Stop. If several match, say that `lets-go` needs the issue number, and stop.
-
-Next: [Check the issue](#check-the-issue) when the entry table found
-`<i>`; [Start from an idea](#start-from-an-idea) for an idea in a
-checkout at the default branch;
+Next: [Check the issue](#check-the-issue) when the table found `<i>`;
+[Start from an idea](#start-from-an-idea) for an idea;
 [Take up the story run](references/story-run.md#take-up-the-story-run)
 in a story run's child.
 
@@ -401,32 +344,36 @@ In an epic run, each stop in this part ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says.
 
-1. Read the blockers of `<i>`. On an error, act as
+1. Make the blocker read: the issue, its open blockers, and its
+   `change-branch`, which says whether the change's branch exists. The
+   `lets go request` that gave `<i>` in
+   [Read the request](#read-the-request) has made it, until a shape step
+   runs. Run it again: after a shape step, for the issue or the parent it
+   shaped, even when that is the same `<i>`; for an issue the user confirms in
+   [Start from an idea](#start-from-an-idea) as the same work; and for
+   each story an epic run picks. Leave out `--start <start>` when
+   `<start>` is `null`. On an error, act as
    [Backlog errors](#backlog-errors) says.
 
    ```bash
-   lets backlog item <i>
+   lets go request --start <start> -- '<i>'
    ```
 
-   Its `blockedBy` field lists each blocker with its `state`, and its
-   `title` field gives the title. Keep the whole result: the packet check below reads it.
-   `<name>` is the change's name, which [Claim](#claim) takes from the
-   title. On a change's branch, it is `<branch>`.
-2. When the result's `kind` field is `Epic`, an epic has no change's branch,
-   so look for none: go on to the blocker decision, as for an issue
-   with no branch. Otherwise look for the change's branch, here and on
-   `origin`, every time:
+   When the result holds a `stop`, show its `message`, and stop,
+   claiming nothing. In an epic run, for the story the epic run picked,
+   a `blocked` stop is no stop: run
+   [Stack the story](references/epic-run.md#stack-the-story), in the
+   blocker decision below. A `merged`, `reshaped` or `rejected` stop
+   there ends only its story's run.
 
-   ```bash
-   git branch --list <name>
-   git ls-remote --heads origin refs/heads/<name>
-   ```
-
-   On a change's branch, the branch exists: you are on it. Run the
-   `git ls-remote` there too, to learn whether `origin` has it. Keep
-   what you found: [Enter the branch](#enter-the-branch) reads it, and
-   does not look again.
-3. Decide on an open blocker before anything else in this part runs.
+   Keep the result. Its `issue` is what `lets backlog item <i>` prints:
+   [Confirm the packet](#confirm-the-packet) reads it. Its `name` is
+   `<name>`, the change's name, which [Claim](#claim) gives the branch.
+   Its `blockers` are the open blockers. Its `change-branch` says
+   whether the change's branch exists here and on `origin`:
+   [Enter the branch](#enter-the-branch) reads it, and does not look
+   again. It is `null` for an epic, which has no change's branch.
+2. Decide on an open blocker before anything else in this part runs.
 
    In an epic run, for the story the epic run picked, when its change's
    branch exists, here or on `origin`, first run
@@ -454,28 +401,23 @@ says.
 
    That decides the story's blockers: skip the rest of this decision.
 
-   Otherwise, a blocker whose `state` is `OPEN` is open. When one is:
-   - **The branch exists**, here or on `origin`: the user has stacked it
-     by hand. Name the open blockers by number, and go on.
-   - **It does not exist:** say which open issues block `#<i>`, and
-     stop. The user stacks it on the blocker's branch by hand.
-     In an epic run, for the story the epic run picked, run
-     [Stack the story](references/epic-run.md#stack-the-story) instead
-     of stopping. On its result:
-     - **`stacked`:** go on, below, with the `<blocker>` it carries.
-     - **`settled`:** go back to
-       [Run the epic](references/epic-run.md#run-the-epic), which
-       picks again. Do not go on with the story.
-     - **`fetch-failed`:** say which branch could not be fetched, with
-       Git's error, and stop, as
-       [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-       says.
+   Otherwise, when `blockers` is not empty and the command did not stop,
+   the branch exists, here or on `origin`: the user has stacked it by
+   hand. Name each open blocker by its `label`, and go on. On a
+   `blocked` stop, for the story the epic run picked, run
+   [Stack the story](references/epic-run.md#stack-the-story). On its
+   result:
+   - **`stacked`:** go on, below, with the `<blocker>` it carries.
+   - **`settled`:** go back to
+     [Run the epic](references/epic-run.md#run-the-epic), which
+     picks again. Do not go on with the story.
+   - **`fetch-failed`:** say which branch could not be fetched, with
+     Git's error, and stop, as
+     [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+     says.
 
-     Outside an epic run, nothing stacks.
-
-   Either way, name a blocker in another repository by its `url`, not
-   its number: a bare number means an issue of this repository.
-4. Skip [Find the source of demand](#find-the-source-of-demand) for an
+   Outside an epic run, nothing stacks.
+3. Skip [Find the source of demand](#find-the-source-of-demand) for an
    epic, so
    [Check the prerequisite](references/glossary-handoff.md#check-the-prerequisite)
    does not run on the epic: each story's own check runs when the epic
@@ -489,7 +431,7 @@ says.
      below.
    - **`unresolved`:** report the unresolved owner or checkpoint it
      carries, and stop, even on a stacked branch.
-5. Run [Confirm the packet](#confirm-the-packet). When a result below
+4. Run [Confirm the packet](#confirm-the-packet). When a result below
    runs
    [Find the input's discovery](references/shape.md#find-the-inputs-discovery)
    or the shape step for `#<i>`, first name the issue's shape step:
@@ -514,7 +456,8 @@ says.
      - the user named `<i>`, or said in
        [Start from an idea](#start-from-an-idea) that it is the same
        work;
-     - the branch lookup above found no branch, here or on `origin`;
+     - the `change-branch` that the blocker read printed has no branch,
+       here or on `origin`;
      - no shape step has run in this run.
 
      Otherwise, when the branch exists, first say that the change has
@@ -573,7 +516,7 @@ says.
         [Run the epic](references/epic-run.md#run-the-epic) with `<i>`
         as `<parent>`, and the
         open sub-issues the result carries.
-6. When [Confirm the packet](#confirm-the-packet) returns `complete`,
+5. When [Confirm the packet](#confirm-the-packet) returns `complete`,
    shape is done. Print shape's line, as
    [The step lines](#the-step-lines) says.
 
@@ -623,9 +566,8 @@ In an epic run, each stop in this part ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says.
 
-1. In a checkout at the default branch, use what
-   [Check the issue](#check-the-issue) found when it looked for the
-   change's branch, here and on `origin`:
+1. In a checkout at the default branch, use the `change-branch` that
+   [Check the issue](#check-the-issue) read, here and on `origin`:
    - **Neither has it:** run [Claim](#claim), which creates the
      branch, and act on its result as below.
    - **Either has it:** the change has started. Do not run
@@ -681,8 +623,13 @@ says.
      say that other sessions keep taking the picked issues, and to run
      `lets-go` again. Stop, claiming nothing. This stop applies outside
      an epic run only: an epic run's stories are a fixed set, so it
-     always ends. Before that, go back to
-     [Read the request](#read-the-request), which runs `next` again.
+     always ends. Before that, leave out every issue lost in this run:
+     run `lets go request --start <start> --exclude <lost>`, with no
+     request, where `<lost>` is the keys of the issues for which
+     [Claim](#claim) returned `taken`, joined with `,`, such as `149`.
+     Leave out `--start <start>` when `<start>` is `null`. On an error,
+     act as [Backlog errors](#backlog-errors) says. Otherwise act on its
+     result as the table of [Read the request](#read-the-request) says.
      Keep the lines printed for the lost issue.
    - **`unresolved`:** report the owner or the definitions it carries,
      and stop, claiming nothing, even for an issue that `next` picked.
@@ -895,11 +842,10 @@ Act on the output in this order. These are the loop's three stops:
 2. **`pull-request` is `MERGED` or `CLOSED`.** For `MERGED`, say that
    the change is merged and the run is finished. For `CLOSED`, say that
    the change was rejected and there is nothing to resume. Stop, and
-   run no step. These stops run only when the branch still exists and
-   the run finds its issue. That happens for a stacked pull request
-   merged into the branch below it, for a pull request closed without
-   merging, and for a closed issue the user names on the default
-   branch. In the first two cases the issue stays open.
+   run no step. `lets go request` stops a merged or closed pull request
+   before the claim, so these stops run only when a pull request merges
+   or closes while the run gives out the work, after `lets go request`
+   has read it.
 3. **`disagreements` is not empty.** The
    [records disagree](references/records.md#records-that-disagree).
    Stop as that section says.
@@ -994,8 +940,8 @@ returns `resolved`, and you read no file.
 Take the first case that applies:
 
 1. **The run has an issue, `<i>`.** Use it.
-   [Check the issue](#check-the-issue) has read its blockers already,
-   and decided on an open one. Run
+   The blocker read in [Check the issue](#check-the-issue) has read its
+   blockers already, and decided on an open one. Run
    [Check the prerequisite](references/glossary-handoff.md#check-the-prerequisite)
    for it. The result is `found` when that returns `resolved`, and
    `unresolved` when it returns `unresolved`.
@@ -1012,24 +958,18 @@ Take the first case that applies:
 
    The result is `matches` when it found issues, or `no-match` when it
    found none.
-3. **Otherwise, take `next`.** List the ready issues, best first:
-
-   ```bash
-   lets backlog ready
-   ```
+3. **Otherwise, take `next`.** Outside an epic run, the candidates are
+   the `candidates` that `lets go request` printed, in their order: it
+   lists them as `lets backlog ready` does. An epic run lists the
+   current wave's candidates with `lets backlog ready --only`, as *Pick
+   the next story* in [Run the epic](references/epic-run.md#run-the-epic)
+   says.
 
    A ready issue is one of this repository's issues on the Project. Its
    Status is Todo, its Kind is not Epic, and its priority is Must,
    Should or Could. Nobody is assigned to it, and no open issue blocks
-   it. A Wont is never a candidate. The issues in its `issues` field are
-   the candidates, ranked Must, then Should, then Could, then the oldest
-   issue first. An epic run narrows the candidates to the current
-   wave with `--only`, as *Pick the next story* in
-   [Run the epic](references/epic-run.md#run-the-epic) says. After a
-   lost claim outside an
-   epic run, leave out every issue lost in this run: each one for which
-   [Claim](#claim) returned `taken`. Pass their keys with `--exclude`,
-   such as `lets backlog ready --exclude 149`.
+   it. A Wont is never a candidate. The candidates are ranked Must,
+   then Should, then Could, then the oldest issue first.
 
    Check each candidate in rank order, with its key as `<i>` while
    you check it. Run
@@ -1064,7 +1004,7 @@ Return to the part that ran it, with the result.
 
 Read the issue, with its fields on the Project. When
 [Check the issue](#check-the-issue) has read `<i>` in this run, use
-that result, and run nothing. On an error, act as
+the `issue` that its blocker read printed, and run nothing. On an error, act as
 [Backlog errors](#backlog-errors) says.
 
 ```bash

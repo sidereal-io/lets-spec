@@ -289,7 +289,7 @@ const BACKLOG = object<Backlog>({ title: string, url: string, issuesUrl: string 
 // Date.parse alone is not enough: it rolls 2026-02-30 over to March 2 and
 // 24:00 over to the next day, so each part is checked against its range.
 const TIMESTAMP = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?(?:Z|[+-]([0-9]{2}):([0-9]{2}))$/;
-function realMoment(text: string): boolean {
+export function realMoment(text: string): boolean {
   const parts = TIMESTAMP.exec(text);
   if (parts === null) return false;
   // A part the text leaves out, the seconds or the offset after Z, is 0.

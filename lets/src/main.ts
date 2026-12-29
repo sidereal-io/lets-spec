@@ -16,6 +16,7 @@ import { REVIEW_TIMEOUT_MINUTES, run as step, STEP_TIMEOUT_MINUTES, STORY_TIMEOU
 import type { StepOptions } from './delegate/step.ts';
 import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
+import { run as request } from './go/request.ts';
 import { run as shapeName } from './go/shape-name.ts';
 import { run as testOwnership } from './go/test-ownership.ts';
 import type { ShapeNameOptions } from './go/shape-name.ts';
@@ -460,6 +461,107 @@ Exit codes:
      cat-file --batch-check. stderr names the command and its
      error, or the state and openspec's instruction.`;
 
+const GO_REQUEST_HELP = `
+Reads where a lets-go run starts, before anything is claimed: the
+checkout, what the request names, the run's issue with its open blockers,
+the change's branch and pull request, or the ready candidates, and why the
+run cannot continue. Give the rest of the request, with the question mode
+word taken off, as one argument after --:
+
+  lets go request -- '#149'
+  lets go request -- 'add a --quiet flag to lets sync'
+  lets go request
+
+The argument, with the white space at each end taken off, is one of:
+  issue  one word that the backlog provider parses as one of its keys, as
+         lets backlog key does
+  idea   anything else: one word that is not a key, or several words
+  next   nothing, or only white space
+It selects the backlog provider only when it needs it. Several words on
+the default branch need none. One word needs only its key parser, so a
+word that is not a key resolves no setting and runs no backend command.
+
+The checkout is at the default branch when the first of these matches:
+  - the current branch is the default branch: no check runs, whatever
+    changes the checkout holds
+  - --start <commit> is given: no check runs, and start is <commit>
+  - on any other branch, or a detached HEAD, these three checks pass, in
+    order, up to the first that fails:
+      1. no open issue's title starts with "<branch> — ", as lets backlog
+         find searches; a detached HEAD passes
+      2. git status lists no path outside .workspace/, staged, unstaged or
+         untracked
+      3. after git fetch origin <default>, HEAD is the commit of
+         origin/<default>, which becomes start
+The fetch is the command's one write. It changes no file, no branch, and
+nothing on the backlog or the pull request.
+
+Outside the default branch, the run's issue must be one of the open issues
+whose title starts with "<branch> — ": for next, the one match. On a
+detached HEAD, a stop's message names the branch as HEAD.
+
+stdout: one JSON line, an object with twelve keys, in this order. A key
+the command did not reach before a stop is null.
+
+  default        the default branch, as gh repo view names it
+  branch         the current branch, or null on a detached HEAD
+  at-default     true when the checkout is at the default branch, else false
+  start          the full commit that HEAD and origin/<default> shared, for
+                 a checkout at the default branch on a branch of its own,
+                 else null
+  request        issue, idea or next
+  issue          what lets backlog item <i> prints for the run's issue, or
+                 null
+  name           the change's name: the branch on a change's branch, else
+                 the part of the issue's title before " — " when it is
+                 lower-case kebab-case, else null
+  blockers       the issue's blockedBy entries whose state is OPEN, in
+                 order, or null when issue is null
+  change-branch  {"here":<bool>,"origin":<bool>}: whether the branch <name>
+                 exists here and on origin. null for an epic, or when name
+                 is null
+  pull-request   {"number":<n>,"url":<url>,"state":<state>}, from
+                 gh pr view <name>, or null
+  candidates     for next in a checkout at the default branch: the issues
+                 lets backlog ready lists, in its order; else null
+  stop           {"reason":<reason>,"message":<message>} when the run cannot
+                 continue, else null. message is the text to show the user.
+
+The stop reasons, in the order they are checked:
+  idea-needs-default-branch  an idea, outside the default branch
+  no-change-issue            next, and no open issue's title starts with
+                             "<branch> — "
+  several-change-issues      next, and several open issues' titles do
+  issue-branch-mismatch      an issue whose title does not start with
+                             "<branch> — "; no item is read
+  merged                     the change's pull request is MERGED
+  reshaped                   it is CLOSED, and the issue's body was last
+                             edited, or else created, after it closed
+  rejected                   it is CLOSED otherwise, or the backlog
+                             provider keeps no thread
+  blocked                    an open blocker, and no change's branch here
+                             or on origin; an epic, or an issue whose name
+                             is null, has none
+
+Options:
+  --start <commit>   the start that an earlier lets go request of the same
+                     run printed, as a full commit hash of 40 hexadecimal
+                     digits
+  --exclude <keys>   for next only: leave these items out of candidates,
+                     such as 149, as lets backlog ready --exclude does
+
+Exit codes:
+  0  where the run starts, a stop included
+  1  the backlog cannot answer: stdout is the object lets backlog prints,
+     such as error: no-backlog, with every secret redacted
+  2  usage error: more than one argument, a --start that is not a full
+     commit hash, or --exclude with an issue or an idea. stdout is empty
+  4  a read failed: git or gh cannot start; not in a Git repository;
+     gh repo view, git fetch origin <default> or git ls-remote fails;
+     gh pr view fails for a reason other than finding no pull request, or
+     prints no number, url and state, or no closedAt for MERGED or
+     CLOSED. stdout is empty, and stderr names the command and its error`;
+
 const GO_SHAPE_NAME_HELP = `
 Names lets-go's shape step for one input, so the skill builds no name of
 its own. Give exactly one of --issue and --idea.
@@ -703,6 +805,21 @@ go
   .addHelpText('after', GO_RECORDS_HELP)
   .action(async (name: string) => {
     process.exitCode = await records(name, realDeps());
+  });
+
+// Every argument and flag is optional to commander: lets go request checks
+// them, so each usage error names the flag or the arguments after lets go:.
+go
+  .command('request')
+  .usage('[--start <commit>] [--exclude <keys>] [-- <request>]')
+  .argument('[request...]', 'the rest of the request, as one argument after --')
+  .summary('print where a lets-go run starts, and why it stops')
+  .description('Print where a lets-go run starts: the checkout, what the request names, the run\'s issue with its blockers, the change\'s branch and pull request, or the ready candidates, and why the run cannot continue, as one JSON line.')
+  .option('--start <commit>', 'the start an earlier lets go request of the same run printed')
+  .option('--exclude <keys>', 'for next: leave these items out of candidates, such as 149')
+  .addHelpText('after', GO_REQUEST_HELP)
+  .action(async (words: string[], options: { start?: string; exclude?: string }) => {
+    process.exitCode = await request({ words, ...options }, realDeps());
   });
 
 // --base is optional to commander, so a missing flag exits 2 from run.
