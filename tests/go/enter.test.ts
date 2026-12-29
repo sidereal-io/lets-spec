@@ -646,7 +646,7 @@ describe('entering an existing branch and bringing it up to date', () => {
       reason: 'worktree-changed',
       message: `its worktree at ${wt} has changes that are not committed`,
     });
-    assert.equal(r.gIn(wt, 'status', '--porcelain'), ' M skills/lets-go/SKILL.md');
+    assert.equal(git(wt, 'status', '--porcelain').stdout, ' M skills/lets-go/SKILL.md\n');
     assert.ok(!r.gitWrap.calls().some((c) => c.includes('fetch') || c.includes('merge')), JSON.stringify(r.gitWrap.calls()));
     assert.ok(!hasGhWrite(r.gh.calls()), JSON.stringify(r.gh.calls()));
   });
