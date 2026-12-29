@@ -783,7 +783,7 @@ describe('merged and closed pull requests', () => {
       reason: 'merged',
       message: `The change lets-go-one-rule-once is merged, in ${PR_URL(214)}. The run is finished.`,
     });
-    assert.ok(!r.gh.calls().some((c) => c.includes('--paginate')), JSON.stringify(r.gh.calls()));
+    assert.ok(!r.gh.calls().some((c) => c.some((arg) => arg.startsWith('query=') && arg.includes('comments('))), JSON.stringify(r.gh.calls()));
   });
 
   test('a rejected change whose branch was deleted stops with rejected', async (t) => {
