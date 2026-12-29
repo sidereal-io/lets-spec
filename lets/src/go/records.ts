@@ -1,13 +1,13 @@
 // lets go records <name>: print the record each step of a change left in
 // Git and in the pull request, whether each step is done, and which records
-// disagree, so lets-go walks its step table from one read. Reads only. No
+// disagree, and each step's entry for lets-go's loop, from one read. Reads only. No
 // process access here; everything comes through deps.
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { codeReviewFixes, type PlanReview, planCommits, planPaths, planReview, resolveCommit, reviewPlanDone, tasksTicked } from './plan-review.ts';
 import { type Exec, exec, failed, oneLine, READ_TIMEOUT_MS, type Run, runner } from './read.ts';
-import { disagreements, done, type Facts } from './walk.ts';
+import { type CommitRecord, disagreements, done, type Facts, type Records, steps } from './walk.ts';
 
 const NO_PR = /no pull requests found/i;
 
@@ -47,14 +47,12 @@ async function pullRequest(io: Pick<Io, 'execFile'>, cwd: string, name: string):
   return { number: number as number, body, state, isDraft };
 }
 
-type StepRecord = { commit: string; date: string };
-
 // The most recent commit, reachable from HEAD, that made a change of kind
 // filter (A added, M modified) to path, or null when none did.
 // --full-history, because after archive path is absent on both sides of a
 // merge, and git's default simplification would follow only the first
 // parent, losing a change that came in through the second.
-async function lastCommit(git: Run, filter: 'A' | 'M', path: string): Promise<StepRecord | null> {
+async function lastCommit(git: Run, filter: 'A' | 'M', path: string): Promise<CommitRecord | null> {
   const out = await git('git', ['log', '-1', '--full-history', `--diff-filter=${filter}`, '--format=%h%x00%as', '--', path]);
   const line = out.trim();
   if (line === '') return null;
@@ -213,7 +211,7 @@ async function changesPlan(git: Run, name: string, oid: string): Promise<boolean
 // change, since the trailer names none. oid is the commit's full hash. The
 // build-contracts record (ADR-045) comes from it, and so does the test record
 // when there is no contracts commit (ADR-049).
-async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
+async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string, ticked: boolean): Promise<{ oid: string; record: CommitRecord } | null> {
   const kept = await trailerCommits(git, value, ['HEAD']);
   if (kept.length === 0) return null;
   const tasks = `openspec/changes/${name}/tasks.md`;
@@ -245,7 +243,7 @@ async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
 // for a bug that needs no contracts round, the newest test commit since the
 // plan last changed, as for the build-contracts record (ADR-049). oid is the
 // commit's full hash.
-async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, contracts: string | null, ticked: boolean): Promise<{ oid: string; record: StepRecord } | null> {
+async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, contracts: string | null, ticked: boolean): Promise<{ oid: string; record: CommitRecord } | null> {
   if (contracts === null) return sincePlanRecord(io, root, git, name, TEST_TRAILER_VALUE, ticked);
   const [newest] = await trailerCommits(git, TEST_TRAILER_VALUE, ['--ancestry-path', `${contracts}..HEAD`]);
   if (newest === undefined) return null;
@@ -342,7 +340,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
     const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
     const contracts = await sincePlanRecord(deps.io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
-    const records = {
+    const records: Records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
       'build-contracts': contracts?.record ?? null,
@@ -362,7 +360,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
     const answers = done(facts);
-    const line = { ...records, done: answers, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
+    const line = { ...records, done: answers, steps: steps(name, changeSchema, answers, records), disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
     deps.stdout(`${JSON.stringify(line)}\n`);
     return EXIT.ok;
   }, 'lets go: ');

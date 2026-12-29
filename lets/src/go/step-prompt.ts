@@ -13,6 +13,7 @@ import type { Deps } from '../io.ts';
 import { EXIT, UsageError } from '../resolvers/kit/errors.ts';
 import { schemaOf } from '../sync/config.ts';
 import { SKILLS_DST } from '../sync/release.ts';
+import { STEP_SKILL, type Step } from './walk.ts';
 
 export const WRITING_STANDARD = join(SKILLS_DST, 'lets-shape', 'references', 'writing-standard.md');
 
@@ -49,10 +50,6 @@ export const STEP_FLAGS: Record<StepPromptFor, { required: StepPromptFlag[]; all
   test: { required: WALK, allowed: [...WALK, ...STACK, 'dispute-file'] },
   'review-build': { required: WALK, allowed: [...WALK, ...STACK] },
   story: { required: [...WALK, 'parent', 'checkout'], allowed: [...WALK, 'parent', 'checkout', ...STACK] },
-};
-
-const SKILL: Record<Exclude<StepPromptFor, 'shape' | 'story'>, string> = {
-  plan: 'lets-plan', 'review-plan': 'lets-review-plan', 'build-contracts': 'lets-build', build: 'lets-build', test: 'lets-test', 'review-build': 'lets-review-build',
 };
 
 const MODES = ['ask', 'auto'];
@@ -160,13 +157,13 @@ function stepPrompt(head: string[], extra: (string | null)[], writingStandard: s
 
 // The header lines and ## What to run of a walk step. Only the contracts
 // round's sentence names the round: lets-build reads it to pick the round.
-function walkHead(step: keyof typeof SKILL, value: (flag: StepPromptFlag) => string, flow: string): string[] {
+function walkHead(step: Step, value: (flag: StepPromptFlag) => string, flow: string): string[] {
   const name = value('name');
   const issue = value('issue');
   return [
     // The key alone, with no #, so the step can run lets backlog with it.
     `You run one step of a lets-go run: ${step}, for the change ${name}.\n${changeLine(value, flow)}\nKey: ${codeSpan(issue)}`,
-    `## What to run\n\nInvoke the \`${SKILL[step]}\` skill for the change \`${name}\`, for issue #${issue}, ${step === 'build-contracts' ? 'in its contracts round, ' : ''}and stop where it stops.`,
+    `## What to run\n\nInvoke the \`${STEP_SKILL[step]}\` skill for the change \`${name}\`, for issue #${issue}, ${step === 'build-contracts' ? 'in its contracts round, ' : ''}and stop where it stops.`,
   ];
 }
 

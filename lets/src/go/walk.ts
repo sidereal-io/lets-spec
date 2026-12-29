@@ -1,5 +1,6 @@
-// What lets-go's walk decides on: whether each step is done, and which
-// records disagree. Pure functions of the facts lets go records read.
+// What lets-go's loop decides on: whether each step is done, which records
+// disagree, and each step's entry of the steps key. Pure functions of the
+// facts lets go records read.
 
 export const STEPS = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'] as const;
 export type Step = typeof STEPS[number];
@@ -133,6 +134,13 @@ export type StepEntry = {
 
 // The steps key: one entry per step, in STEPS order. changeSchema is the
 // schema that review plan's done answer reads.
-export function steps(_name: string, _changeSchema: string | null, _answers: Done, _records: Records): StepEntry[] {
-  throw new Error('not implemented');
+export function steps(name: string, _changeSchema: string | null, answers: Done, _records: Records): StepEntry[] {
+  return STEPS.map((step) => ({
+    step,
+    done: answers[step],
+    skill: STEP_SKILL[step],
+    for: STEP_FOR[step],
+    session: `${name}-${step}`,
+    line: null,
+  }));
 }
