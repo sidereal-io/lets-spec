@@ -30,5 +30,5 @@ the other way, a diverged branch, when it cannot fast-forward.
 
 `found` names what the command found, such as a path, or
 `isDraft: true`. A built change that is not archived, and whose pull
-request has no **Plan review** section, is not a disagreement. The walk
+request has no **Plan review** section, is not a disagreement. The loop
 reaches review plan first, and runs it.

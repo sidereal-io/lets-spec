@@ -141,7 +141,7 @@ Run this section only when [Claim](../SKILL.md#claim) returned
 [Glossary preflight](#glossary-preflight). It imports the commits
 `verified` carries. Run it after [Claim](../SKILL.md#claim) created the
 branch, and before
-[Walk the step table](../SKILL.md#walk-the-step-table) reads the tree. A
+[Give out the work](../SKILL.md#give-out-the-work) reads the tree. A
 resumed change has its glossary edits committed already, and needs no
 transfer and no new claim.
 

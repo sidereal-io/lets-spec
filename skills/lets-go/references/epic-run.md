@@ -157,7 +157,7 @@ as for any picked issue.
    lines file.
 2. **Settle the story whose run ended,** when the run comes back to
    this part from [Wait for the wave](#wait-for-the-wave), or from
-   [Walk the step table](../SKILL.md#walk-the-step-table) after this
+   [Give out the work](../SKILL.md#give-out-the-work) after this
    session walked the story's steps. `<path>` is the story's worktree.
    Run this part in the epic run's own checkout, not in `<path>`: the
    epic run's files in `.workspace/lets-go/` are there, and Git cannot
@@ -490,7 +490,7 @@ for a story whose child could not start, which this session walks.
    `.workspace/lets-go/<name>-story-prompt.md`, as
    [Take up the story run](story-run.md#take-up-the-story-run) does.
    Then walk the story's steps in this session, from
-   [Walk the step table](../SKILL.md#walk-the-step-table), with
+   [Give out the work](../SKILL.md#give-out-the-work), with
    `<path>` as the repository root: run each of the walk's commands
    from `<path>`. When the child that ended with exit 3 had been started
    again by
@@ -727,7 +727,7 @@ wait.
    When [Wait for the wave](#wait-for-the-wave) later names this child
    with exit 3, no child gave these answers to the step that asked, so
    this session does, at the start of the story's walk. At the
-   first row of the walk that is not done, check and append them as the
+   first entry of the `steps` key whose `done` is `false`, check and append them as the
    first two actions of
    [Give the answers to the step](story-run.md#give-the-answers-to-the-step)
    say, with the pairs of `.workspace/lets-go/<name>-story-answers.yaml`
@@ -851,7 +851,7 @@ its change name. The open blockers are the entries of the story's
 3. With a pull request whose `state` is `MERGED` or `CLOSED`, return
    `not-stacked`, and run no [Stack the story](#stack-the-story): it is
    for a branch with no pull request.
-   [Walk the step table](../SKILL.md#walk-the-step-table) reads the
+   [Give out the work](../SKILL.md#give-out-the-work) reads the
    pull request again, and acts on its state as for any run.
 4. With no pull request and an open blocker, run
    [Stack the story](#stack-the-story), and return its result.

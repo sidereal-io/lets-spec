@@ -216,7 +216,7 @@ Discovery edits the discovery maps in this checkout:
 `openspec/discovery.md`, and in a repository with several products the
 files under `openspec/discovery/`. The new branch carries the edits with
 it. When a shape step ran in this run, list the changed maps on the new
-branch, before [Walk the step table](../SKILL.md#walk-the-step-table)
+branch, before [Give out the work](../SKILL.md#give-out-the-work)
 reads the tree:
 
 ```bash
