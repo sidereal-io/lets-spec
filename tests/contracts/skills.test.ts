@@ -5,8 +5,13 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { STEP_SKILL } from '../../lets/src/go/walk.ts';
 import { repo, tempDir } from '../support/lets.ts';
 import { type Finding, readText, readTexts, skillFiles, skillFolders, type Text } from './texts.ts';
+
+// The skills that lets-go's loop runs: lets go records names them in its
+// steps key, so no text of lets-go has to.
+const STEP_SKILLS = [...new Set(Object.values(STEP_SKILL))];
 
 interface Flow {
   schemas: string[];
@@ -74,10 +79,11 @@ function entryPoints(root: string): string[] {
  * Each skill a flow ships that nothing in the flow reaches: no entry
  * point of the routing table, and named by none of the flow's schemas,
  * its config or the files of another skill it ships. A skill that names
- * itself is not reached by that. Each finding names `flows.json` and the
- * skill.
+ * itself is not reached by that. `stepSkills` are reached too, in a flow
+ * that ships `lets-go`: its loop runs them. Each finding names
+ * `flows.json` and the skill.
  */
-function unreachedSkillFindings(root: string): Finding[] {
+function unreachedSkillFindings(root: string, stepSkills: string[] = []): Finding[] {
   const entries = new Set(entryPoints(root));
   return Object.values(readFlows(root)).flatMap((flow) => {
     const byFlow = new Set(flowTexts(root, flow).flatMap(namedSkills));
@@ -87,7 +93,8 @@ function unreachedSkillFindings(root: string): Finding[] {
         .flatMap((path) => namedSkills(readText(root, path))),
     )]));
     const reached = (skill: string) =>
-      entries.has(skill) || byFlow.has(skill) || [...bySkill].some(([other, named]) => other !== skill && named.has(skill));
+      entries.has(skill) || byFlow.has(skill) || [...bySkill].some(([other, named]) => other !== skill && named.has(skill))
+      || (skill !== 'lets-go' && flow.skills.includes('lets-go') && stepSkills.includes(skill));
     return flow.skills.filter((skill) => !reached(skill)).map((name) => ({ file: 'flows.json', name }));
   });
 }
@@ -95,19 +102,20 @@ function unreachedSkillFindings(root: string): Finding[] {
 /**
  * Each skill `lets-go` and the routing table rely on that a flow leaves
  * out. The skills relied on are the entry points of the routing table and
- * each skill a file of `skills/lets-go/` names, if it is a folder of
- * `skills/`. Every flow ships each entry point: every flow's agent gets
+ * each skill a file of `skills/lets-go/` names or `stepSkills` lists, if
+ * it is a folder of `skills/`. Every flow ships each entry point: every flow's agent gets
  * the same routing table. A flow may leave out another such skill only
  * when a schema names it and the flow ships none of the schemas that do.
  * Each finding names `flows.json` and the skill, once for each flow that
  * leaves it out.
  */
-function requiredSkillFindings(root: string): Finding[] {
+function requiredSkillFindings(root: string, stepSkills: string[] = []): Finding[] {
   const known = new Set(skillFolders(root));
   const entries = new Set(entryPoints(root).filter((name) => known.has(name)));
   const byGo = new Set(skillFiles(root, 'skills/lets-go')
     .filter((path) => existsSync(join(root, path)))
     .flatMap((path) => namedSkills(readText(root, path)))
+    .concat(stepSkills)
     .filter((name) => known.has(name)));
   const flows = Object.values(readFlows(root));
   const namedBy = new Map([...new Set(flows.flatMap((flow) => flow.schemas))].map((schema) =>
@@ -171,7 +179,7 @@ test('the skills check names a skill whose name is not its folder', (t) => {
 });
 
 test('each skill a flow ships is an entry point, or named by the flow', () => {
-  assert.deepEqual(unreachedSkillFindings(repo), []);
+  assert.deepEqual(unreachedSkillFindings(repo, STEP_SKILLS), []);
 });
 
 test('the reach check names a shipped skill that nothing in its flow names', (t) => {
@@ -190,6 +198,13 @@ test('the reach check names a shipped skill that only its own files name', (t) =
   assert.deepEqual(unreachedSkillFindings(dir), [{ file: 'flows.json', name: 'lets-review-plan' }]);
 });
 
+test("the reach check counts a step skill of lets-go's loop as reached", (t) => {
+  const dir = tempDir(t);
+  smallProject(dir);
+  writeFileSync(join(dir, 'flows.json'), JSON.stringify({ flows: { demo: { schemas: ['lets-demo'], skills: ['lets-go', 'lets-build', 'lets-review-plan'] } } }));
+  assert.deepEqual(unreachedSkillFindings(dir, ['lets-review-plan']), []);
+});
+
 // Two flows: `demo` as smallProject has it, and `other`, whose own schema
 // names `lets-review-plan` and which ships it.
 function twoFlows(dir: string) {
@@ -202,7 +217,7 @@ function twoFlows(dir: string) {
 }
 
 test('each flow ships the skills lets-go and the routing table rely on', () => {
-  assert.deepEqual(requiredSkillFindings(repo), []);
+  assert.deepEqual(requiredSkillFindings(repo, STEP_SKILLS), []);
 });
 
 test('the required-skills check passes a small project that ships what lets-go names', (t) => {
@@ -218,6 +233,12 @@ test('the required-skills check names a skill lets-go names that a flow leaves o
   smallText(dir, 'skills/lets-plan/SKILL.md', ['---', 'name: lets-plan', '---', '# lets-plan']);
   smallText(dir, 'skills/lets-go/references/steps.md', ['# Steps', '', 'The `lets-plan` skill plans the change.']);
   assert.deepEqual(requiredSkillFindings(dir), [{ file: 'flows.json', name: 'lets-plan' }]);
+});
+
+test('the required-skills check names a step skill of the loop that a flow leaves out', (t) => {
+  const dir = tempDir(t);
+  smallProject(dir);
+  assert.deepEqual(requiredSkillFindings(dir, ['lets-review-plan']), [{ file: 'flows.json', name: 'lets-review-plan' }]);
 });
 
 test("the required-skills check names an entry point a flow leaves out, though another flow's schema names it", (t) => {
@@ -479,13 +500,9 @@ test('the dispute strings check names lets-go when its section gives no marker',
   assert.deepEqual(disputeFindings(dir).map((finding) => finding.file), [GO, GO, GO]);
 });
 
-test("lets-go's *The change's name* leaves the test step's family order to lets delegate step instructions", () => {
-  const text = readFileSync(join(repo, 'skills/lets-go/SKILL.md'), 'utf8');
-  const start = text.indexOf("### The change's name");
-  assert.notEqual(start, -1, "lets-go has a section called The change's name");
-  const end = text.indexOf('\n#', start + 1);
-  const section = text.slice(start, end === -1 ? undefined : end).replace(/\s+/g, ' ');
-  assert.match(section, /`options` lists models outside the builder's family first/);
+test("lets-go's *Run a step* leaves the test step's family order to lets delegate step instructions", () => {
+  const section = fold(sectionBody(GO, 'Run a step'));
+  assert.match(section, /(`options`|`lets delegate step instructions`) lists (the )?models outside the builder's family first/);
   assert.doesNotMatch(section, /no rule here ties them to the build model's family/);
 });
 
@@ -595,14 +612,14 @@ test('lets-go holds the fixed parts of the needs-input record-check failure reas
   }
 });
 
-test("lets-go's *Walk the step table* names the needs-input report where it runs lets go records again", () => {
-  const body = sectionBody(GO, 'Walk the step table');
+test("lets-go's *Give out the work* names the needs-input report where it runs lets go records again", () => {
+  const body = sectionBody(GO, 'Give out the work');
   const blocks = body.split(/\n\s*\n|\n(?=- )/).map(fold);
-  const rerunBlocks = blocks.filter((block) => /runs\s+`?lets go records <name>`?\s+again/i.test(block));
-  assert.ok(rerunBlocks.length > 0, `expected a block in *Walk the step table* saying it runs lets go records <name> again:\n${body}`);
+  const rerunBlocks = blocks.filter((block) => /runs?\s+`?lets go records <name>`?\s+again/i.test(block));
+  assert.ok(rerunBlocks.length > 0, `expected a block in *Give out the work* saying it runs lets go records <name> again:\n${body}`);
   assert.ok(
     rerunBlocks.some((block) => block.includes('needs-input')),
-    `expected *Walk the step table* to name needs-input where it runs lets go records <name> again:\n${rerunBlocks.join('\n\n')}`,
+    `expected *Give out the work* to name needs-input where it runs lets go records <name> again:\n${rerunBlocks.join('\n\n')}`,
   );
 });
 

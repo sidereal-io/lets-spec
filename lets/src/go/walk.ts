@@ -1,5 +1,6 @@
-// What lets-go's walk decides on: whether each step is done, and which
-// records disagree. Pure functions of the facts lets go records read.
+// What lets-go's loop decides on: whether each step is done, which records
+// disagree, and each step's entry of the steps key. Pure functions of the
+// facts lets go records read.
 
 export const STEPS = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'] as const;
 export type Step = typeof STEPS[number];
@@ -96,4 +97,90 @@ export function disagreements(facts: Facts, answers: Done): Disagreement[] {
   const skip = (step: Step) => step === 'build-contracts' || step === 'test' || (step === 'review-plan' && (minimal || noPlanReview));
   add('null-record', STEPS.filter((step) => answers[step] && !facts.recorded[step] && !skip(step)));
   return found;
+}
+
+// What each step of the loop runs: the skill, and the --for value that
+// starts its own session. No entry is review-plan or review-build: those
+// values start a read-only reviewer, which the review step's skill starts.
+export const STEP_SKILL: Record<Step, string> = {
+  plan: 'lets-plan', 'review-plan': 'lets-review-plan', 'build-contracts': 'lets-build', test: 'lets-test', build: 'lets-build', 'review-build': 'lets-review-build',
+};
+export const STEP_FOR: Record<Step, 'plan' | 'build' | 'test'> = {
+  plan: 'plan', 'review-plan': 'plan', 'build-contracts': 'build', test: 'test', build: 'build', 'review-build': 'build',
+};
+
+export type CommitRecord = { commit: string; date: string };
+
+// The six records that lets go records prints, by step.
+export type Records = {
+  plan: CommitRecord | null;
+  'review-plan': (CommitRecord & { pr: number; verdict: string }) | null;
+  'build-contracts': CommitRecord | null;
+  test: CommitRecord | null;
+  build: CommitRecord | null;
+  'review-build': (CommitRecord & { pr: number | null }) | null;
+};
+
+// One entry of the steps key. line is the step's Skipped line, or null when
+// the step is not done or a value the line needs is null.
+export type StepEntry = {
+  step: Step;
+  done: boolean;
+  skill: string;
+  for: 'plan' | 'build' | 'test';
+  session: string;
+  line: string | null;
+};
+
+// The steps key: one entry per step, in STEPS order. changeSchema is the
+// schema that review plan's done answer reads.
+export function steps(name: string, changeSchema: string | null, answers: Done, records: Records): StepEntry[] {
+  return STEPS.map((step) => ({
+    step,
+    done: answers[step],
+    skill: STEP_SKILL[step],
+    for: STEP_FOR[step],
+    session: `${name}-${step}`,
+    line: answers[step] ? skippedLine(step, changeSchema, answers, records) : null,
+  }));
+}
+
+// A done step's Skipped line, or null when a value it needs is null. The
+// disagreements key then names that record, so lets-go stops first.
+function skippedLine(step: Step, changeSchema: string | null, answers: Done, records: Records): string | null {
+  switch (step) {
+    case 'plan': {
+      const record = records.plan;
+      return record && `Skipped plan: the plan is ready, tasks.md committed ${record.date} (${record.commit}).`;
+    }
+    case 'review-plan': {
+      if (changeSchema === 'lets-minimal') return 'Skipped review plan: not in the lets-minimal route.';
+      const record = records['review-plan'];
+      return record && `Skipped review plan: the Plan review in pull request #${record.pr} says ${record.verdict} for ${record.commit}, committed ${record.date}.`;
+    }
+    case 'build-contracts': {
+      const record = records['build-contracts'];
+      if (record) return `Skipped build contracts: contracts committed ${record.date} (${record.commit}).`;
+      return answers.build
+        ? 'Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.'
+        : 'Skipped build contracts: the delta specs add, change or remove no requirement.';
+    }
+    case 'test': {
+      const record = records.test;
+      if (record) return `Skipped test: failing tests committed ${record.date} (${record.commit}).`;
+      return answers.build
+        ? 'Skipped test: every task is ticked, and no test step is on record since the contracts round.'
+        : 'Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.';
+    }
+    case 'build': {
+      const record = records.build;
+      return record && `Skipped build: every task is ticked, last task commit ${record.date} (${record.commit}).`;
+    }
+    case 'review-build': {
+      const record = records['review-build'];
+      return record && record.pr !== null
+        ? `Skipped review build: archived ${record.date} (${record.commit}); pull request #${record.pr} is ready for review.`
+        : null;
+    }
+  }
 }

@@ -7,8 +7,8 @@ session whose request starts with
 An epic run has picked the story, claimed it, routed it and checked its
 branch out in a git worktree of its own, which the story prompt names.
 That worktree is this session's repository root: run every command
-from it, and write no file outside it. This session walks the story's
-steps on that branch, and ends with one step report, which the epic
+from it, and write no file outside it. This session gives out the
+story's work on that branch, and ends with one step report, which the epic
 run reads. This session is not an
 epic run: where a part of `SKILL.md` says what happens in an epic run,
 that is for the epic run's own session, not for this one.
@@ -46,9 +46,8 @@ checks in a story run's child.
    [Claim](../SKILL.md#claim) and
    [Set the question mode](../SKILL.md#set-the-question-mode): the epic
    run ran them for the story. Claim nothing, and stay on `<name>`.
-4. Walk [The step table](../SKILL.md#the-step-table) from its top row
-   on the branch `<name>`, as
-   [Walk the step table](../SKILL.md#walk-the-step-table) says. Run
+4. Give out the work that is due on the branch `<name>`, as
+   [Give out the work](../SKILL.md#give-out-the-work) says. Run
    each step that is not done as [Run a step](../SKILL.md#run-a-step)
    says, with the
    [subagent step](subagent.md#run-a-step-in-a-subagent) on that step's
@@ -58,9 +57,9 @@ checks in a story run's child.
 
    When the story prompt ends with an `## Answers` section, first
    [Give the answers to the step](#give-the-answers-to-the-step) at the
-   first row that is not done. When a step reports `needs-input`,
+   first entry whose `done` is `false`. When a step reports `needs-input`,
    [Pass the questions up](#pass-the-questions-up) instead of relaying
-   them. When the walk ends, or stops, go on to
+   them. When the loop ends, or stops, go on to
    [End the story run](#end-the-story-run).
 
 ## Pass the questions up
@@ -112,7 +111,7 @@ asks the user. Take these actions in place of
      [Run a step](../SKILL.md#run-a-step) says, with the same prompt
      file and `--answers-file .workspace/lets-go/<session>-answers.yaml`,
      and [read its report](../SKILL.md#read-the-report), which says
-     whether the walk goes on.
+     whether the loop goes on.
    - **Questions remain:** read them again from
      `.workspace/lets-go/<session>-report.json`: each question with no
      `dispute` key, and each question that a gap replaced. Pass only
@@ -144,9 +143,10 @@ asks the user. Take these actions in place of
 When the story prompt ends with an `## Answers` section, the epic run
 has answered the questions of this story run's last `needs-input`
 report. Each `- Q:` and `A:` pair is one question and its answer.
-At the first row of the walk that is not done, give them to the step
-that asked, in place of that row's **Not done** action in
-[Walk the step table](../SKILL.md#walk-the-step-table):
+At the first entry of the `steps` key whose `done` is `false`, take
+its `step` as `<step>`, its `for` as `<for>` and its `session` as
+`<session>`. Give the answers to the step that asked, in place of giving
+that step out as [Give out the work](../SKILL.md#give-out-the-work) says:
 
 1. Read `.workspace/lets-go/<session>-report.json`, the step's last
    report. Check it before you write anything. When it is not a
@@ -169,7 +169,7 @@ that asked, in place of that row's **Not done** action in
    models from the `lets-choose-model` skill again, as
    [Run a step](../SKILL.md#run-a-step) says. Then
    [read its report](../SKILL.md#read-the-report), which says whether
-   the walk goes on.
+   the loop goes on.
 
 ## End the story run
 
@@ -178,9 +178,9 @@ prints no pull request URL and no epic line in place of it. Run none of
 [A stop in an epic run](epic-run.md#a-stop-in-an-epic-run): the epic
 run settles the story from the report. The report is one of these:
 
-- **Every row done:** the walk ended with no row left, even when every
-  row was done before this session started and the walk printed only
-  `Skipped` lines. Read the pull request's number and URL as `<pr>` and
+- **Every step done:** the loop ended with every entry given a line,
+  even when every step was done before this session started and the
+  loop printed only `Skipped` lines. Read the pull request's number and URL as `<pr>` and
   `<pr-url>`:
 
   ```bash
@@ -197,7 +197,7 @@ run settles the story from the report. The report is one of these:
   ```
 
 - **A failed step:** [Read the report](../SKILL.md#read-the-report)
-  ended the walk on a `failed` report, including a `done` report that
+  ended the loop on a `failed` report, including a `done` report that
   its record does not bear out and a `needs-input` report that the
   records do not bear out. Print the step's `Failed` line, then
   end with a `failed` report whose reason is `failed at <step name>: `
@@ -230,10 +230,10 @@ run settles the story from the report. The report is one of these:
   The user changes the guidance and runs `lets-go` again. The epic run
   settles the story from this report, as after any other stop.
 
-- **Any other stop of the walk:** such as records that disagree, a pull
+- **Any other stop of the loop:** such as records that disagree, a pull
   request that is merged or closed, a settled question asked again, a
-  change state the walk does not know, or a `lets delegate step run`
-  exit code that stops the walk. End with this report, where the reason
+  change state the loop does not know, or a `lets delegate step run`
+  exit code that stops the loop. End with this report, where the reason
   is what the stop says:
 
   ```step-report

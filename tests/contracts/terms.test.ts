@@ -54,6 +54,36 @@ test("terms.md holds the glossary's entries word for word", () => {
   assert.deepEqual(termFindings(terms, readText(repo, GLOSSARY)), []);
 });
 
+const LETS_GO_TERMS = [
+  'Part',
+  'Procedure',
+  'Step',
+  'Build round',
+  'Step report',
+  'Test writer',
+  'Dispute round',
+  'Question mode',
+  'Packet',
+  'Checkout at the default branch',
+  'Assignment',
+  'Delegate',
+].sort();
+
+test('terms.md holds the twelve terms of lets-go, including Assignment and Delegate, and matches the glossary', () => {
+  const terms = readText(repo, TERMS);
+  const glossary = readText(repo, GLOSSARY);
+  assert.deepEqual([...entries(terms).keys()].sort(), LETS_GO_TERMS);
+  assert.deepEqual(termFindings(terms, glossary), []);
+});
+
+test("terms.md's Part entry names *Route* or *Give out the work* and matches the glossary", () => {
+  const terms = readText(repo, TERMS);
+  const glossary = readText(repo, GLOSSARY);
+  const part = entries(terms).get('Part') ?? '';
+  assert.ok(part.includes('such as *Route* or *Give out the work*'), part);
+  assert.equal(entries(glossary).get('Part'), part);
+});
+
 test('the terms check passes a small copy that matches its glossary', (t) => {
   const dir = tempDir(t);
   smallPair(dir);

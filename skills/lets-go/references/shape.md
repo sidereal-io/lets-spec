@@ -173,7 +173,9 @@ the epic.
    [Set the question mode](../SKILL.md#set-the-question-mode)
    says for a question mode before a shape step. Then go on here, with
    the next step.
-3. Run the shape step, as [Run a step](../SKILL.md#run-a-step) says.
+3. Run the shape step, as [Run a step](../SKILL.md#run-a-step) says,
+   with `shape` as `<step>` and `<for>`, and `<shape-name>-shape` as
+   `<session>`.
 4. When it reports `done`,
    [Read the report](../SKILL.md#read-the-report) says what it shaped.
    Check one case first. When the check of the discovery maps above went
@@ -216,7 +218,7 @@ Discovery edits the discovery maps in this checkout:
 `openspec/discovery.md`, and in a repository with several products the
 files under `openspec/discovery/`. The new branch carries the edits with
 it. When a shape step ran in this run, list the changed maps on the new
-branch, before [Walk the step table](../SKILL.md#walk-the-step-table)
+branch, before [Give out the work](../SKILL.md#give-out-the-work)
 reads the tree:
 
 ```bash

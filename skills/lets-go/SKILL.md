@@ -11,9 +11,10 @@ nothing, which takes the next ready issue. The run claims the issue in
 this session. Then each [step](references/terms.md#step) runs in a
 fresh session: shape when the issue needs it, then plan, review plan,
 build and review build. `lets-minimal` skips review plan. When the
-change's delta specs add, change or remove a requirement, build first
-runs a contracts round, build contracts, in a fresh session of its own,
-then the rest of the build in another. For the same changes, and only
+change's delta specs add, change or remove a requirement, build runs in
+two [build rounds](references/terms.md#build-round), each in a fresh
+session: build contracts, the contracts round, then build, the code
+round. For the same changes, and only
 while no task is ticked, the test step runs between the two, in a fresh
 session too: it commits failing tests from the specs and
 the contracts, and the code round makes them pass. The test step also
@@ -96,8 +97,8 @@ procedure ranks it.
 | [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children |
 | [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
 | [Enter the branch](#enter-the-branch) | Claims the issue and creates the branch, or switches to the branch and brings it up to date, then sets the schema. In an epic run, it checks the branch out in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Claim](#claim) returns `unresolved`, `checkpoint-failed`, `claim-failed` or `branch-failed`, or `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; the epic-run map commit returns `commit-failed` or `restore-failed`; or the branch has diverged |
-| [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Walk the step table](#walk-the-step-table); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
-| [Walk the step table](#walk-the-step-table) | Reads the records, then runs each step that is not done | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the walk stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
+| [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
+| [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
 
 Any part also stops when a `lets backlog` command returns an error, as
@@ -135,13 +136,12 @@ reads as it always has.
 | `<b>` | The second such open blocker, as its key, in the same line | [Stack the story](references/epic-run.md#stack-the-story) |
 | `<login>` | The login of a person assigned to a story | The story's `assignees` field, from `lets backlog item <story>` or [Claim](#claim), in [Run the epic](references/epic-run.md#run-the-epic) |
 | `<failed>` | The story whose run failed or stopped, as its key, in the line of a story that depends on it | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run) |
-| `<step name>` | A step's name in plain words, as its `Failed` line names it, such as `review build` | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from the failed step, or, in a story run's child, [Story run](references/story-run.md), from the step the walk is on |
+| `<step name>` | A step's name in plain words, as its `Failed` line names it, such as `review build` | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from the failed step, or, in a story run's child, [Story run](references/story-run.md), from the step the loop is on |
 | `<story-name>` | The part of a story's title before ` — `, or the whole title when it has none | [Run the epic](references/epic-run.md#run-the-epic), when it settles the story |
 | `<paths>` | The changed discovery maps, one path each | [Commit the discovery map](references/shape.md#commit-the-discovery-map), from its `git status` command |
 | `<pr-base>` | The base branch of a story's pull request, its `baseRefName` | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
 | `<story-pr>` | The number of a story's pull request, which [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) edits by | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
 | `<pr-url>` | The URL of a story's pull request, in an epic run | [Run the epic](references/epic-run.md#run-the-epic), when it settles a built story, or [End the story run](references/story-run.md#end-the-story-run), in a story run's child |
-| `<pr>` | The number of the change's pull request | `lets go records <name>`, from the row's record's `pr`, in [Walk the step table](#walk-the-step-table) |
 | `<name>` | The change's name: the part of `<i>`'s title before ` — `. On a change's branch, it is `<branch>` | [Check the issue](#check-the-issue), from the blocker read's title. After a shape step, [Check the issue](#check-the-issue) sets it again from the shaped issue's title |
 | `<branch>` | The branch the run started on, when the checkout is not at the default branch. In a story run's child, the branch it started on, whatever it is | [Read the settings](#read-the-settings), from `git branch --show-current` |
 | `<default>` | The repository's default branch | [Read the settings](#read-the-settings) |
@@ -152,23 +152,21 @@ reads as it always has.
 | `<claim>` | The unique token of this session's claim | [Claim](#claim), from the command's `claim` field |
 | `<idea>` | The idea, in the user's words | [Read the request](#read-the-request), or, for an epic's stopped discovery, the epic's `Input:` line in [Find the input's discovery](references/shape.md#find-the-inputs-discovery) and [Run the shape step](#run-the-shape-step) |
 | `<word>` | The one word left of the request, before `lets backlog key` says whether it names an issue | [Read the request](#read-the-request) |
-| `<step>` | One step or the contracts round, as `--name`, file names and the *Step* column name it: `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. A review step's own session and the contracts round run with `<for>`, not `<step>` | [The step table](#the-step-table), at the row the walk runs, or `shape` in [Run the shape step](#run-the-shape-step) |
-| `<for>` | The `--for` value that starts a step's own session: `<step>` for shape, plan, test and build, `plan` for review plan, and `build` for build contracts and for review build | [The change's name](#the-changes-name) |
-| `<session>` | A step's session label: `<name>`, a hyphen and `<step>` for plan, review plan, build contracts, test, build and review build, `<shape-name>-shape` for shape, or `<name>-test-dispute` for a dispute round | [The change's name](#the-changes-name), or [Start the round](#start-the-round) for a dispute round |
+| `<step>` | One step or the contracts round, as `--name`, file names and `lets go records` name it: `shape`, `plan`, `review-plan`, `build-contracts`, `test`, `build` or `review-build`. A review step's own session and the contracts round run with `<for>`, not `<step>` | [Give out the work](#give-out-the-work), from the `step` of the entry it gives out, or `shape` in [Run the shape step](#run-the-shape-step) |
+| `<for>` | The `--for` value that starts a session: for a step's own session, never `review-plan` or `review-build` | [Give out the work](#give-out-the-work), from the `for` of the entry it gives out; `shape` in [Run the shape step](#run-the-shape-step); `test` in [Run a dispute round](#run-a-dispute-round); `story` in [Start the story run](references/epic-run.md#start-the-story-run) |
+| `<session>` | A session label, which names the session and its files | [Give out the work](#give-out-the-work), from the `session` of the entry it gives out; `<shape-name>-shape` for shape, in [Run the shape step](#run-the-shape-step); [Start the round](#start-the-round) for a dispute round; `<name>-story` in [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<mode>` | The question mode, `ask` or `auto` | [Set the question mode](#set-the-question-mode), or [Run the shape step](#run-the-shape-step), before shape. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<schema>` | The change's schema | [Enter the branch](#enter-the-branch). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<route line>` | The line [Route](#route) says, such as `Route: lets-minimal, because #<i> is a Chore.` | [Route](#route). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<title>` | The title of the issue the line names | The command or report line that names the issue |
-| `<date>` | The date on a printed line | [The step lines](#the-step-lines), for each kind of line |
-| `<sha>` | A commit's short hash, or the commit a review names | `lets go records <name>`, from the row's record's `commit`, in [Walk the step table](#walk-the-step-table), the review plan report, or a dispute round's `test changed: commit <sha>` line |
-| `<verdict>` | A plan review's verdict | `lets go records <name>`, from the `review-plan` record's `verdict`, in [Walk the step table](#walk-the-step-table), or the review plan report |
 | `<test>` | The name of a test that the build agent disputes | [Run a dispute round](#run-a-dispute-round), from the `test` of the question's `dispute` |
 | `<file>` | The file of that test | [Run a dispute round](#run-a-dispute-round), from the `file` of the question's `dispute` |
 | `<question>` | The build agent's question about that test, word for word | [Run a dispute round](#run-a-dispute-round), from the question's `question` |
-| `<note>` | The test writer's note on a gap in the specs | [Run a dispute round](#run-a-dispute-round), from the round's `gap in the specs: <note>` line |
 | `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
 | `<first>` | The first model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<second>` | The second model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
+| `<assignment>` | The work that one [assignment](references/terms.md#assignment) line names: a step or build round in plain words, as its `Done` line names it, `dispute round`, or `story #<i>` | [Run a step](#run-a-step), [Run a dispute round](#run-a-dispute-round), or [Start the story run](references/epic-run.md#start-the-story-run) and [Relay a story run's questions](references/epic-run.md#relay-a-story-runs-questions) |
+| `<models>` | The models that one assignment line names: the session's models, best first, joined with `, `, or `a subagent of this session` | [Run a step](#run-a-step), from the `lets-choose-model` skill's result, or [Run a step in a subagent](references/subagent.md#run-a-step-in-a-subagent) |
 | `<kebab-name>` | The part of an issue title before ` — `, in `lets-shape`'s template | The issue's title |
 | `<one-line outcome>` | The part of an issue title after ` — `, in `lets-shape`'s template | The issue's title |
 
@@ -207,7 +205,7 @@ Say what the error is:
   show its `message` field.
   When it carries the `claim` field, show the token. The user can run
   `lets backlog release <i> --claim <claim>`. Say the issue may still
-  hold your assignment or claim comment. Do not retry.
+  list you as an assignee, or hold your claim comment. Do not retry.
 
 Each part and procedure that runs a `lets backlog` command links here
 for its errors.
@@ -692,22 +690,22 @@ says.
    - **`claim-failed`:** show its message. Report what may remain by
      its `write` field:
 
-     - `write: assign`: your assignment; no claim token exists.
-     - `write: claim`: your assignment and possibly a claim comment.
-     - `write: delete-claim`: claim comments and your assignment. After
-       release, check that no claim comment or assignment of yours
-       remains.
-     - `write: unassign`: your assignment and possibly In Progress Status;
-       the user fixes both by hand.
-     - `write: status`: Status, and possibly your assignment and comment.
-       With no comment left, the user resets Status by hand.
+     - `write: assign`: you as an assignee; no claim token exists.
+     - `write: claim`: you as an assignee, and possibly a claim comment.
+     - `write: delete-claim`: claim comments, and you as an assignee.
+       After release, check that no claim comment remains and that the
+       issue no longer lists you as an assignee.
+     - `write: unassign`: you as an assignee, and possibly In Progress
+       Status; the user fixes both by hand.
+     - `write: status`: Status, and possibly you as an assignee and the
+       comment. With no comment left, the user resets Status by hand.
 
      Ask the user to inspect the issue. With a claim comment, they can
      run `lets backlog release <i> --claim <claim>`. Do not release it
      yourself. Stop, and run no step.
    - **`branch-failed`:** show the branch's error it carries. When it
      carries a release error too, show it, and say the issue may still
-     hold your assignment or its In Progress Status. Then stop.
+     list you as an assignee, or hold its In Progress Status. Then stop.
 3. When you ran
    [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint),
    act on its result:
@@ -828,7 +826,7 @@ as in any fresh checkout.
 
 From here on, every command of the story that reads or writes its
 branch runs in `<path>`: the fast-forward, the import, the schema read,
-the child session, and the walk in this session when no child session
+the child session, and the loop in this session when no child session
 can start. Run each Git command with `git -C <path>`, and read each
 file under `<path>`.
 
@@ -863,34 +861,36 @@ At `auto`, this session answers each question that has a
 recommendation, and asks the user the rest. At `ask`, it asks the
 user every question.
 
-Next: [Walk the step table](#walk-the-step-table); in an epic run,
+Next: [Give out the work](#give-out-the-work); in an epic run,
 [Start the story run](references/epic-run.md#start-the-story-run)
 instead.
 
-## Walk the step table
+## Give out the work
 
 In an epic run, each stop in this part ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says.
 
 After [Set the question mode](#set-the-question-mode), on the branch
-`<name>`, run this once from the repo root, before the first row:
+`<name>`, run this once from the repo root, before the first
+assignment:
 
 ```bash
 lets go records <name>
 ```
 
 It reads the tree, the pull request, the archive folder, the change
-state and the schema, and prints one JSON object. Each step's record is
-under the step's key, as [The step table](#the-step-table) says. `done`
-maps each step's key to `true` or `false`. `disagreements` lists the
-records that disagree, and `pull-request` holds the pull request's
-state. The command's `--help` says how it decides each one.
+state and the schema, and prints one JSON object. `done` maps each
+step's key to `true` or `false`. `steps` lists the steps in the order
+they run, each with its `step`, `done`, `skill`, `for`, `session` and
+`line`. `disagreements` lists the records that disagree, and
+`pull-request` holds the pull request's state. The command's `--help`
+says how it decides each one.
 
-Act on the output in this order. These are the walk's three stops:
+Act on the output in this order. These are the loop's three stops:
 
 1. **The command exits non-zero.** Show the user its stderr, and stop.
-   Run no step. A change state that the walk does not know stops here
+   Run no step. A change state that the loop does not know stops here
    too: stderr names it and holds the CLI's instruction.
 2. **`pull-request` is `MERGED` or `CLOSED`.** For `MERGED`, say that
    the change is merged and the run is finished. For `CLOSED`, say that
@@ -904,50 +904,48 @@ Act on the output in this order. These are the walk's three stops:
    [records disagree](references/records.md#records-that-disagree).
    Stop as that section says.
 
-Then walk [The step table](#the-step-table) from the top row: plan,
-review plan, build contracts, test, build and review build.
-[Check the issue](#check-the-issue) has printed shape's line already. At
-each row, read the row's answer from `done`, in the latest output of
-`lets go records <name>`: the one from before the walk, or the one from
-after the last `done` or `needs-input` report. Run no other read to decide it. For review
-plan, the command applies *Check an earlier review* in the
-`lets-review-plan` skill, so do not apply that rule here.
+Then go through the entries of the `steps` key, in their order.
+[Check the issue](#check-the-issue) has printed shape's line already.
+Read each entry from the latest output of `lets go records <name>`: the
+one from before the first assignment, or the one from after the last
+`done` or `needs-input` report. Run no other read to decide which step
+is due or what a line says. For review plan, the command applies
+*Check an earlier review* in the `lets-review-plan` skill, so do not
+apply that rule here. At each entry, the first of these that matches
+wins:
 
-Then settle the row:
+- **Its step has a line in this run,** a `Skipped` or a `Done` line:
+  pass over it, even when the output now says that it is not done.
+- **`done` is `true`:** print its `line` as it is, and run nothing.
+  Fill no line yourself.
+- **`done` is `false`:** give the step to a delegate, as
+  [Run a step](#run-a-step) says, with the entry's `step` as `<step>`,
+  its `for` as `<for>` and its `session` as `<session>`. Then
+  [read its report](#read-the-report). After a `done` or `needs-input`
+  report, it runs `lets go records <name>` again and checks the report.
+  When a `done` report passes the check, go through the entries of
+  that newer output from the first entry again: the step changed the
+  records. When a `needs-input` report passes the check, that newer
+  output is the latest output, and the loop goes on only when the
+  step's next round reports.
 
-- **Done (`true`):** the step was done before this run. Print its Skip
-  line from the table, and run nothing. Review plan on `lets-minimal`
-  has a fixed line: print it, and fill nothing. So do build contracts
-  and test with a `null` record: print the fixed line that the same
-  output's `build` answer picks, and fill nothing. For any other row, fill
-  the line from the record under the row's *Step* key, in the same
-  output: `<date>` from its `date`, `<sha>` from its `commit`, `<pr>`
-  from its `pr` and `<verdict>` from its `verdict`. Do not run
-  `git log`, or cut a section out of the pull request's body, to fill
-  the line. Then go on to the next row.
-- **Not done (`false`):** run the step, as [Run a step](#run-a-step)
-  says. Then [read its report](#read-the-report). After a `done` or
-  `needs-input` report, it runs `lets go records <name>` again, checks
-  the report, and says what to print and whether the walk goes on. The
-  rows after it read that newer output, because the step changed the
-  records.
+The loop ends when every entry has a line in this run.
 
-Next: [End of the run](#end-of-the-run), when no row is left; in an
-epic run, [Run the epic](references/epic-run.md#run-the-epic) instead,
-which settles the
-story and picks the next one; in a story run's child,
-[End the story run](references/story-run.md#end-the-story-run), also
-when the walk stops.
+Next: [End of the run](#end-of-the-run), when every entry has a line;
+in an epic run, [Run the epic](references/epic-run.md#run-the-epic)
+instead, which settles the story and picks the next one; in a story
+run's child, [End the story run](references/story-run.md#end-the-story-run),
+also when the loop stops.
 
 ## End of the run
 
-The walk prints each row's line when it settles the row, as
-[The step lines](#the-step-lines) says. A failed step ends the walk.
+The loop prints each step's line when it reaches the step's entry, as
+[The step lines](#the-step-lines) says. A failed step ends the loop.
 
 When review build reports `done`, and
 [Read the report](#read-the-report) has checked it against the records,
 its [Finish the change](../lets-review-build/SKILL.md#finish-the-change)
-has marked the pull request ready for review. When the walk is over,
+has marked the pull request ready for review. When the loop is over,
 print the pull request's URL. A failed shape has none: there is no
 branch yet. Nor does a step that failed before the branch had a pull
 request: say that the branch has no pull request yet.
@@ -1260,55 +1258,7 @@ It returns one of these results:
 
 Return to the part that ran it, with the result.
 
-## The step table
-
-There are six steps: shape, plan, review plan, build, test and review
-build. For a change whose delta specs add, change or
-remove a requirement, build runs in two
-[build rounds](references/terms.md#build-round): build contracts, the
-contracts round, then build, the code round. The walk gives each round a
-row. The test step runs between the two rounds, in a row of its own: it
-commits the change's failing tests, which the code round then makes
-pass. For a change whose issue's Kind is Bug, the test step also
-reproduces the bug, and it runs even when the change needs no contracts
-round. Prose and printed lines use these names. `--name`, file names and
-the *Step* column use `shape`, `plan`, `review-plan`, `build-contracts`,
-`test`, `build` and `review-build`. `<step>` is one of these. A review
-step's own session runs with `--for plan` or `--for build`, the
-contracts round runs with `--for build`, and the test step runs with
-`--for test`, as [The change's name](#the-changes-name) says.
-
-Shape runs only before the walk, as
-[Run the shape step](#run-the-shape-step) says, so this table has no row
-for it. Its skill is `lets-shape`, which the prompt that
-[Run a step](#run-a-step) writes names, and [Check the issue](#check-the-issue) prints its line. The
-walk runs the other five steps and the contracts round. Each runs in a
-fresh session, as [Run a step](#run-a-step) says. On `lets-minimal`,
-review plan never runs. Build contracts runs on every schema, and is
-done without a session for a change that needs no contracts round. Test
-runs on every schema too, and is done without a session when no test
-step is due: the change's delta specs add, change or remove no
-requirement and the change is not a bug, or a task is already ticked.
-A change gets a test step exactly when it gets a contracts round, or
-when it is a bug. `lets go records` decides whether the change is a bug, from the
-`issue_kind: Bug` line that the plan step writes in its `.openspec.yaml`.
-
-Each row says which skill the step runs, which record shows the step
-was done, and the line to print when it was done before this run.
-`lets go records <name>` prints each record under the row's *Step* key,
-and says whether each step is done.
-[Walk the step table](#walk-the-step-table) says how to fill the line.
-
-| Step | Skill | Record | Skip line |
-|---|---|---|---|
-| `plan` | the `lets-plan` skill | The commit that added `tasks.md` | `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).` |
-| `review-plan` | the `lets-review-plan` skill | The section's `Reviewed:` commit | `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.` On `lets-minimal`: `Skipped review plan: not in the lets-minimal route.` |
-| `build-contracts` | the `lets-build` skill, in its contracts round | The newest commit with a `Lets-Step: build-contracts` trailer since the plan last changed | `Skipped build contracts: contracts committed <date> (<sha>).` When the record is `null`, a fixed line, picked by the same output's `build` answer: `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.` when it is `true`, and `Skipped build contracts: the delta specs add, change or remove no requirement.` when it is `false` |
-| `test` | the `lets-test` skill | The newest commit with a `Lets-Step: test` trailer after the contracts commit, or since the plan last changed when no contracts commit counts | `Skipped test: failing tests committed <date> (<sha>).` When the record is `null`, a fixed line, picked by the same output's `build` answer: `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when it is `true`, and `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.` when it is `false` |
-| `build` | the `lets-build` skill | The last commit that changed `tasks.md` | `Skipped build: every task is ticked, last task commit <date> (<sha>).` |
-| `review-build` | the `lets-review-build` skill | The commit that added the archive's `tasks.md`, and the pull request | `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.` |
-
-### The step lines
+## The step lines
 
 The run prints one line for each step, when it settles the step: `Done`
 after a `done` report, `Skipped` when the step was done before this run,
@@ -1329,12 +1279,9 @@ Done build: <date>. <evidence>
 Done review build: <date>. <evidence>
 ```
 
-A `Skipped` line is the Skip line in the step's row of
-[The step table](#the-step-table), filled from the row's record that
-`lets go records <name>` prints, as
-[Walk the step table](#walk-the-step-table) says. `<date>` is the
-commit's author date, as `YYYY-MM-DD`, so a rebase keeps it. Shape has
-no row. Its line is:
+A `Skipped` line of any step but shape is the `line` of the step's
+entry, which [Give out the work](#give-out-the-work) prints as it is.
+Shape's line is:
 
 ```text
 Skipped shape: #<i>'s packet is complete, last edited <date>.
@@ -1355,7 +1302,7 @@ Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.
 ```
 
 When every step was already done, all seven lines are `Skipped` lines:
-shape's line, then one for each row of the step table.
+shape's line, then the `line` of each entry.
 
 A `Failed` line is `Failed`, the step's name, a colon and the reason,
 `<reason>`, such as:
@@ -1376,32 +1323,6 @@ whose packet [Check the issue](#check-the-issue) finds complete, and
 only when no
 shape step ran in this run. So a story that an epic run picks after
 its shape step prints neither, even after a lost claim.
-
-### The change's name
-
-`<name>` is the change's name.
-
-A step's session label, `<session>`, names its fresh session and its
-files. For build contracts, test and every step but shape, it is
-`<name>`, a hyphen and `<step>`. For shape, it is `<shape-name>-shape`: the shape step runs with
-`--for shape` and `--name <shape-name>-shape`, such as
-`--name idea-fix-letssync-quiet-output-ef93442d-shape`.
-
-`<for>` is the `--for` value that starts the step's own session: `<step>`
-for shape, plan, test and build, `plan` for review plan, and `build` for
-build contracts and for review build. So the review plan step runs with
-`--for plan` and `--name <name>-review-plan`, the contracts round with
-`--for build` and `--name <name>-build-contracts`, and the review build
-step with `--for build` and `--name <name>-review-build`. The contracts
-round reads `delegate.build.guidance` and credits the build model, as
-the code round does. Its prompt still comes from
-`lets go step-prompt --for build-contracts`, which is a value of
-`lets go step-prompt` only. The test step runs with `--for test` and
-`--name <name>-test`, reads `delegate.test.guidance` and credits its own
-model. Rank its models as usual: `options` lists models outside the
-builder's family first. Never pass `--for review-plan` or
-`--for review-build`: they start a read-only reviewer, which the review
-step's own skill starts.
 
 ## Run a step
 
@@ -1477,9 +1398,14 @@ says.
    runs with `--for plan` and reads `delegate.plan.guidance`. Build
    contracts and the review build step run with `--for build` and read
    `delegate.build.guidance`. The test step runs with `--for test` and
-   reads `delegate.test.guidance`. `delegate.review-plan` and
-   `delegate.review-build` steer the reviewers those steps start, not the
-   steps' own sessions.
+   reads `delegate.test.guidance`. So the contracts round credits the
+   build model, as the code round does, and the test step credits its
+   own model. `lets delegate step instructions` lists the models outside
+   the builder's family first, so rank the test step's models as any
+   other step's. `delegate.review-plan` and `delegate.review-build`
+   steer the reviewers those steps start, not the steps' own sessions.
+   Never pass `--for review-plan` or `--for review-build`: they start a
+   read-only reviewer, which the review step's own skill starts.
 
    Act on the skill's result:
    - **`ranked`:** run the step with its models, as the next action
@@ -1508,7 +1434,21 @@ says.
      the user nothing. Write the answer to no file and change no config.
      At any later step where the skill returns `none-allowed`, ask
      again.
-3. Run the step with one `--model` per ranked option, best first. An
+3. Print the assignment line, then run the step. The line says who has
+   the work:
+
+   ```text
+   Assigning <assignment> to <session>: role <for>; models <models>.
+   ```
+
+   `<assignment>` is the step or build round as its `Done` line names
+   it, such as `review plan`, and `<models>` is the models the command
+   passes as `--model`, best first, joined with `, `. Print it before
+   each round: a later round is a new delegate. Print no line for a
+   session that this session does not start, such as a step's reviewer,
+   or when no session starts.
+
+   Run the step with one `--model` per ranked option, best first. An
    earlier run may have left answers for this step. When
    `.workspace/lets-go/<session>-answers.yaml` exists before the
    step's first round, and holds at least one pair, add
@@ -1593,12 +1533,12 @@ and stop the run.
   the output from before the step cannot answer. Run
   `lets go records <name>` again. A non-zero exit, and a `MERGED` or
   `CLOSED` pull request, stop the run as the
-  [walk](#walk-the-step-table) does before its first row. Then:
-  - **`done`:** records that disagree stop the run as the walk's third
-    stop does. Then read the row's answer from `done` in this output:
+  [loop](#give-out-the-work) does before its first assignment. Then:
+  - **`done`:** records that disagree stop the run as the loop's third
+    stop does. Then read the step's answer from `done` in this output:
     - **`true`:** print the step's `Done` line, as
-      [The step lines](#the-step-lines) says, and go on to the next row
-      of the walk.
+      [The step lines](#the-step-lines) says, and go on with the loop,
+      from the first entry of this output.
     - **`false`:** the step failed. Its reason is
       `the step reported done, but lets go records <name> says it is not done`.
       Go on as for `failed`, below.
@@ -1631,7 +1571,7 @@ and stop the run.
   `Failed` line, as [The step lines](#the-step-lines) says. Say to run
   `lets-shape` on the idea, or on `#<i>`, and name no branch. Stop.
 - **`failed`**: print its `Failed` line, as
-  [The step lines](#the-step-lines) says. The walk ends here. Name the
+  [The step lines](#the-step-lines) says. The loop ends here. Name the
   step and the branch `<name>`, and say that running `lets-go` again on
   that branch carries on from the first unfinished step. The step may
   have opened the pull request, so look for it again:
@@ -1786,7 +1726,8 @@ and report never overwrite the build step's or the test step's.
 
 4. Run the session as [Run a step](#run-a-step) runs the test step,
    from its action 2: the models from the `lets-choose-model` skill for
-   `--for test`, the same actions on its result, and the same exit-code
+   `--for test`, the same actions on its result, the assignment line
+   with `dispute round` as `<assignment>`, and the same exit-code
    rules, with exit 3 going to the
    [subagent step](references/subagent.md#run-a-step-in-a-subagent).
    Give no `--answers-file`, even when a file of that name exists:
@@ -1801,7 +1742,7 @@ and report never overwrite the build step's or the test step's.
 ### Act on the round's outcome
 
 1. Run `lets go records <name>`, and act on it as the
-   [walk](#walk-the-step-table) does before its first row: its three
+   [loop](#give-out-the-work) does before its first assignment: its three
    stops come first.
 2. Compare the `commit` of its `test` record with the one in the latest
    output of `lets go records <name>` from before the round. When they
@@ -1813,7 +1754,8 @@ and report never overwrite the build step's or the test step's.
    that commit off the branch before running `lets-go` again.
 3. Read `.workspace/lets-go/<name>-test-dispute-report.json`. When its
    `outcome` is `done`, act on its first evidence line:
-   - **`test changed: commit <sha>`:** print
+   - **`test changed: commit <sha>`,** where `<sha>` is the commit
+     that changed the test: print
      `Dispute round: the test writer changed <test> in commit <sha>.`
      Append to the build's answers file the pair of `<question>` and
      `The test writer changed the test in commit <sha>. (the test writer settled this in a dispute round; the user did not decide)`.
@@ -1821,7 +1763,8 @@ and report never overwrite the build step's or the test step's.
      `Dispute round: the test writer kept <test>: <reason>`
      Append to the build's answers file the pair of `<question>` and
      `The test writer kept the test: <reason> (the test writer settled this in a dispute round; the user did not decide)`.
-   - **`gap in the specs: <note>`:** print
+   - **`gap in the specs: <note>`,** where `<note>` is the test
+     writer's note on the gap: print
      `Dispute round: the specs leave a gap for <test>; the question goes to the user.`
      In `.workspace/lets-go/<name>-build-report.json`, replace that
      question with one whose text is `<question>`, a blank line, and
