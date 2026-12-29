@@ -19,8 +19,8 @@ when it has open stories.
 
 ## Run the epic
 
-`#<parent>` is the epic. Its stories are the open sub-issues that
-`lets backlog item <parent>` printed in
+`#<parent>` is the epic. Its stories are the open sub-issues in the
+`issue` that `lets go request` printed in
 [Check the issue](../SKILL.md#check-the-issue), in the order it printed
 them. They stay the same set for the whole epic run: a sub-issue added
 or closed during the run does not change it. Claim nothing on the epic,
