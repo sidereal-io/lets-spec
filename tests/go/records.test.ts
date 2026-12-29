@@ -104,7 +104,30 @@ function printed(result: LetsResult): Record<string, unknown> {
   assert.equal(result.code, 0, result.output);
   assert.equal(result.stderr, '');
   assert.match(result.stdout, /^[^\n]*\n$/, 'stdout is exactly one line');
-  return JSON.parse(result.stdout);
+  const value = JSON.parse(result.stdout);
+  stepsAgree(value);
+  return value;
+}
+
+const STEP_ORDER = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'];
+
+// The invariant of the scenario *Every entry agrees with the done key*,
+// checked on every output that a test in this file reads, so each fixture
+// repository checks it.
+function stepsAgree(value: Record<string, unknown>): void {
+  const entries = value.steps as { step: string; done: boolean; line: string | null }[];
+  const answers = value.done as Record<string, boolean>;
+  const found = value.disagreements as { row: string; found: string }[];
+  assert.deepEqual(entries.map((entry) => entry.step), STEP_ORDER, 'the steps key lists the six steps in order');
+  const nullRecord = new Set(found.filter((d) => d.row === 'null-record').flatMap((d) => d.found.split(', ')));
+  for (const entry of entries) {
+    assert.equal(entry.done, answers[entry.step], `${entry.step}: done equals the done key`);
+    const lineNull = !entry.done
+      || nullRecord.has(entry.step)
+      || (entry.step === 'review-plan' && found.some((d) => d.row === 'archive-without-plan-review'))
+      || (entry.step === 'review-build' && found.some((d) => d.row === 'archive-not-ready' && d.found === 'no pull request'));
+    assert.equal(entry.line === null, lineNull, `${entry.step}: line ${JSON.stringify(entry.line)} with done ${entry.done} and disagreements ${JSON.stringify(found)}`);
+  }
 }
 
 describe('a new change', () => {
