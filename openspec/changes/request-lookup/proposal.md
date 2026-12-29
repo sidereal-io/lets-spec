@@ -74,8 +74,7 @@ does not tell the user what to do.
 - **Skill:** `skills/lets-go/SKILL.md` (*The run at a glance*,
   *Placeholders*, *Read the settings*, *Read the request*, *Check the
   issue*, *Enter the branch*, *Find the source of demand*, *Claim*'s
-  lost-claim path), `skills/lets-go/references/terms.md` (*Checkout at
-  the default branch*), and the links in `references/story-run.md`,
+  lost-claim path), and the links in `references/story-run.md`,
   `references/epic-run.md` and `references/shape.md` that name the
   moved text.
 - **Specs:** `openspec/specs/go-request/spec.md` is new;

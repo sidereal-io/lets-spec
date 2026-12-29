@@ -37,7 +37,7 @@ The command SHALL read its argument, with the white space at each end taken off,
 - **An issue:** one word that the backlog provider parses as one of its item keys, as `lets backlog key` does. `request` SHALL be `issue`, and the key that the provider parses SHALL be the run's issue.
 - **An idea:** anything else, such as one word that is not a key, or several words. `request` SHALL be `idea`.
 
-The command SHALL select the backlog provider only when it needs it: for one word, for `next`, for an issue, and for the first check of the checkout decision. Several words in a checkout whose current branch is the default branch SHALL need no backlog provider.
+The command SHALL select the backlog provider only when it needs it: for one word, for `next`, for an issue, and for the first check of the checkout decision. Several words in a checkout whose current branch is the default branch SHALL need no backlog provider. One word SHALL need only the provider's key parser, as `lets backlog key` does: a word that is not a key SHALL resolve no setting and run no backend command.
 
 #### Scenario: A number with a hash
 - **WHEN** the user runs `lets go request -- '#149'` on `main` with the GitHub backlog provider
@@ -46,6 +46,10 @@ The command SHALL select the backlog provider only when it needs it: for one wor
 #### Scenario: One word that is not a key
 - **WHEN** the user runs `lets go request -- refactor` on `main`
 - **THEN** it exits 0, `request` is `idea`, `issue` is `null`, `stop` is `null`, and the stand-in `gh` was not asked for an item
+
+#### Scenario: One word that is not a key, with no Project
+- **WHEN** no Project is linked to the repository, and the user runs `lets go request -- refactor` on `main` with the GitHub backlog provider
+- **THEN** it exits 0, `request` is `idea`, and the stand-in `gh` was not called with `api graphql`
 
 #### Scenario: One word with an apostrophe
 - **WHEN** the user runs `lets go request -- "can't"` on `main`
@@ -109,9 +113,11 @@ The command SHALL decide whether the checkout is a checkout at the default branc
 When `at-default` is `false`, the run's issue SHALL be one of the matches: the open issues whose title starts with the branch's name and ` — `. The command SHALL stop, with the `stop` reason and message below, when:
 
 - `request` is `idea`: reason `idea-needs-default-branch`, message `An idea needs the default branch. Run lets-go with the idea in a checkout at the default branch.`
-- `request` is `next`, and no issue matches: reason `no-change-issue`, message `No open issue's title starts with "<branch> — ". lets-go runs in a checkout at the default branch or on a change's branch, and needs the issue number on a change's branch.` On a detached HEAD, `<branch>` SHALL read `HEAD`.
+- `request` is `next`, and no issue matches: reason `no-change-issue`, message `No open issue's title starts with "<branch> — ". lets-go runs in a checkout at the default branch or on a change's branch, and needs the issue number on a change's branch.`
 - `request` is `next`, and several issues match: reason `several-change-issues`, message `Several open issues' titles start with "<branch> — ": <labels>. lets-go needs the issue number.`, where `<labels>` are the matches' labels, joined with `, `.
 - `request` is `issue`, and the issue is not one of the matches: reason `issue-branch-mismatch`, message `<label> and the branch <branch> do not match: the issue's title does not start with "<branch> — ".`
+
+On a detached HEAD, `<branch>` SHALL read `HEAD` in each of these messages.
 
 When `request` is `next` and exactly one issue matches, that issue SHALL be the run's issue, and `request` SHALL stay `next`.
 
@@ -181,10 +187,10 @@ When the run has an issue, the command SHALL read it as `lets backlog item <i>` 
 When `change-branch` is not `null`, the command SHALL read the change's pull request by the change's name, with `gh pr view <name>`, whether the branch still exists or not. `pull-request` SHALL hold its number, URL and state, or `null` when there is none. The command SHALL stop when the state is `MERGED` or `CLOSED`:
 
 - `MERGED`: reason `merged`, message `The change <name> is merged, in <url>. The run is finished.`
-- `CLOSED`, and the issue's body was last edited after the pull request closed: the story was shaped again. Reason `reshaped`, message `<label> was shaped again after its pull request <url> closed. Give the story a new change name with the lets-shape skill: change the part of its title before " — ". Then run lets-go again.`
+- `CLOSED`, and the issue's body was last edited after the pull request closed: the story was shaped again. Reason `reshaped`, message `<label> was shaped again after its pull request <url> closed. Give the issue a new change name with the lets-shape skill: change the part of its title before " — ". Then run lets-go again.`
 - `CLOSED` otherwise: reason `rejected`, message `The change <name> was rejected: its pull request <url> is closed. There is nothing to resume.`
 
-The body's last edit SHALL be the issue's `lastEditedAt` as `lets backlog thread <i>` prints it, or its `createdAt` when `lastEditedAt` is `null`. It SHALL count only when it is later than the pull request's `closedAt`. When the backlog provider keeps no comments, so `lets backlog thread` returns `error: unsupported`, the reason SHALL be `rejected`. The command SHALL read the thread only for a closed pull request.
+The body's last edit SHALL be the issue's `lastEditedAt` as `lets backlog thread <i>` prints it, or its `createdAt` when `lastEditedAt` is `null`. It SHALL count only when it is later than the pull request's `closedAt`, with the two compared as points in time, whatever offset each timestamp is written in. When the backlog provider keeps no comments, so `lets backlog thread` returns `error: unsupported`, the reason SHALL be `rejected`. The command SHALL read the thread only for a closed pull request.
 
 #### Scenario: A merged pull request
 - **WHEN** the user runs `lets go request -- 202` on `main`, and `gh pr view lets-go-one-rule-once` prints `{"number":214,"url":"https://github.com/acme/app/pull/214","state":"MERGED","closedAt":"2026-12-01T10:00:00Z"}`
@@ -196,7 +202,7 @@ The body's last edit SHALL be the issue's `lastEditedAt` as `lets backlog thread
 
 #### Scenario: A story shaped again after its pull request closed
 - **WHEN** pull request #170 for `lets-go-chore` closed on 2026-12-10 without merging, and #149's body was last edited on 2026-12-12
-- **THEN** `stop` is `{"reason":"reshaped","message":"#149 was shaped again after its pull request https://github.com/acme/app/pull/170 closed. Give the story a new change name with the lets-shape skill: change the part of its title before \" — \". Then run lets-go again."}`
+- **THEN** `stop` is `{"reason":"reshaped","message":"#149 was shaped again after its pull request https://github.com/acme/app/pull/170 closed. Give the issue a new change name with the lets-shape skill: change the part of its title before \" — \". Then run lets-go again."}`
 
 #### Scenario: An issue created after the pull request closed
 - **WHEN** pull request #170 for `lets-go-chore` closed on 2026-12-10, and #188, a new issue whose title starts `lets-go-chore — `, was created on 2026-12-15 and never edited
@@ -211,11 +217,15 @@ The body's last edit SHALL be the issue's `lastEditedAt` as `lets backlog thread
 - **THEN** `pull-request`'s `state` is `OPEN`, `stop` is `null`, and the command read no thread
 
 ### Requirement: An open blocker with no change's branch stops the run
-When `blockers` is not empty and `change-branch` says that the branch exists neither here nor on `origin`, the command SHALL stop with reason `blocked` and message `Open issues block <label>: <labels>. Stack its branch on a blocker's branch by hand.`, where `<labels>` are the open blockers' labels, joined with `, `. A blocker in another repository SHALL show by its label, which names that repository. When the branch exists, here or on `origin`, the command SHALL not stop for a blocker: the user stacked the branch by hand. A merged or closed pull request SHALL stop the run first, as *A merged or closed pull request stops the run before the claim* says.
+When `blockers` is not empty, and `change-branch` is `null` or says that the branch exists neither here nor on `origin`, the command SHALL stop with reason `blocked` and message `Open issues block <label>: <labels>. Stack its branch on a blocker's branch by hand.`, where `<labels>` are the open blockers' labels, joined with `, `. A blocker in another repository SHALL show by its label, which names that repository. An epic, and an issue whose `name` is `null`, have no change's branch, so an open blocker stops them too. When the branch exists, here or on `origin`, the command SHALL not stop for a blocker: the user stacked the branch by hand. A merged or closed pull request SHALL stop the run first, as *A merged or closed pull request stops the run before the claim* says.
 
 #### Scenario: A blocked story with no branch
 - **WHEN** the user runs `lets go request -- 152` on `main`, #149 blocks #152 and is open, and no branch `lets-go-story` exists here or on `origin`
 - **THEN** `stop` is `{"reason":"blocked","message":"Open issues block #152: #149. Stack its branch on a blocker's branch by hand."}`
+
+#### Scenario: A blocked epic
+- **WHEN** the user runs `lets go request -- 278` on `main`, #278's Kind is `Epic`, and #263 blocks #278 and is open
+- **THEN** `change-branch` is `null`, `stop`'s `reason` is `blocked`, and its `message` starts `Open issues block #278: #263.`
 
 #### Scenario: A blocked story on its own branch
 - **WHEN** #149 blocks #152 and is open, and `origin` has the branch `lets-go-story`
@@ -226,7 +236,7 @@ When `blockers` is not empty and `change-branch` says that the branch exists nei
 - **THEN** `stop`'s `message` is `Open issues block #152: acme/lib#7. Stack its branch on a blocker's branch by hand.`
 
 ### Requirement: A backlog error, a failed read or a bad argument stops the command
-When the backlog cannot answer, the command SHALL print the object that the `lets backlog` command would print, `{ error, message }` with any other field the error carries, such as `projects` for `error: several-backlogs`, on stdout, and exit 1. Every secret setting SHALL stay redacted, as in `lets backlog`. It SHALL exit 4, with stdout empty and one line on stderr that starts `lets go: ` and names the command that failed and its error, when `git` or `gh` cannot start, the current folder is not in a Git repository, `gh repo view` fails, `git fetch origin <default>` fails, `git ls-remote` fails, or `gh pr view` fails for a reason other than finding no pull request. It SHALL exit 2, with stdout empty and one line on stderr that starts `lets go: `, for a usage error: more than one argument, a bad `--start`, or `--exclude` with an issue or an idea.
+When the backlog cannot answer, the command SHALL print the object that the `lets backlog` command would print, `{ error, message }` with any other field the error carries, such as `projects` for `error: several-backlogs`, on stdout, and exit 1. Every secret setting SHALL stay redacted, as in `lets backlog`. It SHALL exit 4, with stdout empty and one line on stderr that starts `lets go: ` and names the command that failed and its error, when `git` or `gh` cannot start, the current folder is not in a Git repository, `gh repo view` fails, `git fetch origin <default>` fails, `git ls-remote` fails, `gh pr view` fails for a reason other than finding no pull request, or `gh pr view` prints something other than a pull request with a whole-number `number`, a string `url`, a string `state` and, for `MERGED` or `CLOSED`, a timestamp `closedAt`. It SHALL exit 2, with stdout empty and one line on stderr that starts `lets go: `, for a usage error: more than one argument, a bad `--start`, or `--exclude` with an issue or an idea.
 
 #### Scenario: No Project
 - **WHEN** no Project is linked to the repository, and the user runs `lets go request` on `fix-typo`
@@ -239,6 +249,10 @@ When the backlog cannot answer, the command SHALL print the object that the `let
 #### Scenario: gh is not signed in
 - **WHEN** the stand-in `gh` exits 1 for `repo view` with `gh auth login` on stderr
 - **THEN** it exits 4, stdout is empty, and stderr starts `lets go: ` and holds `gh auth login`
+
+#### Scenario: A closed pull request with no closing time
+- **WHEN** `gh pr view lets-go-chore` prints `{"number":170,"url":"https://github.com/acme/app/pull/170","state":"CLOSED","closedAt":null}`
+- **THEN** it exits 4, stdout is empty, and stderr starts `lets go: ` and names `gh pr view`
 
 #### Scenario: Two arguments
 - **WHEN** the user runs `lets go request -- 149 152`

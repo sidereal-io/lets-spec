@@ -68,7 +68,7 @@
   `lets-go` run depends on; a refactor inside `lets backlog`, which
   every skill uses; and the start of `skills/lets-go/SKILL.md`, with the
   links into it from `references/epic-run.md`, `story-run.md`,
-  `shape.md` and `terms.md`.
+  and `shape.md`.
 
 ## Decisions
 
@@ -93,6 +93,10 @@
    `lets backlog` once for each read. That costs a provider selection
    and a Project lookup for each read, and the error object must be
    parsed back from stdout. One adapter serves every read of a call.
+   The helper selects the provider first, and builds the adapter only
+   when a read needs it: one word that is not a key needs only the
+   provider's key parser, as `lets backlog key` does, so it resolves no
+   setting and runs no backend command.
 
 4. **The output has twelve kebab-case keys, and `issue` is the
    `lets backlog item` object unchanged.** Kebab-case, as
@@ -104,7 +108,8 @@
 
 5. **A later call of the same run carries `--start <commit>`.** The
    first call decides the checkout. A call after a pick, after a lost
-   claim, after a shape step, or for an epic run's story passes the
+   claim, after a shape step, for an issue the user confirms as an
+   idea's match, or for an epic run's story passes the
    `start` it printed, when that is not `null`, and the command runs
    none of the three checks. Other choices: run the checks again, which
    fails after a shape step edits the discovery map, or after
@@ -141,7 +146,8 @@
    `backlog-provider-plugins` for one read.
 
 10. **An epic and a title with no change's name get no branch and no
-    pull request read.** An epic has no change's branch. The name is
+    pull request read.** An epic has no change's branch, so an open
+    blocker stops it with `blocked`, as it stops a story with no branch. The name is
     the part of the title before ` — `, kept only when it matches the
     `KEBAB` pattern that `lets/src/go/records.ts` exports. On a change's
     branch, the name is the branch.
@@ -154,7 +160,8 @@
 12. **A detached HEAD is "another branch" with `branch: null`.** It
     passes check 1, since no title starts with an empty name, and
     checks 2 and 3 decide. When it is not at the default branch, the
-    stops name `HEAD` as the branch.
+    stops name `HEAD` as the branch. When it is at the default branch,
+   `<start-branch>` is `HEAD`, so the shape step's prompt names a branch.
 
 13. **What changes in the skill.** *Read the settings* keeps
     `lets go questions` and the story run's check; a story run's child
@@ -171,9 +178,9 @@
     `--exclude` serves only a run outside an epic run.
     *Enter the branch* reads `change-branch`.
     `references/epic-run.md` writes out the two branch commands that it
-    now runs on its own. `references/terms.md` says the command makes
-    the checkout decision. The `<word>` placeholder becomes
-    `<request>`.
+    now runs on its own. `references/terms.md` does not change: it
+    copies the glossary word for word, and its entry stays true. The
+    `<word>` placeholder becomes `<request>`.
 
 ## Risks / Trade-offs
 
