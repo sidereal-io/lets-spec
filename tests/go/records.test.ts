@@ -108,13 +108,32 @@ function printed(result: LetsResult): Record<string, unknown> {
 }
 
 describe('a new change', () => {
-  test('a new change with no commit, no archive and no pull request prints six null records, nothing done and no disagreement', async (t) => {
+  test('a new change with no commit, no archive and no pull request prints six null records, nothing done, six steps and no disagreement', async (t) => {
     const r = repo(t, [noPr()]);
     const result = await r.records();
     assert.equal(result.code, 0, result.output);
     assert.equal(result.stderr, '');
     assert.equal(result.stdout, '{"plan":null,"review-plan":null,"build-contracts":null,"test":null,"build":null,"review-build":null,'
-      + '"done":{"plan":false,"review-plan":false,"build-contracts":false,"test":false,"build":false,"review-build":false},"disagreements":[],"pull-request":null}\n');
+      + '"done":{"plan":false,"review-plan":false,"build-contracts":false,"test":false,"build":false,"review-build":false},'
+      + '"steps":['
+      + '{"step":"plan","done":false,"skill":"lets-plan","for":"plan","session":"lets-go-chore-plan","line":null},'
+      + '{"step":"review-plan","done":false,"skill":"lets-review-plan","for":"plan","session":"lets-go-chore-review-plan","line":null},'
+      + '{"step":"build-contracts","done":false,"skill":"lets-build","for":"build","session":"lets-go-chore-build-contracts","line":null},'
+      + '{"step":"test","done":false,"skill":"lets-test","for":"test","session":"lets-go-chore-test","line":null},'
+      + '{"step":"build","done":false,"skill":"lets-build","for":"build","session":"lets-go-chore-build","line":null},'
+      + '{"step":"review-build","done":false,"skill":"lets-review-build","for":"build","session":"lets-go-chore-review-build","line":null}'
+      + '],"disagreements":[],"pull-request":null}\n');
+  });
+
+  test('every step has a record: ten keys in order, with plan, review-plan, build and review-build non-null', async (t) => {
+    const r = repo(t, []);
+    const sha = r.commit('docs: tasks', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    r.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
+    r.answer([pr(167, `## Plan review\n\nReviewed: ${sha}\n- **Verdict:** APPROVE\n\n## Code review\n\nReviewed: x\n`)]);
+    const records = printed(await r.records());
+    assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'done', 'steps', 'disagreements', 'pull-request']);
+    for (const key of ['plan', 'review-plan', 'build', 'review-build']) assert.notEqual(records[key], null, key);
   });
 
   test('a new change: the command leaves the tree, HEAD and the pull request as they were', async (t) => {
@@ -142,7 +161,7 @@ describe('pull-request key', () => {
       const r = repo(t, [pr(167, '', NAME, { state })]);
       const records = printed(await r.records());
       assert.equal(records['pull-request'], state);
-      assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'done', 'disagreements', 'pull-request']);
+      assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'done', 'steps', 'disagreements', 'pull-request']);
       assert.deepEqual(Object.keys(records.done as object), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build']);
     });
   }
@@ -1864,5 +1883,334 @@ describe('help', () => {
     const text = result.stdout.replace(/\s+/g, ' ');
     assert.ok(text.includes('A change needs a test step exactly when it needs a contracts round'), result.stdout);
     assert.ok(!text.includes('when such a section is ADDED or MODIFIED'), result.stdout);
+  });
+});
+
+interface StepEntry {
+  step: string;
+  done: boolean;
+  skill: string;
+  for: string;
+  session: string;
+  line: string | null;
+}
+
+describe('steps key', () => {
+  const ORDER = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'];
+  const ENTRY_KEYS = ['step', 'done', 'skill', 'for', 'session', 'line'];
+
+  const entryOf = (records: Record<string, unknown>, step: string): StepEntry => {
+    const list = records.steps as StepEntry[];
+    assert.ok(Array.isArray(list), `steps is an array: ${JSON.stringify(records.steps)}`);
+    const found = list.find((entry) => entry.step === step);
+    assert.ok(found !== undefined, `steps has an entry for ${step}`);
+    return found;
+  };
+
+  test('the steps key for a new change lists all six steps in order with skill, for, session and null line', async (t) => {
+    const r = repo(t, [noPr()]);
+    const records = printed(await r.records());
+    const list = records.steps as StepEntry[];
+    assert.deepEqual(list, [
+      { step: 'plan', done: false, skill: 'lets-plan', for: 'plan', session: `${NAME}-plan`, line: null },
+      { step: 'review-plan', done: false, skill: 'lets-review-plan', for: 'plan', session: `${NAME}-review-plan`, line: null },
+      { step: 'build-contracts', done: false, skill: 'lets-build', for: 'build', session: `${NAME}-build-contracts`, line: null },
+      { step: 'test', done: false, skill: 'lets-test', for: 'test', session: `${NAME}-test`, line: null },
+      { step: 'build', done: false, skill: 'lets-build', for: 'build', session: `${NAME}-build`, line: null },
+      { step: 'review-build', done: false, skill: 'lets-review-build', for: 'build', session: `${NAME}-review-build`, line: null },
+    ]);
+    for (const entry of list) {
+      assert.deepEqual(Object.keys(entry), ENTRY_KEYS);
+      assert.ok(entry.for !== 'review-plan' && entry.for !== 'review-build', `for is never a reviewer intent: ${entry.for}`);
+    }
+
+    // Another change name on lets-minimal keeps the same skill and for, and uses its own name in session.
+    const other = 'other-change';
+    r.commit('docs: plan', { [`openspec/changes/${other}/.openspec.yaml`]: 'schema: lets-minimal\n', [`openspec/changes/${other}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.answer([noPr(other)]);
+    const minimalSteps = printed(await r.records(other)).steps as StepEntry[];
+    assert.deepEqual(minimalSteps.map(({ step, skill, for: role, session }) => ({ step, skill, for: role, session })),
+      list.map(({ step, skill, for: role }) => ({ step, skill, for: role, session: `${other}-${step}` })));
+  });
+
+  test('the steps key entries follow the done key on a ready change needing no contracts round', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\nskip_specs: true\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.state([changeState('ready')]);
+    const records = printed(await r.records());
+    for (const step of ['plan', 'build-contracts', 'test']) {
+      const entry = entryOf(records, step);
+      assert.equal(entry.done, true, step);
+      assert.notEqual(entry.line, null, step);
+    }
+    for (const step of ['build', 'review-build']) {
+      const entry = entryOf(records, step);
+      assert.equal(entry.done, false, step);
+      assert.equal(entry.line, null, step);
+    }
+  });
+
+  test('every entry of steps agrees with done and disagreements across repository states', async (t) => {
+    const checkInvariant = (label: string, records: Record<string, unknown>) => {
+      const list = records.steps as StepEntry[];
+      const doneMap = records.done as Record<string, boolean>;
+      const disagrees = records.disagreements as { row: string; found: string }[];
+      assert.ok(Array.isArray(list), `${label}: steps is an array`);
+      assert.deepEqual(list.map((entry) => entry.step), ORDER, `${label}: step order`);
+      const nullRecordSteps = new Set(disagrees.filter((d) => d.row === 'null-record').flatMap((d) => d.found.split(', ')));
+      const archiveWithoutPlanReview = disagrees.some((d) => d.row === 'archive-without-plan-review');
+      const archiveNoPr = disagrees.some((d) => d.row === 'archive-not-ready' && d.found === 'no pull request');
+      for (const entry of list) {
+        assert.deepEqual(Object.keys(entry), ENTRY_KEYS, `${label} ${entry.step}: key order`);
+        assert.equal(entry.done, doneMap[entry.step], `${label} ${entry.step}: done agrees`);
+        assert.ok(entry.for !== 'review-plan' && entry.for !== 'review-build', `${label} ${entry.step}: for is ${entry.for}`);
+        const expectNull = !entry.done
+          || nullRecordSteps.has(entry.step)
+          || (entry.step === 'review-plan' && archiveWithoutPlanReview)
+          || (entry.step === 'review-build' && archiveNoPr);
+        if (expectNull) assert.equal(entry.line, null, `${label} ${entry.step}: expected null line, got ${JSON.stringify(entry.line)}`);
+        else assert.equal(typeof entry.line, 'string', `${label} ${entry.step}: expected non-null line`);
+      }
+    };
+
+    // 1. New change
+    checkInvariant('new', printed(await repo(t, [noPr()]).records()));
+
+    // 2. Blocked plan
+    const blocked = repo(t, [noPr()]);
+    blocked.commit('docs: brainstorm', { [`${CHANGE}/brainstorm.md`]: 'b\n' }, '2026-11-02');
+    blocked.state([changeState('blocked')]);
+    checkInvariant('blocked', printed(await blocked.records()));
+
+    // 3. Ready lets-minimal
+    const min = repo(t, [noPr()]);
+    min.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-minimal\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    checkInvariant('ready-minimal', printed(await min.records()));
+
+    // 4. Ready standard with plan review, contracts, test
+    const std = repo(t, []);
+    const planSha = std.commit('docs: plan', {
+      [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n',
+      [`${CHANGE}/specs/go-records/spec.md`]: '## ADDED Requirements\n\n### Requirement: A thing\nIt SHALL work.\n',
+      [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n',
+    }, '2026-11-03');
+    std.commit('feat: contracts\n\nLets-Step: build-contracts', { 'src/a.ts': 'a\n' }, '2026-11-04');
+    std.commit('test: failing\n\nLets-Step: test', { 'tests/a.test.ts': 't\n' }, '2026-11-05');
+    std.answer([pr(167, reviewBody(planSha, 'APPROVE'))]);
+    checkInvariant('ready-standard-tested', printed(await std.records()));
+
+    // 5. All done without contracts/test commits
+    const allDone = repo(t, []);
+    const allSha = allDone.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    allDone.commit('feat: done', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    allDone.answer([pr(167, reviewBody(allSha, 'APPROVE'))]);
+    allDone.state([changeState('all_done')]);
+    checkInvariant('all-done', printed(await allDone.records()));
+
+    // 6. Archived ready
+    const archReady = repo(t, []);
+    const archPlan = archReady.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    archReady.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    archReady.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
+    archReady.answer([pr(167, reviewBody(archPlan, 'APPROVE'))]);
+    checkInvariant('archived-ready', printed(await archReady.records()));
+
+    // 7. Archived without PR (archive-not-ready: no pull request + archive-without-plan-review)
+    const archNoPr = repo(t, [noPr()]);
+    archNoPr.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    archNoPr.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    archNoPr.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
+    checkInvariant('archived-no-pr', printed(await archNoPr.records()));
+
+    // 8. Archived without Plan review section (has PR with Code review)
+    const archNoReview = repo(t, [pr(167, '## Code review\n\nReviewed: x\n')]);
+    archNoReview.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    archNoReview.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    archNoReview.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
+    checkInvariant('archived-no-plan-review', printed(await archNoReview.records()));
+
+    // 9. Ready with null plan record (shallow clone / no commit added tasks.md)
+    const nullPlan = repo(t, [pr(167, 'Closes #268\n')]);
+    nullPlan.commit('docs: proposal', { [`${CHANGE}/proposal.md`]: 'p\n' }, '2026-11-02');
+    nullPlan.state([changeState('ready')]);
+    checkInvariant('null-plan-record', printed(await nullPlan.records()));
+
+    // 10. Two archive folders (null-record for review-build)
+    const twoArch = repo(t, []);
+    const twoSha = twoArch.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    twoArch.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    twoArch.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
+    twoArch.commit('chore: archive again', { [`openspec/changes/archive/2026-11-09-${NAME}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-09');
+    twoArch.answer([pr(167, reviewBody(twoSha, 'APPROVE'))]);
+    checkInvariant('two-archives', printed(await twoArch.records()));
+  });
+});
+
+describe('skipped lines', () => {
+  const SPEC = `${CHANGE}/specs/go-records/spec.md`;
+  const ADDED_SPEC = '## ADDED Requirements\n\n### Requirement: A thing\nThe thing SHALL work.\n';
+  const CONTRACTS = ['feat: the shared contracts', '', 'Lets-Step: build-contracts'].join('\n');
+  const TESTS = ['test: add the failing tests', '', 'Lets-Step: test'].join('\n');
+
+  const stepEntry = (records: Record<string, unknown>, step: string): StepEntry => {
+    const list = records.steps as StepEntry[];
+    assert.ok(Array.isArray(list), `steps is an array: ${JSON.stringify(records.steps)}`);
+    const found = list.find((entry) => entry.step === step);
+    assert.ok(found !== undefined, `steps has ${step}`);
+    return found;
+  };
+
+  test('a skipped plan: line holds the tasks.md commit date and short hash', async (t) => {
+    const r = repo(t, [noPr()]);
+    const sha = r.commit('docs: tasks', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.state([changeState('ready')]);
+    assert.equal(stepEntry(printed(await r.records()), 'plan').line,
+      `Skipped plan: the plan is ready, tasks.md committed 2026-11-03 (${sha}).`);
+  });
+
+  test('a skipped review plan: line holds pr, verdict, commit as written and author date', async (t) => {
+    const r = repo(t, []);
+    const sha = r.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-04');
+    r.answer([pr(167, reviewBody(sha, 'APPROVE'))]);
+    assert.equal(stepEntry(printed(await r.records()), 'review-plan').line,
+      `Skipped review plan: the Plan review in pull request #167 says APPROVE for ${sha}, committed 2026-11-04.`);
+
+    // A full 40-character hash in the record stays as written in the line.
+    const full = git(r.root, 'rev-parse', 'HEAD').stdout.trim();
+    r.answer([pr(167, reviewBody(full, 'APPROVE'))]);
+    assert.equal(stepEntry(printed(await r.records()), 'review-plan').line,
+      `Skipped review plan: the Plan review in pull request #167 says APPROVE for ${full}, committed 2026-11-04.`);
+  });
+
+  test('review plan on lets-minimal: done is true and line names the lets-minimal route', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-minimal\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    const entry = stepEntry(printed(await r.records()), 'review-plan');
+    assert.equal(entry.done, true);
+    assert.equal(entry.line, 'Skipped review plan: not in the lets-minimal route.');
+  });
+
+  test('a skipped build: line holds the last task commit date and short hash', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: tasks', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-02');
+    const sha = r.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-03');
+    r.state([changeState('all_done')]);
+    assert.equal(stepEntry(printed(await r.records()), 'build').line,
+      `Skipped build: every task is ticked, last task commit 2026-11-03 (${sha}).`);
+  });
+
+  test('a skipped review build: line holds archive date, short hash and pr on every flow', async (t) => {
+    for (const flow of ['lets-standard', 'lets-minimal']) {
+      const r = repo(t, []);
+      r.commit('chore: config', { 'openspec/config.yaml': `schema: ${flow}\n` }, '2026-11-01');
+      const planSha = r.commit('docs: tasks', { [`${CHANGE}/.openspec.yaml`]: `schema: ${flow}\n`, [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-02');
+      r.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-03');
+      const archSha = r.move('chore: archive', CHANGE, `openspec/changes/archive/2026-11-04-${NAME}`, '2026-11-04');
+      r.answer([pr(167, flow === 'lets-standard' ? reviewBody(planSha, 'APPROVE') : 'Closes #167\n')]);
+      assert.equal(stepEntry(printed(await r.records()), 'review-build').line,
+        `Skipped review build: archived 2026-11-04 (${archSha}); pull request #167 is ready for review.`, flow);
+    }
+  });
+
+  test('a rebased branch: build line holds the author date, not the committer date', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: tasks', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-02');
+    const sha = r.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-03', '2026-11-20');
+    r.state([changeState('all_done')]);
+    assert.equal(stepEntry(printed(await r.records()), 'build').line,
+      `Skipped build: every task is ticked, last task commit 2026-11-03 (${sha}).`);
+  });
+
+  test('a skipped contracts round: line holds contracts commit date and short hash', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [SPEC]: ADDED_SPEC, [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    const sha = r.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
+    assert.equal(stepEntry(printed(await r.records()), 'build-contracts').line,
+      `Skipped build contracts: contracts committed 2026-12-11 (${sha}).`);
+  });
+
+  test('a change with no requirement to build contracts for: build-contracts holds the no-requirement line', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\nskip_specs: true\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    assert.equal(stepEntry(printed(await r.records()), 'build-contracts').line,
+      'Skipped build contracts: the delta specs add, change or remove no requirement.');
+  });
+
+  test('a change built before contracts rounds existed: build-contracts holds the every-task-ticked line', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [SPEC]: ADDED_SPEC, [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.commit('feat: a', { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    r.state([changeState('all_done')]);
+    assert.equal(stepEntry(printed(await r.records()), 'build-contracts').line,
+      'Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.');
+  });
+
+  test('a test commit on record: line holds failing tests commit date and short hash', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [SPEC]: ADDED_SPEC, [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const sha = r.commit(TESTS, { 'tests/a.test.ts': 't\n' }, '2026-12-12');
+    assert.equal(stepEntry(printed(await r.records()), 'test').line,
+      `Skipped test: failing tests committed 2026-12-12 (${sha}).`);
+  });
+
+  test('no test step due: test holds the no-test-step line for no requirements and for a ticked task', async (t) => {
+    const want = 'Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.';
+    const noReq = repo(t, [noPr()]);
+    noReq.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\nskip_specs: true\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    assert.equal(stepEntry(printed(await noReq.records()), 'test').line, want);
+
+    const ticked = repo(t, [noPr()]);
+    ticked.commit('docs: plan', { [SPEC]: ADDED_SPEC, [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-03');
+    ticked.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
+    ticked.commit('feat: a', { 'src/a.ts': 'a2\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-12-12');
+    assert.equal(stepEntry(printed(await ticked.records()), 'test').line, want);
+  });
+
+  test('every task ticked with no test commit: test holds the every-task-ticked line', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [SPEC]: ADDED_SPEC, [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.commit(CONTRACTS, { 'src/a.ts': 'a\n' }, '2026-12-11');
+    r.commit('feat: a', { 'src/a.ts': 'a2\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-12-12');
+    r.state([changeState('all_done')]);
+    assert.equal(stepEntry(printed(await r.records()), 'test').line,
+      'Skipped test: every task is ticked, and no test step is on record since the contracts round.');
+  });
+
+  test('a bug\'s test commit with no contracts round: build-contracts gets the no-requirement line and test gets the commit line', async (t) => {
+    const bug = 'lets-go-bug';
+    const r = repo(t, [noPr(bug)]);
+    r.commit('docs: plan', { [`openspec/changes/${bug}/.openspec.yaml`]: 'schema: lets-minimal\nskip_specs: true\nissue_kind: Bug\n', [`openspec/changes/${bug}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    const sha = r.commit(TESTS, { 'tests/bug.test.ts': 't\n' }, '2026-12-12');
+    const records = printed(await r.records(bug));
+    assert.equal(records['build-contracts'], null);
+    assert.equal(stepEntry(records, 'build-contracts').line,
+      'Skipped build contracts: the delta specs add, change or remove no requirement.');
+    assert.equal(stepEntry(records, 'test').line,
+      `Skipped test: failing tests committed 2026-12-12 (${sha}).`);
+  });
+
+  test('an archived change with no pull request: review-build has done true and null line alongside archive-not-ready', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    r.move('chore: archive', CHANGE, `openspec/changes/archive/2026-11-04-${NAME}`, '2026-11-04');
+    const records = printed(await r.records());
+    const entry = stepEntry(records, 'review-build');
+    assert.equal(entry.done, true);
+    assert.equal(entry.line, null);
+    assert.ok((records.disagreements as { row: string; found: string }[]).some((d) => d.row === 'archive-not-ready' && d.found === 'no pull request'),
+      JSON.stringify(records.disagreements));
+  });
+
+  test('a done plan with a null record: plan has done true and null line alongside null-record', async (t) => {
+    const r = repo(t, [pr(167, 'Closes #268\n')]);
+    r.commit('docs: proposal', { [`${CHANGE}/proposal.md`]: 'p\n' }, '2026-11-02');
+    r.state([changeState('ready')]);
+    const records = printed(await r.records());
+    const entry = stepEntry(records, 'plan');
+    assert.equal(entry.done, true);
+    assert.equal(entry.line, null);
+    assert.deepEqual(records.disagreements, [{ row: 'null-record', found: 'plan' }]);
   });
 });

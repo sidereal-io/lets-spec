@@ -32,9 +32,9 @@ test('Read the report runs lets go records again after a needs-input report from
   assert.match(body, /`done` or `needs-input` report from any step but shape|`done` or `needs-input`[^.]*any step but shape/, body);
 });
 
-test("the latest records output in Walk the step table is the one after the last done or needs-input report", () => {
-  const body = section(GO, 'Walk the step table');
-  assert.match(body, /latest output of `lets go records <name>`: the one from before the walk, or the one from after the last `done` or `needs-input` report/, body);
+test('the latest records output in Give out the work is the one from before the first assignment or after the last done or needs-input report', () => {
+  const body = section(GO, 'Give out the work');
+  assert.match(body, /latest output of `lets go records <name>`(?::| is) the one from before the first assignment, or (?:the one )?from after the last `done` or `needs-input` report/, body);
 });
 
 test('Read the report checks a needs-input report before it relays the questions or passes them up', () => {

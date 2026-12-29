@@ -415,6 +415,8 @@ describe('the story prompt', () => {
     for (const text of ['`lets-go`', 'already claimed #284', `\`${WORKTREE}\``, 'Claim nothing, route nothing']) {
       assert.ok(what.includes(text), `${text} in ${what}`);
     }
+    assert.ok(what.replace(/\s+/g, ' ').includes('gives out the work that is due'), what);
+    assert.ok(!what.includes('Walk the step table'), what);
     const questions = section(prompt, '## Questions');
     assert.ok(questions.startsWith('The question mode is auto. The epic run applies it'), questions);
     assert.ok(questions.includes('Never ask the user in\nthis session'), questions);

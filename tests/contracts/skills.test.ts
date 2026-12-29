@@ -479,13 +479,9 @@ test('the dispute strings check names lets-go when its section gives no marker',
   assert.deepEqual(disputeFindings(dir).map((finding) => finding.file), [GO, GO, GO]);
 });
 
-test("lets-go's *The change's name* leaves the test step's family order to lets delegate step instructions", () => {
-  const text = readFileSync(join(repo, 'skills/lets-go/SKILL.md'), 'utf8');
-  const start = text.indexOf("### The change's name");
-  assert.notEqual(start, -1, "lets-go has a section called The change's name");
-  const end = text.indexOf('\n#', start + 1);
-  const section = text.slice(start, end === -1 ? undefined : end).replace(/\s+/g, ' ');
-  assert.match(section, /`options` lists models outside the builder's family first/);
+test("lets-go's *Run a step* leaves the test step's family order to lets delegate step instructions", () => {
+  const section = fold(sectionBody(GO, 'Run a step'));
+  assert.match(section, /(`options`|`lets delegate step instructions`) lists (the )?models outside the builder's family first/);
   assert.doesNotMatch(section, /no rule here ties them to the build model's family/);
 });
 
@@ -595,14 +591,14 @@ test('lets-go holds the fixed parts of the needs-input record-check failure reas
   }
 });
 
-test("lets-go's *Walk the step table* names the needs-input report where it runs lets go records again", () => {
-  const body = sectionBody(GO, 'Walk the step table');
+test("lets-go's *Give out the work* names the needs-input report where it runs lets go records again", () => {
+  const body = sectionBody(GO, 'Give out the work');
   const blocks = body.split(/\n\s*\n|\n(?=- )/).map(fold);
-  const rerunBlocks = blocks.filter((block) => /runs\s+`?lets go records <name>`?\s+again/i.test(block));
-  assert.ok(rerunBlocks.length > 0, `expected a block in *Walk the step table* saying it runs lets go records <name> again:\n${body}`);
+  const rerunBlocks = blocks.filter((block) => /runs?\s+`?lets go records <name>`?\s+again/i.test(block));
+  assert.ok(rerunBlocks.length > 0, `expected a block in *Give out the work* saying it runs lets go records <name> again:\n${body}`);
   assert.ok(
     rerunBlocks.some((block) => block.includes('needs-input')),
-    `expected *Walk the step table* to name needs-input where it runs lets go records <name> again:\n${rerunBlocks.join('\n\n')}`,
+    `expected *Give out the work* to name needs-input where it runs lets go records <name> again:\n${rerunBlocks.join('\n\n')}`,
   );
 });
 
