@@ -828,7 +828,7 @@ describe('schema resolution', () => {
     assert.deepEqual(out.remains, []);
     assert.equal(out.stop.reason, 'schema-unreadable');
     assert.ok(out.stop.message.includes('openspec/changes/lets-go-chore/.openspec.yaml'), out.stop.message);
-    assert.equal(r.g('branch', '--list', 'lets-go-chore'), 'lets-go-chore');
+    assert.equal(r.g('branch', '--list', '--format=%(refname:short)', 'lets-go-chore'), 'lets-go-chore');
   });
 });
 
