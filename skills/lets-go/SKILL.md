@@ -172,12 +172,18 @@ reads as it always has.
 
 ## Backlog errors
 
-The run reads and claims the backlog through `lets backlog`, and lists
-the discovery parents of
+The run reads the backlog where it starts through `lets go request`,
+reads and claims it elsewhere through `lets backlog`, and lists the
+discovery parents of
 [Find the input's discovery](references/shape.md#find-the-inputs-discovery)
 with `lets backlog parents`. Each `lets backlog` command prints one JSON
 object. When the object
-holds the `error` field, the backlog cannot answer.
+holds the `error` field, the backlog cannot answer. `lets go request`
+prints the same object, and exits 1.
+
+When `lets go request` exits 4, a `git` or `gh` read failed. When it
+exits 2, the call was wrong. Either way, show its stderr, and stop,
+claiming nothing and running no step.
 
 The one exception is `error: unsupported` from `lets backlog thread <i>`:
 the backlog keeps no comments. Do not stop. Read it as an issue with no
@@ -207,8 +213,8 @@ Say what the error is:
   `lets backlog release <i> --claim <claim>`. Say the issue may still
   list you as an assignee, or hold your claim comment. Do not retry.
 
-Each part and procedure that runs a `lets backlog` command links here
-for its errors.
+Each part and procedure that runs a `lets backlog` command or
+`lets go request` links here for its errors.
 
 ## Read the settings
 
@@ -337,32 +343,36 @@ In an epic run, each stop in this part ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says.
 
-1. Read the blockers of `<i>`. On an error, act as
+1. Make the blocker read: the issue, its open blockers, and its
+   `change-branch`, which says whether the change's branch exists. The
+   `lets go request` that gave `<i>` in
+   [Read the request](#read-the-request) has made it. For any other
+   `<i>`, run it now: after a shape step, for the issue or the parent it
+   shaped; for an issue the user confirms in
+   [Start from an idea](#start-from-an-idea) as the same work; and for
+   each story an epic run picks. Leave out `--start <start>` when
+   `<start>` is `null`. On an error, act as
    [Backlog errors](#backlog-errors) says.
 
    ```bash
-   lets backlog item <i>
+   lets go request --start <start> -- '<i>'
    ```
 
-   Its `blockedBy` field lists each blocker with its `state`, and its
-   `title` field gives the title. Keep the whole result: the packet check below reads it.
-   `<name>` is the change's name, which [Claim](#claim) takes from the
-   title. On a change's branch, it is `<branch>`.
-2. When the result's `kind` field is `Epic`, an epic has no change's branch,
-   so look for none: go on to the blocker decision, as for an issue
-   with no branch. Otherwise look for the change's branch, here and on
-   `origin`, every time:
+   When the result holds a `stop`, show its `message`, and stop,
+   claiming nothing. In an epic run, for the story the epic run picked,
+   a `blocked` stop is no stop: run
+   [Stack the story](references/epic-run.md#stack-the-story), in the
+   blocker decision below. A `merged`, `reshaped` or `rejected` stop
+   there ends only its story's run.
 
-   ```bash
-   git branch --list <name>
-   git ls-remote --heads origin refs/heads/<name>
-   ```
-
-   On a change's branch, the branch exists: you are on it. Run the
-   `git ls-remote` there too, to learn whether `origin` has it. Keep
-   what you found: [Enter the branch](#enter-the-branch) reads it, and
-   does not look again.
-3. Decide on an open blocker before anything else in this part runs.
+   Keep the result. Its `issue` is what `lets backlog item <i>` prints:
+   [Confirm the packet](#confirm-the-packet) reads it. Its `name` is
+   `<name>`, the change's name, which [Claim](#claim) gives the branch.
+   Its `blockers` are the open blockers. Its `change-branch` says
+   whether the change's branch exists here and on `origin`:
+   [Enter the branch](#enter-the-branch) reads it, and does not look
+   again. It is `null` for an epic, which has no change's branch.
+2. Decide on an open blocker before anything else in this part runs.
 
    In an epic run, for the story the epic run picked, when its change's
    branch exists, here or on `origin`, first run
@@ -390,28 +400,23 @@ says.
 
    That decides the story's blockers: skip the rest of this decision.
 
-   Otherwise, a blocker whose `state` is `OPEN` is open. When one is:
-   - **The branch exists**, here or on `origin`: the user has stacked it
-     by hand. Name the open blockers by number, and go on.
-   - **It does not exist:** say which open issues block `#<i>`, and
-     stop. The user stacks it on the blocker's branch by hand.
-     In an epic run, for the story the epic run picked, run
-     [Stack the story](references/epic-run.md#stack-the-story) instead
-     of stopping. On its result:
-     - **`stacked`:** go on, below, with the `<blocker>` it carries.
-     - **`settled`:** go back to
-       [Run the epic](references/epic-run.md#run-the-epic), which
-       picks again. Do not go on with the story.
-     - **`fetch-failed`:** say which branch could not be fetched, with
-       Git's error, and stop, as
-       [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-       says.
+   Otherwise, when `blockers` is not empty and the command did not stop,
+   the branch exists, here or on `origin`: the user has stacked it by
+   hand. Name each open blocker by its `label`, and go on. On a
+   `blocked` stop, for the story the epic run picked, run
+   [Stack the story](references/epic-run.md#stack-the-story). On its
+   result:
+   - **`stacked`:** go on, below, with the `<blocker>` it carries.
+   - **`settled`:** go back to
+     [Run the epic](references/epic-run.md#run-the-epic), which
+     picks again. Do not go on with the story.
+   - **`fetch-failed`:** say which branch could not be fetched, with
+     Git's error, and stop, as
+     [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+     says.
 
-     Outside an epic run, nothing stacks.
-
-   Either way, name a blocker in another repository by its `url`, not
-   its number: a bare number means an issue of this repository.
-4. Skip [Find the source of demand](#find-the-source-of-demand) for an
+   Outside an epic run, nothing stacks.
+3. Skip [Find the source of demand](#find-the-source-of-demand) for an
    epic, so
    [Check the prerequisite](references/glossary-handoff.md#check-the-prerequisite)
    does not run on the epic: each story's own check runs when the epic
@@ -425,7 +430,7 @@ says.
      below.
    - **`unresolved`:** report the unresolved owner or checkpoint it
      carries, and stop, even on a stacked branch.
-5. Run [Confirm the packet](#confirm-the-packet). When a result below
+4. Run [Confirm the packet](#confirm-the-packet). When a result below
    runs
    [Find the input's discovery](references/shape.md#find-the-inputs-discovery)
    or the shape step for `#<i>`, first name the issue's shape step:
@@ -450,7 +455,8 @@ says.
      - the user named `<i>`, or said in
        [Start from an idea](#start-from-an-idea) that it is the same
        work;
-     - the branch lookup above found no branch, here or on `origin`;
+     - the `change-branch` that the blocker read printed has no branch,
+       here or on `origin`;
      - no shape step has run in this run.
 
      Otherwise, when the branch exists, first say that the change has
@@ -509,7 +515,7 @@ says.
         [Run the epic](references/epic-run.md#run-the-epic) with `<i>`
         as `<parent>`, and the
         open sub-issues the result carries.
-6. When [Confirm the packet](#confirm-the-packet) returns `complete`,
+5. When [Confirm the packet](#confirm-the-packet) returns `complete`,
    shape is done. Print shape's line, as
    [The step lines](#the-step-lines) says.
 
@@ -559,9 +565,8 @@ In an epic run, each stop in this part ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says.
 
-1. In a checkout at the default branch, use what
-   [Check the issue](#check-the-issue) found when it looked for the
-   change's branch, here and on `origin`:
+1. In a checkout at the default branch, use the `change-branch` that
+   [Check the issue](#check-the-issue) read, here and on `origin`:
    - **Neither has it:** run [Claim](#claim), which creates the
      branch, and act on its result as below.
    - **Either has it:** the change has started. Do not run
@@ -617,8 +622,12 @@ says.
      say that other sessions keep taking the picked issues, and to run
      `lets-go` again. Stop, claiming nothing. This stop applies outside
      an epic run only: an epic run's stories are a fixed set, so it
-     always ends. Before that, go back to
-     [Read the request](#read-the-request), which runs `next` again.
+     always ends. Before that, leave out every issue lost in this run:
+     run `lets go request --start <start> --exclude <lost>`, with no
+     request, where `<lost>` is the keys of the issues for which
+     [Claim](#claim) returned `taken`, joined with `,`, such as `149`.
+     Leave out `--start <start>` when `<start>` is `null`. Act on its
+     result as the table of [Read the request](#read-the-request) says.
      Keep the lines printed for the lost issue.
    - **`unresolved`:** report the owner or the definitions it carries,
      and stop, claiming nothing, even for an issue that `next` picked.
@@ -831,11 +840,10 @@ Act on the output in this order. These are the loop's three stops:
 2. **`pull-request` is `MERGED` or `CLOSED`.** For `MERGED`, say that
    the change is merged and the run is finished. For `CLOSED`, say that
    the change was rejected and there is nothing to resume. Stop, and
-   run no step. These stops run only when the branch still exists and
-   the run finds its issue. That happens for a stacked pull request
-   merged into the branch below it, for a pull request closed without
-   merging, and for a closed issue the user names on the default
-   branch. In the first two cases the issue stays open.
+   run no step. `lets go request` stops a merged or closed pull request
+   before the claim, so these stops run only when a pull request merges
+   or closes while the run gives out the work, after `lets go request`
+   has read it.
 3. **`disagreements` is not empty.** The
    [records disagree](references/records.md#records-that-disagree).
    Stop as that section says.
@@ -930,8 +938,8 @@ returns `resolved`, and you read no file.
 Take the first case that applies:
 
 1. **The run has an issue, `<i>`.** Use it.
-   [Check the issue](#check-the-issue) has read its blockers already,
-   and decided on an open one. Run
+   The blocker read in [Check the issue](#check-the-issue) has read its
+   blockers already, and decided on an open one. Run
    [Check the prerequisite](references/glossary-handoff.md#check-the-prerequisite)
    for it. The result is `found` when that returns `resolved`, and
    `unresolved` when it returns `unresolved`.
@@ -948,24 +956,18 @@ Take the first case that applies:
 
    The result is `matches` when it found issues, or `no-match` when it
    found none.
-3. **Otherwise, take `next`.** List the ready issues, best first:
-
-   ```bash
-   lets backlog ready
-   ```
+3. **Otherwise, take `next`.** Outside an epic run, the candidates are
+   the `candidates` that `lets go request` printed, in their order: it
+   lists them as `lets backlog ready` does. An epic run lists the
+   current wave's candidates with `lets backlog ready --only`, as *Pick
+   the next story* in [Run the epic](references/epic-run.md#run-the-epic)
+   says.
 
    A ready issue is one of this repository's issues on the Project. Its
    Status is Todo, its Kind is not Epic, and its priority is Must,
    Should or Could. Nobody is assigned to it, and no open issue blocks
-   it. A Wont is never a candidate. The issues in its `issues` field are
-   the candidates, ranked Must, then Should, then Could, then the oldest
-   issue first. An epic run narrows the candidates to the current
-   wave with `--only`, as *Pick the next story* in
-   [Run the epic](references/epic-run.md#run-the-epic) says. After a
-   lost claim outside an
-   epic run, leave out every issue lost in this run: each one for which
-   [Claim](#claim) returned `taken`. Pass their keys with `--exclude`,
-   such as `lets backlog ready --exclude 149`.
+   it. A Wont is never a candidate. The candidates are ranked Must,
+   then Should, then Could, then the oldest issue first.
 
    Check each candidate in rank order, with its key as `<i>` while
    you check it. Run
@@ -1000,7 +1002,7 @@ Return to the part that ran it, with the result.
 
 Read the issue, with its fields on the Project. When
 [Check the issue](#check-the-issue) has read `<i>` in this run, use
-that result, and run nothing. On an error, act as
+the `issue` that its blocker read printed, and run nothing. On an error, act as
 [Backlog errors](#backlog-errors) says.
 
 ```bash
