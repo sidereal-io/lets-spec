@@ -315,8 +315,7 @@ as for any picked issue.
 
      That story is `<i>`, and `<story>` until it is settled. Go on from
      the blocker read in [Check the issue](../SKILL.md#check-the-issue)
-     with it, as for an issue number: its `lets go request` carries
-     `--start <start>`, as every later call of the run does. The story runs through
+     with it, as for an issue number. The story runs through
      [Check the issue](../SKILL.md#check-the-issue),
      [Route](../SKILL.md#route),
      [Enter the branch](../SKILL.md#enter-the-branch) and
