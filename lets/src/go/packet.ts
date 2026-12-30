@@ -1,8 +1,9 @@
 // The packet check and the route of lets go request: whether the run's
 // issue is ready to plan, and which schema its change takes. Both are pure:
 // request.ts makes every read and passes the values in.
-import type { Thread } from '../backlog/adapter.ts';
+import type { Thread, ThreadComment } from '../backlog/adapter.ts';
 import type { ItemView } from '../backlog/policy.ts';
+import { CLAIM_BODY } from '../backlog/policy.ts';
 
 // The values of a packet's result.
 export const PACKET_RESULTS = ['complete', 'needs-shape', 'epic'] as const;
@@ -75,6 +76,8 @@ export function packetOf(item: ItemView, thread: Thread | null): Packet {
     if (value === null || !/\S/.test(value)) reasons.push({ reason: 'missing-line', line: name });
     else if (PLACEHOLDER.test(value.replace(CODE_SPAN, ''))) reasons.push({ reason: 'placeholder', line: name });
   }
+  const comments = unread(thread);
+  if (comments.length > 0) reasons.push({ reason: 'unread-comments', comments });
   if (reasons.length === 0) return { result: 'complete', line: shapeLine(item.label, thread) };
   return { result: 'needs-shape', reasons, message: `${item.label}'s packet needs shaping: ${reasons.map(part).join('; ')}.` };
 }
@@ -101,6 +104,26 @@ function valueOf(body: string, name: RequiredLine): string | null {
   return value.join('\n');
 }
 
+// A person who can mark the thread read or claim the issue.
+const trusted = (comment: ThreadComment) => !comment.bot && ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.association);
+const isMarker = (comment: ThreadComment) => trusted(comment) && comment.body.split(/\r?\n/)[0] === 'lets-shape read this thread.';
+const isClaim = (comment: ThreadComment) => trusted(comment) && CLAIM_BODY.test(comment.body);
+
+// The comments past the watermark, oldest first, with no text of them. The
+// watermark is the later of the body's last edit and the newest read marker;
+// with neither, every comment is past it.
+function unread(thread: Thread | null): UnreadComment[] {
+  if (thread === null) return [];
+  const marks = [thread.lastEditedAt, ...thread.comments.filter(isMarker).map((c) => c.createdAt)].flatMap((t) => (t === null ? [] : [Date.parse(t)]));
+  const watermark = Math.max(-Infinity, ...marks);
+  return thread.comments
+    .filter((c) => !isMarker(c) && !isClaim(c))
+    .map((c) => ({ author: c.author ?? 'ghost', time: c.lastEditedAt ?? c.createdAt }))
+    .filter((c) => Date.parse(c.time) > watermark)
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
+    .map((c) => ({ author: c.author, date: day(c.time) }));
+}
+
 // A code span: a run of backticks, up to the next run of the same length.
 // An opening run with no closing run is text, as Markdown reads it.
 const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
@@ -120,7 +143,12 @@ function part(reason: Reason): string {
     case 'no-kind': return 'it is not on the Project or has no Kind';
     case 'missing-line': return `the line ${reason.line} is missing`;
     case 'placeholder': return `the line ${reason.line} holds a placeholder`;
-    case 'unread-comments': throw new Error('not implemented');
+    case 'unread-comments': {
+      const { comments } = reason;
+      const named = comments.map((c) => `${c.author} on ${c.date}`);
+      if (named.length === 1) return `1 comment that shaping has not read, by ${named[0]}`;
+      return `${named.length} comments that shaping has not read, by ${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+    }
   }
 }
 
