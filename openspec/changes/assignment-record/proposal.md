@@ -26,7 +26,9 @@ cannot see (D1).
   `lets` starts gets the path of its coordinator's record, so a reviewer
   and a story run's steps go into the same record (D5).
 - **`lets` refuses an assignment that a running delegate has** (D3). A
-  delegate runs while the `lets` process that started it is alive (D7).
+  delegate runs while the `lets` process that started it is alive: the
+  record keeps the process's id and start time, so a later process that
+  gets the same id does not count (D7).
 - **Exit 3 hands the assignment back to the coordinator.**
   `lets delegate step run` records the hand-off, and
   `lets delegate step read` records its end (D6). `lets go epic settle`
@@ -40,6 +42,9 @@ cannot see (D1).
 - **The epic run's children file goes** (D9). *Wait for the wave* reads
   the running and handed-back children from `lets go assignments`, and
   the `grep`, `echo` and `: >` commands leave `epic-run.md`.
+- One `lets-go` run in a checkout at a time is supported (D12): the
+  checkout has one pointer to the record, and a start on another goal
+  rewrites it.
 - The records in Git and GitHub still decide which work is done (D1).
   The `Lets-Step` trailer stays, and #426 stays separate (D10). The
   record is not in the backlog or on GitHub (D4).

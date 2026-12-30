@@ -25,8 +25,13 @@
   `lets delegate` call through an environment variable.
 - Delegates call `lets go records` too (`lets-build`, `lets-test`), so a
   rule that the coordinator alone may trigger cannot live there.
-- `Io` has no append and no way to read the current process id
-  (`lets/src/io.ts`).
+- `Io` has no append, no way to read the current process id, and no way
+  to read when a process started (`lets/src/io.ts`). `io.isAlive(pid)`
+  sends signal 0 only, so it cannot tell a process from a later one that
+  the operating system gave the same id.
+- An open record can stay for days, until the next run on the goal ends
+  it. In that time the operating system can give a recorded process id
+  to an unrelated process.
 
 ## Goals / Non-Goals
 
@@ -49,8 +54,15 @@
   `lets go test-ownership` (#426).
 - Asking a resolver whether a session still runs (D7).
 - A record that one machine shares with another (D4).
-- Two coordinators on one goal in one checkout at the same time. As for
-  the epic record, this is not supported.
+- Two `lets-go` runs in one checkout at the same time, on one goal or
+  on two. As for the epic record (ADR-060), this is not supported. The
+  checkout has one pointer (D-2), so a `--start` on goal B replaces the
+  pointer to goal A, and a later session of A in that checkout goes into
+  the record of B. `lets` does not refuse that `--start`: two story runs
+  in one checkout already conflict, because `lets go enter` moves the
+  checkout's branch, and `lets` cannot check whether a coordinator
+  session is still alive, so a refusal would block each run that comes
+  after a stopped one.
 
 ## Test Seams
 
@@ -97,15 +109,16 @@ Events, each with `at`, an ISO 8601 time in UTC:
 |---|---|---|
 | `open` | `--start` on a missing or closed record (first line of a new file) | `goal` |
 | `run` | `--start` on an open record | none |
-| `start` | `step run`, or `step start` for its background run | `session`, `role`, `models`, `checkout`, `pid` |
+| `start` | `step run`, or `step start` for its background run | `session`, `role`, `models`, `checkout`, `pid`, `processStart` |
 | `end` | `step run`, `step read`, `epic settle` | `session`, `pid`, `exit`, `outcome`, `resolver`, `model`, `handle` |
 | `handed-back` | `step run` at exit 3 | `session`, `pid`, `exit` |
 | `lost` | `--start` | `session`, `pid` |
 | `confirmed` | `lets go records` | `session`, `pid`, `done` |
 | `close` | `--end` | none |
 
-A `start` and its later events name the same assignment by `session`
-and `pid`. A later round of a step is a new `start`, with a new `pid`.
+`processStart` is the start time of the process `pid`, as `Io` gives it
+(D-4), or `null` when `Io` cannot read it. A `start` and its later
+events name the same assignment by `session` and `pid`. A later round of a step is a new `start`, with a new `pid`.
 `--start` on a missing or closed record writes the file afresh through
 a file that moves into place: no run is unfinished then, so no other
 writer appends.
@@ -140,6 +153,13 @@ record is still open, such as `lets-review-pr` run alone after a run
 stopped, goes into that record. It is one more `ended` assignment, and
 changes no decision.
 
+Trade-off: one pointer for each checkout supports one run in that
+checkout at a time. A `--start` on another goal rewrites the pointer to
+the new goal, and leaves the record of the earlier goal as it is. A
+session of the earlier run that starts in that checkout after the
+rewrite goes into the new goal's record. This is the limit that
+Non-Goals states.
+
 ### D-3. The record module
 
 A new module, `lets/src/delegate/assignment-record.ts`, holds the
@@ -148,16 +168,51 @@ append. It has no process access: everything comes through `Deps`, as
 in the other delegate modules. `lets/src/go/assignments.ts` holds the
 command. `step.ts`, `background.ts`, `read.ts`, `go/records.ts` and
 `go/epic.ts` call the module. `Io` gains `pid()`, the current process
-id, for the `start` event of a foreground `step run`.
+id, for the `start` event of a foreground `step run`, and
+`processStart(pid)`, which D-4 describes.
 
-### D-4. States come from the fold and from `isAlive`
+### D-4. States come from the fold and from the process's identity
 
 `fold` gives each assignment `ended` when it has an `end`, `lost` when
 it has a `lost`, `handed-back` when it has a `handed-back` and no
 later event, and otherwise `running`. A reader then prints a `running`
-assignment whose `pid` is not alive as `lost`, and writes nothing.
+assignment as `lost` when its process is gone, and writes nothing.
 `--start` writes a `lost` event for each such assignment and for each
 `handed-back` one, so the next run's reads agree.
+
+A process id alone does not identify the process: the operating system
+can give it to a new process after the first one ends. So
+`Io.processStart(pid)` returns the start time of the live process
+`pid` as a string that two calls give the same for one process, or
+`null` when the process is gone or the start time cannot be read. On
+Linux, it is the boot id from `/proc/sys/kernel/random/boot_id` and
+field 22 of `/proc/<pid>/stat`, the start time in clock ticks after
+boot. On other systems, it is what `ps -o lstart= -p <pid>` prints. On
+Windows, it is `null`.
+
+The process of an assignment is gone when either is true:
+
+- `io.isAlive(pid)` is false;
+- the `start` event's `processStart` field is not `null`,
+  `io.processStart(pid)` is not `null`, and the two differ: the id now
+  names another process.
+
+When the field is `null`, or `io.processStart(pid)` gives `null` while
+`isAlive` is true, the reader cannot tell the processes apart, and it
+keeps the assignment `running`, as the pid check alone does today.
+`fold(lines, alive)` takes `alive(pid, processStart)` as a function, so
+the module needs no process access; the reader reads each process
+before the fold.
+
+`step start` reads `io.processStart` of the background process at once
+after it starts it. When that process has already ended, the call gives
+`null`, and the `start` event holds `null`.
+
+Alternatives: a limit on `--wait` in `lets-go` stops the endless wait,
+but still refuses the same `--name` while the other process lives; a
+lock or heartbeat file that a live process renews needs a writer that
+runs for as long as the session does, which a resolver session that
+`lets` does not own cannot give.
 
 ### D-5. The refusal is in `step run` and `step start`
 
@@ -231,6 +286,10 @@ no `/`, no leading `.`.
   `.workspace/` is in the checkout, which is a local disk for every
   supported agent host. The reader skips a line that does not parse, so
   a torn line loses one event, not the record.
+- [A system where `Io` cannot read a process's start time, such as
+  Windows] → The reader falls back to the pid check alone (D-4), so a
+  reused pid can keep an assignment `running` there. `--wait` then
+  exits 6 until that process ends, and stderr names the session.
 - [A resolver session outlives its `lets` process, so a new run gives
   out its work again] → Known risk, accepted in D7. The step's records
   in Git still decide what is done, so the second session finds the

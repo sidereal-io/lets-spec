@@ -7,11 +7,15 @@ The assignment record of a goal: the file in which `lets` keeps every assignment
 ### Requirement: Only lets writes the assignment record, in the coordinator's checkout
 `lets` SHALL keep the assignment record of a goal in `.workspace/lets-go/assignments-<goal>.jsonl` under the repository root of the working directory where `lets go assignments <goal> --start` runs, as `git rev-parse --show-toplevel` gives it. `<goal>` is the goal's key: the key of the run's issue or epic, as `lets backlog` prints it, or the shape name of an idea, as `lets go shape-name` prints it. Only `lets` SHALL write the record. The record SHALL NOT be in the backlog or on GitHub. It SHALL NOT decide which work is done: the records in Git and GitHub decide that, as *go-records* says.
 
-`--start` SHALL also write the pointer `.workspace/lets-go/goal.json` under the same root: one JSON object with `goal` and `record`, the absolute path of the record. A `lets` command that writes to the record SHALL find it through the pointer of the repository root it runs in.
+`--start` SHALL also write the pointer `.workspace/lets-go/goal.json` under the same root: one JSON object with `goal` and `record`, the absolute path of the record. A `lets` command that writes to the record SHALL find it through the pointer of the repository root it runs in. A checkout has one pointer, so one run in a checkout at a time is supported: when the pointer names another goal, `--start` SHALL rewrite it to name its own goal and record, and SHALL leave the record of the other goal unchanged.
 
 #### Scenario: A story run's record
 - **WHEN** `lets go assignments 442 --start` runs in the checkout `/work/lets-spec`
 - **THEN** the record is `/work/lets-spec/.workspace/lets-go/assignments-442.jsonl`, and `/work/lets-spec/.workspace/lets-go/goal.json` holds `{"goal":"442","record":"/work/lets-spec/.workspace/lets-go/assignments-442.jsonl"}`
+
+#### Scenario: A start on another goal in the same checkout
+- **WHEN** `/work/lets-spec/.workspace/lets-go/goal.json` names the goal `442`, the record of 442 is `open`, and `lets go assignments 443 --start` runs in `/work/lets-spec`
+- **THEN** `goal.json` holds `{"goal":"443","record":"/work/lets-spec/.workspace/lets-go/assignments-443.jsonl"}`, and `lets go assignments 442` prints `"state":"open"` with the same assignments as before
 
 #### Scenario: An idea's record
 - **WHEN** `lets go assignments idea-add-a-quiet-flag-1a2b3c4d --start` runs
@@ -27,7 +31,7 @@ The assignment record of a goal: the file in which `lets` keeps every assignment
 - `running`: the objects of `assignments` whose `state` is `running`, in the same order.
 - `handed-back`: the objects of `assignments` whose `state` is `handed-back`, in the order they were handed back.
 
-Each assignment object SHALL hold these keys, in this order: `session`, the session label that `--name` gave; `role`, the `--for` value; `models`, the `--model` values, best first; `resolver`, `model` and `handle`, from the session's record line, each `null` until the session ends or when the session gave none; `checkout`, the absolute repository root the session runs in; `pid`, the process of the `lets` command that runs the session; `state`; `outcome`, the outcome of the session's step report, or `null`; `exit`, the exit code of `lets delegate step run`, or `null`; `startedAt` and `endedAt`, as ISO 8601 times in UTC, `endedAt` `null` until the session ends.
+Each assignment object SHALL hold these keys, in this order: `session`, the session label that `--name` gave; `role`, the `--for` value; `models`, the `--model` values, best first; `resolver`, `model` and `handle`, from the session's record line, each `null` until the session ends or when the session gave none; `checkout`, the absolute repository root the session runs in; `pid`, the process of the `lets` command that runs the session; `processStart`, the start time of that process as `lets` read it when the session started, a string to compare and not a time, or `null` when it could not read it; `state`; `outcome`, the outcome of the session's step report, or `null`; `exit`, the exit code of `lets delegate step run`, or `null`; `startedAt` and `endedAt`, as ISO 8601 times in UTC, `endedAt` `null` until the session ends.
 
 With no option, the command SHALL write nothing.
 
@@ -42,16 +46,20 @@ With no option, the command SHALL write nothing.
 ### Requirement: Each assignment has one state
 Each assignment SHALL have one of these states:
 
-- `running`: the session has started, no end is recorded, and its `pid` is alive.
+- `running`: the session has started, no end is recorded, and its process is alive: its `pid` is alive, and that process is the one that started the session.
 - `handed-back`: `lets delegate step run` exited 3, so the coordinator has the assignment, in a subagent or in its own session, and no end is recorded.
 - `ended`: an end is recorded.
-- `lost`: no end is recorded, and its `pid` is gone; or it was `handed-back` when a later `--start` ran.
+- `lost`: no end is recorded, and its process is gone; or it was `handed-back` when a later `--start` ran.
 
-The command SHALL print a session whose `pid` is gone, with no end recorded, as `lost`. A session in a resolver that outlives its `lets` process is `lost` all the same.
+The process of a session is gone when its `pid` is not alive, or when `processStart` is not `null` and the live process with that `pid` has another start time: the operating system gave the id to another process. When `processStart` is `null`, or `lets` cannot read the start time of the live process, the `pid` check alone SHALL decide. The command SHALL print a session whose process is gone, with no end recorded, as `lost`. A session in a resolver that outlives its `lets` process is `lost` all the same.
 
 #### Scenario: A killed step
 - **WHEN** the record holds `assignment-record-build` as started by process 4243, with no end, and process 4243 is gone
 - **THEN** `lets go assignments 442` prints that session with `"state":"lost"`, and not in `running`
+
+#### Scenario: A process id that another process now has
+- **WHEN** the record holds `assignment-record-build` as started by process 4243 with a start time, with no end, and process 4243 is alive but has another start time
+- **THEN** `lets go assignments 442` prints that session with `"state":"lost"`, and not in `running`, and `lets go assignments 442 --wait --timeout-minutes 5` exits 0 at once
 
 ### Requirement: --start begins or continues the run on the goal
 `lets go assignments <goal> --start` SHALL begin a run on the goal, write the pointer, and print the record as the command with no option does.

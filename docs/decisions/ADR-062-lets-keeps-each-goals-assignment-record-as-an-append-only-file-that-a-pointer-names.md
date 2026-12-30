@@ -26,6 +26,8 @@ A `lets-go` run is a coordinator that gives assignments to delegates: step sessi
 - Harder: the record grows by one line for each event, and a reader folds the whole file. A run's record holds tens to hundreds of lines, so this costs little.
 - Harder: the atomic append holds only on a local file system, and only for a line under 4 KiB. A torn line costs one event, because the reader skips it.
 - Harder: a pointer that a stopped run leaves behind makes a session started by hand in that checkout part of the run until the next start or end of the run on that goal.
+- Harder: a checkout has one pointer, so it supports one `lets-go` run at a time, as ADR-060 does for an epic run. A start on another goal rewrites the pointer, and a later session of the earlier run in that checkout goes into the new goal's record. `lets` does not refuse that start: it cannot check whether the earlier coordinator session is still alive, so a refusal would block each run after a stopped one.
+- Harder: a process id does not identify a process for the days that a record can stay open. So the record keeps the start time of each process with its id, and a reader counts an assignment as running only when the live process has that start time. Where the start time cannot be read, such as on Windows, the id alone decides, and a reused id can keep an assignment running.
 - Harder: the record is on one machine. A run on another machine cannot go on from it.
 
 ## Alternatives Considered

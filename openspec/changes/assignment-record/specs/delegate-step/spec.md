@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A step records its assignment in the assignment record
-When the repository root that `lets delegate step run` or `lets delegate step start` runs in holds the pointer `.workspace/lets-go/goal.json`, and the record it names is `open`, the command SHALL record the session in that record, as the `go-assignments` capability says: once when the session starts, with its `--name`, `--for`, `--model` values, repository root and process, and once when it ends, with its exit code, the outcome of its report, and the `resolver`, `model` and `handle` of its record line. `step start` SHALL record the start, with the process of the background `lets delegate step run`, and that background run SHALL record only the end. When there is no pointer, or its record is `none` or `closed`, the command SHALL record nothing and act as before.
+When the repository root that `lets delegate step run` or `lets delegate step start` runs in holds the pointer `.workspace/lets-go/goal.json`, and the record it names is `open`, the command SHALL record the session in that record, as the `go-assignments` capability says: once when the session starts, with its `--name`, `--for`, `--model` values, repository root, process and the process's start time, and once when it ends, with its exit code, the outcome of its report, and the `resolver`, `model` and `handle` of its record line. `step start` SHALL record the start, with the process of the background `lets delegate step run` and its start time, and that background run SHALL record only the end. When there is no pointer, or its record is `none` or `closed`, the command SHALL record nothing and act as before.
 
 A session that a delegate starts SHALL go into the record too: a reviewer that a review step starts with `lets delegate step run --for review-plan` in the same checkout finds the same pointer.
 
@@ -31,6 +31,10 @@ Before a session starts, `lets delegate step run` and `lets delegate step start`
 #### Scenario: A lost step runs again
 - **WHEN** `assignment-record-build` is `lost` in the record of 442, and `lets delegate step run --for build --name assignment-record-build` runs
 - **THEN** a session starts, and the record holds a second `assignment-record-build` session
+
+#### Scenario: A name whose process id another process now has
+- **WHEN** the record of 442 holds `assignment-record-build` with no end, started by process 4243, and process 4243 is alive but has another start time than the record holds
+- **THEN** `lets delegate step run --for build --name assignment-record-build` starts a session, and the record holds a second `assignment-record-build` session
 
 ### Requirement: Exit 3 hands the assignment back to the coordinator
 When `lets delegate step run` exits 3, and the record holds its session, it SHALL record the session as `handed-back`, not as `ended`. This holds for a run that `step start` started in the background too.
