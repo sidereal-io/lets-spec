@@ -16,6 +16,7 @@ import { PROVIDERS } from '../backlog/providers.ts';
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import type { Packet, Route } from './packet.ts';
 import { type Exec, exec, failed, oneLine, type Run, runner } from './read.ts';
 import { dirtyPaths, KEBAB } from './records.ts';
 
@@ -60,6 +61,8 @@ export const REQUEST_KEYS = [
   'blockers',
   'change-branch',
   'pull-request',
+  'packet',
+  'route',
   'candidates',
   'stop',
 ] as const;
@@ -77,6 +80,8 @@ export type RequestLine = {
   blockers: ItemView['blockedBy'] | null;
   'change-branch': ChangeBranch | null;
   'pull-request': PullRequestView | null;
+  packet: Packet | null;
+  route: Route | null;
   candidates: ReadyIssue[] | null;
   stop: Stop | null;
 };
@@ -159,7 +164,7 @@ async function lookup(facts: Facts, backlog: OpenBacklog | null): Promise<Reques
   const { atDefault, start, matches } = await checkout(facts, adapter);
   const line: RequestLine = {
     default: defaultBranch, branch, 'at-default': atDefault, start, request,
-    issue: null, name: null, blockers: null, 'change-branch': null, 'pull-request': null, candidates: null, stop: null,
+    issue: null, name: null, blockers: null, 'change-branch': null, 'pull-request': null, packet: null, route: null, candidates: null, stop: null,
   };
   const stop = (reason: StopReason, message: string) => ({ ...line, stop: { reason, message } });
 

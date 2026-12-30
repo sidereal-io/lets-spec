@@ -101,7 +101,7 @@ async function changeState(openspec: Run, name: string): Promise<string> {
 // The value of the first schema: line of the file at path, or null when the
 // file does not exist or has no such line. Read as lets-go reads it by hand,
 // not as YAML, so a stray character elsewhere in the file fails nothing.
-function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, path: string): string | null {
+export function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, path: string): string | null {
   const full = `${root}/${path}`;
   if (!io.exists(full)) return null;
   let text: string | null;

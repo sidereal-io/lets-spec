@@ -4,6 +4,11 @@ import { randomUUID } from 'node:crypto';
 import type { Adapter, Candidate, CreatePart, Item, Named, Related, Status } from './adapter.ts';
 import { BacklogError, WriteFailed } from './adapter.ts';
 
+// A claim comment's whole body, with its token as group 1: a lowercase UUID
+// v4, and an optional final newline. The GitHub adapter reads claims with it,
+// and the packet check never counts such a comment as unread.
+export const CLAIM_BODY = /^lets-go claimed this issue\.\n\nToken: ([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\n?$/;
+
 // The priorities that make an issue a candidate, best first. A Wont is never
 // one.
 export const RANK = ['Must', 'Should', 'Could'] as const;
