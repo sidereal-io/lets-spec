@@ -470,3 +470,12 @@ test('next runs lets go request for each candidate between its prerequisite and 
   assert.ok(!pick[1].includes("-- '<i>'"), `the candidates row runs a second lets go request: ${pick[1]}`);
   assert.ok(!fold(sectionBody(GO, 'Check the issue')).includes('and for each story an epic run picks'), 'Check the issue reads a picked story again');
 });
+
+test('the candidates row of Read the request goes on to Check the issue with the picked candidate\'s result', () => {
+  const pick = tableRows(sectionBody(GO, 'Read the request')).find((row) => row[0].includes('`candidates`'));
+  assert.ok(pick !== undefined, 'Read the request has a row for candidates');
+  const action = fold(pick[1]);
+  assert.ok(action.includes('[Check the issue](#check-the-issue)'), `the candidates row goes to Check the issue: ${action}`);
+  assert.ok(action.includes('lets go request'), `the candidates row names the candidate's lets go request: ${action}`);
+  assert.ok(!action.includes('act on its result, an error included'), `the candidates row acts on a second result: ${action}`);
+});

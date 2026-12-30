@@ -1446,13 +1446,14 @@ describe('help', () => {
     assert.match(result.stdout, /\brequest\b/);
   });
 
-  test('lets go request --help names each key, option, request value, stop reason and exit code', async (t) => {
+  test('lets go request --help names each key, option, request value, stop reason, packet result and reason, and exit code', async (t) => {
     const result = await runLets(['go', 'request', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
     const words = [
-      'default', 'branch', 'at-default', 'start', 'request', 'issue', 'name', 'blockers', 'change-branch', 'pull-request', 'candidates', 'stop',
+      'default', 'branch', 'at-default', 'start', 'request', 'issue', 'name', 'blockers', 'change-branch', 'pull-request', 'packet', 'route', 'candidates', 'stop',
       '--start', '--exclude', 'idea', 'next',
       'idea-needs-default-branch', 'no-change-issue', 'several-change-issues', 'issue-branch-mismatch', 'merged', 'reshaped', 'rejected', 'blocked',
+      'complete', 'needs-shape', 'epic', 'no-kind', 'missing-line', 'placeholder', 'unread-comments',
     ];
     for (const word of words) {
       const escaped = word.replace(/[-]/g, '\\-');
