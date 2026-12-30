@@ -154,15 +154,20 @@ run's assignment record lists them. Read it before each action below:
 lets go assignments '<goal>'
 ```
 
-Each object of its `running` list whose `role` is `story` is a child
-that runs. Each object of its `handed-back` list whose `role` is
-`story` is a story whose child could not start, which this session
-walks. Its `session` is `<name>-story`.
+A child to wait for is an object of its `assignments` list whose
+`role` is `story`, that is the last object with its `session`, whose
+`state` is `running`, `ended` or `lost`, and whose story has a `line`
+of `null` in the `stories` of the last epic call. So a child that ends
+while this session acts on another stays one to wait for until an epic
+call settles its story. Each object of its `handed-back` list whose
+`role` is `story` is a story whose child could not start, which this
+session walks. Its `session` is `<name>-story`.
 
-1. While `running` holds a child, wait for the next one to end: run
-   `lets delegate step wait --timeout-minutes 5 --name <name>-story`,
-   with one `--name <name>-story` for each child in `running`, in the
-   list's order, such as:
+1. While there is a child to wait for, wait for the next one to end:
+   run `lets delegate step wait --timeout-minutes 5 --name <name>-story`,
+   with one `--name <name>-story` for each child to wait for, in the
+   order of `assignments`. It names a child that has ended at once.
+   For example:
 
    ```bash
    lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story --name epic-run-failures-story
@@ -201,7 +206,8 @@ walks. Its `session` is `<name>-story`.
      stay in their report files. Run `lets go epic lines <parent>`, and
      print its `print`, as [End of the run](../SKILL.md#end-of-the-run)
      does. Then stop.
-2. Once no child runs, walk each story in `handed-back`, one at a
+2. Once no child is left to wait for, walk each story in
+   `handed-back`, one at a
    time, in the list's order. For each one, print:
 
    ```text
@@ -231,7 +237,8 @@ walks. Its `session` is `<name>-story`.
    goes to *Settle the story whose run ended*, in
    [Run the epic](#run-the-epic), which settles the story and comes
    back here.
-3. Once `running` and `handed-back` hold no story, the current
+3. Once no child is left to wait for and `handed-back` holds no
+   story, the current
    wave is settled. Go back to *Pick the next story*, in
    [Run the epic](#run-the-epic): `lets go epic next` picks from the
    next wave that holds a story not settled yet, or gives `then: end`.

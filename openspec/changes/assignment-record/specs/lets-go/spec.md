@@ -31,11 +31,15 @@ Outside a story run's child, *Read the request* SHALL start the run's assignment
 - **THEN** `lets-go` prints `Failed build:` and runs no `lets go assignments '442' --end`
 
 ### Requirement: An epic run reads its children from the assignment record
-*Wait for the wave* SHALL read the children it waits for from `lets go assignments '<goal>'`: each object of `running` whose `role` is `story` is a child that runs, and each object of `handed-back` whose `role` is `story` is a story whose child could not start, which the epic run walks, in the order of that list. It SHALL pass one `--name` for each running child to `lets delegate step wait`, in the order of `running`. No file of `lets-go` SHALL write or read `.workspace/lets-go/epic-<parent>-children.txt`, and no file SHALL hold a `grep`, `echo` or `: >` command for a list of children.
+*Wait for the wave* SHALL read the children it waits for from `lets go assignments '<goal>'`: a child to wait for is an object of `assignments` whose `role` is `story`, that is the last object with its `session`, whose `state` is `running`, `ended` or `lost`, and whose story has a `line` of `null` in the `stories` of the last epic call. Each object of `handed-back` whose `role` is `story` is a story whose child could not start, which the epic run walks, in the order of that list. It SHALL pass one `--name` for each child to wait for to `lets delegate step wait`, in the order of `assignments`. A child that ends while the epic run acts on another child SHALL stay a child to wait for until an epic call settles its story. No file of `lets-go` SHALL write or read `.workspace/lets-go/epic-<parent>-children.txt`, and no file SHALL hold a `grep`, `echo` or `: >` command for a list of children.
 
 #### Scenario: Two children run
 - **WHEN** `lets go assignments '278'` lists `epic-run-stacks-story` and `epic-run-failures-story` in `running`, each with `"role":"story"`, and `epic-run-stacks-plan` with `"role":"plan"`
 - **THEN** the epic run runs `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story --name epic-run-failures-story`
+
+#### Scenario: A child that ends while the epic run acts on another
+- **WHEN** `lets delegate step wait` names `epic-run-stacks-story`, and `epic-run-failures-story` ends with exit 0 while the epic run settles the story of `epic-run-stacks-story`
+- **THEN** the next wait passes `--name epic-run-failures-story`, which `lets delegate step wait` names at once, and the epic run settles the story of `epic-run-failures-story` from its report
 
 #### Scenario: A child that could not start
 - **WHEN** `lets delegate step wait` names `epic-run-skeleton-story` with exit 3, and no other child runs
