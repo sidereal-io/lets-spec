@@ -29,12 +29,14 @@ export function read({ messageFile }: ReadOptions, deps: Deps): Promise<number> 
 // Records the end of the one session handed back in this checkout, with the
 // report's outcome: a coordinator works in one checkout at a time, so that
 // session is the one whose final message this is. With none, or several,
-// it cannot tell, and records nothing.
+// it cannot tell, and records nothing. A story's hand-off is not counted:
+// the epic run walks that story's steps in the same checkout, and epic
+// settle ends it.
 async function endHandOff(report: Report, { cwd, io }: Pick<Deps, 'cwd' | 'io'>): Promise<void> {
   const root = await findRepoRoot(cwd, io);
   const open = root === null ? null : openRecord(root, io);
   if (open === null) return;
-  const handedBack = fold(open.lines, processAlive(io)).handedBack.filter((entry) => entry.checkout === root);
+  const handedBack = fold(open.lines, processAlive(io)).handedBack.filter((entry) => entry.checkout === root && entry.role !== 'story');
   if (handedBack.length !== 1) return;
   // exit stays the exit code of the step run that handed the session back.
   const [{ session, pid, exit }] = handedBack;

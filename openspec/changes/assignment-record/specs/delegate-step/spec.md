@@ -48,11 +48,15 @@ When `lets delegate step run` exits 3, and the record holds its session, it SHAL
 - **THEN** `lets go assignments 442` lists `assignment-record-plan-review` with `"state":"ended"`, `"exit":3` and `"outcome":null`, and the next `lets delegate step run --for review-plan --name assignment-record-plan-review` is not refused
 
 ### Requirement: step read ends the hand-off of its checkout
-When `lets delegate step read` prints a report, and the pointer of its repository root names an `open` record, it SHALL record the end of the one `handed-back` assignment whose `checkout` is that repository root, with the report's outcome. When the record holds no such assignment, or more than one, it SHALL record nothing. It SHALL print the same report in each case.
+When `lets delegate step read` prints a report, and the pointer of its repository root names an `open` record, it SHALL record the end of the one `handed-back` assignment whose `checkout` is that repository root and whose `role` is not `story`, with the report's outcome. A story's hand-off does not count: the epic run walks that story's steps in the same checkout, and `lets go epic settle` ends it. When the record holds no such assignment, or more than one, it SHALL record nothing. It SHALL print the same report in each case.
 
 #### Scenario: A subagent's report
 - **WHEN** `assignment-record-plan` is `handed-back` with this checkout, and `lets delegate step read --message-file .workspace/lets-go/assignment-record-plan-message.md` prints a `needs-input` report
 - **THEN** `lets go assignments 442` lists `assignment-record-plan` with `"state":"ended"` and `"outcome":"needs-input"`
+
+#### Scenario: A walked story's step
+- **WHEN** `assignment-record-story`, with `"role":"story"`, and `assignment-record-plan` are both `handed-back` with this checkout, and `lets delegate step read` prints a `done` report
+- **THEN** `lets go assignments 432` lists `assignment-record-plan` as `ended` with `"outcome":"done"`, and `assignment-record-story` as `handed-back`
 
 ### Requirement: step start passes the record on to the checkout it runs in
 When `lets delegate step start` records the session, and `--checkout` names a repository root other than its own, it SHALL write the pointer `.workspace/lets-go/goal.json` into that root, naming the same goal and record. So a story run's child, and every session that the child starts in its worktree, write to the record of the coordinator.

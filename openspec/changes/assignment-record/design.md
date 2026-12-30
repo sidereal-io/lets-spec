@@ -233,8 +233,10 @@ writes `handed-back` instead of `end`.
 ### D-6. `step read` and `epic settle` end a hand-off by checkout and name
 
 `step read` ends the one `handed-back` assignment whose `checkout` is
-its own repository root. A coordinator works in one checkout at a time,
-so at most one hand-off of a step is open per checkout. `epic settle`
+its own repository root and whose `role` is not `story`. A coordinator
+works in one checkout at a time, so at most one hand-off of a step is
+open per checkout. A walked story's own hand-off shares the checkout
+with its steps, so `step read` leaves it out. `epic settle`
 ends the `handed-back` assignment whose `session` is
 `<story-name>-story`. Neither adds an option, so no skill text changes
 for them (D6).
