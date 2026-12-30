@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, TimeoutError, UsageError } from '../resolvers/kit/errors.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
+import { append, isoAt, openRecord, readPointer, refuseTaken, writePointer } from './assignment-record.ts';
 import { repoRoot } from './git.ts';
 import { guarded } from './guarded.ts';
 import { checkModels } from './lookup.ts';
@@ -54,8 +55,13 @@ async function startStep(options: StartOptions, deps: Deps): Promise<number> {
   if (earlier !== null && !io.exists(exitFile) && io.isAlive(earlier.pid)) {
     throw new UsageError(`the background step ${name} still runs, as process ${earlier.pid}. Wait for it with lets delegate step wait, or stop that process.`);
   }
+  const open = openRecord(root, io);
+  if (open !== null) refuseTaken(open, name, io);
 
   const absolute = (path: string) => resolve(cwd, path);
+  // Before the child starts, so its own steps find the record at once.
+  const pointer = readPointer(root, io);
+  if (open !== null && pointer !== null && runRoot !== root) writePointer(runRoot, pointer, io);
   const args = [
     'delegate', 'step', 'run', '--for', intent, '--name', name, '--prompt-file', absolute(promptFile), '--effort', effort,
     ...(sourceFamily === undefined ? [] : ['--source-family', sourceFamily]),
@@ -82,6 +88,14 @@ async function startStep(options: StartOptions, deps: Deps): Promise<number> {
     throw new SpawnError(`the background step ${name} could not start: ${(error as Error).message}`);
   }
   if (pid === null) throw new SpawnError(`the background step ${name} could not start.`);
+  // The child records only its end, so its start is recorded here, with
+  // the child's process. A child that has already ended gives no start
+  // time, and the fold matches its end to this start all the same.
+  if (open !== null) {
+    append(open.record, {
+      event: 'start', at: isoAt(io.now()), session: name, role: intent, models, checkout: runRoot, pid, processStart: io.processStart(pid),
+    }, io);
+  }
 
   const record: RunRecord = { name, pid, checkout: runRoot, reportFile: outputs.stdoutFile, metaFile: outputs.stderrFile, exitFile, startedAt: io.now() };
   io.writeFile(runFile, `${JSON.stringify(record)}\n`);
