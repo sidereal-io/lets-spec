@@ -1,11 +1,11 @@
 // Ends and hand-offs in the assignment record that nothing else would
-// record. Run as a program in a real Git repository, as assignments.test.ts
-// does.
+// record, and a record that cannot be written. Run as a program in a real
+// Git repository, as assignments.test.ts does.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { handedBack, only, readRun, startRun, started, states, writeRun } from '../go/assignment-record.ts';
+import { handedBack, only, readRun, recordFile, startRun, started, states, writeRun } from '../go/assignment-record.ts';
 import { delegateRepo } from './repo.ts';
 import { cleanUpStep, ending, stepRun, stepStart, type StepArgs, untilGone } from './steps.ts';
 
@@ -48,4 +48,16 @@ test('a background step that fails before its session starts records its end', a
   await untilGone(pid);
   const line = await readRun(repo.run, '432');
   assert.deepEqual(line.assignments.map(({ state, exit }) => [state, exit]), [['ended', 2]]);
+});
+
+test('step start that cannot write the record still reports the start of its running child', async (t) => {
+  const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n' });
+  await startRun(repo.run, '432');
+  chmodSync(recordFile(repo.cwd, '432'), 0o444);
+  const result = await repo.run(stepStart({ for: 'story', name: 'assignment-record-story' }));
+  assert.equal(result.code, 0, result.output);
+  const { pid } = JSON.parse(result.stdout);
+  cleanUpStep(t, pid);
+  assert.match(result.stderr, /assignments-432\.jsonl cannot be written/);
+  assert.ok(existsSync(join(repo.cwd, '.workspace', 'lets-delegate', 'assignment-record-story.run.json')), 'the run file is written');
 });

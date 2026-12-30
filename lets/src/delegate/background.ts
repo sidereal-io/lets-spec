@@ -88,17 +88,22 @@ async function startStep(options: StartOptions, deps: Deps): Promise<number> {
     throw new SpawnError(`the background step ${name} could not start: ${(error as Error).message}`);
   }
   if (pid === null) throw new SpawnError(`the background step ${name} could not start.`);
-  // The child records only its end, so its start is recorded here, with
-  // the child's process. A child that has already ended gives no start
-  // time, and the fold matches its end to this start all the same.
-  if (open !== null) {
-    append(open.record, {
-      event: 'start', at: isoAt(io.now()), session: name, role: intent, models, checkout: runRoot, pid, processStart: io.processStart(pid),
-    }, io);
-  }
-
   const record: RunRecord = { name, pid, checkout: runRoot, reportFile: outputs.stdoutFile, metaFile: outputs.stderrFile, exitFile, startedAt: io.now() };
   io.writeFile(runFile, `${JSON.stringify(record)}\n`);
+  // The child records only its end, so its start is recorded here, with
+  // the child's process. A child that has already ended gives no start
+  // time, and the fold matches its end to this start all the same. The
+  // child runs already, so a record that cannot be written is said on
+  // stderr, and step start still reports the start.
+  if (open !== null) {
+    try {
+      append(open.record, {
+        event: 'start', at: isoAt(io.now()), session: name, role: intent, models, checkout: runRoot, pid, processStart: io.processStart(pid),
+      }, io);
+    } catch (error) {
+      deps.stderr(`lets delegate: ${(error as Error).message}\n`);
+    }
+  }
   deps.stdout(`${JSON.stringify({ name, pid })}\n`);
   return 0;
 }
