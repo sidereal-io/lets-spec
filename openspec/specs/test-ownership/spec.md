@@ -2,8 +2,9 @@
 
 ## Purpose
 Shows the user, before they merge, each commit that changed a file the
-test writer wrote without being a test commit itself, so the rule that
-the builder never edits the test writer's tests can be checked.
+test writer wrote without being a test commit itself, so the rule can
+be checked that the builder changes a test writer's test only as the
+user's answer to its question says.
 
 ## Requirements
 
