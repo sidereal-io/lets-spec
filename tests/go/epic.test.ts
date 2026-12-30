@@ -11,6 +11,7 @@ import { realIo } from '../../lets/src/io.ts';
 import { PROJECT, REPO } from '../backlog/github.ts';
 import { item as pluginItem, type PluginRepo, withPlugin } from '../backlog/plugin.ts';
 import { type EnvChanges, type LetsResult, runLets, sharedState, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
+import { CLOSED, ended, handedBack, only, readRun, recordText, started, states, writeRun } from './assignment-record.ts';
 import type { EpicWorld, MockIssue, MockPr, PrFailure } from './epic-gh.ts';
 import { type GitWrapper, pushToOrigin, runRealGit, wrapGit } from './git-repo.ts';
 
@@ -1880,5 +1881,60 @@ describe('errors and exit codes', () => {
     record.parent = '999';
     writeFileSync(r.recordPath('278'), JSON.stringify(record));
     failedWith(await r.epic(['lines', '278']), 2);
+  });
+});
+
+describe('settle and the assignment record', () => {
+  const WALKED = 'epic-run-skeleton-story';
+  const REPORTED = 'epic-run-stacks-story';
+  const WORKTREE = '.workspace/lets-go/worktrees/epic-run-skeleton';
+  const settleWalked = ['settle', '278', '279', '--done', '--worktree', WORKTREE];
+
+  /** An epic run on 278 that has started, whose two stories each have a ready pull request. */
+  async function epicRun(t: TestContext): Promise<EpicRepo> {
+    const stories = [story(279, 'epic-run-skeleton — first story'), story(280, 'epic-run-stacks — second story')];
+    const r = setupRepo(t, { issues: [epicIssue(278, stories), ...stories] });
+    printed(await r.epic(['start', '278']));
+    r.updateWorld((w) => {
+      w.prs.push(
+        { number: 310, state: 'OPEN', isDraft: false, headRefName: 'epic-run-skeleton' },
+        { number: 311, state: 'OPEN', isDraft: false, headRefName: 'epic-run-stacks' },
+      );
+    });
+    return r;
+  }
+  const read = (r: EpicRepo) => readRun((args) => runLets(args, { cwd: r.root, standIns: r.bin }), '278');
+
+  test('settle ends the hand-off of the story the epic run walked, with no outcome and no exit code, and gives the same line as with no record', async (t) => {
+    const r = await epicRun(t);
+    writeRun(r.root, '278', [
+      started(WALKED, 101, { role: 'story' }), handedBack(WALKED, 101), started(REPORTED, 102, { role: 'story' }), handedBack(REPORTED, 102),
+    ]);
+    const settled = await r.epic(settleWalked);
+    const line = await read(r);
+    assert.deepEqual(states(line), [[WALKED, 'ended'], [REPORTED, 'handed-back']]);
+    const { outcome, exit } = only(line, WALKED);
+    assert.deepEqual({ outcome, exit }, { outcome: null, exit: null });
+
+    const bare = await epicRun(t);
+    const alone = await bare.epic(settleWalked);
+    assert.deepEqual(printed(settled), printed(alone));
+    assert.equal(recordText(bare.root, '278'), null);
+  });
+
+  test('settle changes nothing in the record for a story whose child reported, or in a closed record', async (t) => {
+    const r = await epicRun(t);
+    writeRun(r.root, '278', [started(REPORTED, 102, { role: 'story' }), ended(REPORTED, 102)]);
+    writeFileSync(join(r.root, '.workspace', 'lets-go', `${REPORTED}-report.json`), '{"outcome":"done","evidence":[]}\n');
+    const text = recordText(r.root, '278');
+    assert.deepEqual(printed(await r.epic(['settle', '278', '280', '--child', '0'])).print, [`#280 epic-run-stacks: ${PR_URL(311)}`]);
+    assert.equal(recordText(r.root, '278'), text);
+    assert.deepEqual(states(await read(r)), [[REPORTED, 'ended']]);
+
+    writeRun(r.root, '278', [started(WALKED, 101, { role: 'story' }), handedBack(WALKED, 101), CLOSED]);
+    const closed = recordText(r.root, '278');
+    printed(await r.epic(settleWalked));
+    assert.equal(recordText(r.root, '278'), closed);
+    assert.equal((await read(r)).state, 'closed');
   });
 });
