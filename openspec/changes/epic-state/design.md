@@ -140,19 +140,21 @@ The record is `.workspace/lets-go/epic-<parent>.json`, under
 `git rev-parse --show-toplevel` of the checkout the call runs in: the
 epic run's own checkout, as for the other epic-run files. It is a JSON
 object with a `version` key, so a later `lets` can refuse a record it
-cannot read. It holds:
+cannot read. The `EpicRecord` type in `lets/src/go/epic.ts` names each
+key. It holds:
 
-- `parent`: the epic's key, so a call for another epic exits 2;
+- `parent`: the epic's key, so a call for another epic exits 2, and
+  `parentLabel`, its label;
 - `defaultBranch`: from `start`'s `gh repo view`;
 - `stories`: for each story, its key, label, title, change name or
   `null`, url, whether it is in this repository, and whether its
-  change's branch existed at the start. Each also holds its last
-  `state`, `pull-request` and `reason`, and `item`: the fields of its
+  change's branch existed at the start (`here` and `branched`). Each
+  also holds its last `state`, `pullRequest` and `reason`, and `item`: the fields of its
   last item read that the reason rule uses (the open blockers with key,
   label and url, the assignees, and the Kind, Priority and Status), or
   `null` before any item read;
-- `waves`: the keys of each wave, as `start` sorted them, with each
-  story's `waitsFor` and `reason` for the wave lines;
+- `waves`: the stories of each wave, as `start` sorted them, each with
+  its key and label, and its `waitsFor` and `reason` for the wave lines;
 - `wavesPrinted`: whether a `next` has printed the waves;
 - `lines`: `{label, line}` entries in the order they settled;
 - `started`: the labels that `picked` recorded;
