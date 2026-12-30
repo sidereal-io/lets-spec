@@ -19,7 +19,7 @@
 ## 4. The lets-go skill [depends-on: 2]
 
 - [x] 4.1 [medium] `skills/lets-go/SKILL.md` starts the record in *Read the request* outside a story run's child, with the `--wait` loop, passes over a `settled` entry in *Give out the work*, closes the record at the end of *End of the run*, and gains a `<goal>` row under `## Placeholders`; `references/terms.md` gains an *Assignment record* entry that links the glossary (verify: node --test tests/contracts/lets-go-text.test.ts tests/contracts/placeholders.test.ts) (✓ node --test tests/contracts/lets-go-text.test.ts tests/contracts/placeholders.test.ts passed for 4.1's tests)
-- [ ] 4.2 [medium] `skills/lets-go/references/epic-run.md` reads the running and handed-back children from `lets go assignments '<goal>'` in *Wait for the wave*, and no file of `lets-go` names `epic-<parent>-children.txt` or holds its `: >`, `grep`, `echo` or `mv` commands (verify: node --test tests/contracts/lets-go-text.test.ts)
+- [x] 4.2 [medium] `skills/lets-go/references/epic-run.md` reads the running and handed-back children from `lets go assignments '<goal>'` in *Wait for the wave*, and no file of `lets-go` names `epic-<parent>-children.txt` or holds its `: >`, `grep`, `echo` or `mv` commands (verify: node --test tests/contracts/lets-go-text.test.ts) (✓ node --test tests/contracts/lets-go-text.test.ts passed)
 
 ## 5. Integration [depends-on: 3, 4]
 
