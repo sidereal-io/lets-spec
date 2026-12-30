@@ -74,7 +74,7 @@ export function packetOf(item: ItemView, thread: Thread | null): Packet {
   for (const name of requiredLines(item.kind)) {
     const value = valueOf(item.body, name);
     if (value === null || !/\S/.test(value)) reasons.push({ reason: 'missing-line', line: name });
-    else if (PLACEHOLDER.test(value.replace(CODE_SPAN, ''))) reasons.push({ reason: 'placeholder', line: name });
+    else if (holdsPlaceholder(value)) reasons.push({ reason: 'placeholder', line: name });
   }
   const comments = unread(thread);
   if (comments.length > 0) reasons.push({ reason: 'unread-comments', comments });
@@ -128,6 +128,29 @@ function unread(thread: Thread | null): UnreadComment[] {
 // An opening run with no closing run is text, as Markdown reads it.
 const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 const PLACEHOLDER = /<[^<>\n]+>/;
+
+// Whether a value holds a placeholder outside code. A code span never
+// crosses a blank line or a list item, as in Markdown, so the spans are
+// taken out of one block at a time; a fenced block is code as a whole.
+function holdsPlaceholder(value: string): boolean {
+  const blocks: string[][] = [[]];
+  let fence: string | null = null;
+  for (const line of value.split(/\r?\n/)) {
+    const run = /^\s*(`{3,})[^`]*$/.exec(line)?.[1];
+    if (fence !== null) {
+      if (run !== undefined && run.length >= fence.length && /^\s*`+\s*$/.test(line)) fence = null;
+      continue;
+    }
+    if (run !== undefined) {
+      fence = run;
+      blocks.push([]);
+      continue;
+    }
+    if (!/\S/.test(line) || /^\s*(?:[-*+]|\d+[.)])\s/.test(line)) blocks.push([]);
+    blocks.at(-1)!.push(line);
+  }
+  return blocks.some((block) => PLACEHOLDER.test(block.join('\n').replace(CODE_SPAN, '')));
+}
 
 // The UTC day of a timestamp, as YYYY-MM-DD.
 const day = (time: string) => new Date(time).toISOString().slice(0, 10);

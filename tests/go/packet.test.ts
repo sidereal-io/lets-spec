@@ -107,14 +107,14 @@ describe('the required lines', () => {
 
 describe('a placeholder', () => {
   test('text in angle brackets outside a code span, on any line of the value', () => {
-    for (const value of [' <scope>', ' in: `a` <b> `c`', ' `<open>', ' in:\n  - <in>', ' `` ` <x> `` <y>']) {
+    for (const value of [' <scope>', ' in: `a` <b> `c`', ' `<open>', ' in:\n  - <in>', ' `` ` <x> `` <y>', ' it`s <x>\n  - the ` key', ' it`s <x>\n\n  the ` key']) {
       assert.deepEqual(reasons(packetOf(item({ body: storyWith('Scope', `- **Scope**:${value}`) }), threadOf())), placeholder('Scope'), value);
     }
     assert.deepEqual(reasons(packetOf(chore('<one-line outcome>'), threadOf())), placeholder('one-line outcome'));
   });
 
   test('angle brackets in a code span, empty, unpaired or split by a line break hold none', () => {
-    for (const value of [' `lets backlog item <i>`', ' ``a ` <x>``', ' a <> b', ' a < b', ' a > b', ' a <b\n  c> d']) {
+    for (const value of [' `lets backlog item <i>`', ' ``a ` <x>``', ' a <> b', ' a < b', ' a > b', ' a <b\n  c> d', ' run:\n  ```sh\n  lets go <x>\n\n  - <y>\n  ```']) {
       assert.deepEqual(reasons(packetOf(item({ body: storyWith('Scope', `- **Scope**:${value}`) }), threadOf())), [], value);
     }
   });
