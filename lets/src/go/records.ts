@@ -7,7 +7,8 @@ import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { codeReviewFixes, type PlanReview, planCommits, planPaths, planReview, resolveCommit, reviewPlanDone, tasksTicked } from './plan-review.ts';
 import { type Exec, exec, failed, oneLine, READ_TIMEOUT_MS, type Run, runner } from './read.ts';
-import { type CommitRecord, disagreements, done, type Facts, type Records, steps } from './walk.ts';
+import { type CommitRecord, disagreements, done, type Done, type Facts, type Records, sessionOf, type Step, STEPS, steps } from './walk.ts';
+import { append, confirmation, fold, isoAt, openRecord } from '../delegate/assignment-record.ts';
 
 const NO_PR = /no pull requests found/i;
 
@@ -317,6 +318,28 @@ async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
   return new Set(out.split('\0').filter((path) => path !== ''));
 }
 
+// The steps that the open record of this checkout holds as settled: the
+// last session of the step ended with a done report, and its end is
+// confirmed as done. The first call after such an end confirms it, with
+// the step's done from this call's own output; that call is lets-go's
+// check of the report, so the confirmation follows its answer.
+function settledSteps(io: Io, root: string, name: string, answers: Done): Set<Step> {
+  const settled = new Set<Step>();
+  const open = openRecord(root, io);
+  if (open === null) return settled;
+  // Only ended sessions count, so no process needs reading.
+  const { assignments } = fold(open.lines, () => true);
+  for (const step of STEPS) {
+    const session = sessionOf(name, step);
+    const last = assignments.filter((entry) => entry.session === session).at(-1);
+    if (last === undefined || last.state !== 'ended' || last.outcome !== 'done') continue;
+    const confirmed = confirmation(open.lines, session, last.pid);
+    if (confirmed === null) append(open.record, { event: 'confirmed', at: isoAt(io.now()), session, pid: last.pid, done: answers[step] }, io);
+    else if (confirmed) settled.add(step);
+  }
+  return settled;
+}
+
 // The exit code: 0 ok, 2 a bad name, 4 a failed read.
 export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'stderr'>): Promise<number> {
   return guarded(deps, async () => {
@@ -368,7 +391,8 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };
     const answers = done(facts);
-    const line = { ...records, done: answers, steps: steps(name, changeSchema, answers, records), disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
+    const settled = settledSteps(deps.io, root, name, answers);
+    const line = { ...records, done: answers, steps: steps(name, changeSchema, answers, records, settled), disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
     deps.stdout(`${JSON.stringify(line)}\n`);
     return EXIT.ok;
   }, 'lets go: ');

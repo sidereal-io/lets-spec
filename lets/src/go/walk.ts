@@ -122,7 +122,8 @@ export type Records = {
 };
 
 // One entry of the steps key. line is the step's Skipped line, or null when
-// the step is not done or a value the line needs is null.
+// the step is not done or a value the line needs is null. settled: the
+// assignment record of the run holds the step as settled.
 export type StepEntry = {
   step: Step;
   done: boolean;
@@ -130,20 +131,26 @@ export type StepEntry = {
   for: 'plan' | 'build' | 'test';
   session: string;
   line: string | null;
+  settled: boolean;
 };
 
 // The steps key: one entry per step, in STEPS order. changeSchema is the
-// schema that review plan's done answer reads.
-export function steps(name: string, changeSchema: string | null, answers: Done, records: Records): StepEntry[] {
+// schema that review plan's done answer reads. settled: the steps that the
+// assignment record holds as settled.
+export function steps(name: string, changeSchema: string | null, answers: Done, records: Records, settled: ReadonlySet<Step>): StepEntry[] {
   return STEPS.map((step) => ({
     step,
     done: answers[step],
     skill: STEP_SKILL[step],
     for: STEP_FOR[step],
-    session: `${name}-${step}`,
+    session: sessionOf(name, step),
     line: answers[step] ? skippedLine(step, changeSchema, answers, records) : null,
+    settled: settled.has(step),
   }));
 }
+
+// The session label of the step of the change name.
+export const sessionOf = (name: string, step: Step) => `${name}-${step}`;
 
 // A done step's Skipped line, or null when a value it needs is null. The
 // disagreements key then names that record, so lets-go stops first.

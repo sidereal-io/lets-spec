@@ -1914,6 +1914,15 @@ describe('help', () => {
     assert.match(result.stdout, /"steps":\[\{"step":"plan"/, 'the example output shows the steps key');
   });
 
+  test('lets go records --help names settled, says it comes from the assignment record, and that the command writes only there', async (t) => {
+    const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    for (const name of ['settled', 'assignment record', '.workspace/lets-go/goal.json']) assert.ok(text.includes(name), `${name} in ${result.stdout}`);
+    assert.match(result.stdout, /"settled":false/, 'the example output shows settled');
+    assert.ok(text.includes('writes only to the assignment record'), result.stdout);
+  });
+
   test('lets go records --help says a change needs a test step exactly when it needs a contracts round', async (t) => {
     const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
