@@ -37,11 +37,15 @@ Before a session starts, `lets delegate step run` and `lets delegate step start`
 - **THEN** `lets delegate step run --for build --name assignment-record-build` starts a session, and the record holds a second `assignment-record-build` session
 
 ### Requirement: Exit 3 hands the assignment back to the coordinator
-When `lets delegate step run` exits 3, and the record holds its session, it SHALL record the session as `handed-back`, not as `ended`. This holds for a run that `step start` started in the background too.
+When `lets delegate step run` exits 3, and the record holds its session, it SHALL record the session as `handed-back`, not as `ended`. This holds for a run that `step start` started in the background too. A reviewer, `--for review-plan` or `--for review-build`, is the exception: at exit 3 it SHALL record an end with exit 3 and no outcome. A review skill runs its subagent without `lets delegate step read`, so nothing would end a reviewer's hand-off, and the next round of the review would be refused.
 
 #### Scenario: No resolver starts a session
 - **WHEN** the config lists only `subagent`, and `lets delegate step run --for plan --name assignment-record-plan` exits 3 in a run on 442
 - **THEN** `lets go assignments 442` lists `assignment-record-plan` in `handed-back`, with `"exit":3`
+
+#### Scenario: No resolver starts a reviewer
+- **WHEN** the config lists only `subagent`, and `lets delegate step run --for review-plan --name assignment-record-plan-review` exits 3 in a run on 442
+- **THEN** `lets go assignments 442` lists `assignment-record-plan-review` with `"state":"ended"`, `"exit":3` and `"outcome":null`, and the next `lets delegate step run --for review-plan --name assignment-record-plan-review` is not refused
 
 ### Requirement: step read ends the hand-off of its checkout
 When `lets delegate step read` prints a report, and the pointer of its repository root names an `open` record, it SHALL record the end of the one `handed-back` assignment whose `checkout` is that repository root, with the report's outcome. When the record holds no such assignment, or more than one, it SHALL record nothing. It SHALL print the same report in each case.

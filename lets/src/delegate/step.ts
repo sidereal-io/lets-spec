@@ -92,8 +92,10 @@ function recordStart(options: StepOptions, root: string, io: Io, recording: Reco
 
 // Records the session's end, or its hand-off at exit 3, in the record that
 // holds its start, or, for a background run, in the open record of its
-// checkout. A record that cannot be written is said on stderr, and the
-// step's own exit code stands.
+// checkout. A reviewer's exit 3 is an end: a review skill runs its subagent
+// without lets delegate step read, so nothing would end its hand-off, and
+// the next round of the review would be refused. A record that cannot be
+// written is said on stderr, and the step's own exit code stands.
 function recordEnd(options: StepOptions, { io, stderr }: Deps, recording: Recording, code: number): void {
   const record = recording.started?.record
     ?? (options.exitFile !== undefined && recording.root !== undefined ? openRecord(recording.root, io)?.record : undefined);
@@ -102,7 +104,7 @@ function recordEnd(options: StepOptions, { io, stderr }: Deps, recording: Record
   const session = options.name;
   const pid = io.pid();
   try {
-    append(record, code === EXIT.noSession
+    append(record, code === EXIT.noSession && !isReviewer(options.for)
       ? { event: 'handed-back', at, session, pid, exit: code }
       : {
         event: 'end', at, session, pid, exit: code, outcome: recording.report?.outcome ?? null,
