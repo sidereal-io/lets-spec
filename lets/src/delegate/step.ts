@@ -6,7 +6,8 @@
 // its final message comes back whole as the findings. No process access
 // here; everything comes through deps.
 import { resolve } from 'node:path';
-import type { Deps } from '../io.ts';
+import type { Deps, Io } from '../io.ts';
+import { append, isoAt, openRecord, refuseTaken } from './assignment-record.ts';
 import { readConfig } from './config.ts';
 import { EXIT, SessionFailed, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { headCommit, isTreeClean, repoRoot, treeStatus } from './git.ts';
@@ -49,13 +50,67 @@ export type StepOptions = { for: Intent; name: string; promptFile: string; effor
 // The exit code: 0 a report is on stdout, whatever its outcome, 2 usage,
 // 3 every model refused, 4 the outcome is unknown, 6 timeout.
 export async function run(options: StepOptions, deps: Deps): Promise<number> {
-  const code = await guarded(deps, () => step(options, deps));
+  const recording: Recording = {};
+  const code = await guarded(deps, () => step(options, deps, recording));
+  recordEnd(options, deps, recording, code);
   // Written after stdout and stderr, so a reader that finds the exit file
   // finds the whole report too.
   if (options.exitFile !== undefined) {
     deps.io.writeFile(resolve(deps.cwd, options.exitFile), `${JSON.stringify({ exit: code, endedAt: deps.io.now() })}\n`);
   }
   return code;
+}
+
+// What step run learns for the assignment record: the repository root, the
+// open record when step run wrote the session's start, and what the
+// session gave.
+type Recording = {
+  root?: string;
+  started?: { record: string };
+  report?: Report;
+  resolver?: string;
+  model?: string;
+  handle?: Handle | null;
+};
+
+// Records the session's start in the open record that the pointer of root
+// names, after the check that no delegate has the same --name. A
+// background run, which has an exit file, makes neither: step start did.
+function recordStart(options: StepOptions, root: string, io: Io, recording: Recording): void {
+  recording.root = root;
+  if (options.exitFile !== undefined) return;
+  const open = openRecord(root, io);
+  if (open === null) return;
+  refuseTaken(open, options.name, io);
+  const pid = io.pid();
+  append(open.record, {
+    event: 'start', at: isoAt(io.now()), session: options.name, role: options.for, models: options.models,
+    checkout: root, pid, processStart: io.processStart(pid),
+  }, io);
+  recording.started = { record: open.record };
+}
+
+// Records the session's end, or its hand-off at exit 3, in the record that
+// holds its start, or, for a background run, in the open record of its
+// checkout. A record that cannot be written is said on stderr, and the
+// step's own exit code stands.
+function recordEnd(options: StepOptions, { io, stderr }: Deps, recording: Recording, code: number): void {
+  const record = recording.started?.record
+    ?? (options.exitFile !== undefined && recording.root !== undefined ? openRecord(recording.root, io)?.record : undefined);
+  if (record === undefined) return;
+  const at = isoAt(io.now());
+  const session = options.name;
+  const pid = io.pid();
+  try {
+    append(record, code === EXIT.noSession
+      ? { event: 'handed-back', at, session, pid, exit: code }
+      : {
+        event: 'end', at, session, pid, exit: code, outcome: recording.report?.outcome ?? null,
+        resolver: recording.resolver ?? null, model: recording.model ?? null, handle: recording.handle ?? null,
+      }, io);
+  } catch (error) {
+    stderr(`lets delegate: ${(error as Error).message}\n`);
+  }
 }
 
 // What a session needs: the adapter that answered, the request for each
@@ -78,7 +133,7 @@ export function checkIntentOptions({ for: intent, sourceFamily, answersFile }: P
   }
 }
 
-async function step(options: StepOptions, deps: Deps) {
+async function step(options: StepOptions, deps: Deps, recording: Recording) {
   const { for: intent, name, promptFile, effort, models, timeoutMinutes, answersFile } = options;
   const { io } = deps;
   const started = io.now();
@@ -97,6 +152,7 @@ async function step(options: StepOptions, deps: Deps) {
   // What is already uncommitted is the user's, not the reviewer's.
   const before = isReviewer(intent) ? await treeStatus(cwd, io) : [];
 
+  recordStart(options, cwd, io, recording);
   const adapter = await pick(kindFor(intent), { ...deps, config, fileOf });
   const timeoutMs = timeoutFor(intent, effort, timeoutMinutes) * 60000;
   const input = (model: string) => ({ name: normalizeName(name), prompt: promptFor(model), cwd, ...parseModel(model)!, effort });
@@ -108,6 +164,7 @@ async function step(options: StepOptions, deps: Deps) {
   deps.stdout(printedReport(report, io.now()));
   const durationSeconds = Math.round((io.now() - started) / 1000);
   const { family, model } = parseModel(sent)!;
+  Object.assign(recording, { report, resolver: adapter.name, model: model ?? sent, handle: (fields.handle as Handle | null | undefined) ?? null });
   // The model that ran, else the --model value, when it names only a family.
   deps.stderr(`${JSON.stringify({ for: intent, resolver: adapter.name, family, model: model ?? sent, ...fields, durationSeconds })}\n`);
   return EXIT.ok;
