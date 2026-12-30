@@ -93,21 +93,20 @@ test('lets-go has no table header starting | Step | Skill |', () => {
   }
 });
 
-test('lets-go keeps Skipped shape and ## The step lines, and drops the loop Skip lines and old step-table headings', () => {
+test('lets-go keeps ## The step lines, and drops every Skip line, shape\'s too, and old step-table headings', () => {
   const files = letsGoFiles();
   const skill = readText(repo, GO);
   const allFolded = files.map((text) => ({ path: text.path, text: fold(text.source) }));
 
-  assert.ok(
-    allFolded.some(({ text }) => text.includes("Skipped shape: #<i>'s packet is complete, last edited <date>.")),
-    'lets-go still holds the Skipped shape line',
-  );
   assert.ok(
     skill.headings.some((h) => h.level === 2 && h.text === 'The step lines'),
     `${GO} has ## The step lines`,
   );
 
   const goneSkipLines = [
+    'Skipped shape:',
+    'last edited <date>',
+    'the backlog gives no edit date',
     'Skipped plan:',
     'Skipped review plan:',
     'Skipped build contracts:',
@@ -120,6 +119,10 @@ test('lets-go keeps Skipped shape and ## The step lines, and drops the loop Skip
       assert.ok(!text.includes(line), `${path} still holds ${line}`);
     }
   }
+
+  // Shape's line now comes from the packet key.
+  const stepLines = fold(sectionBody(GO, 'The step lines'));
+  for (const named of ['lets go request', '`packet`', '`line`']) assert.ok(stepLines.includes(named), `The step lines names ${named}`);
 
   const goneHeadings = new Set(['The step table', 'Walk the step table', "The change's name"]);
   for (const text of files) {
@@ -279,13 +282,12 @@ test('the Assigning line is written once in Run a step, and the other four calle
 test('removed requirement: A skipped step\'s line carries its evidence and date', () => {
   const files = letsGoFiles();
   const skill = readText(repo, GO);
-  // Surviving boundary: SKILL.md keeps Skipped shape and ## The step lines.
-  assert.ok(fold(skill.source).includes("Skipped shape: #<i>'s packet is complete, last edited <date>."));
+  // Surviving boundary: SKILL.md keeps ## The step lines.
   assert.ok(skill.headings.some((h) => h.level === 2 && h.text === 'The step lines'));
-  // Removed behavior: no loop Skip line remains in any file of lets-go.
+  // Removed behavior: no Skip line remains in any file of lets-go.
   for (const text of files) {
     const folded = fold(text.source);
-    for (const removed of ['Skipped plan:', 'Skipped review plan:', 'Skipped build contracts:', 'Skipped test:', 'Skipped build:', 'Skipped review build:']) {
+    for (const removed of ['Skipped shape:', 'Skipped plan:', 'Skipped review plan:', 'Skipped build contracts:', 'Skipped test:', 'Skipped build:', 'Skipped review build:']) {
       assert.ok(!folded.includes(removed), `${text.path} still holds removed ${removed}`);
     }
   }
