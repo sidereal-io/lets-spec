@@ -67,7 +67,55 @@ export type Route = { schema: string; line: string };
 // every reason, in PACKET_REASONS order, and neither reasons nor message
 // holds any text of a comment. Throws nothing.
 export function packetOf(item: ItemView, thread: Thread | null): Packet {
-  throw new Error('not implemented');
+  if (item.kind === 'Epic') return { result: 'epic' };
+  const reasons: Reason[] = [];
+  if (item.kind === null) reasons.push({ reason: 'no-kind' });
+  for (const name of requiredLines(item.kind)) {
+    const value = valueOf(item.body, name);
+    if (value === null || !/\S/.test(value)) reasons.push({ reason: 'missing-line', line: name });
+  }
+  if (reasons.length === 0) return { result: 'complete', line: shapeLine(item.label, thread) };
+  return { result: 'needs-shape', reasons, message: `${item.label}'s packet needs shaping: ${reasons.map(part).join('; ')}.` };
+}
+
+const requiredLines = (kind: string | null) => (kind === 'Chore' || kind === 'Bug' ? REQUIRED_LINES[kind] : REQUIRED_LINES.Story);
+
+// The value of a required line, or null when the body has no such line. The
+// one-line outcome is a whole line; another line's value runs past its colon
+// over each next line that starts with white space, blank lines included.
+function valueOf(body: string, name: RequiredLine): string | null {
+  const lines = body.split(/\r?\n/);
+  if (name === 'one-line outcome') {
+    const first = lines.find((line) => /\S/.test(line) && !line.startsWith('>'));
+    return first === undefined || /^(#|- |\* )/.test(first) ? null : first;
+  }
+  const head = new RegExp(`^[-*] \\*\\*${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\*\\*(?:\\s*\\([^()]*\\))?:(.*)$`);
+  const at = lines.findIndex((line) => head.test(line));
+  if (at < 0) return null;
+  const value = [head.exec(lines[at])![1]];
+  for (const line of lines.slice(at + 1)) {
+    if (/\S/.test(line) && !/^\s/.test(line)) break;
+    value.push(line);
+  }
+  return value.join('\n');
+}
+
+// The UTC day of a timestamp, as YYYY-MM-DD.
+const day = (time: string) => new Date(time).toISOString().slice(0, 10);
+
+function shapeLine(label: string, thread: Thread | null): string {
+  if (thread === null) return `Skipped shape: ${label}'s packet is complete; the backlog gives no edit date.`;
+  return `Skipped shape: ${label}'s packet is complete, last edited ${day(thread.lastEditedAt ?? thread.createdAt)}.`;
+}
+
+// One reason's part of the message.
+function part(reason: Reason): string {
+  switch (reason.reason) {
+    case 'no-kind': return 'it is not on the Project or has no Kind';
+    case 'missing-line': return `the line ${reason.line} is missing`;
+    case 'placeholder': return `the line ${reason.line} holds a placeholder`;
+    case 'unread-comments': throw new Error('not implemented');
+  }
 }
 
 // The issue's route, from the first row that matches in the go-request spec.
