@@ -160,5 +160,40 @@ function part(reason: Reason): string {
 // schema. Errors: whatever readSchema throws, such as the SpawnError for an
 // openspec/config.yaml with no schema: line, which exits 4.
 export function routeOf(item: ItemView, readSchema: () => string): Route {
-  throw new Error('not implemented');
+  const { label, kind, size } = item;
+  const minimal = (line: string) => ({ schema: 'lets-minimal', line: `Route: lets-minimal, because ${line}.` });
+  const flow = (line: string) => {
+    const schema = readSchema();
+    return { schema, line: `Route: ${schema}, because ${line}.` };
+  };
+  if (kind === 'Chore') return minimal(`${label} is a Chore`);
+  if (size === null) return flow(`${label} has no Size`);
+  const sized = `${label} is a ${kind} of Size ${size}`;
+  if (size !== 'XS' && size !== 'S') return flow(sized);
+  if (isNew(valueOf(item.body, 'Relevant code'))) return flow(`${sized}, and its Relevant code is new`);
+  if (kind === 'Story' && item.parent !== null && hasSharedDecisions(item.parent.body)) {
+    return flow(`${sized}, and its parent ${item.parent.label} has Shared decisions`);
+  }
+  return minimal(sized);
+}
+
+// Whether a Relevant code value is the word new, alone, in one code span or
+// in one pair of quotes. A path that holds the word is not new.
+function isNew(value: string | null): boolean {
+  const trimmed = value?.trim() ?? '';
+  const inner = /^(`+)([^`]*)\1$/.exec(trimmed)?.[2] ?? /^(["'])(.*)\1$/.exec(trimmed)?.[2] ?? trimmed;
+  return inner.trim() === 'new';
+}
+
+// Whether a parent's body has a list item with text under ## Shared
+// decisions, before the next heading of level one or two.
+function hasSharedDecisions(body: string): boolean {
+  const lines = body.split(/\r?\n/);
+  const at = lines.findIndex((line) => /^## Shared decisions\s*$/.test(line));
+  if (at < 0) return false;
+  for (const line of lines.slice(at + 1)) {
+    if (/^#{1,2}(\s|$)/.test(line)) return false;
+    if (/^\s*(?:[-*+]|\d+[.)])\s+\S/.test(line)) return true;
+  }
+  return false;
 }

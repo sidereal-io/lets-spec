@@ -17,9 +17,9 @@ import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import type { Packet, Route } from './packet.ts';
-import { packetOf } from './packet.ts';
+import { packetOf, routeOf } from './packet.ts';
 import { type Exec, exec, failed, oneLine, type Run, runner } from './read.ts';
-import { dirtyPaths, KEBAB } from './records.ts';
+import { dirtyPaths, KEBAB, schemaLine } from './records.ts';
 
 // What the rest of the request is: an issue key, an idea in words, or
 // nothing.
@@ -145,7 +145,7 @@ function print(deps: Pick<Deps, 'stdout'>, line: RequestLine): number {
 // What lookup reads from: the repository, its current and default branches,
 // and the checked options.
 type Facts = {
-  io: Pick<Io, 'execFile'>;
+  io: Pick<Io, 'execFile' | 'exists' | 'readFile'>;
   root: string;
   read: Run;
   branch: string | null;
@@ -212,10 +212,21 @@ async function lookup(facts: Facts, backlog: OpenBacklog | null): Promise<Reques
       ? halt('reshaped', `${issue.label} was shaped again after its pull request ${pr.url} closed. Give the issue a new change name with the lets-shape skill: change the part of its title before " — ". Then run lets-go again.`)
       : halt('rejected', `The change ${name} was rejected: its pull request ${pr.url} is closed. There is nothing to resume.`);
   }
+  // A blocked story still gets its route: an epic run stacks it.
+  const routed: RequestLine = { ...reached, route: packet.result === 'complete' ? routeOf(issue, () => flowSchema(facts)) : null };
   if (blockers.length > 0 && (changeBranch === null || (!changeBranch.here && !changeBranch.origin))) {
-    return halt('blocked', `Open issues block ${issue.label}: ${blockers.map((b) => b.label).join(', ')}. Stack its branch on a blocker's branch by hand.`);
+    return { ...routed, stop: { reason: 'blocked', message: `Open issues block ${issue.label}: ${blockers.map((b) => b.label).join(', ')}. Stack its branch on a blocker's branch by hand.` } };
   }
-  return reached;
+  return routed;
+}
+
+const CONFIG = 'openspec/config.yaml';
+
+// The flow's schema: the first schema: line of the config at the root.
+function flowSchema({ io, root }: Facts): string {
+  const schema = schemaLine(io, root, CONFIG);
+  if (schema === null) throw new SpawnError(`${CONFIG} does not exist or has no schema: line, so the route has no flow schema`);
+  return schema;
 }
 
 // Whether the checkout is at the default branch, and the open issues whose
