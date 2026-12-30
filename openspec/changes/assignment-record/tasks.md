@@ -12,7 +12,7 @@
 
 - [x] 3.1 [parallel] [complex] `lets delegate step run` in a checkout whose pointer names an open record records the session's start, with its pid and `processStart`, and its end, records `handed-back` at exit 3, exits 2 and starts no session for a `--name` that is `running` or `handed-back`, but starts one when the recorded pid now has another start time, and, when run with `--exit-file`, makes no check and records only the end; with no pointer it writes nothing (verify: node --test tests/delegate/assignments.test.ts) (✓ node --test tests/delegate/assignments.test.ts passed)
 - [x] 3.2 [parallel] [medium] `lets delegate step start` refuses a `--name` that is `running` or `handed-back` in the record, records the start with the background process's id and start time, and copies the pointer into the `--checkout` root (verify: node --test tests/delegate/background.test.ts) (✓ node --test tests/delegate/background.test.ts passed)
-- [ ] 3.3 [parallel] [easy] `lets delegate step read` records the end of the one `handed-back` assignment of its checkout, with the report's outcome, and records nothing when there are none or several (verify: node --test tests/delegate/read.test.ts)
+- [x] 3.3 [parallel] [easy] `lets delegate step read` records the end of the one `handed-back` assignment of its checkout, with the report's outcome, and records nothing when there are none or several (verify: node --test tests/delegate/read.test.ts) (✓ node --test tests/delegate/read.test.ts passed)
 - [ ] 3.4 [parallel] [medium] `lets go records <name>` gives each `steps` entry a `settled` key after `line`, true only for a step whose last session ended `done` and was confirmed, appends the confirmation on the first call after such an end, and names `settled` and the assignment record in its help (verify: node --test tests/go/records.test.ts)
 - [ ] 3.5 [parallel] [easy] `lets go epic settle <parent> <story>` records the end of the story's `handed-back` `<story-name>-story` assignment, and gives the same line with or without a record (verify: node --test tests/go/epic.test.ts)
 
@@ -36,3 +36,4 @@
 - The `handle` of an end event and of an assignment is the record line's handle object, `Handle | null`, not `string | null` as the contracts typed it: the spec takes it from the record line, which prints an object.
 - assignment-record.ts also exports writeWhole, openRecord and isoAt: the file written through a rename, the open record a writer appends to, and the time of an event.
 - Tasks 2.1, 2.2 and 2.3 are one commit: all three are the one run function of lets/src/go/assignments.ts.
+- The end that step read records keeps the exit code of the step run that handed the session back, 3; only the end that epic settle records holds no exit code, as its spec says.
