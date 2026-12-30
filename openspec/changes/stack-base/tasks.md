@@ -16,7 +16,7 @@
 
 ## 4. Integration [depends-on: 3]
 
-- [ ] 4.1 [medium] Every requirement in `specs/go-epic/spec.md` has a black-box test in `tests/go/epic.test.ts` or `tests/go/epic-help.test.ts`. Every skill-text requirement in `specs/lets-go/spec.md` is met by the text or by a contract test. The pull request description states the line counts of 3.1 before and after, and closes #399. The project's checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 4.1 [medium] Every requirement in `specs/go-epic/spec.md` has a black-box test in `tests/go/epic.test.ts` or `tests/go/epic-help.test.ts`. Every skill-text requirement in `specs/lets-go/spec.md` is met by the text or by a contract test. The pull request description states the line counts of 3.1 before and after, and closes #399. The project's checks pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test passed, 2060 of 2060, and the type check; nix flake check passed; mise run check passed, 33 of 33)
 
 ## Deviations Ledger
 
@@ -29,3 +29,4 @@
 - 2026-12-30: `start` now gives the stories their lines after every read, the item reads and the signed-in login included, so that no base moves before a read that can fail. The lines keep the epic's order.
 - 2026-12-30: `failure()` in `lets/src/go/read.ts` is now exported, so that `tried` words an error as a failed read does, with no command before it.
 - 2026-12-30: the help requirement had no test from the test writer, who found that the help already passed. The build added the `stack` keys and results, and the absence of `base-moves` and `move-bases`, to the help test in `tests/go/epic-help.test.ts`. It passes on the contracts commit, which wrote the help.
+- 2026-12-30: the first full `pnpm test` run failed one test, *with group, a SIGINT that stops lets stops the command's group too* in `tests/lets/io.test.ts`, which this change does not touch. It passed 3 of 3 runs alone, and the second full run passed 2060 of 2060.
