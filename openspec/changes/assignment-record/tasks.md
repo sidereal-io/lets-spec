@@ -1,0 +1,28 @@
+## 1. Shared contracts
+
+- [ ] 1.1 [medium] Declare the assignment record's contract in `lets/src/delegate/assignment-record.ts`: the event types of design D-1, the pointer `{ goal, record }`, the assignment object and its four states as `lets go assignments` prints them, and the signatures of the pointer read and write, the append and `fold`; add `appendFile(path, text)` and `pid()` to `Io` in `lets/src/io.ts`, with the real implementations (verify: pnpm check)
+
+## 2. The lets go assignments command [depends-on: 1]
+
+- [ ] 2.1 [medium] `lets go assignments <goal>` prints the record as one JSON line with the keys `goal`, `record`, `state`, `assignments`, `running` and `handed-back`, prints a `running` assignment whose process is gone as `lost`, writes nothing, and exits 2 on a bad goal or a bad set of options and 4 outside a Git repository; `lets go assignments --help` names each key, state, option and exit code (verify: node --test tests/go/assignments.test.ts)
+- [ ] 2.2 [medium] `lets go assignments <goal> --start` writes a fresh open record when there is none or it is closed, keeps an open record and records as `lost` each `handed-back` assignment and each running one whose process is gone, and writes the pointer `.workspace/lets-go/goal.json` (verify: node --test tests/go/assignments.test.ts)
+- [ ] 2.3 [easy] `lets go assignments <goal> --wait [--timeout-minutes <n>]` returns once nothing runs and exits 6 with the running sessions on stderr when the limit passes; `--end` closes an open record and writes nothing for a missing or closed one (verify: node --test tests/go/assignments.test.ts)
+
+## 3. The writers [depends-on: 2]
+
+- [ ] 3.1 [parallel] [complex] `lets delegate step run` in a checkout whose pointer names an open record records the session's start and end, records `handed-back` at exit 3, exits 2 and starts no session for a `--name` that is `running` or `handed-back`, and, when run with `--exit-file`, makes no check and records only the end; with no pointer it writes nothing (verify: node --test tests/delegate/assignments.test.ts)
+- [ ] 3.2 [parallel] [medium] `lets delegate step start` refuses a `--name` that is `running` or `handed-back` in the record, records the start with the background process's id, and copies the pointer into the `--checkout` root (verify: node --test tests/delegate/background.test.ts)
+- [ ] 3.3 [parallel] [easy] `lets delegate step read` records the end of the one `handed-back` assignment of its checkout, with the report's outcome, and records nothing when there are none or several (verify: node --test tests/delegate/read.test.ts)
+- [ ] 3.4 [parallel] [medium] `lets go records <name>` gives each `steps` entry a `settled` key after `line`, true only for a step whose last session ended `done` and was confirmed, appends the confirmation on the first call after such an end, and names `settled` and the assignment record in its help (verify: node --test tests/go/records.test.ts)
+- [ ] 3.5 [parallel] [easy] `lets go epic settle <parent> <story>` records the end of the story's `handed-back` `<story-name>-story` assignment, and gives the same line with or without a record (verify: node --test tests/go/epic.test.ts)
+
+## 4. The lets-go skill [depends-on: 2]
+
+- [ ] 4.1 [medium] `skills/lets-go/SKILL.md` starts the record in *Read the request* outside a story run's child, with the `--wait` loop, passes over a `settled` entry in *Give out the work*, closes the record at the end of *End of the run*, and gains a `<goal>` row under `## Placeholders`; `references/terms.md` gains an *Assignment record* entry that links the glossary (verify: node --test tests/contracts/lets-go-text.test.ts tests/contracts/placeholders.test.ts)
+- [ ] 4.2 [medium] `skills/lets-go/references/epic-run.md` reads the running and handed-back children from `lets go assignments '<goal>'` in *Wait for the wave*, and no file of `lets-go` names `epic-<parent>-children.txt` or holds its `: >`, `grep`, `echo` or `mv` commands (verify: node --test tests/contracts/lets-go-text.test.ts)
+
+## 5. Integration [depends-on: 3, 4]
+
+- [ ] 5.1 [medium] Every requirement in this change's specs has at least one black-box or invariant test, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
+
+## Deviations Ledger
