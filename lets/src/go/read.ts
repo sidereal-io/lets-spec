@@ -27,7 +27,8 @@ export function failed(command: string, result: ExecResult): SpawnError {
   return new SpawnError(`${command}: ${failure(result, command)}`);
 }
 
-function failure(result: ExecResult, command: string): string {
+// How result failed, on one line, with no command before it.
+export function failure(result: ExecResult, command: string): string {
   if (result.timedOut) return `timed out after ${READ_TIMEOUT_MS / 1000} seconds`;
   if (result.signal) return `killed by ${result.signal}`;
   const message = oneLine(result.stderr);
