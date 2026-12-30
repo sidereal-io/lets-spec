@@ -1402,12 +1402,15 @@ and report never overwrite the build step's or the test step's.
    stops come first.
 2. Compare the `commit` of its `test` record with the one in the latest
    output of `lets go records <name>` from before the round. When they
-   differ, the round failed with the reason
-   `the dispute round moved the test record`: its commit carries a
-   `Lets-Step: test` trailer, and a new run would read it as the test
-   step's commit. Fail the round as action 4 says, and in the stop also
-   name the commit that the `test` record now names, and say to take
-   that commit off the branch before running `lets-go` again.
+   differ, or the record is now `null`, the round failed with the reason
+   `the dispute round moved the test record`. Fail the round as action 4
+   says. In the stop, also say to take the round's commit off the
+   branch before running `lets-go` again, and say why:
+   - **The record names a commit:** name it. A new run would read it as
+     the test step's commit.
+   - **The record is `null`:** say that a commit of the round changed a
+     path under `openspec/changes/<name>/` or `docs/decisions/`, which
+     voids the `test` record. Name no commit as the record's.
 3. Read `.workspace/lets-go/<name>-test-dispute-report.json`. When its
    `outcome` is `done`, act on its first evidence line:
    - **`test changed: commit <sha>`,** where `<sha>` is the commit
