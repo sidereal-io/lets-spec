@@ -885,8 +885,11 @@ function skipped(record: EpicRecord, typed: string, why: SkipReason): EpicLine {
 // Decides the stack of story, which picked started in this epic run and
 // which is not settled, by the first rule that matches, from the reads
 // this call makes: the story's branch, here or on origin; its pull
-// requests; and, only when it has no open pull request, its item and the
-// open pull requests.
+// requests; for an open pull request on a base other than the default
+// branch, the pull requests merged from that base, and the open pull
+// requests when the base is another story's branch; and, only when it has
+// no pull request, its item, and the open pull requests when the item has
+// an open blocker.
 //
 // Pre: story is one of the epic's stories in this repository, its run
 // started, and it is not settled; else a UsageError, exit 2, before any

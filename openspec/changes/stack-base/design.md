@@ -107,8 +107,9 @@ record's `branched`. *Check the issue* decides today from the
 3. Open blocker, no open pull request: the stack rule.
 4. Otherwise `not-stacked`.
 
-The item read, through the backlog, runs only when rule 3 needs the
-open blockers. A backlog error exits 1, as in every other call.
+The item read, through the backlog, runs only when the story has no
+pull request, because rules 3 and 4 need its open blockers. A backlog
+error exits 1, as in every other call.
 
 ### D-e: A failed command settles the story, and exits 0
 

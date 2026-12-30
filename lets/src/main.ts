@@ -858,9 +858,12 @@ The results of stack:
                settles the stories that depend on it. Pick again
 
 stack reads the story's branch with git branch --list and
-git ls-remote --heads origin, its pull requests, and, only when it has an
-open blocker and no open pull request, its item and the open pull
-requests. It runs git fetch origin <blocker-branch> for each open
+git ls-remote --heads origin, and its pull requests. When its open pull
+request has a base other than the default branch, it reads the pull
+requests merged from that base, and the open pull requests when that
+base is another story's branch. When the story has no pull request, it
+reads its item, and the open pull requests when the item has an open
+blocker. It runs git fetch origin <blocker-branch> for each open
 blocker, and picks the base with git merge-base --is-ancestor, first in
 the epic's order.
 
