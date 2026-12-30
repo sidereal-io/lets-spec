@@ -176,8 +176,8 @@ object. When the object
 holds the `error` field, the backlog cannot answer. `lets go request`
 and `lets go enter` print the same object, and exit 1.
 
-When `lets go request` or `lets go enter` exits 4, a `git` or `gh` read
-failed. When it exits 2, the call was wrong. Either way, show its stderr, and stop,
+When `lets go request` or `lets go enter` exits 4, a read failed, and
+its stderr names it. When it exits 2, the call was wrong. Either way, show its stderr, and stop,
 claiming nothing and running no step.
 
 An epic call, such as `lets go epic next` or `lets go epic settle`,
