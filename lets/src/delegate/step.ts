@@ -10,7 +10,7 @@ import type { Deps, Io } from '../io.ts';
 import { append, isoAt, openRecord, refuseTaken } from './assignment-record.ts';
 import { readConfig } from './config.ts';
 import { EXIT, SessionFailed, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { headCommit, isTreeClean, repoRoot, treeStatus } from './git.ts';
+import { findRepoRoot, headCommit, isTreeClean, repoRoot, treeStatus } from './git.ts';
 import { guarded } from './guarded.ts';
 import { checkModels, finishSession, pick, withModels } from './lookup.ts';
 import { readPromptFile } from './prompt-file.ts';
@@ -51,6 +51,9 @@ export type StepOptions = { for: Intent; name: string; promptFile: string; effor
 // 3 every model refused, 4 the outcome is unknown, 6 timeout.
 export async function run(options: StepOptions, deps: Deps): Promise<number> {
   const recording: Recording = {};
+  // step start recorded a background run's start, so its end needs the root
+  // even when the run fails before step finds it.
+  if (options.exitFile !== undefined) recording.root = (await findRepoRoot(deps.cwd, deps.io)) ?? undefined;
   const code = await guarded(deps, () => step(options, deps, recording));
   recordEnd(options, deps, recording, code);
   // Written after stdout and stderr, so a reader that finds the exit file

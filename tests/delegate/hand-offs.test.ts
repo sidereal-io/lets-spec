@@ -1,12 +1,13 @@
-// Hand-offs in the assignment record that nothing else would end. Run as a
-// program in a real Git repository, as assignments.test.ts does.
+// Ends and hand-offs in the assignment record that nothing else would
+// record. Run as a program in a real Git repository, as assignments.test.ts
+// does.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { handedBack, only, readRun, startRun, started, states, writeRun } from '../go/assignment-record.ts';
 import { delegateRepo } from './repo.ts';
-import { ending, stepRun, type StepArgs } from './steps.ts';
+import { cleanUpStep, ending, stepRun, stepStart, type StepArgs, untilGone } from './steps.ts';
 
 const SUBAGENT = 'version: 4\ndelegate: { resolvers: [subagent] }\n';
 const REVIEW: StepArgs = { for: 'review-plan', name: 'assignment-record-plan-review', sourceFamily: 'claude' };
@@ -35,4 +36,16 @@ test('step read ends a walked story\'s step, and leaves the story\'s own hand-of
   const line = await readRun(repo.run, '432');
   assert.deepEqual(states(line), [['assignment-record-story', 'handed-back'], ['assignment-record-plan', 'ended']]);
   assert.equal(only(line, 'assignment-record-plan').outcome, 'done');
+});
+
+test('a background step that fails before its session starts records its end', async (t) => {
+  const repo = delegateRepo(t, { repo: 'delegate: [unclosed\n' });
+  await startRun(repo.run, '432');
+  const result = await repo.run(stepStart({ for: 'story', name: 'assignment-record-story' }));
+  assert.equal(result.code, 0, result.output);
+  const { pid } = JSON.parse(result.stdout);
+  cleanUpStep(t, pid);
+  await untilGone(pid);
+  const line = await readRun(repo.run, '432');
+  assert.deepEqual(line.assignments.map(({ state, exit }) => [state, exit]), [['ended', 2]]);
 });
