@@ -672,16 +672,14 @@ Set `<mode>`, the question mode. Take the first of these that is set:
 2. The question mode `lets go questions` printed in
    [Read the settings](#read-the-settings), when it is not `null`.
 3. The Kind's: `auto` for a Chore or a Bug, and `ask` for any
-   other Kind, a Story included.
-   [Confirm the packet](#confirm-the-packet) reads any other Kind as a
-   Story. Before a shape step, the Kind does not count, even when the
-   Project has one, as for a Bug whose packet lacks a line. So before a
-   shape step, the third source is `ask`.
+   other Kind, a Story included. Before a shape step, the Kind does
+   not count, even when the Project has one, as for a Bug whose packet
+   lacks a line. So before a shape step, the third source is `ask`.
 
 Never ask the user which question mode to use. The question mode holds
 for this run only. Do not run `lets go questions` again. Print the line
-for the source you used. `<Kind>` is the issue's Kind on the Project,
-which [Confirm the packet](#confirm-the-packet) carries. The last line
+for the source you used. `<Kind>` is the `kind` field of the `issue` key of
+the blocker read in [Check the issue](#check-the-issue). The last line
 is for the third source, before a shape step:
 
 ```text
