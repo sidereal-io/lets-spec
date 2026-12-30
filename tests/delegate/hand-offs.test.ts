@@ -61,3 +61,14 @@ test('step start that cannot write the record still reports the start of its run
   assert.match(result.stderr, /assignments-432\.jsonl cannot be written/);
   assert.ok(existsSync(join(repo.cwd, '.workspace', 'lets-delegate', 'assignment-record-story.run.json')), 'the run file is written');
 });
+
+test('step read that cannot write the record still prints the report and exits 0', async (t) => {
+  const repo = delegateRepo(t);
+  writeFileSync(join(repo.cwd, 'm.md'), ending('outcome: done\nevidence:\n  - "commit 3f2a1c0"\n'));
+  writeRun(repo.cwd, '442', [started('assignment-record-plan', 102, { checkout: repo.cwd }), handedBack('assignment-record-plan', 102)]);
+  chmodSync(recordFile(repo.cwd, '442'), 0o444);
+  const result = await repo.run(['delegate', 'step', 'read', '--message-file', 'm.md']);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(JSON.parse(result.stdout).outcome, 'done');
+  assert.match(result.stderr, /assignments-442\.jsonl cannot be written/);
+});

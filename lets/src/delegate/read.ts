@@ -21,7 +21,13 @@ export function read({ messageFile }: ReadOptions, deps: Deps): Promise<number> 
     const text = readMessage(messageFile, deps);
     const report = readReport(text);
     deps.stdout(printedReport(report, deps.io.now()));
-    await endHandOff(report, deps);
+    // The report is on stdout already, so a record that cannot be written
+    // is said on stderr, and the exit code stays 0.
+    try {
+      await endHandOff(report, deps);
+    } catch (error) {
+      deps.stderr(`lets delegate: ${(error as Error).message}\n`);
+    }
     return EXIT.ok;
   });
 }

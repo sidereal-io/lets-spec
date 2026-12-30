@@ -227,7 +227,7 @@ export function run(
 
 // What every call reads with: the checkout's root, and git and gh run in it.
 type Context = {
-  deps: Pick<Deps, 'env' | 'io' | 'cwd'>;
+  deps: Pick<Deps, 'env' | 'io' | 'cwd' | 'stderr'>;
   root: string;
   read: Run;
   exec: Exec;
@@ -381,7 +381,9 @@ async function perform(ctx: Context, call: Call): Promise<EpicLine> {
 // assignment record of this checkout holds it as handed back: no child
 // could start, so the epic run walked the story in its own session, and
 // the walk is over. The end holds no outcome and no exit code. With no
-// such session, nothing is recorded.
+// such session, nothing is recorded. The epic record holds the settle
+// already, so a record that cannot be written is said on stderr, and the
+// call still prints its line.
 function endWalkedStory(ctx: Context, record: EpicRecord, typed: string): void {
   const { io } = ctx.deps;
   const story = record.stories.find((s) => s.here && (s.key === typed || s.label === typed));
@@ -390,7 +392,11 @@ function endWalkedStory(ctx: Context, record: EpicRecord, typed: string): void {
   if (open === null) return;
   const session = normalizeName(`${story.name}-story`, Infinity);
   for (const { pid } of fold(open.lines, processAlive(io)).handedBack.filter((entry) => entry.session === session)) {
-    append(open.record, { event: 'end', at: isoAt(io.now()), session, pid, exit: null, outcome: null, resolver: null, model: null, handle: null }, io);
+    try {
+      append(open.record, { event: 'end', at: isoAt(io.now()), session, pid, exit: null, outcome: null, resolver: null, model: null, handle: null }, io);
+    } catch (error) {
+      ctx.deps.stderr(`lets go: ${(error as Error).message}\n`);
+    }
   }
 }
 
