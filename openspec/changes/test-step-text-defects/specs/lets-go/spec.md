@@ -37,37 +37,6 @@ When the round's report is `failed` or `needs-input`, or is `done` with a first 
 - **WHEN** a commit of the dispute round changes `openspec/changes/lets-go-story/specs/go-records/spec.md`, so that `lets go records lets-go-story` prints `"test":null` after the round, where it named commit `9c0ffee` before
 - **THEN** `lets-go` prints `Failed dispute round: the dispute round moved the test record`, says that a commit of the round changed a path under `openspec/changes/lets-go-story/` or `docs/decisions/`, says to take the round's commit off the branch before running `lets-go` again, names no commit as the `test` record's, does not say that the round's commit carries a `Lets-Step: test` trailer, and runs no build step
 
-### Requirement: The epic run settles a story from its child's report
-When `lets delegate step wait` names a story's child, and the child's report is not `needs-input` and its exit is not 3, the epic run SHALL run `lets go epic settle <parent> <story> --child <exit> --worktree <path>`, with the exit code that the wait gave, and print the lines the call gives. The command reads the child's report and meta file, as the `go-epic` capability says: a child's reason that starts `failed at dispute round: ` follows the story's name as it is, as a failed step's reason does. After a walk in this session ends with the story's pull request marked ready, the epic run SHALL run `lets go epic settle <parent> <story> --done --worktree <path>`. On exit 3, nothing is settled from the child: the epic run SHALL go on as *With no child session, the epic run walks the story itself* says. The epic run SHALL NOT start the child again for a story that is settled.
-
-#### Scenario: A built story
-- **WHEN** the child for #284 ends with exit 0 and a `done` report, and its pull request is open and not a draft
-- **THEN** the epic run runs `lets go epic settle 278 284 --child 0 --worktree .workspace/lets-go/worktrees/story-run-child-sessions`, and prints `#284 story-run-child-sessions: <pr-url>`
-
-#### Scenario: Done, but the pull request is a draft
-- **WHEN** the child ends with a `done` report, and the pull request is a draft
-- **THEN** the story's line is `#<story> <story-name>: stopped: the story run reported done, but the pull request is a draft; its worktree is at <path>`
-
-#### Scenario: A failed step in the child
-- **WHEN** the child ends with a `failed` report whose reason is `failed at review build: the review found two blockers`
-- **THEN** the epic run prints `#<story> <story-name>: failed at review build: the review found two blockers; its worktree is at <path>`, and the lines of the stories that depend on it, as `lets go epic settle` gives them
-
-#### Scenario: A failed dispute round in the child
-- **WHEN** the child ends with a `failed` report whose reason is `failed at dispute round: the dispute round named no outcome`
-- **THEN** the story's line is `#<story> <story-name>: failed at dispute round: the dispute round named no outcome; its worktree is at <path>`, with no `stopped: ` before `failed at`
-
-#### Scenario: A report lets could not read
-- **WHEN** the child's report is a `failed` report whose reason is `the final message has no step-report block`
-- **THEN** the story's line is `#<story> <story-name>: stopped: the final message has no step-report block; its worktree is at <path>`
-
-#### Scenario: The child times out
-- **WHEN** `lets delegate step wait` names the story's child with exit 6
-- **THEN** the epic run runs `lets go epic settle` with `--child 6`, prints a line that starts `#<story> <story-name>: stopped: `, and goes on with the other children of the wave
-
-#### Scenario: A walk in this session
-- **WHEN** the epic run walked #279's steps itself, and review build marked the pull request ready
-- **THEN** the epic run runs `lets go epic settle 278 279 --done --worktree .workspace/lets-go/worktrees/epic-run-skeleton`
-
 ### Requirement: A failure or a stop skips only the stories that depend on it
 While an epic run is on a story, from its pick to its line, a stop SHALL end that story's run, and not the epic run. This holds the same way for every stop of the parts and procedures the story runs through: a failed step, records that disagree, a pull request that is merged or closed, a stop of *Check the prerequisite*, a failed claim write, a `lets backlog` error, a worktree that cannot be created or that has changes that are not committed, and every other stop. The lost claim of *A lost claim drops the issue, and three lost claims stop the run* is unchanged: it settles the story with `not built, taken by <login>` and picks again. A stop between stories, such as a `lets go epic next` error, SHALL still end the epic run, as *A backlog error stops the run* says. When children of the wave still run at that stop, the epic run SHALL first wait for each of them and settle its story, as *An epic run waits for the children of a wave* says, and start no other story.
 
