@@ -20,7 +20,7 @@
 
 ## 4. Integration [depends-on: 3]
 
-- [ ] 4.1 [medium] Every requirement in `specs/go-request/spec.md` has a black-box test in `tests/go/request.test.ts`, every skill-text requirement in `specs/lets-go/spec.md`, `specs/issue-comments/spec.md` and `specs/issue-packets/spec.md` is met by the text or by a contract test, and the project's checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test)
+- [x] 4.1 [medium] Every requirement in `specs/go-request/spec.md` has a black-box test in `tests/go/request.test.ts`, every skill-text requirement in `specs/lets-go/spec.md`, `specs/issue-comments/spec.md` and `specs/issue-packets/spec.md` is met by the text or by a contract test, and the project's checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test) (✓ pnpm test passed, 2027 of 2027 tests and the type check; nix flake check passed; mise run check passed, 33 of 33; each go-request requirement has a test in tests/go/request.test.ts, and each skill-text requirement is met by the text or a test in tests/contracts/)
 
 ## Deviations Ledger
 
