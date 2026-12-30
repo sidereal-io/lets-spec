@@ -324,11 +324,17 @@ Both calls SHALL exit 2 for a story that is settled, a story whose run has start
 
 For `--blocked` and `--on-different-branches`, an item with no open blocker SHALL make the call exit 4.
 
+The value of `--failed`, `--reason`, `--stopped` or `--taken` SHALL be joined into one line, each line break and the spaces around it made one space, so an error of several lines can be passed as it is.
+
 Each line SHALL start `#<story> <story-name>: `. `--worktree <path>` SHALL name the story's worktree, with `--done`, `--child`, `--failed` and `--stopped` only. A line that is not a built or stacked line SHALL end with `; its worktree is at <path>` when `--worktree` is given. A story that is settled already, or that is not one of the epic's stories in this repository, SHALL make the call exit 2.
 
 #### Scenario: Done, but the pull request is a draft
 - **WHEN** `settle 278 284 --done --worktree .workspace/lets-go/worktrees/story-run-child-sessions` runs, and the pull request is a draft
 - **THEN** the line is `#284 story-run-child-sessions: stopped: the story run reported done, but the pull request is a draft; its worktree is at .workspace/lets-go/worktrees/story-run-child-sessions`
+
+#### Scenario: A stop reason of several lines
+- **WHEN** `settle 278 283 --stopped` runs with a reason of two lines, `fatal: couldn't find remote ref x` and `  hint: check the branch`
+- **THEN** it exits 0, and the line is `#283 <story-name>: stopped: fatal: couldn't find remote ref x hint: check the branch`
 
 #### Scenario: A lost claim
 - **WHEN** `settle 278 283 --taken octocat,hubot` runs

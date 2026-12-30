@@ -268,6 +268,9 @@ function text(flag: string, value: string): string {
   return value;
 }
 
+// What the skill knows, such as an error of several lines, joined into one.
+const said = (flag: string, value: string) => text(flag, oneLine(value.replace(/\r/g, '\n')));
+
 function settleOf(options: EpicOptions): { settle: Settle; worktree: string | null } {
   const given: Record<SettleOption, unknown[] | undefined> = {
     done: options.done,
@@ -305,11 +308,11 @@ function settleOf(options: EpicOptions): { settle: Settle; worktree: string | nu
       }
       case 'failed':
         if (reason === undefined) throw new UsageError('--failed needs --reason <reason>');
-        return { option, step: text('--failed', value!), reason: text('--reason', reason) };
+        return { option, step: said('--failed', value!), reason: said('--reason', reason) };
       case 'stopped':
-        return { option, reason: text('--stopped', value!) };
+        return { option, reason: said('--stopped', value!) };
       case 'taken': {
-        const logins = text('--taken', value!).split(',').map((login) => login.trim());
+        const logins = said('--taken', value!).split(',').map((login) => login.trim());
         if (logins.some((login) => login === '')) throw new UsageError(`--taken needs logins joined by commas, such as octocat,hubot: ${oneLine(value!).slice(0, 100)}`);
         return { option, logins };
       }

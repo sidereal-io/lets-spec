@@ -1050,6 +1050,15 @@ describe('settle options, child files, dependents and worktrees', () => {
     assert.deepEqual(nextOut.candidates?.map((c) => c.key), ['281']);
   });
 
+  test('a stop reason of several lines is joined into one line', async (t) => {
+    const s283 = story(283, 'epic-run-waves — waves');
+    const r = setupRepo(t, { issues: [epicIssue(278, [s283]), s283] });
+    printed(await r.epic(['start', '278']));
+
+    const settled = printed(await r.epic(['settle', '278', '283', '--stopped', "fatal: couldn't find remote ref x\r\n  hint: check the branch\n"]));
+    assert.deepEqual(settled.print, ["#283 epic-run-waves: stopped: fatal: couldn't find remote ref x hint: check the branch"]);
+  });
+
   test('a stop settles transitive dependents in epic order, ignores outside-epic and foreign-repo links, and --taken settles no dependent', async (t) => {
     const s391 = story(391, 'story-391 — root failure');
     const s392 = story(392, 'story-392 — direct dep', { blockedBy: [{ number: 391 }] });
