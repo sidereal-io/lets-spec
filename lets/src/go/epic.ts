@@ -834,8 +834,9 @@ async function settle(ctx: Context, record: EpicRecord, typed: string, how: Sett
   }
   const print = [settleWith(record, story, `${text}${ending}`, state)];
   // Only a failed or stopped line stops a story whose dependents cannot
-  // build; a not built line does not.
-  if (state === 'started') print.push(...settleDependents(record, story));
+  // build; a not built line does not. A base move that stopped leaves its
+  // pull request ready, so its dependents can still stack on it.
+  if (state === 'started' && !record.baseMoves.some(({ key }) => key === story.key)) print.push(...settleDependents(record, story));
   return output(record, { print });
 }
 

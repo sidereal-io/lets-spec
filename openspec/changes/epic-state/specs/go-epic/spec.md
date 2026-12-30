@@ -384,7 +384,7 @@ The line SHALL be the first of these that holds:
 - **THEN** it exits 2, and #284 is not settled
 
 ### Requirement: A stop settles the stories that depend on it
-When `settle` gives a story a line that is not a built, stacked or `not built` line, the story is `<failed>`, and the command SHALL settle its dependents in the same call. A dependent SHALL be a story of the epic, in this repository and not settled yet, one of whose open blockers is `<failed>` or another dependent, through any number of stories. A blocker SHALL match a story by its key and its label, never by its key alone. A link through an issue outside the epic, or through a story settled before this stop, SHALL make no dependent. Each dependent SHALL get `#<story> <story-name>: not built, it depends on #<failed>, which did not finish`, in the epic's order, right after the line of `<failed>`, naming `<failed>` itself.
+When `settle` gives a story a line that is not a built, stacked or `not built` line, the story is `<failed>`, and the command SHALL settle its dependents in the same call. A dependent SHALL be a story of the epic, in this repository and not settled yet, one of whose open blockers is `<failed>` or another dependent, through any number of stories. A blocker SHALL match a story by its key and its label, never by its key alone. A link through an issue outside the epic, or through a story settled before this stop, SHALL make no dependent. Each dependent SHALL get `#<story> <story-name>: not built, it depends on #<failed>, which did not finish`, in the epic's order, right after the line of `<failed>`, naming `<failed>` itself. A story of `base-moves` SHALL settle no dependent: its pull request stays ready, so its dependents can still stack on it.
 
 #### Scenario: A failed build with two dependents
 - **WHEN** #392 is blocked by #391, #393 is blocked by #392, #394 has no open blocker, and `settle 278 391 --failed build --reason 'tests fail on main' --worktree .workspace/lets-go/worktrees/<story-name>` runs
@@ -397,6 +397,10 @@ When `settle` gives a story a line that is not a built, stacked or `not built` l
 #### Scenario: A blocker in another repository with the same key
 - **WHEN** #396 is blocked only by `other-org/tools#391`, and the story #391 of this repository stops
 - **THEN** #396 gets no `depends on` line
+
+#### Scenario: A base move that stops
+- **WHEN** `start` gave #280 in `base-moves`, #281 is blocked only by #280, and `settle 278 280 --stopped 'GraphQL: Resource not accessible'` runs
+- **THEN** `print` holds only #280's line, and the next `next` gives #281 as a candidate
 
 ### Requirement: A built story's worktree is removed
 When `settle` gives a story its built or stacked line with `--worktree <path>`, the command SHALL decide whether the epic run created the worktree. It SHALL resolve `<path>` against the checkout's root, follow each symbolic link in `<path>` and in `.workspace/lets-go/worktrees/`, and compare the two real paths. The path SHALL count only when it is strictly inside the folder: not the folder itself, not a sibling such as `.workspace/lets-go/worktrees-old/x`, and not a link that leads out of the folder. An absolute `<path>`, as `lets go enter` prints it, SHALL count the same way as a relative one.

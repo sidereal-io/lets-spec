@@ -1028,6 +1028,28 @@ describe('settle options, child files, dependents and worktrees', () => {
     assert.equal(r.recordRaw('278'), rawBefore);
   });
 
+  test('a base move that stops settles no dependent, and its dependent can still be picked', async (t) => {
+    const s279 = story(279, 'epic-run-skeleton — skeleton');
+    const s280 = story(280, 'epic-run-stacks — stacks');
+    const s281 = story(281, 'epic-run-after — after stacks', { blockedBy: [{ number: 280 }] });
+    const r = setupRepo(t, {
+      issues: [epicIssue(278, [s279, s280, s281]), s279, s280, s281],
+      prs: [
+        { number: 290, state: 'MERGED', headRefName: 'epic-run-skeleton', baseRefName: 'main' },
+        { number: 291, state: 'OPEN', isDraft: false, headRefName: 'epic-run-stacks', baseRefName: 'epic-run-skeleton' },
+      ],
+    });
+    assert.deepEqual(printed(await r.epic(['start', '278']))['base-moves'], [{ key: '280', 'pull-request': 291, base: 'main' }]);
+
+    const settled = printed(await r.epic(['settle', '278', '280', '--stopped', 'GraphQL: Resource not accessible']));
+    assert.deepEqual(settled.print, ['#280 epic-run-stacks: stopped: GraphQL: Resource not accessible']);
+    assert.equal(byKey(settled, '281').line, null);
+
+    const nextOut = printed(await r.epic(['next', '278']));
+    assert.equal(nextOut.then, 'pick');
+    assert.deepEqual(nextOut.candidates?.map((c) => c.key), ['281']);
+  });
+
   test('a stop settles transitive dependents in epic order, ignores outside-epic and foreign-repo links, and --taken settles no dependent', async (t) => {
     const s391 = story(391, 'story-391 — root failure');
     const s392 = story(392, 'story-392 — direct dep', { blockedBy: [{ number: 391 }] });
