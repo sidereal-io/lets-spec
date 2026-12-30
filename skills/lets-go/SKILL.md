@@ -90,7 +90,7 @@ procedure ranks it.
 | Part | What it does | Runs in | Next | Stops when |
 |---|---|---|---|---|
 | [Read the settings](#read-the-settings) | Reads the default question mode, and the current branch in a story run's child | this session | [Read the request](#read-the-request) | `lets go questions` fails |
-| [Read the request](#read-the-request) | Takes a question mode word off the request, and runs `lets go request`, which reads the checkout, the request, and the issue or the ready candidates. Asks the user about the mode word only when it sits beside an idea | this session | [Check the issue](#check-the-issue), or [Start from an idea](#start-from-an-idea) for an idea; [Take up the story run](references/story-run.md#take-up-the-story-run) in a story run's child | `lets go request` prints a `stop` or fails, `lets go shape-name` rejects an idea, or [Find the source of demand](#find-the-source-of-demand) returns `nothing-ready` |
+| [Read the request](#read-the-request) | Takes a question mode word off the request, and runs `lets go request`, which reads the checkout, the request, and the issue or the ready candidates. Asks the user about the mode word only when it sits beside an idea. Starts the run's [assignment record](references/terms.md#assignment-record) | this session | [Check the issue](#check-the-issue), or [Start from an idea](#start-from-an-idea) for an idea; [Take up the story run](references/story-run.md#take-up-the-story-run) in a story run's child | `lets go request` prints a `stop` or fails, `lets go shape-name` rejects an idea, `lets go assignments` fails, or [Find the source of demand](#find-the-source-of-demand) returns `nothing-ready` |
 | [Start from an idea](#start-from-an-idea) | Resumes a discovery of the idea, or searches for an issue that is the same work | this session | [Check the issue](#check-the-issue) for the same work; otherwise [Run the shape step](#run-the-shape-step) | Never |
 | [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after `lets go epic stack` settles a story, or when a stop ends a story's run; otherwise [Route](#route) | `lets go request` prints a `stop`, except `blocked` for a story an epic run picked, or fails; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
@@ -99,7 +99,7 @@ procedure ranks it.
 | [Enter the branch](#enter-the-branch) | Runs `lets go enter`, which claims the issue and creates the branch, or enters the branch and brings it up to date, and reads the schema. In an epic run, it enters the branch in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Glossary preflight](references/glossary-handoff.md#glossary-preflight) returns `unresolved` or `checkpoint-failed`; `lets go enter` fails, or stops with any reason but `taken`, or with `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; or the epic-run map commit returns `commit-failed` or `restore-failed` |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
 | [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
-| [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
+| [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run, and closes the assignment record | this session | Nothing: the run is over | Always |
 
 Any part also stops when a `lets backlog` command, `lets go request` or
 an epic call, such as `lets go epic next`, returns an error, as
@@ -140,6 +140,7 @@ reads as it always has.
 | `<start-branch>` | The branch the run started on, whatever it is: `<default>`, or the branch of a checkout at the default branch on a branch of its own, such as `t3/d0dcada9`, or `HEAD` on a detached HEAD. The shape step's prompt names it | [Read the request](#read-the-request), from the `branch` key of `lets go request` |
 | `<start>` | The full commit that HEAD and `origin/<default>` shared when `lets go request` decided the checkout. It is set only in a checkout at the default branch on a branch of its own, and it stays the same for the whole run | [Read the request](#read-the-request), from the `start` key of `lets go request` |
 | `<path>` | A story's git worktree in an epic run: `.workspace/lets-go/worktrees/<name>` in the epic run's checkout for a worktree the epic run creates, or the path `git worktree list --porcelain` prints for one it reuses | [Enter the branch](#enter-the-branch), from the `path` key that `lets go enter` prints |
+| `<goal>` | The run's goal, which names its [assignment record](references/terms.md#assignment-record): `<i>` when [Read the request](#read-the-request) found an issue, the epic's key included, or `<shape-name>` for an idea. It stays the same for the whole run, also after a shape step creates the idea's issue | [Read the request](#read-the-request) |
 | `<shape-name>` | The shape step's name: the `name` that `lets go shape-name` prints for the step's input | [Read the request](#read-the-request) for an idea, [Check the issue](#check-the-issue) for an issue, [Find the input's discovery](references/shape.md#find-the-inputs-discovery) for the input an epic's `Input:` line names, and [Read the report](#read-the-report) for the inputs whose answers it removes |
 | `<claim>` | The unique token of this session's claim, kept for [Import the glossary checkpoint](references/glossary-handoff.md#import-the-glossary-checkpoint) to release | [Enter the branch](#enter-the-branch), from the `claim` key that `lets go enter` prints |
 | `<idea>` | The idea, in the user's words | [Read the request](#read-the-request), or, for an epic's stopped discovery, the epic's `Input:` line in [Find the input's discovery](references/shape.md#find-the-inputs-discovery) and [Run the shape step](#run-the-shape-step) |
@@ -320,6 +321,27 @@ prints one JSON line: keep its `name` as the idea's `<shape-name>`,
 and its `answers` as the idea's answers file. A letter in any script
 counts: `ログを直す` is an idea, and its `<shape-name>` is
 `idea-ログを直す-bffc2164`.
+
+Then start the run's
+[assignment record](references/terms.md#assignment-record), once the
+goal is known. `<goal>` is `<i>` when the table found an issue, the
+epic's key included, or `<shape-name>` for an idea:
+
+```bash
+lets go assignments '<goal>' --start
+```
+
+When its `running` list is not empty, a delegate of an earlier run on
+the goal still works. Run this until it exits 0, and give out no work
+before then. Exit 6 says that a delegate still runs after 5 minutes:
+run it again.
+
+```bash
+lets go assignments '<goal>' --wait --timeout-minutes 5
+```
+
+When either command exits with any other non-zero code, show the user
+its stderr, and stop, claiming nothing and running no step.
 
 Next: [Check the issue](#check-the-issue) when the table found `<i>`;
 [Start from an idea](#start-from-an-idea) for an idea;
@@ -695,9 +717,9 @@ lets go records <name>
 It reads the tree, the pull request, the archive folder, the change
 state and the schema, and prints one JSON object. `done` maps each
 step's key to `true` or `false`. `steps` lists the steps in the order
-they run, each with its `step`, `done`, `skill`, `for`, `session` and
-`line`. `disagreements` lists the records that disagree, and
-`pull-request` holds the pull request's state. The command's `--help`
+they run, each with its `step`, `done`, `skill`, `for`, `session`,
+`line` and `settled`. `disagreements` lists the records that disagree,
+and `pull-request` holds the pull request's state. The command's `--help`
 says how it decides each one.
 
 Act on the output in this order. These are the loop's three stops:
@@ -726,8 +748,10 @@ is due or what a line says. For review plan, the command applies
 apply that rule here. At each entry, the first of these that matches
 wins:
 
-- **Its step has a line in this run,** a `Skipped` or a `Done` line:
-  pass over it, even when the output now says that it is not done.
+- **Its step has a line in this run,** a `Skipped` or a `Done` line,
+  **or its `settled` is `true`:** pass over it, even when the output now
+  says that it is not done. A settled step is one that an earlier run on
+  the goal finished: print no line for it.
 - **`done` is `true`:** print its `line` as it is, and run nothing.
   Fill no line yourself.
 - **`done` is `false`:** give the step to a delegate, as
@@ -741,9 +765,10 @@ wins:
   output is the latest output, and the loop goes on only when the
   step's next round reports.
 
-The loop ends when every entry has a line in this run.
+The loop ends when every entry has a line in this run or is settled.
 
-Next: [End of the run](#end-of-the-run), when every entry has a line;
+Next: [End of the run](#end-of-the-run), when every entry has a line or
+is settled;
 in an epic run, [Run the epic](references/epic-run.md#run-the-epic)
 instead, which settles the story and picks the next one; in a story
 run's child, [End the story run](references/story-run.md#end-the-story-run),
@@ -770,6 +795,15 @@ In an epic run, run `lets go epic lines <parent>`, and print its
 `print`, instead of a pull request's URL:
 [Run the epic](references/epic-run.md#run-the-epic) has settled every
 story, and each built story's line holds its pull request's URL.
+
+Then close the run's assignment record, so that a later run on the
+goal settles no step from this one. Outside an epic run, skip this
+when the loop ended on a failed step: the run is unfinished, and a new
+run on the goal goes on from it.
+
+```bash
+lets go assignments '<goal>' --end
+```
 
 `lets-go` keeps no state of its own. Its files in `.workspace/lets-go/`
 are scratch: without them, a new run reaches the same step.

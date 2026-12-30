@@ -18,7 +18,7 @@
 
 ## 4. The lets-go skill [depends-on: 2]
 
-- [ ] 4.1 [medium] `skills/lets-go/SKILL.md` starts the record in *Read the request* outside a story run's child, with the `--wait` loop, passes over a `settled` entry in *Give out the work*, closes the record at the end of *End of the run*, and gains a `<goal>` row under `## Placeholders`; `references/terms.md` gains an *Assignment record* entry that links the glossary (verify: node --test tests/contracts/lets-go-text.test.ts tests/contracts/placeholders.test.ts)
+- [x] 4.1 [medium] `skills/lets-go/SKILL.md` starts the record in *Read the request* outside a story run's child, with the `--wait` loop, passes over a `settled` entry in *Give out the work*, closes the record at the end of *End of the run*, and gains a `<goal>` row under `## Placeholders`; `references/terms.md` gains an *Assignment record* entry that links the glossary (verify: node --test tests/contracts/lets-go-text.test.ts tests/contracts/placeholders.test.ts) (✓ node --test tests/contracts/lets-go-text.test.ts tests/contracts/placeholders.test.ts passed for 4.1's tests)
 - [ ] 4.2 [medium] `skills/lets-go/references/epic-run.md` reads the running and handed-back children from `lets go assignments '<goal>'` in *Wait for the wave*, and no file of `lets-go` names `epic-<parent>-children.txt` or holds its `: >`, `grep`, `echo` or `mv` commands (verify: node --test tests/contracts/lets-go-text.test.ts)
 
 ## 5. Integration [depends-on: 3, 4]
@@ -38,3 +38,5 @@
 - Tasks 2.1, 2.2 and 2.3 are one commit: all three are the one run function of lets/src/go/assignments.ts.
 - The end that step read records keeps the exit code of the step run that handed the session back, 3; only the end that epic settle records holds no exit code, as its spec says.
 - The requirement *The help says what each record holds* got its own test, `lets go records --help names settled, ...`, as the test commit's `No test:` line left it to the build. It passed when written, because the contracts commit 7a235ad5 had already added that help text.
+- tests/contracts/terms.test.ts listed the twelve terms of terms.md; task 4.1 adds *Assignment record*, so its list and title now name thirteen.
+- *End of the run* closes the record in every run that reaches it, but a run outside an epic run whose loop ended on a failed step, as the spec's *A stop* scenario says.

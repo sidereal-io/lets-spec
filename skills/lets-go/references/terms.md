@@ -116,3 +116,9 @@ each a delegate. One session is one delegate: a later round of a step,
 with answers, is a new delegate. A session that `lets delegate` starts
 outside a `lets-go` run, such as the reviewer of `lets-review-plan` run
 alone, is not a delegate.
+
+## Assignment record
+
+The file in which `lets` keeps every assignment of one goal, with its
+delegate, role, models and state. Only `lets` writes it. It is not a
+step record, and it does not decide which work is done.

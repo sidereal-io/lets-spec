@@ -67,9 +67,10 @@ const LETS_GO_TERMS = [
   'Checkout at the default branch',
   'Assignment',
   'Delegate',
+  'Assignment record',
 ].sort();
 
-test('terms.md holds the twelve terms of lets-go, including Assignment and Delegate, and matches the glossary', () => {
+test('terms.md holds the thirteen terms of lets-go, including Assignment, Delegate and Assignment record, and matches the glossary', () => {
   const terms = readText(repo, TERMS);
   const glossary = readText(repo, GLOSSARY);
   assert.deepEqual([...entries(terms).keys()].sort(), LETS_GO_TERMS);
