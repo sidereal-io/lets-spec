@@ -839,7 +839,7 @@ async function settle(ctx: Context, record: EpicRecord, typed: string, how: Sett
   // Only a failed or stopped line stops a story whose dependents cannot
   // build; a not built line does not. A base move that stopped leaves its
   // pull request ready, so its dependents can still stack on it.
-  if (state === 'started' && !record.baseMoves.some(({ key }) => key === story.key)) print.push(...settleDependents(record, story));
+  if (state === 'started' && !record.baseMoves.some(({ key }) => key === story.key)) print.push(...await settleDependents(ctx, record, story));
   return output(record, { print });
 }
 
@@ -921,11 +921,26 @@ async function blockedText(ctx: Context, record: EpicRecord, story: StoryRecord,
 }
 
 // Settles each story that depends on failed, through any number of
-// stories, from each story's last item read, and gives their lines in the
-// epic's order. A blocker matches a story by its key and its label.
-function settleDependents(record: EpicRecord, failedStory: StoryRecord): string[] {
-  const chain = [failedStory];
+// stories, and gives their lines in the epic's order. A blocker matches a
+// story by its key and its label. The last item reads find the stories to
+// read again, so a link removed since then settles no story, and a stop
+// with no dependent reads nothing.
+async function settleDependents(ctx: Context, record: EpicRecord, failedStory: StoryRecord): Promise<string[]> {
   const open = record.stories.filter((s) => s.here && !isSettled(record, s));
+  const found = dependentsOf(failedStory, open);
+  if (found.length === 0) return [];
+  await withBacklog(ctx, async (backlog) => {
+    const adapter = await backlog.adapter();
+    const here = hereIn(backlog);
+    for (const story of found) story.item = factsOf(await adapter.readItem(story.key), here);
+  });
+  return dependentsOf(failedStory, open)
+    .map((story) => settleWith(record, story, `not built, it depends on ${failedStory.label}, which did not finish`, 'blocked'));
+}
+
+// The stories of open that depend on failed, by their items, in open's order.
+function dependentsOf(failedStory: StoryRecord, open: StoryRecord[]): StoryRecord[] {
+  const chain = [failedStory];
   for (let grew = true; grew;) {
     grew = false;
     for (const story of open) {
@@ -936,9 +951,7 @@ function settleDependents(record: EpicRecord, failedStory: StoryRecord): string[
       }
     }
   }
-  return open
-    .filter((story) => chain.includes(story))
-    .map((story) => settleWith(record, story, `not built, it depends on ${failedStory.label}, which did not finish`, 'blocked'));
+  return open.filter((story) => story !== failedStory && chain.includes(story));
 }
 
 // The ending of a built or stacked line with --worktree: none when the

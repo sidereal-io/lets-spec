@@ -1059,6 +1059,20 @@ describe('settle options, child files, dependents and worktrees', () => {
     assert.deepEqual(settled.print, ["#283 epic-run-waves: stopped: fatal: couldn't find remote ref x hint: check the branch"]);
   });
 
+  test('a stop reads its dependents again, so a link removed since the start settles no story', async (t) => {
+    const s391 = story(391, 'story-391 — root failure');
+    const s392 = story(392, 'story-392 — link removed', { blockedBy: [{ number: 391 }] });
+    const s393 = story(393, 'story-393 — through 392', { blockedBy: [{ number: 392 }] });
+    const r = setupRepo(t, { issues: [epicIssue(278, [s391, s392, s393]), s391, s392, s393] });
+    printed(await r.epic(['start', '278']));
+    r.updateWorld((w) => {
+      w.issues['392'].blockedBy = [];
+    });
+
+    const settled = printed(await r.epic(['settle', '278', '391', '--failed', 'build', '--reason', 'tests fail on main']));
+    assert.deepEqual(settled.print, ['#391 story-391: failed at build: tests fail on main']);
+  });
+
   test('a stop settles transitive dependents in epic order, ignores outside-epic and foreign-repo links, and --taken settles no dependent', async (t) => {
     const s391 = story(391, 'story-391 — root failure');
     const s392 = story(392, 'story-392 — direct dep', { blockedBy: [{ number: 391 }] });

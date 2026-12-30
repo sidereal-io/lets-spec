@@ -314,8 +314,9 @@ in `lets/src/go/epic.ts`, so the skill holds no line format (D13).
   between the reads.
 
 After a line that is not built, stacked or `not built`, the command
-settles the dependents (D9). It reads `readItem` for each story not
-settled, keeps the open blockers that match a story of the epic by key
+settles the dependents (D9). The last item read of each story not
+settled finds the stories that would be marked. It reads `readItem`
+again for each of those only, keeps the open blockers that match a story of the epic by key
 and label, and marks dependents until none is new, as action 3 of *A
 stop in an epic run* does today. Key and label, not `url`, is the
 provider contract's rule for the same issue, and works for a provider
