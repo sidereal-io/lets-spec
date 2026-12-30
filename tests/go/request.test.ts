@@ -1409,6 +1409,10 @@ describe('the route key', () => {
     mkdirSync(folder);
     const out = printed(await runLets(['go', 'request', '--', '151'], { cwd: folder, standIns: r.bin, env: { XDG_CONFIG_HOME: r.xdg } }));
     assert.deepEqual(out.route, { schema: 'lets-minimal', line: 'Route: lets-minimal, because #151 is a Story of Size M.' });
+
+    flowConfig(r, 'schema: "lets-standard"\n');
+    const quoted = printed(await r.request(['--', '151']));
+    assert.deepEqual(quoted.route, { schema: 'lets-standard', line: 'Route: lets-standard, because #151 is a Story of Size M.' });
   });
 
   test('a row that uses no flow schema, or a stop with no route, needs no config', async (t) => {
@@ -1431,6 +1435,8 @@ describe('the route key', () => {
     const r = setupRepo(t, issueRows(149));
     failedWith(await r.request(['--', '149']), 4, 'openspec/config.yaml');
     flowConfig(r, 'context: none\n');
+    failedWith(await r.request(['--', '149']), 4, 'openspec/config.yaml');
+    flowConfig(r, 'schema:\ncontext: x\n');
     failedWith(await r.request(['--', '149']), 4, 'openspec/config.yaml');
 
     const unreadable = setupRepo(t, issueRows(149));

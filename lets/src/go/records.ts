@@ -111,7 +111,15 @@ export function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, pa
     throw new SpawnError(`could not read ${path}: ${(error as Error).message}`);
   }
   if (text === null) throw new SpawnError(`could not read ${path}`);
-  return /^schema:\s*(\S+)/m.exec(text)?.[1] ?? null;
+  return schemaValue(text);
+}
+
+// The value of the first schema: line of a YAML text, without its quotes, or
+// null when the line is missing or empty. The value never runs past the end
+// of its line, so an empty schema: line never takes the next line's key.
+export function schemaValue(text: string): string | null {
+  const value = /^schema:[ \t]*([^\s#]\S*)/m.exec(text)?.[1]?.replace(/^(['"])(.*)\1$/, '$2');
+  return value === undefined || value === '' ? null : value;
 }
 
 export const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
