@@ -806,7 +806,9 @@ lets go assignments '<goal>' --end
 ```
 
 `lets-go` keeps no state of its own. Its files in `.workspace/lets-go/`
-are scratch: without them, a new run reaches the same step.
+are scratch, except the assignment record that `lets` keeps there:
+without the record, a new run can give out again a step that an earlier
+run settled.
 
 The run is over.
 
