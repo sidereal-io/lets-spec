@@ -1298,6 +1298,21 @@ describe('errors and exit codes', () => {
     assert.equal(r.recordRaw('278'), badVersion);
   });
 
+  test('a record or a child report that is a folder gives exit 4 or a stopped line, not a crash', async (t) => {
+    const s279 = story(279, 'epic-run-skeleton — skeleton');
+    const s280 = story(280, 'epic-run-stacks — stacks');
+    const r = setupRepo(t, { issues: [epicIssue(278, [s279, s280]), s279, s280] });
+    printed(await r.epic(['start', '278']));
+
+    mkdirSync(join(r.root, '.workspace', 'lets-go', 'epic-run-stacks-story-report.json'));
+    assert.deepEqual(printed(await r.epic(['settle', '278', '280', '--child', '0'])).print, [
+      '#280 epic-run-stacks: stopped: the story run\'s report cannot be read: .workspace/lets-go/epic-run-stacks-story-report.json',
+    ]);
+
+    mkdirSync(join(r.root, '.workspace', 'lets-go', 'epic-279.json'));
+    failedWith(await r.epic(['lines', '279']), 4, 'epic-279.json');
+  });
+
   test('git ls-remote failure, outside a Git repo, or unstartable gh exits 4', async (t) => {
     const s279 = story(279, 'epic-run-skeleton — skeleton');
     const r = setupRepo(t, { issues: [epicIssue(278, [s279]), s279] });

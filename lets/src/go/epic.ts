@@ -382,7 +382,12 @@ function recordPath(root: string, parent: string): string {
 }
 
 function readRecord(io: Pick<Io, 'readFile'>, path: string, parent: string): EpicRecord {
-  const raw = io.readFile(path);
+  let raw: string | null;
+  try {
+    raw = io.readFile(path);
+  } catch (error) {
+    throw new SpawnError(`the record ${path} cannot be read: ${oneLine((error as Error).message)}`);
+  }
   if (raw === null) throw new UsageError(`no epic run on ${parent} has a record here: run lets go epic start ${parent} first`);
   let value: unknown;
   try {
@@ -886,13 +891,13 @@ async function done(ctx: Context, record: EpicRecord, story: StoryRecord): Promi
 async function child(ctx: Context, record: EpicRecord, story: StoryRecord, exit: number): Promise<{ text: string; state: State }> {
   if (story.name === null) throw new UsageError(`${story.label} has no change name, so no story run of it has files to read`);
   if (exit !== 0) {
-    const meta = ctx.deps.io.readFile(join(ctx.root, '.workspace', 'lets-go', `${story.name}-story-meta.txt`)) ?? '';
+    const meta = readOrEmpty(ctx.deps.io, join(ctx.root, '.workspace', 'lets-go', `${story.name}-story-meta.txt`));
     const error = meta.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '').at(-1);
     return { text: error === undefined ? `stopped: the story run ended with exit ${exit}, and its meta file holds no error` : `stopped: ${error}`, state: 'started' };
   }
   const path = `.workspace/lets-go/${story.name}-story-report.json`;
   const unreadable = { text: `stopped: the story run's report cannot be read: ${path}`, state: 'started' as const };
-  const last = (ctx.deps.io.readFile(join(ctx.root, path)) ?? '').split(/\r?\n/).filter((line) => line.trim() !== '').at(-1);
+  const last = readOrEmpty(ctx.deps.io, join(ctx.root, path)).split(/\r?\n/).filter((line) => line.trim() !== '').at(-1);
   if (last === undefined) return unreadable;
   let report: unknown;
   try {
@@ -907,6 +912,16 @@ async function child(ctx: Context, record: EpicRecord, story: StoryRecord, exit:
   if (outcome !== 'failed' || typeof reason !== 'string' || reason.trim() === '') return unreadable;
   const said = oneLine(reason);
   return { text: /^failed at [^:]+: /.test(said) || said.startsWith('stopped: ') ? said : `stopped: ${said}`, state: 'started' };
+}
+
+// A child's file, or nothing when it is missing or cannot be read, so the
+// story gets a stopped line and the epic run goes on.
+function readOrEmpty(io: Pick<Io, 'readFile'>, path: string): string {
+  try {
+    return io.readFile(path) ?? '';
+  } catch {
+    return '';
+  }
 }
 
 // The line of a story that waits for its open blockers.
