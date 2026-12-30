@@ -577,3 +577,66 @@ test('Give out the work passes over an entry whose settled is true', () => {
   const pieces = sectionBody(GO, 'Give out the work').split(/\n\s*\n|\n(?=- |\d+\. )/).map(fold);
   assert.ok(pieces.some((piece) => piece.includes('`settled`') && /\bpass(es)? over\b/.test(piece)), 'Give out the work says to pass over a settled entry');
 });
+
+const DISPUTE_LINES = [
+  'Dispute round: the build step disputes <test> in <file>; sending it to the test writer.',
+  'Dispute round: the test writer changed <test> in commit <sha>.',
+  'Dispute round: the test writer kept <test>: <reason>',
+  'Dispute round: the specs leave a gap for <test>; the question goes to the user.',
+  'Failed dispute round: <reason>',
+];
+
+test('Run a dispute round gives each of its five printed lines in a text block', () => {
+  const lines = textBlockLines(sectionBody(GO, 'Run a dispute round'));
+  assert.deepEqual(DISPUTE_LINES.filter((line) => !lines.includes(line)), [], 'the lines that no text block holds');
+});
+
+const MOVED = '`the dispute round moved the test record`';
+
+test('a dispute round that makes the test record null fails with a reason and an instruction that are true for null', () => {
+  const dispute = fold(sectionBody(GO, 'Run a dispute round'));
+  assert.ok(dispute.includes(MOVED), `Run a dispute round names the reason ${MOVED}`);
+  assert.match(dispute, /\boff the branch\b/, "the stop says to take the round's commit off the branch");
+  assert.match(dispute, /\bnull\b/, 'Run a dispute round says what to do for a null test record');
+  for (const path of ['openspec/changes/<name>/', 'docs/decisions/']) assert.ok(dispute.includes(path), `the stop for a null record names ${path}`);
+  assert.ok(!dispute.includes(`${MOVED}: its commit carries a \`Lets-Step: test\` trailer`), 'the reason says of every round that its commit carries the trailer');
+});
+
+test("a story run's child names the test record's commit only when the record names one", () => {
+  const pass = fold(sectionBody(`${REFERENCES}/story-run.md`, 'Pass the questions up'));
+  assert.ok(pass.includes('`failed at dispute round: `'), 'Pass the questions up gives the reason of a failed round');
+  assert.ok(!pass.includes(`For ${MOVED}, add the commit that the \`test\` record now names`), 'the child names a commit for every moved record, a null one included');
+});
+
+test('A stop in an epic run settles a failed dispute round as a failure of `dispute round`', () => {
+  const stop = fold(sectionBody(`${REFERENCES}/epic-run.md`, 'A stop in an epic run'));
+  assert.ok(stop.includes("--failed '<step name>'"), stop);
+  assert.match(stop, /`dispute round`|--failed '?dispute round\b/, 'A stop in an epic run gives `dispute round` as the <step name> of a failed dispute round');
+});
+
+/**
+ * Each sentence of `body` that says the test writer's tests are never
+ * changed or edited, and names no exception: neither the builder's own
+ * judgment nor the user's answer.
+ */
+function absoluteRules(body: string): string[] {
+  return fold(body).split(/(?<=[.:]\**) /)
+    .filter((sentence) => /\b(?:never|must not|without) (?:edit|chang)\w*/i.test(sentence) && /\btests\b|\bthem\b/.test(sentence))
+    .filter((sentence) => !/\bown judgment\b|\buser's answer\b/.test(sentence));
+}
+
+test("no text says that the builder never changes the test writer's tests with no exception", () => {
+  // The glossary's Test writer entry states the rule with its exception.
+  const glossary = sectionBody('openspec/glossary.md', 'Test writer');
+  assert.match(fold(glossary), /never changes its tests on its own judgment, only as the user's answer/);
+  assert.deepEqual(absoluteRules(glossary), []);
+  // The main lets-go spec holds the rule too, but it changes only at archive.
+  const places = [
+    ['skills/lets-test/SKILL.md', "Let's test"],
+    ['skills/lets-review-build/SKILL.md', 'Write the test ownership'],
+    ['README.md', '`lets-go`: one issue in one run'],
+    ['openspec/specs/test-ownership/spec.md', 'Purpose'],
+  ];
+  const found = places.flatMap(([path, title]) => absoluteRules(sectionBody(path, title)).map((sentence) => `${path}: ${sentence}`));
+  assert.deepEqual(found, []);
+});
