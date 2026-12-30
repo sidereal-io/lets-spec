@@ -101,9 +101,10 @@ asks the user. Take these actions in place of
    - **A round failed:** print its `Failed dispute round:` line, pass no
      question up, and end the session with a `failed` report whose
      reason is `failed at dispute round: ` followed by the round's
-     reason. For `the dispute round moved the test record`, add the
-     commit that the `test` record now names, and say to take it off
-     the branch before running `lets-go` again.
+     reason. For `the dispute round moved the test record`, add what
+     action 2 of
+     [Act on the round's outcome](../SKILL.md#act-on-the-rounds-outcome)
+     says.
    - **No question remains:** every question held a `dispute` key, and
      each round ended with a changed or a kept test. Pass nothing up.
      Run the build step again yourself, as
