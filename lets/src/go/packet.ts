@@ -73,6 +73,7 @@ export function packetOf(item: ItemView, thread: Thread | null): Packet {
   for (const name of requiredLines(item.kind)) {
     const value = valueOf(item.body, name);
     if (value === null || !/\S/.test(value)) reasons.push({ reason: 'missing-line', line: name });
+    else if (PLACEHOLDER.test(value.replace(CODE_SPAN, ''))) reasons.push({ reason: 'placeholder', line: name });
   }
   if (reasons.length === 0) return { result: 'complete', line: shapeLine(item.label, thread) };
   return { result: 'needs-shape', reasons, message: `${item.label}'s packet needs shaping: ${reasons.map(part).join('; ')}.` };
@@ -99,6 +100,11 @@ function valueOf(body: string, name: RequiredLine): string | null {
   }
   return value.join('\n');
 }
+
+// A code span: a run of backticks, up to the next run of the same length.
+// An opening run with no closing run is text, as Markdown reads it.
+const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+const PLACEHOLDER = /<[^<>\n]+>/;
 
 // The UTC day of a timestamp, as YYYY-MM-DD.
 const day = (time: string) => new Date(time).toISOString().slice(0, 10);
