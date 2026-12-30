@@ -174,9 +174,15 @@ question and answer pairs, which lets appends to the prompt. Give the same
 --model may be given more than once, best first. When the resolver
 refuses a model, lets asks the same resolver for the next one.
 
+In a lets-go run, the assignment record that .workspace/lets-go/goal.json
+names gets the session's start and end. Exit 3 hands the session back to
+the coordinator, except for a reviewer, whose session ends.
+
 Exit codes:
   0  a report is on stdout, whatever its outcome
-  2  usage error, or every resolver in the config declined
+  2  usage error, or every resolver in the config declined, or the
+     assignment record holds --name as running or handed back. stderr
+     names it.
   3  no fresh session can run here on any model given: the harness or the
      account said no before the model gave any output, or no resolver
      started a session. stderr names each model and why. When no resolver
@@ -197,7 +203,9 @@ rules lets delegate step run uses: lets adds date to a done report, and a
 message with no valid report is a failed report whose reason says what is
 wrong, and whose message holds the final message.
 
-It starts no session, asks no resolver and reads no lets config.
+It starts no session, asks no resolver and reads no lets config. In a
+lets-go run, it ends the one session that the assignment record holds as
+handed back in this checkout, other than a story's.
 
 Exit codes:
   0  a step report is on stdout, whatever its outcome
@@ -221,7 +229,8 @@ while its step runs.
 Exit codes:
   0  the step has started
   2  usage error, such as a missing option, a file that cannot be read, or
-     a name whose step still runs. stderr names it. Nothing starts.
+     a name whose step still runs or that the assignment record holds as
+     running or handed back. stderr names it. Nothing starts.
   4  the background process could not start`;
 
 const STEP_WAIT_HELP = `
