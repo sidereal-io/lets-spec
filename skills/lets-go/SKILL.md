@@ -92,7 +92,7 @@ procedure ranks it.
 | [Read the settings](#read-the-settings) | Reads the default question mode, and the current branch in a story run's child | this session | [Read the request](#read-the-request) | `lets go questions` fails |
 | [Read the request](#read-the-request) | Takes a question mode word off the request, and runs `lets go request`, which reads the checkout, the request, and the issue or the ready candidates. Asks the user about the mode word only when it sits beside an idea | this session | [Check the issue](#check-the-issue), or [Start from an idea](#start-from-an-idea) for an idea; [Take up the story run](references/story-run.md#take-up-the-story-run) in a story run's child | `lets go request` prints a `stop` or fails, `lets go shape-name` rejects an idea, or [Find the source of demand](#find-the-source-of-demand) returns `nothing-ready` |
 | [Start from an idea](#start-from-an-idea) | Resumes a discovery of the idea, or searches for an issue that is the same work | this session | [Check the issue](#check-the-issue) for the same work; otherwise [Run the shape step](#run-the-shape-step) | Never |
-| [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story) settles a story, or when a stop ends a story's run; otherwise [Route](#route) | `lets go request` prints a `stop`, except `blocked` for a story an epic run picked, or fails; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
+| [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after `lets go epic stack` settles a story, or when a stop ends a story's run; otherwise [Route](#route) | `lets go request` prints a `stop`, except `blocked` for a story an epic run picked, or fails; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
 | [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children, or an epic call, such as `lets go epic next`, fails |
 | [Route](#route) | Prints the route line, and keeps the change's schema | this session | [Enter the branch](#enter-the-branch) | Never |
@@ -129,13 +129,11 @@ reads as it always has.
 | `<issue-url>` | The URL of `<i>` | [Check the issue](#check-the-issue), from the `url` field of the `issue` key of the blocker read |
 | `<parent>` | A parent issue, as its key: an epic that discovery filed, a discovery in progress, or the epic of an epic run | The shape report's `epic` line, [Find the input's discovery](references/shape.md#find-the-inputs-discovery), or, for an epic run, [Check the issue](#check-the-issue) before [Run the epic](references/epic-run.md#run-the-epic) |
 | `<story>` | One story, as its key: a story that a shape step's report names, or a story of an epic run | Each `story` line of the shape report, or [Run the epic](references/epic-run.md#run-the-epic), for the story it picks or settles |
-| `<blocker>` | An open issue that blocks a story, as its key. For a stacked story, the blocker it stacks on | The story's `blockedBy` field, from the blocker read in [Stack the story](references/epic-run.md#stack-the-story), or a pull request's base in [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) |
-| `<blocker-branch>` | A met blocker's branch, the `headRefName` of its pull request. For a stacked story, the branch it stacks on | [Stack the story](references/epic-run.md#stack-the-story), from the `gh pr list` read, or [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base), from `<pr-base>` |
-| `<blocker-pr>` | The number of a stacked story's blocker's pull request | [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from the `gh pr list` read |
+| `<blocker>` | An open issue that blocks a story, as its key. For a stacked story, the blocker it stacks on | The story's `blockedBy` field, from the blocker read in [Check the issue](#check-the-issue), or, for a stacked story, the `blocker` key of the `stack` key that `lets go epic stack` prints there |
+| `<blocker-branch>` | A met blocker's branch, the head branch of its pull request. For a stacked story, the branch it stacks on | [Check the issue](#check-the-issue), from the `blocker-branch` key of the `stack` key that `lets go epic stack` prints |
+| `<blocker-pr>` | The number of a stacked story's blocker's pull request | [Check the issue](#check-the-issue), from the `blocker-pr` key of the `stack` key that `lets go epic stack` prints |
 | `<step name>` | A step's name in plain words, as its `Failed` line names it, such as `review build` | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from the failed step, or, in a story run's child, [Story run](references/story-run.md), from the step the loop is on |
 | `<paths>` | The changed discovery maps, one path each | [Commit the discovery map](references/shape.md#commit-the-discovery-map), from its `git status` command |
-| `<pr-base>` | The base branch of a story's pull request, its `baseRefName` | [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
-| `<story-pr>` | The number of a story's pull request, which [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) edits by | [Run the epic](references/epic-run.md#run-the-epic), from the `pull-request` key of a `base-moves` entry, or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
 | `<name>` | The change's name: the part of `<i>`'s title before ` — `. On a change's branch, it is `<branch>` | [Check the issue](#check-the-issue), from the `name` key of `lets go request`. After a shape step, [Check the issue](#check-the-issue) sets it again from the shaped issue's title |
 | `<branch>` | The branch the run started on, when the checkout is not at the default branch. In a story run's child, the branch it started on, whatever it is | [Read the request](#read-the-request), from the `branch` key of `lets go request`; in a story run's child, [Read the settings](#read-the-settings), from `git branch --show-current` |
 | `<default>` | The repository's default branch | [Read the request](#read-the-request), from the `default` key of `lets go request` |
@@ -156,7 +154,7 @@ reads as it always has.
 | `<test>` | The name of a test that the build agent disputes | [Run a dispute round](#run-a-dispute-round), from the `test` of the question's `dispute` |
 | `<file>` | The file of that test | [Run a dispute round](#run-a-dispute-round), from the `file` of the question's `dispute` |
 | `<question>` | The build agent's question about that test, word for word | [Run a dispute round](#run-a-dispute-round), from the question's `question` |
-| `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in an epic run, why a story's walk stopped, as its settle passes it | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In an epic run, [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from what the stop said, or [Run the epic](references/epic-run.md#run-the-epic), from gh's error |
+| `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in an epic run, why a story's walk stopped, as its settle passes it | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In an epic run, [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from what the stop said |
 | `<first>` | The first model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<second>` | The second model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<assignment>` | The work that one [assignment](references/terms.md#assignment) line names: a step or build round in plain words, as its `Done` line names it, `dispute round`, or `story #<i>` | [Run a step](#run-a-step), [Run a dispute round](#run-a-dispute-round), or [Start the story run](references/epic-run.md#start-the-story-run) and [Relay a story run's questions](references/epic-run.md#relay-a-story-runs-questions) |
@@ -359,10 +357,9 @@ says.
 
    When the result holds a `stop`, show its `message`, and stop,
    claiming nothing. In an epic run, for the story the epic run picked,
-   a `blocked` stop is no stop: run
-   [Stack the story](references/epic-run.md#stack-the-story), in the
-   blocker decision below. A `merged`, `reshaped` or `rejected` stop
-   there ends only its story's run.
+   a `blocked` stop is no stop: the blocker decision below decides it.
+   A `merged`, `reshaped` or `rejected` stop there ends only its story's
+   run.
 
    Keep the result. Its `issue` is what `lets backlog item <i>` prints.
    [Confirm the packet](#confirm-the-packet) reads its `packet`, and
@@ -376,46 +373,34 @@ says.
    `lets go enter` looks again, just before it acts. It is `null` for an epic, which has no change's branch.
 2. Decide on an open blocker before anything else in this part runs.
 
-   In an epic run, for the story the epic run picked, when its change's
-   branch exists, here or on `origin`, first run
-   [Take up a started story](references/epic-run.md#take-up-a-started-story),
-   whether or not the story has an open blocker: a resumed story whose
-   blockers have all closed still needs its pull request's base read.
-   On its result:
-   - **`stacked`:** go on, below, with the `<blocker>` it carries.
+   In an epic run, for the story the epic run picked, decide its stack
+   with one call, once its `lets go request` gave no `stop`, or the
+   `stop` `blocked`. Print the call's `print`. On an exit other than 0,
+   act as [Backlog errors](#backlog-errors) says.
+
+   ```bash
+   lets go epic stack <parent> <i>
+   ```
+
+   The call reads the story's branch, its pull request and its open
+   blockers itself, and moves the base of its pull request off a
+   blocker's branch that has merged. Act on the `result` of its `stack`
+   key:
+   - **`stacked`:** the story stacks on a blocker's branch. The
+     `blocker`, `blocker-branch` and `blocker-pr` keys of `stack` are
+     `<blocker>`, `<blocker-branch>` and `<blocker-pr>`. Go on, below.
    - **`not-stacked`:** go on, below.
-   - **`settled`:** go back to
-     [Run the epic](references/epic-run.md#run-the-epic), which
-     picks again. Do not go on with the story.
-   - **`fetch-failed`:** say which branch could not be fetched, with
-     Git's error, and stop, as
-     [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-     says.
-   - **`edit-failed`:** say which pull request's base could not be
-     moved, with gh's error, and stop, as
-     [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-     says.
-   - **`read-failed`:** say that the story's pull request could not be
-     read, with gh's error, and stop, as
-     [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-     says.
+   - **`settled`:** the call gave the story its line, and when the story
+     stopped, the line of each story that depends on it. That claims
+     nothing and does not end the epic run. Go back to
+     [Run the epic](references/epic-run.md#run-the-epic), which picks
+     again. Do not go on with the story.
 
    That decides the story's blockers: skip the rest of this decision.
 
    Otherwise, when `blockers` is not empty and the command did not stop,
    the branch exists, here or on `origin`: the user has stacked it by
-   hand. Name each open blocker by its `label`, and go on. On a
-   `blocked` stop, for the story the epic run picked, run
-   [Stack the story](references/epic-run.md#stack-the-story). On its
-   result:
-   - **`stacked`:** go on, below, with the `<blocker>` it carries.
-   - **`settled`:** go back to
-     [Run the epic](references/epic-run.md#run-the-epic), which
-     picks again. Do not go on with the story.
-   - **`fetch-failed`:** say which branch could not be fetched, with
-     Git's error, and stop, as
-     [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
-     says.
+   hand. Name each open blocker by its `label`, and go on.
 
    Outside an epic run, nothing stacks.
 3. Skip [Find the source of demand](#find-the-source-of-demand) for an
@@ -526,10 +511,7 @@ Next: [Run the shape step](#run-the-shape-step) when
 run; [Run the epic](references/epic-run.md#run-the-epic) when it
 returned `epic` for any other
 epic in a checkout at the default branch, or when
-[Stack the story](references/epic-run.md#stack-the-story) settled the
-story, or
-[Take up a started story](references/epic-run.md#take-up-a-started-story)
-did; otherwise [Route](#route).
+`lets go epic stack` settled the story; otherwise [Route](#route).
 
 ## Run the shape step
 
@@ -570,9 +552,8 @@ Then claim the issue and enter the change's branch with one command.
 `<schema>` is the schema that [Route](#route) picked. Leave out
 `--start <start>` when `<start>` is `null`. Add
 `--base origin/<blocker-branch>` only for a story that
-[Stack the story](references/epic-run.md#stack-the-story) or
-[Take up a started story](references/epic-run.md#take-up-a-started-story)
-stacked, and `--worktree` only in an epic run. On an error, act as
+`lets go epic stack` stacked in [Check the issue](#check-the-issue),
+and `--worktree` only in an epic run. On an error, act as
 [Backlog errors](#backlog-errors) says.
 
 ```bash
@@ -1012,12 +993,11 @@ says.
      `--blocker '<blocker>' --blocker-branch '<blocker-branch>' --blocker-pr '<blocker-pr>'`
      to the command of every step of the story, so that a step resumed
      after `needs-input` still sees the prompt's `## Stack` section. A
-     story is stacked when
-     [Stack the story](references/epic-run.md#stack-the-story) or
-     [Take up a started story](references/epic-run.md#take-up-a-started-story)
-     returned `stacked` for it, or, in a story run's child, when the
-     story prompt holds a `## Stack` section. The three values are the
-     ones it carries, or the ones the story prompt's section names. For
+     story is stacked when `lets go epic stack` gave `stacked` for it in
+     [Check the issue](#check-the-issue), or, in a story run's child,
+     when the story prompt holds a `## Stack` section. The three values
+     are the ones its `stack` key holds, or the ones the story prompt's
+     section names. For
      a story that is not stacked, pass none of the three.
 
    The prompt is all the step gets: it has none of this session's

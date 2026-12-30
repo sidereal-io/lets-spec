@@ -49,23 +49,10 @@ run.
    lets go epic start <parent>
    ```
 
-   Print its `print`. Each entry of its `base-moves` key is a story
-   whose pull request targets the branch of a blocker that has merged
-   into the default branch. For each entry, in order, `<story>` is its
-   `key` and `<story-pr>` its `pull-request`. Move the pull request to
-   the default branch, and rebase nothing: only its target changes.
-
-   ```bash
-   gh pr edit <story-pr> --base <default>
-   ```
-
-   When the edit succeeds, run
-   `lets go epic settle <parent> <story> --done`. When it fails, say
-   which pull request's base could not be moved, with gh's error, and
-   run `lets go epic settle <parent> <story> --stopped '<reason>'`,
-   where the reason is gh's error, quoted as
-   [A stop in an epic run](#a-stop-in-an-epic-run) says. Print the
-   `print` of each settle.
+   Print its `print`: the line of each story an earlier run finished,
+   and before a story's line, the line of a base move the call made for
+   it. The call moves the base of a ready pull request off a blocker's
+   branch that has merged into the default branch.
 
    Then, when the `then` of the first call is `end`, every story is
    settled: go to [End of the run](../SKILL.md#end-of-the-run), once you
@@ -403,7 +390,8 @@ answers, report and meta files, stay in this checkout.
    the child's `Skipped`, `Done`, `Failed` or `Assigning` lines: they
    stay in the child session, which is kept when it does not finish. The
    user sees only the epic run's own lines: the `Picked` or `Resumed`
-   lines, the `Stacks on` lines, the `Questions` lines, the questions it
+   lines, the `Stacks on` lines and the lines of a base move that
+   `lets go epic stack` gives, the `Questions` lines, the questions it
    relays and their answers, the `Assigning` line of each story run it
    starts, and the stories' lines.
 5. **Go back to [Run the epic](#run-the-epic),** which picks the next
@@ -497,211 +485,6 @@ wait.
    the lines in its `.workspace/lets-go/<session>-rounds.txt` in
    `<path>`, not from none.
 
-## Read a pull request's base
-
-[Take up a started story](#take-up-a-started-story) runs this procedure
-for a resumed story's open pull request. It says whether the pull request
-stacks the story on another story, and moves the pull request off the
-branch of a blocker that has merged. `<story>` is the story,
-`<story-name>` its change name, `<story-pr>` its pull request's
-`number`, and `<pr-base>` its pull request's `baseRefName`. The caller
-read them from this repository's pull requests, with the forks dropped.
-Apply the first of these rules that matches:
-
-1. **`<pr-base>` is `<default>`:** the story is not stacked. Return
-   `not-stacked`.
-2. **`<pr-base>` is the head branch of a pull request of this
-   repository that merged into the default branch:** read the merged
-   pull requests from that branch:
-
-   ```bash
-   gh pr list --head <pr-base> --state merged --limit 100 --json number,isCrossRepository,baseRefName
-   ```
-
-   The rule matches when an entry is one whose `isCrossRepository` is
-   `false` and whose `baseRefName` is `<default>`. When none is, go on
-   to the next rule. When one is, the blocker has merged: move the pull
-   request to the default branch. Rebase nothing: only the pull
-   request's target changes.
-
-   ```bash
-   gh pr edit <story-pr> --base <default>
-   ```
-
-   When the edit fails, return `edit-failed`. Otherwise the story is
-   not stacked: return `not-stacked`.
-
-   This rule comes before the next one because the epic's stories are
-   the set read at the start: a blocker whose pull request merged
-   during the epic run is still one of them, but its work is on the
-   default branch.
-3. **`<pr-base>` is the change name of an open story of the epic, in
-   this repository,** other than `<story>`: the pull request stacks the
-   story on that story. `<blocker>` is that story, and
-   `<blocker-branch>` is `<pr-base>`. Return `on-story`. A blocker whose
-   pull request merged into another story's branch matches here, because
-   its issue is still open: its work is not on the default branch yet.
-4. **Anything else:** leave the base as it is, and return
-   `not-stacked`. A base whose pull request merged into a branch other
-   than the default branch is one: moving the pull request to the
-   default branch would add commits that are not on it.
-
-It returns one of these results:
-
-- `on-story`: the pull request's base is the branch of another open
-  story of the epic. It carries `<blocker>` and `<blocker-branch>`.
-- `not-stacked`: the story is not stacked on another story.
-- `edit-failed`: the pull request's base could not be moved. It carries
-  gh's error.
-
-Return to the part or procedure that ran it, with the result.
-
-## Take up a started story
-
-[Check the issue](../SKILL.md#check-the-issue) runs this procedure in
-an epic run, for the story the epic run picked, when its change's branch
-exists, here or on `origin`, whether or not the story has an open
-blocker. It decides the story's stack from what an earlier run left,
-before
-[Find the source of demand](../SKILL.md#find-the-source-of-demand)
-runs for the story. The story is `<i>` and `<story>`, and `<name>` is
-its change name. The open blockers are the entries of the story's
-`blockedBy` field, from the blocker read, whose `state` is `OPEN`.
-
-1. Read the story's pull request:
-
-   ```bash
-   gh pr list --head <name> --state all --limit 100 --json number,state,baseRefName,isCrossRepository,createdAt
-   ```
-
-   Drop each entry whose `isCrossRepository` is `true`: a pull request
-   from a fork can share the name. The story's pull request is the entry
-   whose `state` is `OPEN`; else the one whose `state` is `MERGED`; else
-   the `CLOSED` one with the latest `createdAt`. With no entry left, the
-   story has none. When the command fails, return `read-failed`.
-2. With an open pull request, one whose `state` is `OPEN`, take the
-   story's stack from it. `<pr-base>` is its `baseRefName`. Run no
-   [Stack the story](#stack-the-story): the branch holds commits made on
-   that base, and another blocker's branch may not contain them.
-   `<story-pr>` is its `number`. Run
-   [Read a pull request's base](#read-a-pull-requests-base) for the
-   story, and act on its result:
-   - **`on-story`:** read the open pull requests, and find the met
-     stories, as the first action of [Stack the story](#stack-the-story)
-     says. When the `<blocker>` it carries is met, the story stays stacked on
-     it, with `<blocker-branch>`. `<blocker-pr>` is the number of its
-     pull request. Return `stacked`. Otherwise leave the base as it is,
-     and return `not-stacked`.
-   - **`not-stacked`:** return `not-stacked`.
-   - **`edit-failed`:** return `edit-failed`.
-3. A pull request whose `state` is `MERGED` or `CLOSED` does not reach
-   this procedure, even one that merged or closed during the epic run:
-   [Check the issue](../SKILL.md#check-the-issue) stopped it first, on
-   the `merged`, `reshaped` or `rejected` stop of the story's
-   `lets go request`, and that stop ends only the story's run.
-4. With no pull request and an open blocker, run
-   [Stack the story](#stack-the-story), and return its result.
-5. With no pull request and no open blocker, return `not-stacked`.
-
-It returns one of these results:
-
-- `stacked`: the story stacks on `<blocker>`. It carries `<blocker>`,
-  `<blocker-branch>` and `<blocker-pr>`. Its step prompts hold the
-  `## Stack` section, and its line ends `, stacked on #<blocker>`.
-- `not-stacked`: the story is not stacked. When its pull request's base
-  was a merged blocker's branch, the base is now `<default>`.
-- `settled` and `fetch-failed`: [Stack the story](#stack-the-story)
-  returned it, as that section's list says.
-- `edit-failed`:
-  [Read a pull request's base](#read-a-pull-requests-base) returned it,
-  as that section's list says.
-- `read-failed`: the story's pull request could not be read. It carries
-  gh's error.
-
-Return to [Check the issue](../SKILL.md#check-the-issue), with the
-result.
-
-## Stack the story
-
-[Check the issue](../SKILL.md#check-the-issue) runs this procedure in
-an epic run, for the story the epic run picked, when the story has an
-open blocker and no change's branch, here or on `origin`.
-[Take up a started story](#take-up-a-started-story) runs it too, for a
-story whose change's branch exists and has no pull request. For such a
-story, `lets go enter` claims nothing: the step prompts'
-`## Stack` section has the plan step open its pull request on
-`<blocker-branch>`. It decides whether the story stacks on a blocker's
-branch, before
-[Find the source of demand](../SKILL.md#find-the-source-of-demand) runs
-for the story. The open blockers are the entries of the story's
-`blockedBy` field, from the blocker read, whose `state` is `OPEN`.
-
-1. Read the open pull requests, and find the met stories. A blocker's
-   pull request can have become a draft since `lets go epic next` gave
-   the story.
-
-   ```bash
-   gh pr list --state open --limit 1000 --json number,url,isDraft,headRefName,isCrossRepository
-   ```
-
-   A story of the epic, in this repository, is met when an entry's
-   `headRefName` is the story's change name, and that entry's `isDraft`
-   and `isCrossRepository` are both `false`. Its change name is the
-   part of its title before ` — `, or the whole title when it has none.
-   A pull request from a fork can share the name, but its branch is not
-   on `origin`, so it is never met. A met story's branch is the entry's
-   `headRefName`, and its pull request the entry's `number`.
-2. When an open blocker is not met, run
-   `lets go epic settle <parent> <story> --blocked`, and print its
-   `print`. Its line names each open blocker that is not met. Return
-   `settled`.
-3. Otherwise every open blocker is met, and its branch is
-   `<blocker-branch>`. Fetch each one's branch:
-
-   ```bash
-   git fetch origin <blocker-branch>
-   ```
-
-   When a fetch fails, return `fetch-failed`.
-4. Find the base: the open blocker whose branch contains every other
-   open blocker's branch. For each other open blocker, with its branch
-   as `<other-branch>`, this command succeeds:
-
-   ```bash
-   git merge-base --is-ancestor origin/<other-branch> origin/<blocker-branch>
-   ```
-
-   With one open blocker, that blocker is the base. When two blockers'
-   branches point at the same commit, the command succeeds both ways:
-   the base is the first of them in the epic's order.
-5. When no open blocker's branch contains all the others, run
-   `lets go epic settle <parent> <story> --on-different-branches`, and
-   print its `print`. Return `settled`.
-6. With a base, `<blocker>` is the base, `<blocker-branch>` its branch
-   and `<blocker-pr>` the number of its pull request. Print:
-
-   ```text
-   Stacks on #<blocker>: <blocker-branch>, pull request #<blocker-pr>.
-   ```
-
-   The story is stacked on `#<blocker>` until it is settled. Return
-   `stacked`.
-
-It returns one of these results:
-
-- `stacked`: the story stacks on the base. It carries `<blocker>`,
-  `<blocker-branch>` and `<blocker-pr>`. For a story with no branch,
-  `lets go enter --base origin/<blocker-branch>` creates the story's
-  branch off it.
-- `settled`: `lets go epic settle` gave the story its `not built`
-  line. A settle here claims nothing, counts no lost claim and does not
-  end the epic run.
-- `fetch-failed`: a blocker's branch could not be fetched. It carries
-  `<blocker-branch>` and Git's error.
-
-Return to [Check the issue](../SKILL.md#check-the-issue), with the
-result.
-
 ## A stop in an epic run
 
 While an epic run is on a story, from its `Picked` or `Resumed` line
@@ -710,10 +493,7 @@ holds the same way for every stop of the parts and procedures the story
 runs through, such as a failed step, records that disagree, a pull
 request that is merged or closed, a stop of
 [Check the prerequisite](glossary-handoff.md#check-the-prerequisite),
-a failed claim write, a `lets backlog` error, a `fetch-failed` from
-[Stack the story](#stack-the-story), an `edit-failed` or
-`read-failed` from [Take up a started story](#take-up-a-started-story),
-or a worktree that cannot be created or that has changes that are not
+a failed claim write, a `lets backlog` error, or a worktree that cannot be created or that has changes that are not
 committed, except the lost claim:
 [Enter the branch](../SKILL.md#enter-the-branch) settles a lost story,
 and goes back to [Run the epic](#run-the-epic). A stop between stories,
