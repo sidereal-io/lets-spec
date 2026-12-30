@@ -13,7 +13,9 @@ import type { Providers } from '../backlog/providers.ts';
 import { PROVIDERS } from '../backlog/providers.ts';
 import type { WaveStory } from '../backlog/waves.ts';
 import { placeWaves, wavePaths } from '../backlog/waves.ts';
+import { append, fold, isoAt, openRecord, processAlive } from '../delegate/assignment-record.ts';
 import { guarded } from '../delegate/guarded.ts';
+import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { type Exec, exec, failed, failure, oneLine, type Run, runner } from './read.ts';
@@ -371,7 +373,25 @@ async function perform(ctx: Context, call: Call): Promise<EpicLine> {
       break;
   }
   if (JSON.stringify(record) !== before) writeRecord(ctx.deps.io, path, record);
+  if (call.name === 'settle') endWalkedStory(ctx, record, call.story);
   return line;
+}
+
+// Records the end of the story's <story-name>-story session when the open
+// assignment record of this checkout holds it as handed back: no child
+// could start, so the epic run walked the story in its own session, and
+// the walk is over. The end holds no outcome and no exit code. With no
+// such session, nothing is recorded.
+function endWalkedStory(ctx: Context, record: EpicRecord, typed: string): void {
+  const { io } = ctx.deps;
+  const story = record.stories.find((s) => s.here && (s.key === typed || s.label === typed));
+  if (story?.name == null) return;
+  const open = openRecord(ctx.root, io);
+  if (open === null) return;
+  const session = normalizeName(`${story.name}-story`, Infinity);
+  for (const { pid } of fold(open.lines, processAlive(io)).handedBack.filter((entry) => entry.session === session)) {
+    append(open.record, { event: 'end', at: isoAt(io.now()), session, pid, exit: null, outcome: null, resolver: null, model: null, handle: null }, io);
+  }
 }
 
 // The backlog cannot answer: the object lets backlog prints, for exit 1.

@@ -14,7 +14,7 @@
 - [x] 3.2 [parallel] [medium] `lets delegate step start` refuses a `--name` that is `running` or `handed-back` in the record, records the start with the background process's id and start time, and copies the pointer into the `--checkout` root (verify: node --test tests/delegate/background.test.ts) (✓ node --test tests/delegate/background.test.ts passed)
 - [x] 3.3 [parallel] [easy] `lets delegate step read` records the end of the one `handed-back` assignment of its checkout, with the report's outcome, and records nothing when there are none or several (verify: node --test tests/delegate/read.test.ts) (✓ node --test tests/delegate/read.test.ts passed)
 - [x] 3.4 [parallel] [medium] `lets go records <name>` gives each `steps` entry a `settled` key after `line`, true only for a step whose last session ended `done` and was confirmed, appends the confirmation on the first call after such an end, and names `settled` and the assignment record in its help (verify: node --test tests/go/records.test.ts) (✓ node --test tests/go/records.test.ts passed)
-- [ ] 3.5 [parallel] [easy] `lets go epic settle <parent> <story>` records the end of the story's `handed-back` `<story-name>-story` assignment, and gives the same line with or without a record (verify: node --test tests/go/epic.test.ts)
+- [x] 3.5 [parallel] [easy] `lets go epic settle <parent> <story>` records the end of the story's `handed-back` `<story-name>-story` assignment, and gives the same line with or without a record (verify: node --test tests/go/epic.test.ts) (✓ node --test tests/go/epic.test.ts passed)
 
 ## 4. The lets-go skill [depends-on: 2]
 
