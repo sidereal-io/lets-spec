@@ -1,12 +1,12 @@
 ## 1. Shared contracts
 
-- [ ] 1.1 [medium] Declare the assignment record's contract in `lets/src/delegate/assignment-record.ts`: the event types of design D-1, the pointer `{ goal, record }`, the assignment object and its four states as `lets go assignments` prints them, and the signatures of the pointer read and write, the append and `fold`; add `appendFile(path, text)`, `pid()` and `processStart(pid)` to `Io` in `lets/src/io.ts`, with the real implementations of design D-4 (verify: pnpm check)
+- [x] 1.1 [medium] Declare the assignment record's contract in `lets/src/delegate/assignment-record.ts`: the event types of design D-1, the pointer `{ goal, record }`, the assignment object and its four states as `lets go assignments` prints them, and the signatures of the pointer read and write, the append and `fold`; add `appendFile(path, text)`, `pid()` and `processStart(pid)` to `Io` in `lets/src/io.ts`, with the real implementations of design D-4 (verify: pnpm check) (✓ pnpm check passed; contracts in 7a235ad5)
 
 ## 2. The lets go assignments command [depends-on: 1]
 
-- [ ] 2.1 [medium] `lets go assignments <goal>` prints the record as one JSON line with the keys `goal`, `record`, `state`, `assignments`, `running` and `handed-back`, matches each event to its `start` by `session` and `pid` whatever the line order, prints a `running` assignment as `lost` when its pid is not alive or, with a recorded `processStart`, the live process has another start time, writes nothing, and exits 2 on a bad goal or a bad set of options and 4 outside a Git repository; `lets go assignments --help` names each key, state, option and exit code (verify: node --test tests/go/assignments.test.ts)
-- [ ] 2.2 [medium] `lets go assignments <goal> --start` writes a fresh open record when there is none or it is closed, keeps an open record and records as `lost` each `handed-back` assignment and each running one whose process is gone, and writes the pointer `.workspace/lets-go/goal.json`, rewriting a pointer that names another goal and leaving that goal's record unchanged (verify: node --test tests/go/assignments.test.ts)
-- [ ] 2.3 [easy] `lets go assignments <goal> --wait [--timeout-minutes <n>]` returns once nothing runs and exits 6 with the running sessions on stderr when the limit passes; `--end` closes an open record and writes nothing for a missing or closed one (verify: node --test tests/go/assignments.test.ts)
+- [x] 2.1 [medium] `lets go assignments <goal>` prints the record as one JSON line with the keys `goal`, `record`, `state`, `assignments`, `running` and `handed-back`, matches each event to its `start` by `session` and `pid` whatever the line order, prints a `running` assignment as `lost` when its pid is not alive or, with a recorded `processStart`, the live process has another start time, writes nothing, and exits 2 on a bad goal or a bad set of options and 4 outside a Git repository; `lets go assignments --help` names each key, state, option and exit code (verify: node --test tests/go/assignments.test.ts) (✓ node --test tests/go/assignments.test.ts passed)
+- [x] 2.2 [medium] `lets go assignments <goal> --start` writes a fresh open record when there is none or it is closed, keeps an open record and records as `lost` each `handed-back` assignment and each running one whose process is gone, and writes the pointer `.workspace/lets-go/goal.json`, rewriting a pointer that names another goal and leaving that goal's record unchanged (verify: node --test tests/go/assignments.test.ts) (✓ node --test tests/go/assignments.test.ts passed)
+- [x] 2.3 [easy] `lets go assignments <goal> --wait [--timeout-minutes <n>]` returns once nothing runs and exits 6 with the running sessions on stderr when the limit passes; `--end` closes an open record and writes nothing for a missing or closed one (verify: node --test tests/go/assignments.test.ts) (✓ node --test tests/go/assignments.test.ts passed)
 
 ## 3. The writers [depends-on: 2]
 
@@ -26,3 +26,13 @@
 - [ ] 5.1 [medium] Every requirement in this change's specs has at least one black-box or invariant test, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
 
 ## Deviations Ledger
+
+- The help of lets go assignments (task 2.1) and the settled part of lets go records --help (task 3.4) are committed now as usage text, so a help test can pass before the code round.
+- assignment-record.ts also exports recordPath, readLines, confirmation and processAlive, and the lists EVENTS, RECORD_STATES and ASSIGNMENT_STATES, so every reader and writer shares one rule.
+- fold returns { state, assignments, handedBack }; lets go assignments takes running from assignments.
+- StepEntry in walk.ts gains settled in the code round of task 3.4, not here: steps() would need a value for it.
+- The fake Io's appendFile, pid and processStart throw "not in this fake"; a test that needs one passes its own.
+- lets go assignments takes [words...], and --timeout-minutes as a string, so run makes every usage error with exit 2.
+- The `handle` of an end event and of an assignment is the record line's handle object, `Handle | null`, not `string | null` as the contracts typed it: the spec takes it from the record line, which prints an object.
+- assignment-record.ts also exports writeWhole, openRecord and isoAt: the file written through a rename, the open record a writer appends to, and the time of an event.
+- Tasks 2.1, 2.2 and 2.3 are one commit: all three are the one run function of lets/src/go/assignments.ts.
