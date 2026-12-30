@@ -117,8 +117,13 @@ Events, each with `at`, an ISO 8601 time in UTC:
 | `close` | `--end` | none |
 
 `processStart` is the start time of the process `pid`, as `Io` gives it
-(D-4), or `null` when `Io` cannot read it. A `start` and its later
-events name the same assignment by `session` and `pid`. A later round of a step is a new `start`, with a new `pid`.
+(D-4), or `null` when `Io` cannot read it. A `start` and its other
+events name the same assignment by `session` and `pid`. The fold
+matches each event to its `start` by these two keys, not by line order:
+`step start` appends the `start` after the background run has begun,
+so a background run that ends at once can append its `end` or
+`handed-back` first. An event that comes before its `start` counts as
+if it came after it. A later round of a step is a new `start`, with a new `pid`.
 `--start` on a missing or closed record writes the file afresh through
 a file that moves into place: no run is unfinished then, so no other
 writer appends.

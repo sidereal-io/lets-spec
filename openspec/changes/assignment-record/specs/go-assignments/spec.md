@@ -57,6 +57,10 @@ The process of a session is gone when its `pid` is not alive, or when `processSt
 - **WHEN** the record holds `assignment-record-build` as started by process 4243, with no end, and process 4243 is gone
 - **THEN** `lets go assignments 442` prints that session with `"state":"lost"`, and not in `running`
 
+#### Scenario: An end that the record holds before its start
+- **WHEN** the record holds an `end` of `assignment-record-story` by process 5100, and after it the `start` of `assignment-record-story` by process 5100
+- **THEN** `lets go assignments 432` prints that session with `"state":"ended"`, and not in `running`
+
 #### Scenario: A process id that another process now has
 - **WHEN** the record holds `assignment-record-build` as started by process 4243 with a start time, with no end, and process 4243 is alive but has another start time
 - **THEN** `lets go assignments 442` prints that session with `"state":"lost"`, and not in `running`, and `lets go assignments 442 --wait --timeout-minutes 5` exits 0 at once
