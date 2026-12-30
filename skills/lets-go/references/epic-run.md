@@ -63,7 +63,9 @@ run.
    `lets go epic settle <parent> <story> --done`. When it fails, say
    which pull request's base could not be moved, with gh's error, and
    run `lets go epic settle <parent> <story> --stopped '<reason>'`,
-   where the reason is gh's error. Print the `print` of each settle.
+   where the reason is gh's error, quoted as
+   [A stop in an epic run](#a-stop-in-an-epic-run) says. Print the
+   `print` of each settle.
 
    Then, when the `then` of the first call is `end`, every story is
    settled: go to [End of the run](../SKILL.md#end-of-the-run), once you
@@ -730,7 +732,8 @@ On a stop in a story run, take these actions in order.
    failed step, `<step name>` is the step's name in plain words, as its
    `Failed` line names it, such as `review build`. For any other stop, pass `--stopped '<reason>'` in
    place of `--failed` and `--reason`, where the reason is what the
-   stop said:
+   stop said. Quote each value for the shell, as
+   [Run a step](../SKILL.md#run-a-step) says:
 
    ```bash
    lets go epic settle <parent> <story> --failed '<step name>' --reason '<reason>' --worktree <path>
