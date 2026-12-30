@@ -112,13 +112,20 @@ open blockers. A backlog error exits 1, as in every other call.
 
 ### D-e: A failed command settles the story, and exits 0
 
-`git fetch`, `git merge-base` with an exit other than 0 or 1, either
-`gh pr list` read, and `gh pr edit` each settle the story with a
-`stopped: ` line, and the call gives `settled` (D6). A new function
+The branch read (`git branch --list` or `git ls-remote`), `git fetch`,
+`git merge-base` with an exit other than 0 or 1, each of the three
+`gh pr list` reads (the story's pull requests, the open pull requests
+and the pull requests merged from a base), and `gh pr edit` each
+settle the story with a `stopped: ` line, and the call gives
+`settled` (D6). An exit 4 would end the whole epic run, where today
+such a failure stops only the story. A new function
 runs the command with `exec` and turns a failure into the text of
 `failed()` without the command prefix. The lines are in the
 `go-epic` delta. The `gh pr edit` line keeps today's words,
-`stopped: <gh error>` (D3, D5). A `stopped: ` line from `stack` settles
+`stopped: <gh error>` (D3, D5). Right before it, `print` holds
+`The base of pull request #<story-pr> could not be moved from <base> to <default>.`,
+which says what today's skill text said in its own words: which pull
+request's base could not be moved. A `stopped: ` line from `stack` settles
 the dependents, as a stop in the skill did. A failed move in `start`
 does not: the pull request stays ready, so a dependent can still stack
 on it, as today.
@@ -127,9 +134,13 @@ on it, as today.
 
 `moveBase(ctx, story, pr, merged)` runs
 `gh pr edit <n> --base <default>` and gives the move line or the
-error. `start` calls it in `settleFinished` where `openOutcome` gave
-`base-move`, and then gives the built line, because the base is now the
-default branch. `stack` calls it in rule 1. `openOutcome` keeps the
+error. `start` calls it for each story where `openOutcome` gave `base-move`,
+only after every read of `settleFinished` (the item reads, the
+`reshaped` read and the signed-in login), and then gives the built
+line, because the base is now the default branch. So a failed read
+exits before any edit, and no move goes unreported. A failed record
+write after a move stays a gap: the rerun finds the base on the
+default branch and prints no move line. `stack` calls it in rule 1. `openOutcome` keeps the
 merged pull request's number, which the move line names. The
 `BaseMove` type, `record.baseMoves`, `then: move-bases`, the exit 2 of
 `next` and the exception in `settle` go away.
@@ -160,7 +171,15 @@ afresh.
   hand stays.
 - *Enter the branch*, *Run a step*, the overview table, the `Next:`
   line of *Check the issue* and *Glossary preflight* name the call in
-  place of the procedures. The placeholder rows of `<blocker>`,
+  place of the procedures.
+- *Start the story run* in `epic-run.md`, which lists the lines that the
+  epic run prints while children run, adds the lines of a base move
+  that `stack` gives.
+- The `<reason>` placeholder row no longer names *Run the epic* as a
+  source, because the `base-moves` loop goes.
+- The help of `lets go epic` in `lets/src/main.ts`, and the contract
+  comment of `run` in `epic.ts`, say that the command changes a pull
+  request's base, and only as the `go-epic` spec says. The placeholder rows of `<blocker>`,
   `<blocker-branch>` and `<blocker-pr>` name the `stack` key as their
   source; the rows of `<pr-base>` and `<story-pr>` go when no two
   sections use them.

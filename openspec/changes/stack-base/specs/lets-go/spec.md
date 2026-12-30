@@ -400,8 +400,8 @@ A ready pull request whose base is the branch of a blocker that has merged into 
 - **THEN** `lets-go` prints both lines, in that order, runs no `gh pr edit` and no `lets go epic settle 278 280`, and goes on to `lets go epic next 278`
 
 #### Scenario: A base that cannot move
-- **WHEN** `lets go epic start 278` prints `#280 epic-run-stacks: stopped: GraphQL: Resource not accessible` in `print`
-- **THEN** `lets-go` prints that line, runs no `lets go epic settle 278 280`, and goes on to `lets go epic next 278`
+- **WHEN** `lets go epic start 278` prints `The base of pull request #291 could not be moved from epic-run-skeleton to main.` and `#280 epic-run-stacks: stopped: GraphQL: Resource not accessible` in `print`
+- **THEN** `lets-go` prints both lines, in that order, runs no `lets go epic settle 278 280`, and goes on to `lets go epic next 278`
 
 #### Scenario: A merged story
 - **WHEN** an epic run starts, #279 is open, and its pull request #290 has merged into the branch `epic-run-base`
@@ -451,3 +451,41 @@ When its pull request merged or was closed during the epic run, the `lets go req
 #### Scenario: A resumed story on the default branch
 - **WHEN** the epic run resumes #282, and `lets go epic stack 278 282` gives `not-stacked` and an empty `print`
 - **THEN** no step prompt of #282 holds a `## Stack` section
+
+### Requirement: An epic run runs each story in a child session
+After *Set the question mode* has set `<mode>` for the story the epic run picked, with the story's branch `<name>` checked out in its worktree `<path>`, `lets-go` SHALL start the story's run in a child `lets-go` session, in the background, in this order:
+
+1. Write the story prompt to `.workspace/lets-go/<name>-story-prompt.md` in the epic run's checkout, by running `lets go step-prompt --for story --name <name> --issue <i> --issue-url <issue-url> --parent <parent> --checkout <path> --schema <schema> --route <route line> --questions <mode>` and sending its stdout to that file. The `go-step-prompt` capability says what the story prompt holds. For a stacked story, the command SHALL carry the same `--blocker`, `--blocker-branch` and `--blocker-pr` as the story's step prompts. For a story that is not stacked, it SHALL carry none of them. When the command exits non-zero, the epic run SHALL stop the story's run, with the command's stderr as the story's reason.
+2. Remove `.workspace/lets-go/<name>-story-answers.yaml` in the epic run's checkout, and each `.workspace/lets-go/<name>-<step>-rounds.txt` in the worktree, where the child keeps them, so the story run starts with no answers and no counted rounds. Do this only before the story's first child session in this run, never when relaying its questions.
+3. Get the story run's models from the `lets-choose-model` skill, for `--for story`, naming no author family, as *Run a step* gets a step's. When the skill returns `none-listed`, pass its own family as the one model. When it returns `none-allowed`, act as *lets-go asks which model to allow when the guidance allows none* says for the epic run. When it returns `failed`, stop the story's run, with the stderr as the story's reason.
+4. Run `lets delegate step start --for story --name <name>-story --checkout <path> --prompt-file .workspace/lets-go/<name>-story-prompt.md --report-file .workspace/lets-go/<name>-story-report.json --meta-file .workspace/lets-go/<name>-story-meta.txt --effort high`, with one `--model` per ranked option, best first. Before it, print the story run's assignment line, as *lets-go prints an assignment line before each session* says. The command returns once the child has started, and the epic run goes on without waiting for it.
+
+While children run, the epic run SHALL print only its own lines: the `Picked` or `Resumed` lines, the `Stacks on` lines, the lines of a base move that `lets go epic stack` gives, the `Questions` lines, the questions it relays and their answers, the `Assigning` line of each story run it starts, and the stories' lines. It SHALL NOT print a child's `Skipped`, `Done`, `Failed` or `Assigning` lines.
+
+#### Scenario: The story prompt
+- **WHEN** an epic run on #278 has created the worktree `.workspace/lets-go/worktrees/story-run-child-sessions` for #284, on `lets-standard`, at the question mode `auto`, stacked on #282, whose pull request #293 is from `epic-run-resume`
+- **THEN** `.workspace/lets-go/story-run-child-sessions-story-prompt.md` starts with `You run a story run of a lets-go epic run: #284, for the change story-run-child-sessions, under #278.`, names `lets-standard`, the question mode `auto` and the worktree `.workspace/lets-go/worktrees/story-run-child-sessions`, says that the epic run has already claimed #284, routed it and checked the branch out, and holds a `## Stack` section with `--base epic-run-resume` and `Stacked on #293; merge that first.`
+
+#### Scenario: A story that is not stacked
+- **WHEN** the epic run writes the story prompt for #279, which has no open blocker
+- **THEN** its `lets go step-prompt --for story` command carries no `--blocker`, and the story prompt holds no `## Stack` section
+
+#### Scenario: The child's command
+- **WHEN** `lets delegate step instructions --for story` lists `claude/claude-opus-5-5` then `gpt/gpt-6-luna`, and its guidance is `null`
+- **THEN** the epic run runs `lets delegate step start --for story --name story-run-child-sessions-story --checkout .workspace/lets-go/worktrees/story-run-child-sessions --prompt-file .workspace/lets-go/story-run-child-sessions-story-prompt.md --report-file .workspace/lets-go/story-run-child-sessions-story-report.json --meta-file .workspace/lets-go/story-run-child-sessions-story-meta.txt --effort high --model claude/claude-opus-5-5 --model gpt/gpt-6-luna`
+
+#### Scenario: Story guidance ranks the models
+- **WHEN** `options` lists `claude/claude-opus-5-5` then `gpt/gpt-6-luna`, and the guidance is `Prefer gpt.`
+- **THEN** the first `--model` is `gpt/gpt-6-luna`
+
+#### Scenario: The story starts with no answers
+- **WHEN** an earlier epic run left `.workspace/lets-go/story-run-child-sessions-story-answers.yaml` in the epic run's checkout, and `.workspace/lets-go/story-run-child-sessions-plan-rounds.txt` in the story's worktree
+- **THEN** the epic run removes both before the story's first `lets delegate step start --for story`
+
+#### Scenario: The child's step lines stay in the child
+- **WHEN** the child skips plan and runs build, which reports `done`
+- **THEN** the epic run prints none of `Skipped plan:`, `Done build:` and `Assigning build to story-run-child-sessions-build:`
+
+#### Scenario: A base move while a child runs
+- **WHEN** #280's child runs, and `lets go epic stack 278 281` prints `Moved the base of pull request #292 from epic-run-stacks to main: pull request #291 merged epic-run-stacks into main.`
+- **THEN** the epic run prints that line

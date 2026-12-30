@@ -22,11 +22,13 @@ The open blockers SHALL be the story's blockers whose state is open, from an ite
 
 When a read or a command fails, the call SHALL settle the story with one of these lines, give `settled`, and exit 0:
 
+- the read of the story's branch, with `git branch --list` or `git ls-remote`, fails: `#<story> <story-name>: stopped: the story's branch could not be read: <error>`;
 - `git fetch` fails: `#<story> <story-name>: stopped: the branch <blocker-branch> could not be fetched: <error>`;
 - `git merge-base` exits other than 0 or 1: `#<story> <story-name>: stopped: the branches <other-branch> and <blocker-branch> could not be compared: <error>`;
 - the read of the story's pull requests fails: `#<story> <story-name>: stopped: the story's pull request could not be read: <error>`;
 - the read of the open pull requests fails: `#<story> <story-name>: stopped: the open pull requests could not be read: <error>`;
-- the base move fails: `#<story> <story-name>: stopped: <error>`.
+- the read of the pull requests merged from the base fails: `#<story> <story-name>: stopped: the merged pull requests of <base> could not be read: <error>`;
+- the base move fails: the lines that *A merged blocker's base moves to the default branch* says for a failed edit.
 
 `<error>` SHALL be the command's error on one line: its stderr, or else that it timed out, was killed or exited with a code. A story that the call settles with a `stopped: ` line SHALL settle its dependents, as *A stop settles the stories that depend on it* says.
 
@@ -37,7 +39,7 @@ The `stack` key SHALL be an object with exactly these keys, in this order:
 - `blocker-branch`: for `stacked`, that story's branch; else `null`;
 - `blocker-pr`: for `stacked`, the number of that story's open pull request; else `null`.
 
-`print` SHALL hold the lines that the call gives, in the order it gives them: the `Stacks on` line, the base move's line, or the story's line and then each dependent's line.
+`print` SHALL hold the lines that the call gives, in the order it gives them: the `Stacks on` line; the base move's line; or, for a story that the call settles, the line of the failed base move when there is one, then the story's line, then each dependent's line.
 
 #### Scenario: One met blocker
 - **WHEN** `picked 278 280` has run, #280 has no change's branch, its only open blocker is #279, and #279's pull request #290 from `epic-run-skeleton` is open and not a draft
@@ -63,6 +65,14 @@ The `stack` key SHALL be an object with exactly these keys, in this order:
 - **WHEN** #280's only open blocker #279 is met, and `git fetch origin epic-run-skeleton` fails with `fatal: couldn't find remote ref epic-run-skeleton`
 - **THEN** `stack 278 280` exits 0, gives `settled`, and `print` starts with `#280 epic-run-stacks: stopped: the branch epic-run-skeleton could not be fetched: fatal: couldn't find remote ref epic-run-skeleton`
 
+#### Scenario: A branch read that fails
+- **WHEN** `picked 278 280` has run, and `git ls-remote --heads origin refs/heads/epic-run-stacks` fails with `fatal: unable to access 'origin'`
+- **THEN** `stack 278 280` exits 0, gives `settled`, and `print` starts with `#280 epic-run-stacks: stopped: the story's branch could not be read: fatal: unable to access 'origin'`
+
+#### Scenario: A merged read that fails
+- **WHEN** #281's draft pull request #292 has the base `epic-run-stacks`, and `gh pr list --head epic-run-stacks --state merged` fails with `HTTP 502`
+- **THEN** `stack 278 281` exits 0, gives `settled`, runs no `pr edit`, and `print` starts with `#281 epic-run-failures: stopped: the merged pull requests of epic-run-stacks could not be read: HTTP 502`
+
 #### Scenario: A resumed story with a branch and no pull request
 - **WHEN** #282's branch `epic-run-resume` exists and has no pull request, and its only open blocker #281 has the pull request #292 from `epic-run-failures`, open and not a draft
 - **THEN** `stack 278 282` gives `stacked` on #281, with `"blocker-pr":292`, and `print` is `["Stacks on #281: epic-run-failures, pull request #292."]`
@@ -77,7 +87,7 @@ The `stack` key SHALL be an object with exactly these keys, in this order:
 
 #### Scenario: A resumed story whose base cannot move
 - **WHEN** #281's draft pull request #292 has the base `epic-run-stacks`, #291 from `epic-run-stacks` has merged into `main`, #282 is blocked only by #281, and `gh pr edit 292 --base main` fails with `GraphQL: Resource not accessible`
-- **THEN** `stack 278 281` exits 0, gives `settled`, and `print` is `#281 epic-run-failures: stopped: GraphQL: Resource not accessible`, then `#282 epic-run-resume: not built, it depends on #281, which did not finish`
+- **THEN** `stack 278 281` exits 0, gives `settled`, and `print` is `The base of pull request #292 could not be moved from epic-run-stacks to main.`, then `#281 epic-run-failures: stopped: GraphQL: Resource not accessible`, then `#282 epic-run-resume: not built, it depends on #281, which did not finish`
 
 #### Scenario: A resumed story whose blockers have all closed
 - **WHEN** #282's branch exists, it has no open blocker, and its draft pull request has the default branch as its base
@@ -92,7 +102,7 @@ The `stack` key SHALL be an object with exactly these keys, in this order:
 - **THEN** it exits 2, stdout is empty, and the record does not change
 
 ### Requirement: A merged blocker's base moves to the default branch
-When `start` or `stack` finds a story's open pull request whose base is the head branch of a pull request of this repository that merged into the default branch, the call SHALL run `gh pr edit <story-pr> --base <default>`, by the pull request's number, and SHALL rebase nothing. This SHALL be the only change the command makes on a pull request. When the edit succeeds, `print` SHALL hold `Moved the base of pull request #<story-pr> from <base> to <default>: pull request #<merged-pr> merged <base> into <default>.`, where `<merged-pr>` is the merged pull request from `<base>` into the default branch, and the story's `pull-request` SHALL have the default branch as its `base`. When the edit fails, the story SHALL get the line `#<story> <story-name>: stopped: <error>`, with gh's error as *The stack call decides the picked story's stack* says, and the call SHALL exit 0.
+When `start` or `stack` finds a story's open pull request whose base is the head branch of a pull request of this repository that merged into the default branch, the call SHALL run `gh pr edit <story-pr> --base <default>`, by the pull request's number, and SHALL rebase nothing. This SHALL be the only change the command makes on a pull request. When the edit succeeds, `print` SHALL hold `Moved the base of pull request #<story-pr> from <base> to <default>: pull request #<merged-pr> merged <base> into <default>.`, where `<merged-pr>` is the merged pull request from `<base>` into the default branch, and the story's `pull-request` SHALL have the default branch as its `base`. When the edit fails, `print` SHALL hold `The base of pull request #<story-pr> could not be moved from <base> to <default>.`, and right after it the story SHALL get the line `#<story> <story-name>: stopped: <error>`, with gh's error as *The stack call decides the picked story's stack* says, and the call SHALL exit 0.
 
 #### Scenario: The move line
 - **WHEN** `start` finds #280's ready pull request #291 on `epic-run-skeleton`, and #290 from `epic-run-skeleton` merged into `main`
@@ -156,7 +166,7 @@ For every other pull request, `start` SHALL settle the story in this way:
 - **Closed otherwise, or with a backlog provider that keeps no thread:** `#<story> <story-name>: not built, its pull request was closed: <pr-url>`.
 - **An open draft, or no pull request:** no line.
 
-`start` SHALL settle the stories in the epic's order, and `print` SHALL hold the lines in that order, each base move's line right before the line of its story. `then` SHALL be `end` when every story is settled, else `next`. The branches that `start` finds SHALL hold for the whole epic run.
+`start` SHALL finish every read of Git, GitHub and the backlog before its first base move. `start` SHALL settle the stories in the epic's order, and `print` SHALL hold the lines in that order, each base move's line right before the line of its story. `then` SHALL be `end` when every story is settled, else `next`. The branches that `start` finds SHALL hold for the whole epic run.
 
 #### Scenario: A story ready for review from an earlier run
 - **WHEN** #279's pull request #290, from `epic-run-skeleton` into the default branch, is open and not a draft
@@ -173,6 +183,10 @@ For every other pull request, `start` SHALL settle the story in this way:
 #### Scenario: A base-moves story is in no wave
 - **WHEN** `start` moved #280's base and gave it its built line, #283 is not settled, and `next` runs for the first time
 - **THEN** no wave line in `print` names #280
+
+#### Scenario: A failed read stops start before any base move
+- **WHEN** #280's ready pull request #291 has the base `epic-run-skeleton`, #290 from `epic-run-skeleton` merged into `main`, and the backlog cannot read #283's item
+- **THEN** `start` exits 1, the stand-in `gh` was called with no `pr edit`, and no record is written
 
 #### Scenario: A rejected story
 - **WHEN** #281's only pull request #292 was closed on 2026-12-10, and #281's body was last edited on 2026-12-01
@@ -336,7 +350,7 @@ When `settle` gives a story a line that is not a built, stacked or `not built` l
 
 #### Scenario: A base move that stops
 - **WHEN** `start` finds #280's ready pull request #291 on a merged blocker's branch, `gh pr edit 291 --base main` fails with `GraphQL: Resource not accessible`, and #281 is blocked only by #280
-- **THEN** `start`'s `print` holds `#280 epic-run-stacks: stopped: GraphQL: Resource not accessible`, no `depends on` line, and the next `next` gives #281 as a candidate
+- **THEN** `start`'s `print` holds `The base of pull request #291 could not be moved from epic-run-skeleton to main.`, then `#280 epic-run-stacks: stopped: GraphQL: Resource not accessible`, no `depends on` line, and the next `next` gives #281 as a candidate
 
 ### Requirement: A backlog error, a failed read or a bad argument stops the command
 The command SHALL exit 1 when the backlog cannot answer, with the object that `lets backlog` prints on stdout, every secret redacted.
