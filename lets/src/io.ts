@@ -1,7 +1,8 @@
 // The real filesystem, git and child processes, as the modules see them.
 // Tests pass a fake with the same methods.
-import { execFile as nodeExecFile, spawn } from 'node:child_process';
+import { execFileSync, execFile as nodeExecFile, spawn } from 'node:child_process';
 import {
+  appendFileSync,
   chmodSync,
   closeSync,
   copyFileSync,
@@ -70,6 +71,10 @@ export type Io = {
   readFile(path: string): string | null;
   readBytes(path: string): Buffer | null;
   writeFile(path: string, text: string): void;
+  // Appends text to path, created when missing, in one write to a file
+  // opened with O_APPEND. On a local file system, such a write of less
+  // than 4 KiB does not interleave with another writer's.
+  appendFile(path: string, text: string): void;
   exists(path: string): boolean;
   isSymlink(path: string): boolean;
   isDir(path: string): boolean;
@@ -95,6 +100,13 @@ export type Io = {
   // start.
   spawnDetached(cmd: string, args: string[], options: DetachedOptions): number | null;
   isAlive(pid: number): boolean;
+  // The id of this process.
+  pid(): number;
+  // The start time of the live process pid, as a string that two calls
+  // give the same for one process, so a later process that the system
+  // gives the same id does not match. null when the process is gone, or
+  // its start time cannot be read, as on Windows.
+  processStart(pid: number): string | null;
   sleep(ms: number): Promise<void>;
   // The command that runs this lets: the Node binary, its flags and the
   // entry script.
@@ -132,6 +144,29 @@ function orNull<T>(fn: () => T): T | null {
     const { code } = error as NodeJS.ErrnoException;
     if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EINVAL') return null;
     throw error;
+  }
+}
+
+// The start time of the live process pid, or null, as Io.processStart says.
+// On Linux, the boot id and field 22 of /proc/<pid>/stat, the start in clock
+// ticks after boot. The second field, the command, is in parentheses and
+// may hold spaces or parentheses itself, so fields are counted after the
+// last ). Elsewhere, what ps prints as the start time.
+function processStart(pid: number): string | null {
+  if (process.platform === 'win32') return null;
+  if (process.platform === 'linux') {
+    const boot = orNull(() => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim());
+    const stat = orNull(() => readFileSync(`/proc/${pid}/stat`, 'utf8'));
+    if (!boot || stat === null) return null;
+    const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    return ticks ? `${boot}:${ticks}` : null;
+  }
+  try {
+    const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return start === '' ? null : start;
+  } catch {
+    // ps exits 1 when no process has the id.
+    return null;
   }
 }
 
@@ -327,6 +362,7 @@ export function realIo(): Io {
     readBytes: (path) => orNull(() => readFileSync(path)),
     // Writes through an existing file, so its inode, links and mode are kept.
     writeFile: (path, text) => writeFileSync(path, text),
+    appendFile: (path, text) => appendFileSync(path, text),
     exists: (path) => existsSync(path),
     isSymlink: (path) => orNull(() => lstatSync(path).isSymbolicLink()) ?? false,
     isDir: (path) => orNull(() => statSync(path).isDirectory()) ?? false,
@@ -469,6 +505,8 @@ export function realIo(): Io {
         return (error as NodeJS.ErrnoException).code === 'EPERM';
       }
     },
+    pid: () => process.pid,
+    processStart,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     letsCommand: () => [process.execPath, ...process.execArgv, process.argv[1]],
 
