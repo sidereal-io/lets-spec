@@ -21,7 +21,7 @@ https://github.com/sidereal-io/lets-spec/issues/442
 
 ## Changes from the story
 
-- **Changed paths** grows: `skills/lets-go/references/epic-run.md` loses the hand-written children file (D9), and `lets/src/delegate/step.ts` records the subagent hand-off and its end (D6). No path leaves the story.
+- **Changed paths** gains `lets/src/delegate/step.ts`, which records the subagent hand-off and its end (D6). `skills/lets-go/references/epic-run.md`, already listed, loses the hand-written children file (D9). No path leaves the story.
 - #426 stays a separate issue (D10).
 
 Confirmed by user: no
