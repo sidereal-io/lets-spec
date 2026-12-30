@@ -346,6 +346,25 @@ describe('epic stories set at start', () => {
     assert.ok(!nextOut.print.some((l) => l.includes('other-org/tools#5')), JSON.stringify(nextOut.print));
   });
 
+  test('a sub-issue in another repository with the key of a story here settles only itself', async (t) => {
+    const s5 = story(5, 'local-five — story here');
+    const cross = { number: 5, title: 'cross-repo-task — task in tools', repo: 'other-org/tools' };
+    const r = setupRepo(t, { issues: [epicIssue(278, [s5, cross]), s5] });
+
+    const out = printed(await r.epic(['start', '278']));
+    assert.deepEqual(out.print, ['other-org/tools#5 cross-repo-task: not built, in another repository']);
+    const [here, other] = out.stories;
+    assert.deepEqual([here.label, here.state, here.line], ['#5', 'ready', null]);
+    assert.deepEqual([other.label, other.state], ['other-org/tools#5', 'another-repository']);
+    assert.equal(out.then, 'next');
+
+    const nextOut = printed(await r.epic(['next', '278']));
+    assert.equal(nextOut.then, 'pick');
+    assert.deepEqual(nextOut.candidates?.map((c) => c.key), ['5']);
+    const picked = printed(await r.epic(['picked', '278', '5']));
+    assert.deepEqual(picked.stories.map((s) => s.state), ['started', 'another-repository']);
+  });
+
   test('a story issue in place of an epic, or an epic with no open sub-issue, exits 2 and writes no record', async (t) => {
     const s279 = story(279, 'epic-run-skeleton — first story');
     const closedSub = story(280, 'old-story — done', { state: 'CLOSED' });

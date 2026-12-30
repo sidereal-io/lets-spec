@@ -154,13 +154,14 @@ cannot read. It holds:
 - `waves`: the keys of each wave, as `start` sorted them, with each
   story's `waitsFor` and `reason` for the wave lines;
 - `wavesPrinted`: whether a `next` has printed the waves;
-- `lines`: `{key, line}` entries in the order they settled;
-- `started`: the keys that `picked` recorded;
-- `skipped`: the key and the `--why` of each skipped candidate;
+- `lines`: `{label, line}` entries in the order they settled;
+- `started`: the labels that `picked` recorded;
+- `skipped`: the label and the `--why` of each skipped candidate;
 - `baseMoves`: the stories that wait for the skill to move a base.
 
-A story is running while it is in `started` and has no entry in
-`lines`. So a `settle` ends a story's run with no second list to clear.
+These three name a story by its label, because a sub-issue of another
+repository can have the key of a story of this one. A story is running
+while it is in `started` and has no entry in `lines`. So a `settle` ends a story's run with no second list to clear.
 
 A call writes the record to `epic-<parent>.json.new` and renames it
 into place with the new `Io.rename`, so an error leaves the old record

@@ -139,9 +139,11 @@ export type EpicRecord = {
   stories: StoryRecord[];
   waves: WaveStory[][];
   wavesPrinted: boolean;
-  lines: { key: string; line: string }[];
+  // These three name a story by its label: a story of another repository
+  // can have the key of a story of this one.
+  lines: { label: string; line: string }[];
   started: string[];
-  skipped: { key: string; why: SkipReason }[];
+  skipped: { label: string; why: SkipReason }[];
   baseMoves: BaseMove[];
 };
 
@@ -420,7 +422,7 @@ function output(record: EpicRecord, { print, candidates = null, baseMoves = [], 
       state: story.state,
       'pull-request': story.pullRequest,
       reason: story.reason,
-      line: lineOf(record, story.key),
+      line: lineOf(record, story),
     })),
     wave: wave === null ? null : wave + 1,
     candidates,
@@ -430,14 +432,18 @@ function output(record: EpicRecord, { print, candidates = null, baseMoves = [], 
   };
 }
 
-const lineOf = (record: EpicRecord, key: string) => record.lines.find((entry) => entry.key === key)?.line ?? null;
-const isSettled = (record: EpicRecord, key: string) => record.lines.some((entry) => entry.key === key);
-const isRunning = (record: EpicRecord, key: string) => record.started.includes(key) && !isSettled(record, key);
-const skipOf = (record: EpicRecord, key: string) => record.skipped.find((entry) => entry.key === key)?.why;
+type Named = { label: string };
+const lineOf = (record: EpicRecord, { label }: Named) => record.lines.find((entry) => entry.label === label)?.line ?? null;
+const isSettled = (record: EpicRecord, story: Named) => lineOf(record, story) !== null;
+const isStarted = (record: EpicRecord, { label }: Named) => record.started.includes(label);
+const isRunning = (record: EpicRecord, story: Named) => isStarted(record, story) && !isSettled(record, story);
+const skipOf = (record: EpicRecord, { label }: Named) => record.skipped.find((entry) => entry.label === label)?.why;
+// The story a wave or a base move names: always one in this repository.
+const storyOf = (record: EpicRecord, key: string) => record.stories.find((s) => s.here && s.key === key)!;
 
 // The index of the first wave that holds a story not settled, or null.
 function currentWave(record: EpicRecord): number | null {
-  const index = record.waves.findIndex((wave) => wave.some(({ key }) => !isSettled(record, key)));
+  const index = record.waves.findIndex((wave) => wave.some((story) => !isSettled(record, story)));
   return index === -1 ? null : index;
 }
 
@@ -458,7 +464,7 @@ function joined(items: string[]): string {
 // the whole line.
 function settleWith(record: EpicRecord, story: StoryRecord, text: string, state: State): string {
   const line = `${story.label} ${storyName(story.title)}: ${text}`;
-  record.lines.push({ key: story.key, line });
+  record.lines.push({ label: story.label, line });
   story.state = state;
   story.reason = text.startsWith('not built, ') ? text.slice('not built, '.length) : null;
   return line;
@@ -596,7 +602,7 @@ async function start(ctx: Context, parentText: string): Promise<EpicLine> {
     return { record, print: await settleFinished(ctx, record, adapter, here) };
   });
   writeRecord(ctx.deps.io, recordPath(ctx.root, record.parent), record);
-  const then: Then = record.baseMoves.length > 0 ? 'move-bases' : record.stories.every((s) => isSettled(record, s.key)) ? 'end' : 'next';
+  const then: Then = record.baseMoves.length > 0 ? 'move-bases' : record.stories.every((s) => isSettled(record, s)) ? 'end' : 'next';
   return output(record, { print, baseMoves: record.baseMoves, then });
 }
 
@@ -610,7 +616,7 @@ async function settleFinished(ctx: Context, record: EpicRecord, adapter: Adapter
   const chosen = new Map<string, GhPr>();
   for (const story of record.stories) {
     if (!story.here) {
-      outcomes.set(story.key, { text: 'not built, in another repository', state: 'another-repository' });
+      outcomes.set(story.label, { text: 'not built, in another repository', state: 'another-repository' });
       continue;
     }
     if (story.name === null) continue;
@@ -623,43 +629,43 @@ async function settleFinished(ctx: Context, record: EpicRecord, adapter: Adapter
       ?? prs.find((p) => p.state === 'MERGED')
       ?? prs.filter((p) => p.state === 'CLOSED').sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
     if (pr === undefined) continue;
-    chosen.set(story.key, pr);
+    chosen.set(story.label, pr);
     story.pullRequest = entryOf(pr);
   }
   for (const story of record.stories) {
-    const pr = chosen.get(story.key);
+    const pr = chosen.get(story.label);
     if (pr === undefined) continue;
     if (pr.state === 'OPEN' && !pr.isDraft) {
-      outcomes.set(story.key, await openOutcome(ctx, record, story, pr, defaultBranch));
+      outcomes.set(story.label, await openOutcome(ctx, record, story, pr, defaultBranch));
     } else if (pr.state === 'MERGED') {
-      outcomes.set(story.key, { text: `merged, ${pr.url}`, state: 'merged' });
+      outcomes.set(story.label, { text: `merged, ${pr.url}`, state: 'merged' });
     } else if (pr.state === 'CLOSED') {
       if (pr.closedAt === null) throw new SpawnError(`gh pr list printed the closed pull request ${pr.url} with no closedAt`);
-      outcomes.set(story.key, await reshaped(adapter, story.key, pr.closedAt)
+      outcomes.set(story.label, await reshaped(adapter, story.key, pr.closedAt)
         ? { text: `not built, shaped again after its pull request was closed: ${pr.url}; give it a new change name with the lets-shape skill`, state: 'closed' }
         : { text: `not built, its pull request was closed: ${pr.url}`, state: 'closed' });
     }
   }
   const print: string[] = [];
   for (const story of record.stories) {
-    const outcome = outcomes.get(story.key);
+    const outcome = outcomes.get(story.label);
     if (outcome === 'base-move') {
-      record.baseMoves.push({ key: story.key, 'pull-request': chosen.get(story.key)!.number, base: defaultBranch });
+      record.baseMoves.push({ key: story.key, 'pull-request': chosen.get(story.label)!.number, base: defaultBranch });
       story.state = 'built';
     } else if (outcome !== undefined) {
       print.push(settleWith(record, story, outcome.text, outcome.state));
     }
   }
 
-  const left = record.stories.filter((story) => !outcomes.has(story.key));
+  const left = record.stories.filter((story) => !outcomes.has(story.label));
   const bodies = new Map<string, string>();
   for (const story of left) {
     const item = await adapter.readItem(story.key);
     story.item = factsOf(item, here);
-    bodies.set(story.key, item.body);
+    bodies.set(story.label, item.body);
   }
   const met = record.stories.filter((story) => {
-    const pr = chosen.get(story.key);
+    const pr = chosen.get(story.label);
     return pr !== undefined && pr.state === 'OPEN' && !pr.isDraft;
   });
   const login = loginOnce(adapter);
@@ -672,7 +678,7 @@ async function settleFinished(ctx: Context, record: EpicRecord, adapter: Adapter
   record.waves = placeWaves(left.map((story) => ({
     key: story.key,
     label: story.label,
-    paths: wavePaths(bodies.get(story.key)!),
+    paths: wavePaths(bodies.get(story.label)!),
     blockers: story.item!.blockers.filter(isLeft).map((b) => b.key),
   })));
   return print;
@@ -698,9 +704,9 @@ function builtOrStacked(record: EpicRecord, story: StoryRecord, url: string, bas
 // next
 
 async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
-  const waiting = record.baseMoves.filter(({ key }) => !isSettled(record, key));
+  const waiting = record.baseMoves.map(({ key }) => storyOf(record, key)).filter((story) => !isSettled(record, story));
   if (waiting.length > 0) {
-    const labels = waiting.map(({ key }) => record.stories.find((s) => s.key === key)!.label);
+    const labels = waiting.map(({ label }) => label);
     throw new UsageError(`move the base of each pull request in base-moves, then settle its story, before next: ${joined(labels)}`);
   }
   const met = metStories(record, await openPullRequests(ctx));
@@ -711,7 +717,7 @@ async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
     const here = hereIn(backlog);
     const candidates = await adapter.listCandidates({ blocked: true, started: true });
     const login = loginOnce(adapter);
-    const excluded = () => record.stories.filter(({ key }) => isSettled(record, key) || record.started.includes(key) || skipOf(record, key) !== undefined).map(({ key }) => key);
+    const excluded = () => record.stories.filter((s) => s.here && (isSettled(record, s) || isStarted(record, s) || skipOf(record, s) !== undefined)).map(({ key }) => key);
     const print: string[] = [];
     if (!record.wavesPrinted && record.waves.length > 0) {
       print.push(...waveLines(record));
@@ -725,7 +731,7 @@ async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
         then = 'end';
         break;
       }
-      const wave = record.waves[index].map(({ key }) => record.stories.find((s) => s.key === key)!);
+      const wave = record.waves[index].map(({ key }) => storyOf(record, key));
       const ranked = ready(candidates, { only: wave.map(({ key }) => key), exclude: excluded(), met: metKeys, started: startedKeys });
       if (ranked.length > 0) {
         found = ranked;
@@ -733,12 +739,12 @@ async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
         break;
       }
       for (const story of wave) {
-        if (isSettled(record, story.key) || record.started.includes(story.key)) continue;
+        if (isSettled(record, story) || isStarted(record, story)) continue;
         story.item = factsOf(await adapter.readItem(story.key), here);
-        const { reason, blocked } = reasonOf(story, story.item, met, skipOf(record, story.key), needsLogin(story, story.item) ? await login() : null);
+        const { reason, blocked } = reasonOf(story, story.item, met, skipOf(record, story), needsLogin(story, story.item) ? await login() : null);
         print.push(settleWith(record, story, `not built, ${reason ?? `its Status is ${story.item.status ?? 'not set'}`}`, blocked ? 'blocked' : 'not-ready'));
       }
-      if (wave.some(({ key }) => isRunning(record, key))) {
+      if (wave.some((story) => isRunning(record, story))) {
         then = 'wait';
         break;
       }
@@ -785,7 +791,7 @@ function storyFor(record: EpicRecord, typed: string): StoryRecord {
       ? `${oneLine(typed).slice(0, 100)} is not one of the stories of ${record.parentLabel}`
       : `${other.label} is in another repository, so the epic run of ${record.parentLabel} does not build it`);
   }
-  const line = lineOf(record, story.key);
+  const line = lineOf(record, story);
   if (line !== null) throw new UsageError(`${story.label} is settled already: ${line}`);
   return story;
 }
@@ -793,13 +799,13 @@ function storyFor(record: EpicRecord, typed: string): StoryRecord {
 // A story that can still be picked: not settled, and its run not started.
 function pickable(record: EpicRecord, typed: string): StoryRecord {
   const story = storyFor(record, typed);
-  if (record.started.includes(story.key)) throw new UsageError(`${story.label}'s run has started already in this epic run`);
+  if (isStarted(record, story)) throw new UsageError(`${story.label}'s run has started already in this epic run`);
   return story;
 }
 
 function picked(record: EpicRecord, typed: string): EpicLine {
   const story = pickable(record, typed);
-  record.started.push(story.key);
+  record.started.push(story.label);
   story.state = 'started';
   story.reason = null;
   const line = story.branched
@@ -810,7 +816,7 @@ function picked(record: EpicRecord, typed: string): EpicLine {
 
 function skipped(record: EpicRecord, typed: string, why: SkipReason): EpicLine {
   const story = pickable(record, typed);
-  record.skipped = [...record.skipped.filter(({ key }) => key !== story.key), { key: story.key, why }];
+  record.skipped = [...record.skipped.filter(({ label }) => label !== story.label), { label: story.label, why }];
   const { reason } = reasonOf(story, story.item, [], why, null);
   story.state = 'not-ready';
   story.reason = reason;
@@ -915,7 +921,7 @@ async function blockedText(ctx: Context, record: EpicRecord, story: StoryRecord,
 // epic's order. A blocker matches a story by its key and its label.
 function settleDependents(record: EpicRecord, failedStory: StoryRecord): string[] {
   const chain = [failedStory];
-  const open = record.stories.filter((s) => s.here && !isSettled(record, s.key));
+  const open = record.stories.filter((s) => s.here && !isSettled(record, s));
   for (let grew = true; grew;) {
     grew = false;
     for (const story of open) {
