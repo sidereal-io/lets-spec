@@ -969,6 +969,8 @@ function dependentsOf(failedStory: StoryRecord, open: StoryRecord[]): StoryRecor
   return open.filter((story) => story !== failedStory && chain.includes(story));
 }
 
+const REMOVE_TIMEOUT_MS = 600_000;
+
 // The ending of a built or stacked line with --worktree: none when the
 // worktree is removed, or when the epic run did not create it.
 async function removeWorktree(ctx: Context, worktree: string): Promise<string> {
@@ -978,8 +980,12 @@ async function removeWorktree(ctx: Context, worktree: string): Promise<string> {
   if (folder === null || target === null) return '';
   const inside = relative(folder, target);
   if (inside === '' || isAbsolute(inside) || inside.split(sep)[0] === '..') return '';
-  const result = await ctx.exec('git', ['worktree', 'remove', resolve(ctx.root, worktree)]);
+  // Deleting a large worktree, such as one with node_modules, can take
+  // longer than a read may.
+  const result = await ctx.deps.io.execFile('git', ['worktree', 'remove', resolve(ctx.root, worktree)], { cwd: ctx.root, timeoutMs: REMOVE_TIMEOUT_MS });
   if (result.code === 0) return '';
-  const error = oneLine(result.stderr) || (result.code === null ? 'git could not start' : `git exited ${result.code}`);
+  const error = result.timedOut
+    ? `git worktree remove timed out after ${REMOVE_TIMEOUT_MS / 1000} seconds`
+    : oneLine(result.stderr) || (result.signal ? `git was killed by ${result.signal}` : result.code === null ? 'git could not start' : `git exited ${result.code}`);
   return `; its worktree at ${worktree} could not be removed: ${error}`;
 }
