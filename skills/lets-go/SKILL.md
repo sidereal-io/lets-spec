@@ -279,9 +279,9 @@ first row that matches wins:
 | The result | Do |
 |---|---|
 | A `stop` | Show the stop's `message`, and stop, claiming nothing and running no step |
-| `request: issue`, or `request: next` with an issue in `issue` | The word you took off names the question mode: keep it for [Set the question mode](#set-the-question-mode). The `key` field of `issue` is `<i>`. Go to [Check the issue](#check-the-issue) |
-| `request: idea` | Ask about the word, below, when you took one off. Then name the shape step, below, and go to [Start from an idea](#start-from-an-idea) |
-| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, and go to [Check the issue](#check-the-issue) with the result of the picked candidate's `lets go request`. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
+| `request: issue`, or `request: next` with an issue in `issue` | The word you took off names the question mode: keep it for [Set the question mode](#set-the-question-mode). The `key` field of `issue` is `<i>`. Start the assignment record, below, and go to [Check the issue](#check-the-issue) |
+| `request: idea` | Ask about the word, below, when you took one off. Then name the shape step and start the assignment record, below, and go to [Start from an idea](#start-from-an-idea) |
+| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, start the assignment record, below, and go to [Check the issue](#check-the-issue) with the result of the picked candidate's `lets go request`. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
 
 The `Picked` line:
 
