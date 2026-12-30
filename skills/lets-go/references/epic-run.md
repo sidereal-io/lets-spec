@@ -91,9 +91,10 @@ run.
    here when that walk ends.
 
    Print the call's `print`: the story's line, then the line of each
-   story that depends on it, when the story did not finish. Settle the
-   story as [Settle a story](#settle-a-story) says, and start no child
-   session again for it in this run. Then go back to
+   story that depends on it, when the story did not finish. Remove the
+   story's line from the children file, as
+   [Settle a story](#settle-a-story) says, and start no child session
+   again for it in this run. Then go back to
    [Wait for the wave](#wait-for-the-wave).
 
    After a lost claim, the run comes back from
