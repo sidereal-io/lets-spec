@@ -219,7 +219,7 @@ Below, the skill means `SKILL.md` together with its reference files. The skill S
 - **THEN** `lets-go` goes on to *Route*, as for a Story
 
 ### Requirement: lets-go takes one issue number or an idea
-`lets-go` SHALL take one issue number, or an idea in words, or nothing. An issue number here is any item key of the backlog provider. A leading or trailing `ask` or `auto` may name the question mode. `lets-go` SHALL take that word off, and pass the rest of the request to `lets go request` as one argument in single quotes, after `--`, with each `'` in it written as `'\''`. With no such word, it SHALL pass the whole request. `lets go request` decides what the rest is, as the `go-request` capability says: `request: issue` when it is one word that is one of the backlog provider's keys, `request: next` when it is nothing, and `request: idea` otherwise. `lets-go` SHALL run no `lets backlog key`. With the GitHub backlog provider, `#149` and `149` name the issue whose key is `149`. For `request: issue` and `request: next`, the word SHALL name the question mode. For `request: idea` with no `stop`, the checkout is at the default branch, and `lets-go` SHALL ask the user whether that word names the question mode or is part of the idea, and show both readings. It SHALL ask in either mode, before *Start from an idea* runs. Only when the user says the word names the question mode SHALL `lets-go` take it off, as the question mode. Otherwise the word SHALL stay in the idea, and *Set the question mode* SHALL take the question mode from its next source. Every other request with words SHALL be the idea, kept word for word. For an idea in a checkout at the default branch, `lets-go` SHALL first run `lets go shape-name --idea` with the idea as one argument in single quotes, with each `'` in it written as `'\''`. When the command exits non-zero, `lets-go` SHALL show the user its stderr, which for an idea with no letter or digit in any script says that an idea needs at least one letter or digit, and stop. It SHALL stop before the discovery query and the title search, claiming nothing and running no step. Otherwise the `name` it prints SHALL be the idea's `<shape-name>`, and its `answers` the idea's answers file. In a checkout at the default branch, for `request: next`, `lets-go` SHALL take `next`: the third case of *Find the source of demand*, over the candidates in the `candidates` key. That case keeps their rank, and runs *Check the prerequisite*, then `lets go request` with the candidate's key, then *Confirm the packet* on each candidate, as *Only an idea or a named issue goes to the shape step* says. `lets-go` SHALL print `Picked #<i>: <title>, the next ready issue.` for the candidate it picks, then go on from the blocker read with that issue as `<i>`, with the result of that call. It SHALL run no second `lets go request` for the picked issue. When the case returns `nothing-ready`, `lets-go` SHALL say the backlog has nothing ready, suggest the `lets-shape` skill, and stop, claiming nothing. On another branch, `lets go request` finds the issue by the branch name, or stops with a reason. When the result holds a `stop`, `lets-go` SHALL show the stop's `message`, and stop, claiming nothing and running no step. It SHALL take an issue number as *Find the source of demand* takes a named issue. It SHALL take an idea as that section takes described work.
+`lets-go` SHALL take one issue number, or an idea in words, or nothing. An issue number here is any item key of the backlog provider. A leading or trailing `ask` or `auto` may name the question mode. `lets-go` SHALL take that word off, and pass the rest of the request to `lets go request` as one argument in single quotes, after `--`, with each `'` in it written as `'\''`. With no such word, it SHALL pass the whole request. `lets go request` decides what the rest is, as the `go-request` capability says: `request: issue` when it is one word that is one of the backlog provider's keys, `request: next` when it is nothing, and `request: idea` otherwise. `lets-go` SHALL run no `lets backlog key`. With the GitHub backlog provider, `#149` and `149` name the issue whose key is `149`. For `request: issue` and `request: next`, the word SHALL name the question mode. For `request: idea` with no `stop`, the checkout is at the default branch, and `lets-go` SHALL ask the user whether that word names the question mode or is part of the idea, and show both readings. It SHALL ask in either mode, before *Start from an idea* runs. Only when the user says the word names the question mode SHALL `lets-go` take it off, as the question mode. Otherwise the word SHALL stay in the idea, and *Set the question mode* SHALL take the question mode from its next source. Every other request with words SHALL be the idea, kept word for word. For an idea in a checkout at the default branch, `lets-go` SHALL first run `lets go shape-name --idea` with the idea as one argument in single quotes, with each `'` in it written as `'\''`. When the command exits non-zero, `lets-go` SHALL show the user its stderr, which for an idea with no letter or digit in any script says that an idea needs at least one letter or digit, and stop. It SHALL stop before the discovery query and the title search, claiming nothing and running no step. Otherwise the `name` it prints SHALL be the idea's `<shape-name>`, and its `answers` the idea's answers file. In a checkout at the default branch, for `request: next`, `lets-go` SHALL take `next`: the third case of *Find the source of demand*, over the candidates in the `candidates` key. That case keeps their rank, and runs *Check the prerequisite*, then `lets go request` with the candidate's key, then *Confirm the packet* on each candidate, as *Only an idea or a named issue goes to the shape step* says. While it checks a candidate, `lets-go` SHALL read only the `packet` key of that candidate's `lets go request`, and SHALL not act on its `stop`. *Check the issue* acts on the `stop` once the candidate is picked. `lets-go` SHALL print `Picked #<i>: <title>, the next ready issue.` for the candidate it picks, then go on from the blocker read with that issue as `<i>`, with the result of that call. It SHALL run no second `lets go request` for the picked issue. When the case returns `nothing-ready`, `lets-go` SHALL say the backlog has nothing ready, suggest the `lets-shape` skill, and stop, claiming nothing. On another branch, `lets go request` finds the issue by the branch name, or stops with a reason. When the result holds a `stop`, `lets-go` SHALL show the stop's `message`, and stop, claiming nothing and running no step. It SHALL take an issue number as *Find the source of demand* takes a named issue. It SHALL take an idea as that section takes described work.
 #### Scenario: Neither a number nor words
 - **WHEN** the user runs `lets-go` alone on the default branch, and `next` finds `#149 lets-go-chore — ...` as the first ready issue
 - **THEN** `lets-go` runs `lets go request -- '149'`, prints `Picked #149: lets-go-chore — ..., the next ready issue.`, and goes on to its blocker read with #149 from that call's result, with no second `lets go request -- '149'`
@@ -406,7 +406,7 @@ When a `lets backlog` command, `lets go request`, `lets go enter` or a `lets go 
 - **THEN** `lets-go` shows `HTTP 502`, claims nothing and stops
 
 ### Requirement: An epic run picks each story as next picks it
-An epic run SHALL pick its stories one at a time with the `next` case of *Find the source of demand*, and SHALL start each picked story's run before it picks again, so the stories of one wave run at the same time. Before each pick, `lets-go` SHALL run `lets go epic next <parent>`. Its `candidates` SHALL be the only candidates, in its order: the current wave's stories that `lets backlog ready` lists, as the `go-epic` capability says. A story of a later wave SHALL not be picked while the current wave has a story not settled, whatever its Priority. The rank, *Check the prerequisite*, the `lets go request` and *Confirm the packet* on each candidate SHALL be those of `next`. That `lets go request` SHALL be the blocker read of *Check the issue* for the story it picks: *Check the issue* SHALL run no second `lets go request` for it. For each candidate that `next` skips, `lets-go` SHALL run `lets go epic skipped <parent> <story> --why packet` or `--why glossary`. For the candidate it picks, it SHALL run `lets go epic picked <parent> <story>`, and print the line that the call gives. Every story of the current wave that is ready and passes those checks SHALL start, with no limit on how many run at once. A story is settled once `lets go epic` has given it its line.
+An epic run SHALL pick its stories one at a time with the `next` case of *Find the source of demand*, and SHALL start each picked story's run before it picks again, so the stories of one wave run at the same time. Before each pick, `lets-go` SHALL run `lets go epic next <parent>`. Its `candidates` SHALL be the only candidates, in its order: the current wave's stories that `lets backlog ready` lists, as the `go-epic` capability says. A story of a later wave SHALL not be picked while the current wave has a story not settled, whatever its Priority. The rank, *Check the prerequisite*, the `lets go request` and *Confirm the packet* on each candidate SHALL be those of `next`. While it checks a candidate, `lets-go` SHALL read only the `packet` key of that candidate's `lets go request`, and SHALL not act on its `stop`. *Check the issue* acts on the `stop` once the candidate is picked. That `lets go request` SHALL be the blocker read of *Check the issue* for the story it picks: *Check the issue* SHALL run no second `lets go request` for it. For each candidate that `next` skips, `lets-go` SHALL run `lets go epic skipped <parent> <story> --why packet` or `--why glossary`. For the candidate it picks, it SHALL run `lets go epic picked <parent> <story>`, and print the line that the call gives. Every story of the current wave that is ready and passes those checks SHALL start, with no limit on how many run at once. A story is settled once `lets go epic` has given it its line.
 
 When the pick has a story, `lets-go` SHALL go on from the blocker read in *Check the issue* with that story as `<i>`, as for an issue number: *Check the issue*, *Route*, *Enter the branch* and *Set the question mode*, in this session. It SHALL then start the story's run in a child session, in the story's worktree, as *An epic run runs each story in a child session* says, and pick again without waiting for it to end. It SHALL run `lets go epic next` again for every pick, because a story settled in this run can change what is ready. It SHALL run no `git switch <default>` between picks: its checkout stays on the default branch.
 
@@ -436,6 +436,10 @@ When every candidate is skipped, `lets-go` SHALL run `lets go epic next` again. 
 - **WHEN** `lets go epic next 278` gives #281 and #282, and the `packet` of `lets go request -- '281'` is `needs-shape`
 - **THEN** `lets-go` runs `lets go epic skipped 278 281 --why packet`, picks #282, runs no shape step for #281, and #281 is not settled yet
 
+#### Scenario: A blocked candidate with a complete packet
+- **WHEN** `lets go epic next 278` gives #284 as its one candidate, its prerequisite passes, and `lets go request -- '284'` prints the `stop` `blocked` and a `packet` whose `result` is `complete`
+- **THEN** `lets-go` runs `lets go epic picked 278 284`, and *Check the issue* runs *Stack the story* for #284, and the epic run does not end
+
 #### Scenario: A wave with nothing ready
 - **WHEN** `lets go epic next 278` prints `then: wait` with the line `#283 <story-name>: not built, blocked by #263` in `print`
 - **THEN** `lets-go` prints that line, and waits for the children of the wave
@@ -455,3 +459,93 @@ When every candidate is skipped, `lets-go` SHALL run `lets go epic next` again. 
 #### Scenario: No child session
 - **WHEN** the epic run builds #279, and `lets delegate step wait` names #279's child with exit 3
 - **THEN** the epic run gives out #279's work in its own session, in #279's worktree, once no other child of the wave runs, as *With no child session, the epic run walks the story itself* says
+
+### Requirement: lets-go explains each of its own terms where it first appears
+`lets-go` SHALL explain each term below, in the section where it first appears, in the same sentence or the one before it. The explanation SHALL say what the term is, not only where it is used.
+
+| Term | Where | What the explanation says |
+|---|---|---|
+| *Find the source of demand* and `next` | The paragraph before the overview table in `SKILL.md` | *Find the source of demand* finds the run's issue: the one the user named, the one an idea's words describe, or `next`. `next` is the first ready issue on the backlog, as that procedure ranks it. |
+| *Procedure* | The same paragraph | A part or another procedure runs it, and it returns a result to what ran it. It links `references/terms.md#procedure`. |
+| *Glossary handoff* | Its first mention in `SKILL.md`, in *Find the source of demand* | The section `lets-shape` writes in a story's issue body when shaping added glossary terms. It records which issue owns the definitions, and where the owner's glossary commits are. |
+| *prerequisite* | *Check the prerequisite*, in `references/glossary-handoff.md` | The glossary definitions a story needs that another issue owns. |
+| *checkpoint* and *owned paths* | *Check the checkpoint* | The checkpoint is the ordered `docs:` commits that hold shaping's glossary edits. The owned paths are the glossary files those commits may change. |
+| *rehearse* | *Check the checkpoint*, at its first use | Try the import first in a throwaway checkout, and keep the real working tree as it is. |
+| *holding branch* | *Import the commits* | The branch `lets-shape` makes from the default branch to keep the checkpoint commits until a story's branch imports them. |
+
+The opening paragraphs of `SKILL.md`, before the overview, SHALL say that "you" is the agent that runs the skill, and "the user" is the person who asked for the run. No reference file SHALL say it again.
+
+The `## Procedures` section of `SKILL.md` SHALL say, before its first procedure, that a part or another procedure runs each procedure, and that each returns to what ran it.
+
+#### Scenario: The explanations are in their sections
+- **WHEN** a reader reads the paragraph before the overview table, *Find the source of demand*, *Check the prerequisite*, *Check the checkpoint* and *Import the commits*
+- **THEN** each holds its row's explanation
+
+#### Scenario: Who "you" is
+- **WHEN** a reader reads `SKILL.md` up to the overview table
+- **THEN** it says `"You" is the agent`, and no file in `skills/lets-go/references/` says it
+
+#### Scenario: A procedure that another runs
+- **WHEN** a reader reads `## Procedures` up to its first `###` heading
+- **THEN** it says that a part or another procedure runs each procedure
+
+### Requirement: The entry table acts on the result of lets go request
+`lets go request` SHALL decide where the run goes from the checkout the run started in and the request, as the `go-request` capability says. *Read the request* SHALL hold a table that names, for each result of that command, the part the run goes to next, or the stop. Its rows SHALL be these, and the first that matches SHALL win:
+
+- The result holds a `stop`: `lets-go` shows the stop's `message`, and stops, claiming nothing.
+- `request: issue`, or `request: next` with an issue in `issue`: the run goes to *Check the issue*.
+- `request: idea`: after the question about the question mode word, when there is one, the run names the shape step with `lets go shape-name --idea`, and goes to *Start from an idea*.
+- `request: next` with `candidates`: the run takes `next`. A pick prints `Picked #<i>: <title>, the next ready issue.`, and goes to *Check the issue* with the result of that candidate's `lets go request`. An empty list, or no candidate left, stops.
+
+*Read the request* SHALL hold no row or column for the checkout: the command has read it. A leading or trailing `ask` or `auto` SHALL be taken off before the command runs, as *lets-go takes one issue number or an idea* says. On another branch, words stop the run in the command, so `lets-go` SHALL ask no question about the word there.
+
+#### Scenario: An idea on the default branch
+- **WHEN** the user runs `lets-go add a --quiet flag to lets sync` on `main`, the default branch
+- **THEN** `lets go request` returns `request: idea` with no `stop`, and the entry table sends the run to *Start from an idea*
+
+#### Scenario: An idea in a T3 Code worktree
+- **WHEN** the user runs `lets-go add a --quiet flag to lets sync` in a checkout on `t3/d0dcada9` that has no changes, whose HEAD is the commit of `origin/main` after `git fetch origin main`, and whose branch no open issue's title starts with
+- **THEN** the entry table sends the run to *Start from an idea*, and `lets-go` does not say that an idea needs the default branch
+
+#### Scenario: An idea on a change's branch
+- **WHEN** the user runs `lets-go add a --quiet flag` on the branch `lets-go-chore`
+- **THEN** `lets go request` returns the `stop` `idea-needs-default-branch`, and `lets-go` shows its message and stops
+
+#### Scenario: Nothing on a change's branch with one match
+- **WHEN** the user runs `lets-go` with nothing on the branch `lets-go-chore`, and one open issue's title starts `lets-go-chore — `
+- **THEN** `lets go request` returns `request: next` with that issue in `issue`, and the entry table sends the run to *Check the issue* for it
+
+#### Scenario: The table names each result
+- **WHEN** a reader reads *Read the request* in `skills/lets-go/SKILL.md`
+- **THEN** the reader finds a table with a row for a `stop`, for `request: issue`, for `request: idea` and for `request: next`, and no `lets backlog key`
+
+### Requirement: Each part names the action for each result
+A part that runs a procedure SHALL name each result the procedure can return there. For each one, it SHALL say what to do: go on, run another part, or tell the user what the result carries and stop. The part SHALL give the action only. It SHALL not say again when the procedure returns the result, or what the result means, since the procedure's closing list says that. Where the action uses something the result carries, the part SHALL name that thing, such as `show the branch's error it carries`. A part SHALL not hold a catch-all such as `any other stop stands`. The overview's *Stops when* column SHALL name the results a part stops on.
+
+#### Scenario: Check the issue acts on the packet's results
+- **WHEN** a reader reads *Check the issue*
+- **THEN** the reader finds `complete`, `needs-shape` and `epic`, each with its action
+
+#### Scenario: Enter the branch acts on the claim's results
+- **WHEN** a reader reads *Enter the branch*
+- **THEN** the reader finds `unresolved`, `checkpoint-failed`, and each of the eight stop reasons of `lets go enter`, each with its action, and no `claimed` and no `branch-exists`
+
+#### Scenario: A part gives the action only
+- **WHEN** a reader reads the `branch-failed` action in *Enter the branch*
+- **THEN** it says to show the stop's message, and to stop, and it does not say what the command undid
+
+#### Scenario: A part restates a result
+- **WHEN** an edit makes the `needs-shape` action in *Check the issue* say that the result means a required line is missing or holds a placeholder, or a comment is unread
+- **THEN** the edit breaks this requirement, because *Confirm the packet*'s closing list already says when it returns `needs-shape`
+
+#### Scenario: A claim with owned glossary edits
+- **WHEN** *Glossary preflight* returns `verified` with two checkpoint commits, and `lets go enter` then prints `"created":true` and no stop
+- **THEN** *Enter the branch* runs *Import the glossary checkpoint* with those two commits before it commits the discovery map
+
+#### Scenario: A claim with no owned edits
+- **WHEN** *Glossary preflight* returns `no-owned-edits`, and `lets go enter` prints no stop
+- **THEN** *Enter the branch* runs no import
+
+#### Scenario: An epic stops the run
+- **WHEN** the user runs `lets-go` for `#194`, and *Confirm the packet* returns `epic`
+- **THEN** `lets-go` says that an epic is built through its stories, lists its open sub-issues, claims nothing and stops

@@ -66,10 +66,11 @@ The skill reads the packet result in four places: *Check the issue*, the
 
 ### 1. A pure module `lets/src/go/packet.ts`
 
-It exports `packetOf(item, thread)` and `routeOf(item, flowSchema)`.
+It exports `packetOf(item, thread)` and `routeOf(item, readSchema)`.
 `thread` is the `Thread` that `readThread` returned, or `null` when the
-backlog keeps no comments. `routeOf` takes the flow's schema as a value,
-so neither function does I/O. `request.ts` makes the reads and calls
+backlog keeps no comments. `routeOf` takes a function that returns the
+flow's schema, and calls it only for a row that uses it, so neither
+function does I/O of its own. `request.ts` makes the reads and calls
 them.
 
 - *Alternative:* the rules inline in `lookup` in `request.ts`. Rejected:
@@ -108,10 +109,12 @@ function in `packet.ts`, used for the claim comment and the read marker.
 - The one-line outcome is the first line with a character other than
   white space that does not start with `>`. It is
   missing when it starts with `#`, `- ` or `* `.
-- A required line is `- **<name>**:` or `* **<name>**:` at the start of
-  a line. Its value is the rest of that line and each next line that
-  starts with white space. This reads a **Scope** written as a nested
-  list, as in #443.
+- A required line is `- **<name>**` or `* **<name>**` at the start of
+  a line, then an optional note in parentheses, such as
+  `(not confirmed)` in #469, then `:`. Its value is the rest of that
+  line and each next line that starts with white space; a blank line
+  does not end it. This reads a **Scope** written as a nested list, as
+  in #443.
 - Code spans are taken out with one pass that matches a run of
   backticks and the next equal run. The placeholder test then looks for
   `<[^<>\n]+>` (D11).
@@ -134,9 +137,14 @@ test can check.
 
 ### 7. The flow's schema is read only for a route
 
-`routeOf` needs the flow's schema only when `packet` is complete.
-`request.ts` reads `openspec/config.yaml` at the repository root with
-`schemaLine`, now exported from `records.ts`, only then. A missing file,
+`routeOf` needs the flow's schema only for a route row that uses it,
+when `packet` is complete and the `stop` is `null` or `blocked`. A
+`merged`, `reshaped` or `rejected` stop gives `route: null`, so a
+missing schema cannot hide those stops. `request.ts` passes a function
+that reads `openspec/config.yaml` at the repository root with
+`schemaLine`, now exported from `records.ts`, and `routeOf` calls it
+only then. A Chore or a small issue that routes to `lets-minimal` reads
+no file. A missing file,
 an unreadable file or no `schema:` line throws `SpawnError`, so the
 command exits 4 and names the file.
 
@@ -173,6 +181,11 @@ command exits 4 and names the file.
 - *Confirm the packet* keeps one link to the *Issue comments*
   reference, where it says that the run shows nothing of what a comment
   says.
+- While `next` or an epic run checks a candidate, it reads only the
+  `packet` key of that call, and does not act on its `stop`.
+  *Check the issue* acts on the `stop` once the candidate is picked, so
+  a `blocked` story in an epic run is stacked, not a stop between
+  stories.
 
 ## Risks / Trade-offs
 
@@ -186,6 +199,12 @@ command exits 4 and names the file.
 - [One more thread read per call on GitHub's API rate.] → `next` reads
   the thread only for the candidates it checks, as before (D13). The
   reshaped check reuses the same read.
+- [A candidate's `lets go request` now also runs `gh repo view`,
+  `git ls-remote` and `gh pr view` before the pick. A failed read there
+  is a stop between stories, and ends the whole epic run, where today it
+  comes after the pick and ends only that story's run.] → Accepted.
+  These reads rarely fail, and running `lets-go` on the epic again
+  resumes the run.
 - [A reader of `lets go request` that expects twelve keys breaks.] →
   `lets-go` is the only reader, and this change updates it in the same
   pull request.

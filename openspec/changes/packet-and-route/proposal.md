@@ -74,4 +74,6 @@ None.
   `issue-packets`.
 - Backlog cost: one thread read for each `lets go request` that reads a
   non-epic issue. A `next` run reads the thread only for the candidates
-  it checks, as now.
+  it checks, as now. Each candidate's `lets go request` also runs
+  `gh repo view`, `git ls-remote` and `gh pr view`, which today run only
+  for the picked issue.

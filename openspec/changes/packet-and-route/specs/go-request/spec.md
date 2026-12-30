@@ -66,7 +66,7 @@ The body's last edit SHALL be the issue's `lastEditedAt` as `lets backlog thread
 - **THEN** the stand-in `gh` was asked for #149's thread once
 
 ### Requirement: A backlog error, a failed read or a bad argument stops the command
-When the backlog cannot answer, the thread read for the packet check included, the command SHALL print the object that the `lets backlog` command would print, `{ error, message }` with any other field the error carries, such as `projects` for `error: several-backlogs`, on stdout, and exit 1. Every secret setting SHALL stay redacted, as in `lets backlog`. It SHALL exit 4, with stdout empty and one line on stderr that starts `lets go: ` and names the command that failed and its error, when `git` or `gh` cannot start, the current folder is not in a Git repository, `gh repo view` fails, `git fetch origin <default>` fails, `git ls-remote` fails, `gh pr view` fails for a reason other than finding no pull request, or `gh pr view` prints something other than a pull request with a whole-number `number`, a string `url`, a string `state` and, for `MERGED` or `CLOSED`, a timestamp `closedAt`. It SHALL also exit 4 when the route needs the flow's schema and `openspec/config.yaml` cannot be read, does not exist, or has no `schema:` line; the stderr line SHALL name `openspec/config.yaml`. It SHALL exit 2, with stdout empty and one line on stderr that starts `lets go: `, for a usage error: more than one argument, a bad `--start`, or `--exclude` with an issue or an idea.
+When the backlog cannot answer, the thread read for the packet check included, the command SHALL print the object that the `lets backlog` command would print, `{ error, message }` with any other field the error carries, such as `projects` for `error: several-backlogs`, on stdout, and exit 1. Every secret setting SHALL stay redacted, as in `lets backlog`. It SHALL exit 4, with stdout empty and one line on stderr that starts `lets go: ` and names the command that failed and its error, when `git` or `gh` cannot start, the current folder is not in a Git repository, `gh repo view` fails, `git fetch origin <default>` fails, `git ls-remote` fails, `gh pr view` fails for a reason other than finding no pull request, or `gh pr view` prints something other than a pull request with a whole-number `number`, a string `url`, a string `state` and, for `MERGED` or `CLOSED`, a timestamp `closedAt`. It SHALL also exit 4 when the route row uses the flow's schema and `openspec/config.yaml` cannot be read, does not exist, or has no `schema:` line; the stderr line SHALL name `openspec/config.yaml`. It SHALL exit 2, with stdout empty and one line on stderr that starts `lets go: `, for a usage error: more than one argument, a bad `--start`, or `--exclude` with an issue or an idea.
 
 #### Scenario: No Project
 - **WHEN** no Project is linked to the repository, and the user runs `lets go request` on `fix-typo`
@@ -120,7 +120,7 @@ The required lines SHALL be these, by the issue's Kind:
 | Bug | `one-line outcome`, `Expected`, `Actual`, `How to reproduce`, `Relevant code`, `Scope` |
 | Story, any Kind this table does not name, and no Kind | `one-line outcome`, `Persona served`, `Journey segment`, `MoSCoW`, `Why this story / why now`, `Depends on`, `Scope`, `Relevant code` |
 
-**Changed paths** SHALL not be a required line. The one-line outcome SHALL be the first line of the body that holds a character other than white space and does not start with `>`. It SHALL count as missing when there is no such line, or when that line starts with `#`, `- ` or `* `. Each other required line SHALL be a line that starts `- **<name>**:` or `* **<name>**:`. Its value SHALL be the text after the colon, together with each next line that starts with white space, up to the first line that does not. A line SHALL count as missing when the body has no such line, or when its value holds no character other than white space. When the body holds two lines with the same name, the first SHALL count.
+**Changed paths** SHALL not be a required line. The one-line outcome SHALL be the first line of the body that holds a character other than white space and does not start with `>`. It SHALL count as missing when there is no such line, or when that line starts with `#`, `- ` or `* `. Each other required line SHALL be a line that starts `- **<name>**` or `* **<name>**`, then, before the colon, optionally white space and one note in parentheses, then `:`. Its value SHALL be the text after the colon, together with each next line that starts with white space, up to the first line that holds a character other than white space and does not start with white space. A blank line SHALL not end the value. A line SHALL count as missing when the body has no such line, or when its value holds no character other than white space. When the body holds two lines with the same name, the first SHALL count.
 
 #### Scenario: A complete story
 - **WHEN** #149's Kind is Story, its body holds the one-line outcome and each of the seven Story lines with a value, and its thread has no comment
@@ -129,6 +129,14 @@ The required lines SHALL be these, by the issue's Kind:
 #### Scenario: A Scope whose value is on the next lines
 - **WHEN** #149's body holds `- **Scope**:` with nothing after the colon, and the next two lines are `  - in: the command` and `  - out: the skill`
 - **THEN** the `Scope` line counts as filled in
+
+#### Scenario: A Scope whose value follows a blank line
+- **WHEN** #149's body holds `- **Scope**:` with nothing after the colon, then a blank line, then `  - in: the command`
+- **THEN** the `Scope` line counts as filled in
+
+#### Scenario: A line with a note before the colon
+- **WHEN** #160's Kind is Bug, and its body holds `- **How to reproduce** (not confirmed): run lets-go on a lets-minimal change`
+- **THEN** the `How to reproduce` line counts as filled in
 
 #### Scenario: A story-shaped parent
 - **WHEN** #190's Kind is Story, and its body starts with `> Discovery status: in-progress — next phase: stories`, `> Input: #190` and `> Map: openspec/discovery.md`, then the one-line outcome
@@ -244,7 +252,7 @@ For a complete packet, `line` SHALL be `Skipped shape: <label>'s packet is compl
 - **THEN** `line` is `Skipped shape: ACME-12's packet is complete; the backlog gives no edit date.`
 
 ### Requirement: The route key gives the schema and the route line
-When `packet`'s `result` is `complete`, `route` SHALL be `{"schema":<schema>,"line":<line>}`. Otherwise it SHALL be `null`. The flow's schema SHALL be the value of the first `schema:` line of `openspec/config.yaml` at the root of the repository. The first row that matches SHALL win:
+When `packet`'s `result` is `complete`, and `stop` is `null` or its `reason` is `blocked`, `route` SHALL be `{"schema":<schema>,"line":<line>}`. Otherwise it SHALL be `null`, and the command SHALL read no flow schema. The command SHALL read the flow's schema only for a row whose `schema` is the flow's schema. The flow's schema SHALL be the value of the first `schema:` line of `openspec/config.yaml` at the root of the repository. The first row that matches SHALL win:
 
 | The issue | `schema` | `line` |
 |---|---|---|
@@ -292,3 +300,11 @@ When `packet`'s `result` is `complete`, `route` SHALL be `{"schema":<schema>,"li
 #### Scenario: A packet that needs shaping
 - **WHEN** #153's packet is missing its **Scope** line
 - **THEN** `route` is `null`
+
+#### Scenario: A chore with no flow schema
+- **WHEN** #149's packet is complete, its Kind is Chore, and the repository has no `openspec/config.yaml`
+- **THEN** it exits 0, and `route` is `{"schema":"lets-minimal","line":"Route: lets-minimal, because #149 is a Chore."}`
+
+#### Scenario: A merged change with no flow schema
+- **WHEN** #151 is a Story of Size M whose packet is complete, `gh pr view` prints the state `MERGED`, and `openspec/config.yaml` has no `schema:` line
+- **THEN** it exits 0, `route` is `null`, and `stop`'s `reason` is `merged`
