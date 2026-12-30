@@ -151,7 +151,9 @@ function orNull<T>(fn: () => T): T | null {
 // On Linux, the boot id and field 22 of /proc/<pid>/stat, the start in clock
 // ticks after boot. The second field, the command, is in parentheses and
 // may hold spaces or parentheses itself, so fields are counted after the
-// last ). Elsewhere, what ps prints as the start time.
+// last ). Elsewhere, what ps prints as the start time, in UTC and the C
+// locale, since ps prints local time and a later call may have another
+// time zone or locale.
 function processStart(pid: number): string | null {
   if (process.platform === 'win32') return null;
   if (process.platform === 'linux') {
@@ -162,7 +164,7 @@ function processStart(pid: number): string | null {
     return ticks ? `${boot}:${ticks}` : null;
   }
   try {
-    const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } }).trim();
     return start === '' ? null : start;
   } catch {
     // ps exits 1 when no process has the id.
