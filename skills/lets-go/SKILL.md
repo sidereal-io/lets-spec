@@ -282,7 +282,7 @@ first row that matches wins:
 | A `stop` | Show the stop's `message`, and stop, claiming nothing and running no step |
 | `request: issue`, or `request: next` with an issue in `issue` | The word you took off names the question mode: keep it for [Set the question mode](#set-the-question-mode). The `key` field of `issue` is `<i>`. Go to [Check the issue](#check-the-issue) |
 | `request: idea` | Ask about the word, below, when you took one off. Then name the shape step, below, and go to [Start from an idea](#start-from-an-idea) |
-| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, run `lets go request --start <start> -- '<i>'` for the picked key, and act on its result, an error included, as this part says. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
+| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, and go to [Check the issue](#check-the-issue) with the result of the picked candidate's `lets go request`. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
 
 The `Picked` line:
 
@@ -859,9 +859,13 @@ Take the first case that applies:
    Check each candidate in rank order, with its key as `<i>` while
    you check it. Run
    [Check the prerequisite](references/glossary-handoff.md#check-the-prerequisite),
-   then [Confirm the packet](#confirm-the-packet). Take the first
-   candidate for which they return `resolved` and `complete`: the result
-   is `picked`. Skip any other, and keep why: its prerequisite is
+   then `lets go request --start <start> -- '<i>'`, with no
+   `--start <start>` when `<start>` is `null`, then
+   [Confirm the packet](#confirm-the-packet) on that call's result. On
+   an error, act as [Backlog errors](#backlog-errors) says. Read only its
+   `packet` key: [Check the issue](#check-the-issue) acts on its `stop`
+   once the candidate is picked. Take the first candidate for which they
+   return `resolved` and `complete`: the result is `picked`. Skip any other, and keep why: its prerequisite is
    unresolved, or its packet is not complete. Fetching, the commit
    checks and the rehearsal wait for
    [Enter the branch](#enter-the-branch), and run only for the
@@ -879,7 +883,7 @@ It returns one of these results:
   each one's key, label and title, from the search's `issues` field.
 - `no-match`: the search found no issue.
 - `picked`: `next` took a candidate. It carries the candidate's key,
-  label and title.
+  label and title, and the result of its `lets go request`.
 - `nothing-ready`: `next` has no candidate left. It carries each
   candidate it left out, and why: its blocker, its assignee, an
   unresolved prerequisite, or a packet that is not complete.

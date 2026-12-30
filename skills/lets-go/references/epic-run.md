@@ -119,8 +119,10 @@ run.
      its order: the stories of the current wave that can start now.
      Run the third case, `next`, of
      [Find the source of demand](../SKILL.md#find-the-source-of-demand)
-     on them: check the prerequisite and confirm the packet of each, as
-     `next` does, with each candidate as `<i>` while you check it. For
+     on them: check the prerequisite, run `lets go request` and confirm
+     the packet of each, as `next` does, with each candidate as `<i>`
+     while you check it. A candidate's `stop`, such as `blocked`, waits
+     for the pick. For
      each candidate it skips, run
      `lets go epic skipped <parent> <i> --why packet` for a packet that
      is not complete, or with `--why glossary` for an unresolved
@@ -132,8 +134,8 @@ run.
      the `Picked` line, or the `Resumed` line for a story an earlier
      run started. That story is `<i>`, and `<story>` until it is
      settled. Go on from the blocker read in
-     [Check the issue](../SKILL.md#check-the-issue) with it, as for an
-     issue number. The story runs through
+     [Check the issue](../SKILL.md#check-the-issue) with it and the
+     result of its `lets go request`, as for an issue number. The story runs through
      [Check the issue](../SKILL.md#check-the-issue),
      [Route](../SKILL.md#route),
      [Enter the branch](../SKILL.md#enter-the-branch) and
@@ -594,10 +596,9 @@ its change name. The open blockers are the entries of the story's
    - **`edit-failed`:** return `edit-failed`.
 3. A pull request whose `state` is `MERGED` or `CLOSED` does not reach
    this procedure, even one that merged or closed during the epic run:
-   the story's `lets go request` in
-   [Check the issue](../SKILL.md#check-the-issue) stopped it first, with
-   `merged`, `reshaped` or `rejected`, and that stop ends only the
-   story's run.
+   [Check the issue](../SKILL.md#check-the-issue) stopped it first, on
+   the `merged`, `reshaped` or `rejected` stop of the story's
+   `lets go request`, and that stop ends only the story's run.
 4. With no pull request and an open blocker, run
    [Stack the story](#stack-the-story), and return its result.
 5. With no pull request and no open blocker, return `not-stacked`.
