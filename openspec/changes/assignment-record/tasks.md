@@ -23,7 +23,7 @@
 
 ## 5. Integration [depends-on: 3, 4]
 
-- [ ] 5.1 [medium] Every requirement in this change's specs has at least one black-box or invariant test, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 5.1 [medium] Every requirement in this change's specs has at least one black-box or invariant test, and the project's checks pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test, 2116 tests, nix flake check and mise run check passed; every requirement has a test, the help of lets go records by the build's own test)
 
 ## Deviations Ledger
 
