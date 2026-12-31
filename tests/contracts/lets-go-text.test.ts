@@ -600,6 +600,18 @@ test('a dispute round that makes the test record null fails with a reason and an
   assert.match(dispute, /\bnull\b/, 'Run a dispute round says what to do for a null test record');
   for (const path of ['openspec/changes/<name>/', 'docs/decisions/']) assert.ok(dispute.includes(path), `the stop for a null record names ${path}`);
   assert.ok(!dispute.includes(`${MOVED}: its commit carries a \`Lets-Step: test\` trailer`), 'the reason says of every round that its commit carries the trailer');
+
+  // Each case's instruction must sit under its own bullet, so a swap of the two is caught.
+  const named = '**The record names a commit:**';
+  const nulled = '**The record is `null`:**';
+  const namedAt = dispute.indexOf(named);
+  const nulledAt = dispute.indexOf(nulled);
+  assert.ok(namedAt >= 0 && nulledAt > namedAt, `Run a dispute round has the bullet ${named}, then the bullet ${nulled}`);
+  const namedBullet = dispute.slice(namedAt, nulledAt);
+  const nullBullet = dispute.slice(nulledAt, dispute.indexOf(' 3. ', nulledAt));
+  assert.match(namedBullet, /\bname it\b/, 'the bullet for a record that names a commit names that commit');
+  for (const path of ['openspec/changes/<name>/', 'docs/decisions/']) assert.ok(nullBullet.includes(path), `the bullet for a null record names ${path}`);
+  assert.ok(nullBullet.includes("Name no commit as the record's"), 'the bullet for a null record names no commit as the record\'s');
 });
 
 test("a story run's child names the test record's commit only when the record names one", () => {
