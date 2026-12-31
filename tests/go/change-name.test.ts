@@ -303,3 +303,25 @@ test('an issue shaped again after its pull request closed gets a new change name
   assert.equal(line.stop, null);
   assert.equal(printed(await r.changeName('--issue', '374')).rename, false);
 });
+
+// The help words come from the go-change-name spec, not from the command's
+// own constants.
+describe('help', () => {
+  /** Matches `word` alone, not as part of a longer kebab-case word. */
+  const alone = (word: string) => new RegExp(`(^|[^\\w-])${word.replace(/-/g, '\\-')}($|[^\\w-])`, 'm');
+
+  test('lets go --help names change-name', async (t) => {
+    const result = await runLets(['go', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, alone('change-name'));
+  });
+
+  test('lets go change-name --help names the options, the seven keys, CLOSED, MERGED and the exit codes', async (t) => {
+    const result = await runLets(['go', 'change-name', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const words = ['--issue', '--name', 'issue', 'name', 'pull-request', 'rename', 'change-branch', 'issues', 'usable', 'CLOSED', 'MERGED'];
+    for (const word of words) assert.match(result.stdout, alone(word), `the help names ${word}`);
+    const exits = result.stdout.slice(result.stdout.indexOf('Exit codes:'));
+    for (const code of ['0', '1', '2', '4']) assert.match(exits, new RegExp(`^\\s+${code}\\s`, 'm'), `the help names exit code ${code}`);
+  });
+});
