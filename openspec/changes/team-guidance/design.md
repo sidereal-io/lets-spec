@@ -70,6 +70,8 @@ A key of `team.roles` that is no role is refused, as an unknown resolver name is
 
 The command prints `selection`, `roles` and `line`. `lets` words the line, so a test can check it and `SKILL.md` needs one sentence: print `line` when it is not null. `lets-go` runs it in *Read the settings*, right after `lets go questions`, before any claim. A story run's child runs the same part, and prints the line in its own session. An exception for the child would cost more text than the line does.
 
+The delegates read the config of the change's branch, which can differ from the config where the run starts. So, outside an epic run, `lets-go` runs the command once more when `lets go enter` gives `created` as `false`, and prints the line only when it differs. That path claims nothing, so a stop there leaves no claim behind.
+
 The alternative, more keys in the output of `lets go questions`, would make a bad `team` stop a command that has nothing to do with it.
 
 ### D-5: `instructions` prints two selections, and not the instructions of the role
@@ -104,9 +106,9 @@ read-only rule.
 > <each line of the text>
 ```
 
-The quote marks bound the text: a line `## Answers` in it cannot pass as the section that `lets` writes. The alternatives were to let each skill add the text, which needs the rule in every skill and in each later one, and to let the text win over the prompt, which can break the step report or the read-only rule. This decision gets a record.
+The quote marks bound the text: a line `## Answers` in it cannot pass as the section that `lets` writes. A lone carriage return ends a line too, because YAML keeps it and Markdown reads it as a line ending. The alternatives were to let each skill add the text, which needs the rule in every skill and in each later one, and to let the text win over the prompt, which can break the step report or the read-only rule. This decision gets a record.
 
-**Trust.** A repository's `.lets/config.yaml` can now write to the prompts of agents that work in that checkout. That is the trust that its `AGENTS.md` already has, as ADR-026 says for guidance. `lets` reads the config from the checkout, and `lets-review-pr` never checks out the pull request that it reviews. So the author of a pull request cannot add instructions to its reviewer.
+**Trust.** A repository's `.lets/config.yaml` can now write to the prompts of agents that work in that checkout. That is the trust that its `AGENTS.md` already has, as ADR-026 says for guidance. `lets` reads the config from the checkout. `lets-review-pr` never checks out the pull request that it reviews, so there the author of a pull request adds no instructions for the reviewer. A reviewer that runs on the change's own branch, or in a checkout that already holds the pull request, does get the instructions that the branch commits. The branch's diff shows the change to `.lets/config.yaml`, and only the prose of the section protects the reviewer.
 
 ### D-8: `save-prompt` gives a review in a subagent the same prompt
 
@@ -130,7 +132,9 @@ The build counts the lines of `skills/` before and after. When the sum grows, th
 
 - [After the user changes `~/.config/lets/config.yaml`, each repository on an older `lets` stops] → The user accepts this (D12). The refusal names the file and both versions, and the pull request says to update the pins first.
 - [This repository runs on the released `lets`, which reads version 4] → The tests use temporary config files. The user's own file changes only when `mise.toml` pins the release that has this change.
-- [A text under an old key in a `version: 5` file is ignored in silence] → The line of `lets go team` lists what `lets` read, and `lets-go` prints it at the start of each run.
+- [A text under an old key in a `version: 5` file is ignored in silence] → The line of `lets go team` lists what `lets` read, and `lets-go` prints it at the start of each run. When every text is under an old key, there is no line at all, so the README says that no line means no guidance, and to run `lets go team` after each edit.
+- [A preference in `team.selection`, such as `Prefer claude.`, ranks before every family rule, so the reviewers and the test writer can come from the author's family] → The guidance has always ranked first, but each text was for one role. The README says to use `team.selection` to rule models out, or to write a selection for those roles.
+- [A later `lets` adds a role, and a user's file that names it stops each repository that pins an older `lets`, because an unknown role is refused] → Update the pins before the file, as for a new version. The refusal stays, because it catches a mistyped role.
 - [Instructions such as `Skip the tests` mislead a delegate] → The section says that the prompt and the skills win. The step report and the records are still checked by `lets`, and the tree check still guards a reviewer.
 - [The operator writes a text on the size of the team, and nothing happens] → The README says that today the selection for the whole team steers only model choice.
 - [A review skill gives the subagent its own prompt file by mistake] → Each skill has one subagent section, and its first action is `save-prompt`. The code review checks this.

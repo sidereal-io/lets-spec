@@ -26,7 +26,7 @@ The lets config can hold instructions for a role: a text in which the operator, 
 - Easier: the quote marks keep a heading in the text from passing as a section that `lets` wrote, such as the answers of the user.
 - Harder: the operator cannot use the instructions to drop a step or to change a report. The skill has to change for that.
 - Harder: the order of authority is prose that a model must follow. `lets` still checks the report and, after a session it started for a reviewer, the working tree, but it cannot check that a delegate weighed the text correctly.
-- Harder: a repository's config can write to the prompts of agents that work in its checkout. That is the trust that the repository's own agent instructions already have.
+- Harder: a repository's config can write to the prompts of agents that work in its checkout. That is the trust that the repository's own agent instructions already have. It holds for a reviewer too: one that runs on a change's own branch gets the instructions that the branch commits.
 - Harder: a skill that runs a reviewer in a subagent must run the saved prompt and not its own file.
 
 ## Alternatives Considered

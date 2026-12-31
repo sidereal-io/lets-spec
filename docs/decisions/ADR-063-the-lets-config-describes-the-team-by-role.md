@@ -27,7 +27,7 @@ The lets config has a top-level section, `team`. `team.roles.<role>` holds what 
 - Harder: every config file must change once, by hand. The message names the version and not the keys to move.
 - Harder: all repositories of one user read the same user's file. When it changes to version 5, a repository that pins an older `lets` stops until its pin is updated.
 - Harder: a text that stays under an old key in a version 5 file is ignored with no message, as any unknown key is. `lets go team` prints what `lets` read.
-- Harder: `lets` knows a fixed set of roles and refuses any other key under `team.roles`. A role that the operator defines needs a change to `lets`.
+- Harder: `lets` knows a fixed set of roles and refuses any other key under `team.roles`. A role that the operator defines needs a change to `lets`. When a later `lets` adds a role, a user's file that names it stops each repository that pins an older `lets`, as a new version does.
 
 ## Alternatives Considered
 

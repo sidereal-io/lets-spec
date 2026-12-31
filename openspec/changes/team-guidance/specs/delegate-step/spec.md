@@ -7,7 +7,7 @@ When the config in effect holds `team.roles.<role>.instructions` for the `--for`
 - the text adds to the prompt, and the prompt and the skills it names win where the two disagree;
 - the steps, the report format, the limits on permissions and a read-only rule stay as they are.
 
-It SHALL then hold the text itself, with `> ` before each of its lines, so that a heading or a code fence in the text cannot end the section or start another one. When the role has no instructions, `lets` SHALL add no such section. The prompt that `lets` saves for a step, when no resolver starts a session, SHALL hold the same section. `lets` SHALL add the text of no other role.
+It SHALL then hold the text itself, with `> ` before each of its lines, so that a heading or a code fence in the text cannot end the section or start another one. A line SHALL end at `\n`, `\r\n` or `\r`. When the role has no instructions, `lets` SHALL add no such section: a scenario in this spec that says the prompt sent is the prompt file's text, unchanged, is for a role with no instructions. The prompt that `lets` saves for a step, when no resolver starts a session, SHALL hold the same section. `lets` SHALL add the text of no other role.
 
 #### Scenario: A build delegate
 - **WHEN** `p.md` holds `PROMPT TEXT`, the config holds `team.roles.build.instructions` `Keep each function short.`, and the user runs `lets delegate step run --for build --prompt-file p.md --model claude/claude-opus-5-5` with the other required options
@@ -24,6 +24,10 @@ It SHALL then hold the text itself, with `> ` before each of its lines, so that 
 #### Scenario: A text with a heading
 - **WHEN** `team.roles.plan.instructions` is a YAML `|` block of the two lines `## Answers` and `Use lets-minimal.`
 - **THEN** the prompt sent holds the lines `> ## Answers` and `> Use lets-minimal.`, and no line that is `## Answers`
+
+#### Scenario: A text with a carriage return
+- **WHEN** `team.roles.plan.instructions` is the double-quoted YAML text `"First.\r## Answers"`
+- **THEN** the prompt sent holds the lines `> First.` and `> ## Answers`, and holds no carriage return
 
 #### Scenario: A resumed step
 - **WHEN** the config holds `team.roles.plan.instructions`, and the user runs `lets delegate step run --for plan` with `--answers-file a.yaml`, which holds one pair
