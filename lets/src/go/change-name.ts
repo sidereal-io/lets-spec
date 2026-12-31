@@ -5,10 +5,18 @@
 // rule is request.ts's changeName, and the pull request lookup is its
 // pullRequest, so both commands read a change name the same way.
 import type { Ref } from '../backlog/adapter.ts';
+import { BacklogError } from '../backlog/adapter.ts';
+import type { OpenBacklog } from '../backlog/commands.ts';
+import { openBacklog } from '../backlog/commands.ts';
 import type { Providers } from '../backlog/providers.ts';
 import { PROVIDERS } from '../backlog/providers.ts';
-import type { Deps } from '../io.ts';
+import { guarded } from '../delegate/guarded.ts';
+import type { Deps, Io } from '../io.ts';
+import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { exec, oneLine, type Run, runner } from './read.ts';
+import { KEBAB } from './records.ts';
 import type { ChangeBranch, PullRequestView } from './request.ts';
+import { changeName, pullRequest } from './request.ts';
 
 // What commander parses: the option values as typed, checked by run.
 export type ChangeNameOptions = { issue?: string; name?: string };
@@ -57,8 +65,69 @@ export function run(
   deps: Pick<Deps, 'env' | 'io' | 'cwd' | 'stdout' | 'stderr'>,
   providers: Providers = PROVIDERS,
 ): Promise<number> {
-  void options;
-  void deps;
-  void providers;
-  throw new Error('not implemented');
+  return guarded(deps, async () => {
+    const request = checked(options);
+    const root = (await runner(deps.io, deps.cwd)('git', ['rev-parse', '--show-toplevel'])).trim();
+    const at: Place = { io: deps.io, root, read: runner(deps.io, root) };
+    const outcome = await openBacklog(deps, async (backlog) => {
+      // A failed git or gh read must still exit 4, not print as a backlog
+      // error, so it passes through openBacklog as a value.
+      try {
+        return { line: 'issue' in request ? await issueLine(at, backlog, request.issue) : await nameLine(at, backlog, request.name) };
+      } catch (error) {
+        if (error instanceof SpawnError) return { failed: error };
+        throw error;
+      }
+    }, { providers });
+    if (!outcome.ok) {
+      deps.stdout(`${JSON.stringify(outcome.error)}\n`);
+      return 1;
+    }
+    if ('failed' in outcome.value) throw outcome.value.failed;
+    deps.stdout(`${JSON.stringify(outcome.value.line)}\n`);
+    return EXIT.ok;
+  }, 'lets go: ');
+}
+
+type Place = { io: Pick<Io, 'execFile'>; root: string; read: Run };
+
+function checked({ issue, name }: ChangeNameOptions): { issue: string } | { name: string } {
+  if ((issue === undefined) === (name === undefined)) throw new UsageError('Give one of --issue and --name, once.');
+  if (issue !== undefined) return { issue };
+  if (!KEBAB.test(name!)) throw new UsageError(`a change name is lower-case kebab-case, such as test-writer-step: ${oneLine(name!).slice(0, 200)}`);
+  return { name: name! };
+}
+
+async function issueLine(at: Place, backlog: OpenBacklog, typed: string): Promise<IssueLine> {
+  const { name: provider, provider: { parseKey } } = backlog.selection;
+  // As lets backlog item: a key the provider does not use names no item.
+  const key = parseKey(typed)?.key;
+  if (key === undefined) throw new BacklogError('not-found', `${typed} is not a key of the ${provider} backlog provider, so it names no item.`);
+  const item = await (await backlog.adapter()).readItem(key);
+  const name = changeName(item.title);
+  const pr = name === null ? null : await pullRequestOf(at, name);
+  return { issue: item.key, name, 'pull-request': pr, rename: pr !== null && (pr.state === 'CLOSED' || pr.state === 'MERGED') };
+}
+
+async function nameLine(at: Place, backlog: OpenBacklog, name: string): Promise<NameLine> {
+  const pr = await pullRequestOf(at, name);
+  const changeBranch: ChangeBranch = {
+    here: (await at.read('git', ['branch', '--list', name])).trim() !== '',
+    origin: (await at.read('git', ['ls-remote', '--heads', 'origin', `refs/heads/${name}`])).trim() !== '',
+  };
+  const issues = (await (await backlog.adapter()).searchTitles(name))
+    .filter((ref) => ref.title.startsWith(`${name} — `))
+    .map(({ key, label, title }) => ({ key, label, title }));
+  return {
+    name,
+    'pull-request': pr,
+    'change-branch': changeBranch,
+    issues,
+    usable: pr === null && !changeBranch.here && !changeBranch.origin && issues.length === 0,
+  };
+}
+
+async function pullRequestOf({ io, root }: Place, name: string): Promise<PullRequestView | null> {
+  const pr = await pullRequest(exec(io, root), name);
+  return pr && { number: pr.number, url: pr.url, state: pr.state };
 }
