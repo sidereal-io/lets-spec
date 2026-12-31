@@ -2,6 +2,8 @@
 // it last in its final message, as a fenced step-report block of YAML.
 import { parse } from 'yaml';
 import { UsageError } from '../resolvers/kit/errors.ts';
+import type { TextSource } from './config.ts';
+import type { Intent } from './intents.ts';
 
 // A question a step needs answered, with the answer it would pick, when it
 // has one. ask marks a question the caller asks the user whatever its
@@ -133,6 +135,18 @@ export function readAnswers(text: string, path: string): Answer[] {
     const { question, answer } = entry as Answer;
     return { question, answer };
   });
+}
+
+// prompt, then the ## Operator instructions section, which holds text, the
+// instructions that apply to role. The section says that the text adds to
+// the prompt, and that the prompt wins (ADR-064).
+//
+// Pre: text is not blank. Post: every line of text starts with "> ", where
+// \n, \r\n or \r ends a line, so no line of it can pass as a section that
+// lets writes, and the section holds no carriage return. When source is
+// default, the section does not say that the text was written for role.
+export function withInstructions(_prompt: string, _role: Intent, _text: string, _source: Exclude<TextSource, 'none'>): string {
+  throw new Error('not implemented');
 }
 
 // prompt, then a section that asks the session to name model in the

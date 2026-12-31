@@ -192,6 +192,40 @@ export function checkNoOldGuidance(config: Config | null, fileOf: FileOf): void 
   if (lines.length > 0) throw new UsageError(lines.join('\n'));
 }
 
+// Where the text that applies to a role comes from: the role's own entry,
+// team.roles.<role>, or team.default, or nowhere.
+export const TEXT_SOURCES = ['role', 'default', 'none'] as const;
+export type TextSource = (typeof TEXT_SOURCES)[number];
+
+// The guidance that applies to one role, in the order lets go team prints
+// it. A text is null exactly when its source is none. A text that is not
+// null is as the operator wrote it.
+export type RoleGuidance = {
+  selection: string | null;
+  selectionSource: TextSource;
+  instructions: string | null;
+  instructionsSource: TextSource;
+};
+
+// The guidance of every role, in the order of INTENTS.
+export type Team = Record<Intent, RoleGuidance>;
+
+// The guidance that applies to each role, from the team section of the
+// merged document, or of null when there is neither file.
+//
+// Post: each of the two texts is found on its own: the role's text, else
+// the text of team.default, else none. Two texts are never joined. A null
+// key, and a text of only white space, count as no text. Keys lets does not
+// know are ignored, but for a key of team.roles. Errors: a UsageError that
+// names the file fileAt gives for the key, the key and the bad value, when
+// team, team.default, team.roles or any role's entry is not a mapping, when
+// a selection or instructions is not a string, or when a key of team.roles
+// is no role; that last message also names the seven roles. The whole
+// section is checked, whichever role the caller needs.
+export function teamOf(_document: Record<string, unknown> | null, _fileAt: FileAt): Team {
+  throw new Error('not implemented');
+}
+
 // The default question mode, from go.questions in a document parseDocument
 // checked, or null when go or go.questions is missing or null. Throws a
 // UsageError that names the file fileOf gives for the key, and the key,

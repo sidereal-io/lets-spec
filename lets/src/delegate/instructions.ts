@@ -7,6 +7,7 @@ import { KEBAB, type StepCommits, stepCommits } from '../go/records.ts';
 import { runner } from '../go/read.ts';
 import type { Deps } from '../io.ts';
 import { checkNoOldGuidance, guidanceFor, readConfig } from './config.ts';
+import type { RoleGuidance } from './config.ts';
 import { EXIT } from '../resolvers/kit/errors.ts';
 import { type Family, parseModel } from '../resolvers/kit/families.ts';
 import { guarded } from './guarded.ts';
@@ -15,6 +16,15 @@ import { kindFor } from './intents.ts';
 import type { Intent } from './intents.ts';
 
 export type InstructionsOptions = { for: Intent };
+
+// The line on stdout, with its keys in this order. selection is the text
+// that applies to the role, for. The line holds no instructions text: lets
+// delegate step run adds that to the prompt.
+export type InstructionsLine = {
+  for: Intent;
+  resolver: string;
+  options: string[];
+} & Pick<RoleGuidance, 'selection' | 'selectionSource'>;
 
 // The step commit whose Co-Authored-By trailers name the builder families
 // an intent's options move behind (ADR-050). Every other intent reads none.
