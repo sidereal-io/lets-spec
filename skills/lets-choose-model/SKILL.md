@@ -219,9 +219,7 @@ the caller named, and `ranked` carries each model's tier beside the
 model. A family the caller did not name is in the tier
 `no commit on the branch`.
 
-Give the result in this shape, so the caller can read it at a glance.
-Guidance that is not `null` ends with its key, as in
-`guidance: Prefer claude. (team.roles.build.selection)`.
+Give the result in this shape, so the caller can read it at a glance:
 
 ```text
 ranked
@@ -230,7 +228,7 @@ models:
   - gpt/gpt-6-luna (the test writer's family)
   - claude/claude-opus-5-5 (the builder's family)
 listed: claude/claude-opus-5-5, gpt/gpt-6-luna, gemini/gemini-3-pro
-guidance: null
+guidance: Never use a haiku model. (team.default.selection)
 family tiers: claude: the builder's family; gpt: the test writer's family; any other family: no commit on the branch
 ```
 

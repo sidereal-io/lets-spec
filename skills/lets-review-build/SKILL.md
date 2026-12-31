@@ -232,8 +232,7 @@ explicitly chooses it after `none-allowed`.
 A fallback must respect the guidance exclusions. If no permitted subagent
 can run, stop and ask the user.
 
-First save the full prompt, which adds the operator's instructions for the
-role:
+First save the full prompt, which adds the operator's instructions:
 
 ```bash
 lets delegate step save-prompt --for review-build --name <branch>-code-review \

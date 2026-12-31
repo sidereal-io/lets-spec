@@ -22,7 +22,7 @@
 
 ## 5. Integration [depends-on: 4]
 
-- [ ] 5.1 [medium] Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only a skill's text holds; no file outside `docs/decisions/` and `openspec/changes/` names `delegate.<role>.guidance`, and no config example in `README.md`, `docs/`, `skills/` or the help of `lets` holds `version: 4` or a `guidance:` key under `delegate`; the pull request description holds the migration table of the design and compares the line count of `skills/` with the base; and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 5.1 [medium] Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only a skill's text holds; no file outside `docs/decisions/` and `openspec/changes/` names `delegate.<role>.guidance`, and no config example in `README.md`, `docs/`, `skills/` or the help of `lets` holds `version: 4` or a `guidance:` key under `delegate`; the pull request description holds the migration table of the design and compares the line count of `skills/` with the base; and the project's checks pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test passed: 2233 tests, 0 failed; nix flake check passed; mise run check passed: 35 items, 0 failed)
 
 ## Deviations Ledger
 
@@ -35,3 +35,5 @@
 - readConfig calls teamOf and returns the guidance beside the config, in place of checkConfig as design D-3 says, because there is guidance to return, all of it none, when there is no config.
 - The existing test `step --help names each of its commands` now also checks `read` and `save-prompt`, for the requirement *One command starts every session*. It could not fail first, because the contracts round registered the command.
 - The overview row of *Enter the branch* in `lets-go` also names the stop of its `lets go team`, because that column lists every stop of a part.
+- The name of one test in `tests/delegate/instructions.test.ts` still holds `delegate.<role>.guidance`, because that test proves that lets ignores the key. The main specs in `openspec/specs/` hold the old keys until the archive applies the delta specs, and no requirement outside the deltas names one.
+- `skills/` grows by 43 lines, where design D-9 expects a loss. The pull request says why no smaller text works.
