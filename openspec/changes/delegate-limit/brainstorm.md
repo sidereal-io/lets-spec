@@ -22,18 +22,15 @@ https://github.com/sidereal-io/lets-spec/issues/482
 | D13 | How does the `Team guidance:` line name the limit? | As its last part, when the config sets a limit, such as `Team guidance: selection: all roles (default); instructions: all roles (none); limit: 2.` The line shows the limit in every run, also in a run for one story, because `lets-go` prints it before it knows what the request is. With a limit and no text, `lets-go` prints the line too. | Assumption |
 | D14 | Does the epic run say that the limit holds back a story? | No. The line of D13 names the limit, the waves show the stories, and the `Picked` line shows each start. | Assumption |
 | D15 | Does the config need a new version? | No. It stays `version: 5`. An older `lets` ignores the key. | Evidence: #482 packet, **Why this story**; `docs/decisions/ADR-063-the-lets-config-describes-the-team-by-role.md` |
-
-Two questions about the glossary are open. The user has not answered them yet, so they have no row, and `openspec/glossary.md` has not changed:
-
-- The entry for Wave says that an epic run builds the stories of a wave at the same time. With a limit, that is not always true.
-- The entry for Team guidance names "the limit on how many delegates run at the same time". The limit counts only the delegates that the coordinator starts itself (D4).
+| D16 | What does the glossary say about a wave? | The entry for Wave starts: "A set of an epic's stories that an epic run can build at the same time. The limit on delegates can hold back some of them until another story is settled." The rest of the entry stays. | User |
+| D17 | What does the glossary say about the limit? | The entry for Team guidance ends: "and the limit on how many of the delegates that the coordinator starts itself run at the same time." | User |
 
 ## Changes from the story
 
 - Added to **Changed paths**:
   - `openspec/specs/team-guidance/spec.md` and `lets/src/go/team.ts`, because #438 put the rules and the command of the `team` section there.
-  - `openspec/glossary.md`, if the user changes one of the two entries above.
+  - `openspec/glossary.md`, because the user changed two entries (D16, D17).
 - `openspec/specs/delegate-config/spec.md` changes only in its requirement for *Set up delegation* in the README.
 - Nothing is cut or split out.
 
-Confirmed by user: no
+Confirmed by user: yes
