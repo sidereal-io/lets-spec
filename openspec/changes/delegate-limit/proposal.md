@@ -12,7 +12,7 @@ An epic run starts every ready story of a wave at the same time, and the operato
 - The `Team guidance:` line ends with the limit when the config sets one, such as `limit: 2`. It is printed also when the config holds a limit and no text (D13).
 - *Set up delegation* in the README explains the limit and what it counts.
 
-This change does not limit the builders of [#446](https://github.com/sidereal-io/lets-spec/issues/446), which run at the same time in one story: that story applies the limit to them. It adds no limit for each role (D2).
+This change does not limit the builders of [#446 parallel-tasks-in-a-story](https://github.com/sidereal-io/lets-spec/issues/446), which run at the same time in one story: that story applies the limit to them. It adds no limit for each role (D2).
 
 ## Capabilities
 

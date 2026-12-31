@@ -8,7 +8,7 @@ https://github.com/sidereal-io/lets-spec/issues/482
 | # | Question | Answer | Source |
 |---|---|---|---|
 | D1 | What must the change deliver? | One key, `team.limit`, in the lets config; `lets go epic next`, which offers no more stories than the limit allows; `lets-go`, which starts the next story of a wave when one ends; a check of the value; the limit in the `Team guidance:` line; and the limit in *Set up delegation* in the README. | Evidence: #482 packet, **Scope** in |
-| D2 | What stays out? | The builders of #446, which run at the same time in one story, and a different limit for each role. | Evidence: #482 packet, **Scope** out |
+| D2 | What stays out? | The builders of [#446 parallel-tasks-in-a-story](https://github.com/sidereal-io/lets-spec/issues/446), which run at the same time in one story, and a different limit for each role. | Evidence: #482 packet, **Scope** out |
 | D3 | Which file wins? | The repository's lets config, as for every other key, also when its limit is higher than the user's. A `null` in the repository's file keeps the user's limit. So a repository can replace the limit of a user, but cannot remove it. | Evidence: #482 packet, item 1; `lets/src/delegate/config.ts`, `mergeDocuments` |
 | D4 | What does the limit count? | The coordinator's own assignments. Each delegate that the coordinator starts counts once, together with every delegate under it. A story run counts once, with its steps and their reviewers, so more sessions than the limit can run. | Evidence: #482 packet, item 2 |
 | D5 | Where does the limit change a run today? | Only in an epic run. In a run for one story, the coordinator gives out one step at a time, so every limit is obeyed already. A limit of 1 cannot stop a run: a review step and its reviewer count once. | Evidence: #482 packet, item 2; `skills/lets-go/SKILL.md`, *Give out the work* |
@@ -28,7 +28,7 @@ https://github.com/sidereal-io/lets-spec/issues/482
 ## Changes from the story
 
 - Added to **Changed paths**:
-  - `openspec/specs/team-guidance/spec.md` and `lets/src/go/team.ts`, because #438 put the rules and the command of the `team` section there.
+  - `openspec/specs/team-guidance/spec.md` and `lets/src/go/team.ts`, because [#438 team-guidance](https://github.com/sidereal-io/lets-spec/issues/438) put the rules and the command of the `team` section there.
   - `openspec/glossary.md`, because the user changed two entries (D16, D17).
 - `openspec/specs/delegate-config/spec.md` changes only in its requirement for *Set up delegation* in the README.
 - Nothing is cut or split out.
