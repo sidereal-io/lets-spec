@@ -605,6 +605,7 @@ test('a dispute round that makes the test record null fails with a reason and an
 test("a story run's child names the test record's commit only when the record names one", () => {
   const pass = fold(sectionBody(`${REFERENCES}/story-run.md`, 'Pass the questions up'));
   assert.ok(pass.includes('`failed at dispute round: `'), 'Pass the questions up gives the reason of a failed round');
+  assert.ok(pass.includes('(../SKILL.md#act-on-the-rounds-outcome)'), "Pass the questions up links to Act on the round's outcome for the moved-record stop");
   assert.ok(!pass.includes(`For ${MOVED}, add the commit that the \`test\` record now names`), 'the child names a commit for every moved record, a null one included');
 });
 
