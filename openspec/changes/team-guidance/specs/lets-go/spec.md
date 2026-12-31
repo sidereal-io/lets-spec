@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: lets-go reads the team guidance before it claims anything
-In *Read the settings*, after `lets go questions` and before it asks the backlog for anything, `lets-go` SHALL run `lets go team` from the repo root. When the command exits non-zero, `lets-go` SHALL show the user its stderr and stop, claim nothing, and run no step. Otherwise, when the printed `line` is not `null`, `lets-go` SHALL print it as it is, once. When `line` is `null`, `lets-go` SHALL print nothing about the team guidance. `lets-go` SHALL hold no rule of its own on how to word the line. A story run's child SHALL do the same in its own checkout. Outside an epic run, when `lets go enter` gives no stop and its `created` is `false`, the branch can hold another config, so `lets-go` SHALL run `lets go team` once more there, before it runs a step. It SHALL then print the `line` only when it is not `null` and differs from the first one, and SHALL show the stderr and stop when the command fails. The guidance SHALL change no step, skip no check, and give no permission.
+In *Read the settings*, after `lets go questions` and before it asks the backlog for anything, `lets-go` SHALL run `lets go team` from the repo root. When the command exits non-zero, `lets-go` SHALL show the user its stderr and stop, claim nothing, and run no step. Otherwise, when the printed `line` is not `null`, `lets-go` SHALL print it as it is, once. When `line` is `null`, `lets-go` SHALL print nothing about the team guidance. `lets-go` SHALL hold no rule of its own on how to word a `line` that is not `null`. A story run's child SHALL do the same in its own checkout. Outside an epic run, when `lets go enter` gives no stop and its `created` is `false`, the branch can hold another config, so `lets-go` SHALL run `lets go team` once more there, before it runs a step. When the second `line` is the same as the first, it SHALL print nothing. When the two differ, it SHALL print the second `line`, or `Team guidance: none.` when the second `line` is `null`, so that the first line does not stay on the screen as the guidance of the branch. It SHALL show the stderr and stop when the command fails. The guidance SHALL change no step, skip no check, and give no permission.
 
 #### Scenario: A config with team guidance
 - **WHEN** `lets go team` prints a `line` that is `Team guidance: selection: build (role), all other roles (none); instructions: all roles (default).`, and the user runs `lets-go #149`
@@ -18,6 +18,10 @@ In *Read the settings*, after `lets go questions` and before it asks the backlog
 #### Scenario: The change's branch holds another config
 - **WHEN** the user runs `lets-go #149` on the default branch, whose config has no `team`, and `lets go enter` enters the existing branch of #149, where `lets go team` prints the `line` `Team guidance: selection: test (role), all other roles (none); instructions: all roles (none).`
 - **THEN** `lets-go` prints `Team guidance: selection: test (role), all other roles (none); instructions: all roles (none).` before the first `Assigning` line
+
+#### Scenario: The change's branch holds no team guidance
+- **WHEN** the user runs `lets-go #149` on the default branch, where `lets go team` prints the `line` `Team guidance: selection: all roles (default); instructions: all roles (none).`, and `lets go enter` enters the existing branch of #149, where `lets go team` prints `"line":null`
+- **THEN** `lets-go` prints `Team guidance: none.` before the first `Assigning` line
 
 #### Scenario: The change's branch holds the old version
 - **WHEN** `lets go enter` enters an existing branch whose `.lets/config.yaml` holds `version: 4`

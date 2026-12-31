@@ -83,7 +83,7 @@ For one kind, a role without its own text has `default` when `team.default` hold
 
 `lets` words the line, so a test can check it and `SKILL.md` needs one sentence: print `line` when it is not null. `lets-go` runs it in *Read the settings*, right after `lets go questions`, before any claim. A story run's child runs the same part, and prints the line in its own session. An exception for the child would cost more text than the line does.
 
-The delegates read the config of the change's branch, which can differ from the config where the run starts. So, outside an epic run, `lets-go` runs the command once more when `lets go enter` gives `created` as `false`, and prints the line only when it differs. That path claims nothing, so a stop there leaves no claim behind.
+The delegates read the config of the change's branch, which can differ from the config where the run starts. So, outside an epic run, `lets-go` runs the command once more when `lets go enter` gives `created` as `false`, and prints the line only when it differs. When the branch has no guidance and the first line was printed, it prints `Team guidance: none.`, because the first line would otherwise look current. A branch that the run creates starts at the commit where the first line was read, so it needs no second read. That path claims nothing, so a stop there leaves no claim behind.
 
 The alternative, more keys in the output of `lets go questions`, would make a bad `team` stop a command that has nothing to do with it.
 

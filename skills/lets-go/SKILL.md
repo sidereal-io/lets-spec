@@ -614,8 +614,9 @@ Act on what `lets go enter` prints:
 
   When `created` is `false` outside an epic run, the branch can hold
   another config, so run `lets go team` again. If it exits non-zero,
-  show its stderr and stop. Print its `line` only when it is not `null`
-  and differs from the one [Read the settings](#read-the-settings) read.
+  show its stderr and stop. When its `line` differs from the one
+  [Read the settings](#read-the-settings) read, print it, or
+  `Team guidance: none.` when it is now `null`.
 
   When `created` is `true` and
   [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
