@@ -305,7 +305,7 @@ export default provider;
 Name it in `.lets/config.yaml`:
 
 ```yaml
-version: 4
+version: 5
 backlog:
   provider: ./jira-backlog.ts
 ```
@@ -864,7 +864,7 @@ sessions, write `~/.config/lets/config.yaml` (or
 `$XDG_CONFIG_HOME/lets/config.yaml`) by hand, once on each machine:
 
 ```yaml
-version: 4
+version: 5
 delegate:
   resolvers:
     - t3
@@ -921,11 +921,6 @@ build step's own session takes `delegate.build`, because it answers the
 reviewer's findings for the author. So one value of each key serves
 both sessions; choose it with both in mind.
 
-A lets config from before version 4 kept guidance under `delegate.review`
-and `delegate.step`. `lets` names each old key and its new one: a
-`version: 3` file stops every command, and an old key in a `version: 4`
-file stops `instructions`. Rename the keys, then set `version: 4`.
-
 `go` holds the settings for `lets-go`. `go.questions`, the question
 mode, is `ask` or `auto`, and is optional. `lets-go` reads it through
 `lets go questions`. The `lets delegate` commands ignore `go`, and
@@ -956,7 +951,7 @@ setting that neither file sets takes the plugin's default. For example,
 for a plugin named `jira`:
 
 ```yaml
-version: 4
+version: 5
 backlog:
   provider: ./jira-backlog.ts
   jira:
@@ -985,7 +980,7 @@ Other keys are ignored, so a later `lets` can add settings beside these.
 A repository can commit its own lets config, `.lets/config.yaml` at the
 repository root, so every contributor and every clone gets the same
 settings. It takes the same keys as your lets config, and it also needs
-`version: 4`. `lets` finds the root with `git rev-parse --show-toplevel`,
+`version: 5`. `lets` finds the root with `git rev-parse --show-toplevel`,
 so it reads the file from any folder in the repository. Outside a Git
 repository, `lets` reads only your lets config.
 
@@ -997,7 +992,7 @@ file sets the backlog provider and the code review guidance, and keeps
 your chain and your other guidance:
 
 ```yaml
-version: 4
+version: 5
 backlog:
   provider: github
 delegate:

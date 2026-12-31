@@ -16,7 +16,7 @@ Each one declines where it cannot work, and the next in your config is
 asked. List them in this order, and leave out any you do not use:
 
 ```yaml
-version: 4
+version: 5
 delegate:
   resolvers:
     - t3

@@ -13,7 +13,7 @@ import { UsageError } from '../resolvers/kit/errors.ts';
 import { GUIDANCE_KEY_NAMES, GUIDANCE_KEYS } from './intents.ts';
 import type { Intent } from './intents.ts';
 
-export const CONFIG_VERSION = 4;
+export const CONFIG_VERSION = 5;
 // The resolvers built into lets, by the names the chain lists them under.
 export const RESOLVER_NAMES = ['t3', 'cli', 'subagent'] as const;
 export type ResolverName = (typeof RESOLVER_NAMES)[number];
@@ -23,9 +23,8 @@ export type QuestionMode = (typeof QUESTION_MODES)[number];
 
 // The file's shape, with the keys this lets does not know dropped. delegate
 // is {} when the file has none. Each resolver is one of RESOLVER_NAMES. The
-// guidance keys, and the review and step entries of an earlier lets, are as
-// the user wrote them: only lets delegate step instructions reads them, so
-// a bad entry never stops a run.
+// guidance keys are as the user wrote them: only lets delegate step
+// instructions reads them, so a bad entry never stops a run.
 export type Config = {
   version: typeof CONFIG_VERSION;
   delegate: { resolvers?: ResolverName[] } & Record<string, unknown>;
@@ -78,8 +77,7 @@ export async function readConfig(deps: ConfigDeps & { cwd: string }): Promise<{ 
 
 // The document in text, read from path, with every key as written. Throws a
 // UsageError that names the file when it is not YAML, not a mapping, or not
-// version 4. A version 3 file's message also says which keys to rename.
-// Each command group checks only its own section of it.
+// version 5. Each command group checks only its own section of it.
 export function parseDocument(text: string, path: string): Record<string, unknown> {
   const fail = (message: string) => new UsageError(`${path}: ${message}.`);
   let value: unknown;
@@ -89,49 +87,8 @@ export function parseDocument(text: string, path: string): Record<string, unknow
     throw fail(`is not YAML: ${(error as Error).message.split('\n')[0].replace(/:$/, '')}`);
   }
   if (!isObject(value)) throw fail(`must be a mapping with version, got ${show(value)}`);
-  if (value.version === 3) throw new UsageError(`${path}: ${version3Message(value.delegate)}`);
   if (value.version !== CONFIG_VERSION) throw fail(`version must be ${CONFIG_VERSION}, got ${show(value.version)}`);
   return value;
-}
-
-// What a version 3 file must change: each old guidance key it holds, with
-// its new key, then the version.
-function version3Message(delegate: unknown): string {
-  const renames = oldGuidanceKeys(delegate).map(({ from, to, sharedWith }) =>
-    `${from} to ${to}${sharedWith === undefined ? '' : `, which the ${sharedWith} step shares`}`);
-  const rename = renames.length === 0 ? '' : ` Rename ${renames.length === 1 ? renames[0] : `${renames.slice(0, -1).join(', ')}, and ${renames.at(-1)}`}.`;
-  return `version must be ${CONFIG_VERSION}, got 3.${rename} Then set version: ${CONFIG_VERSION}. See "Set up delegation" in the lets-spec README.`;
-}
-
-// Each guidance key before version 4, in the order the message lists them,
-// with the key that took its place, and, when that key is the plan or build
-// step's own, that step. Written out, not derived from GUIDANCE_KEYS: a
-// review step's own session read delegate.step.review-plan, which became
-// delegate.plan, while --for review-plan now reads delegate.review-plan.
-const OLD_GUIDANCE_KEYS: readonly OldGuidanceKey[] = [
-  { from: 'delegate.review.plan', to: 'delegate.review-plan' },
-  { from: 'delegate.review.code', to: 'delegate.review-build' },
-  { from: 'delegate.step.shape', to: 'delegate.shape' },
-  { from: 'delegate.step.plan', to: 'delegate.plan' },
-  { from: 'delegate.step.review-plan', to: 'delegate.plan', sharedWith: 'plan' },
-  { from: 'delegate.step.build', to: 'delegate.build' },
-  { from: 'delegate.step.review-build', to: 'delegate.build', sharedWith: 'build' },
-  { from: 'delegate.step.story', to: 'delegate.story' },
-];
-
-// An old guidance key: where it sat before version 4, the key that took
-// its place, and, when that key is the plan or build step's own, that step.
-export type OldGuidanceKey = { from: string; to: string; sharedWith?: string };
-
-// Each old guidance key a delegate mapping holds, present and not null:
-// the reviewers' first, then the steps' in the order the steps run.
-export function oldGuidanceKeys(delegate: unknown): OldGuidanceKey[] {
-  if (!isObject(delegate)) return [];
-  return OLD_GUIDANCE_KEYS.filter(({ from }) => {
-    const [, entry, key] = from.split('.');
-    const held = delegate[entry];
-    return isObject(held) && held[key] !== undefined && held[key] !== null;
-  });
 }
 
 // The delegate section of a document parseDocument checked, or of the two
@@ -150,7 +107,7 @@ export function checkConfig(value: Record<string, unknown>, fileOf: FileOf): Con
     });
     config.delegate.resolvers = resolvers;
   }
-  for (const key of [...GUIDANCE_KEY_NAMES, 'review', 'step']) {
+  for (const key of GUIDANCE_KEY_NAMES) {
     if (delegate[key] !== undefined) config.delegate[key] = delegate[key];
   }
   return config;
@@ -172,24 +129,6 @@ export function guidanceFor(config: Config | null, intent: Intent, fileOf: FileO
   if (guidance === undefined || guidance === null) return null;
   if (typeof guidance !== 'string') throw fail(`delegate.${key}.guidance`, 'a string', guidance);
   return guidance;
-}
-
-// Throws a UsageError, with one line per old guidance key the config in
-// effect holds, each naming the file fileOf gives for it, the key and its
-// new key. A review or step entry that holds no old key gets one line that
-// names the entry. Does nothing when there is no config, or neither entry.
-export function checkNoOldGuidance(config: Config | null, fileOf: FileOf): void {
-  if (config === null) return;
-  const found = oldGuidanceKeys(config.delegate);
-  const lines = found.map(({ from, to, sharedWith }) =>
-    `${fileOf(from)}: ${from} is no longer read; rename it to ${to}${sharedWith === undefined ? '' : `, which the ${sharedWith} step shares`}.`);
-  for (const entry of ['review', 'step'] as const) {
-    const held = config.delegate[entry] !== undefined && config.delegate[entry] !== null;
-    if (held && !found.some(({ from }) => from.startsWith(`delegate.${entry}.`))) {
-      lines.push(`${fileOf(`delegate.${entry}`)}: delegate.${entry} is no longer read; see "Set up delegation" in the lets-spec README.`);
-    }
-  }
-  if (lines.length > 0) throw new UsageError(lines.join('\n'));
 }
 
 // Where the text that applies to a role comes from: the role's own entry,

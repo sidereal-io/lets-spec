@@ -330,12 +330,12 @@
             mkdir -p .lets node_modules/@acme/lets-jira
             node -e "$strip" ${./tests/backlog/fixtures/fake-plugin.ts} .lets/jira.mjs
             echo '{}' > .lets/fake-plugin.json
-            printf 'version: 4\nbacklog:\n  provider: ./jira.mjs\n' > .lets/config.yaml
+            printf 'version: 5\nbacklog:\n  provider: ./jira.mjs\n' > .lets/config.yaml
             [ "$(node ${dist}/bin/lets backlog key ACME-1)" = '{"key":"ACME-1","label":"ACME-1"}' ]
             node -e "$strip" ${./tests/backlog/fixtures/fake-plugin.ts} node_modules/@acme/lets-jira/index.js
             echo '{}' > node_modules/@acme/lets-jira/fake-plugin.json
             echo '{"name":"@acme/lets-jira","type":"module","exports":{".":{"import":"./index.js"}}}' > node_modules/@acme/lets-jira/package.json
-            printf "version: 4\nbacklog:\n  provider: '@acme/lets-jira'\n" > .lets/config.yaml
+            printf "version: 5\nbacklog:\n  provider: '@acme/lets-jira'\n" > .lets/config.yaml
             [ "$(node ${dist}/bin/lets backlog key ACME-1)" = '{"key":"ACME-1","label":"ACME-1"}' ]
             grep -q '"event":"parseKey"' node_modules/@acme/lets-jira/fake-plugin.log
             touch "$out"

@@ -6,7 +6,7 @@
 import { KEBAB, type StepCommits, stepCommits } from '../go/records.ts';
 import { runner } from '../go/read.ts';
 import type { Deps } from '../io.ts';
-import { checkNoOldGuidance, guidanceFor, readConfig } from './config.ts';
+import { guidanceFor, readConfig } from './config.ts';
 import type { RoleGuidance } from './config.ts';
 import { EXIT } from '../resolvers/kit/errors.ts';
 import { type Family, parseModel } from '../resolvers/kit/families.ts';
@@ -74,8 +74,7 @@ function otherFamiliesFirst(options: string[], families: Set<Family>): string[] 
 export function run({ for: intent }: InstructionsOptions, deps: Deps): Promise<number> {
   return guarded(deps, async () => {
     const { config, fileOf } = await readConfig(deps);
-    // Checked first, so an old or bad guidance asks no resolver.
-    checkNoOldGuidance(config, fileOf);
+    // Checked first, so a bad guidance asks no resolver.
     const guidance = guidanceFor(config, intent, fileOf);
     const adapter = await pick(kindFor(intent), { ...deps, config, fileOf });
     const listed = await inAdapter(() => adapter.options((message) => deps.stderr(`lets delegate: ${message}\n`)));
