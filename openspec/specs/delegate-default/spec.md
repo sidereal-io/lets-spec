@@ -13,11 +13,11 @@ When no config file exists, or the config holds no `delegate.resolvers`, `lets d
 - **THEN** it prints a JSON line with `"resolver":"subagent"`
 
 #### Scenario: A config with no delegate section
-- **WHEN** the config holds only `version: 4`, and the user runs `lets delegate step instructions --for review-build`
+- **WHEN** the config holds only `version: 5`, and the user runs `lets delegate step instructions --for review-build`
 - **THEN** it prints a JSON line with `"resolver":"subagent"`
 
 #### Scenario: A delegate section with no chain
-- **WHEN** the config holds `version: 4` and `delegate.review-build.guidance`, but no `delegate.resolvers`, and the user runs `lets delegate step instructions --for review-build`
+- **WHEN** the config holds `version: 5` and an empty `delegate` mapping, with no `delegate.resolvers`, and the user runs `lets delegate step instructions --for review-build`
 - **THEN** it prints a JSON line with `"resolver":"subagent"`
 
 #### Scenario: A listed resolver answers before the default
@@ -81,7 +81,7 @@ The default, `subagent`, SHALL answer wherever `lets` runs, inside a harness or 
 - **THEN** it exits 0 and prints one JSON line with `"resolver":"subagent"` and `"options":[]`
 
 ### Requirement: The default's step saves the prompt and refuses
-When the default answers `lets delegate step run` with any `--for` value but `review-plan` and `review-build`, it SHALL save the prompt `lets` composed, with any answers appended, to `.workspace/lets-delegate/<name>.prompt.md` in the repository, then refuse. Asked again for the next `--model`, it SHALL write the same file again and refuse again. The command SHALL exit 3, print nothing on stdout, and start no process. Stderr SHALL say that no resolver started a session, that the step runs in a subagent, and the path of the saved prompt. It SHALL also name `lets delegate step read` as the command that reads the subagent's step report. It SHALL NOT say that no resolver is installed. For a reviewer it SHALL save no prompt, because the review skills run their own prompt file in a subagent.
+When the default answers `lets delegate step run` with any `--for` value but `review-plan` and `review-build`, it SHALL save the prompt `lets` composed, with any answers appended, to `.workspace/lets-delegate/<name>.prompt.md` in the repository, then refuse. Asked again for the next `--model`, it SHALL write the same file again and refuse again. The command SHALL exit 3, print nothing on stdout, and start no process. Stderr SHALL say that no resolver started a session, that the step runs in a subagent, and the path of the saved prompt. It SHALL also name `lets delegate step read` as the command that reads the subagent's step report. It SHALL NOT say that no resolver is installed. For a reviewer it SHALL save no prompt: the review skills ask for the saved prompt with `lets delegate step save-prompt`, as *delegate-step* says, because they also use a subagent when they run no `lets delegate step run`.
 
 #### Scenario: A step with no resolver that runs steps
 - **WHEN** the default answers `lets delegate step run --for plan --name plan-x --prompt-file p.md --effort high --model claude`, and `p.md` holds `Run plan on x`
