@@ -948,12 +948,12 @@ that you start. The value is a whole number of 1 or more. With no
   sessions.
 - **Today the limit changes only an epic run.** A story that is ready
   waits until another story is settled. A story whose child waits for
-  your answer keeps its place.
+  your answer still counts.
 - **You can change the limit during a run.** `lets` reads it before each
   start. A lower limit stops no story that runs.
 - **Write a valid value.** A bad one ends the epic run. It can also fail
   each story that runs, when that story starts its next session.
-- **When an epic run stops early,** a story that waited for a place gets
+- **When an epic run stops early,** a story that the limit held back gets
   no line. Run `lets-go` on the epic again to build it.
 - **Each run counts only the delegates that its own coordinator starts.**
   So two runs at the same time can each reach the limit.
