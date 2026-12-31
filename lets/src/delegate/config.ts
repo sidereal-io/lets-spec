@@ -10,7 +10,7 @@ import { configDir } from '../config-dir.ts';
 import type { Deps, Io } from '../io.ts';
 import { findRepoRoot } from './git.ts';
 import { UsageError } from '../resolvers/kit/errors.ts';
-import { GUIDANCE_KEY_NAMES, GUIDANCE_KEYS } from './intents.ts';
+import { GUIDANCE_KEY_NAMES, GUIDANCE_KEYS, INTENTS } from './intents.ts';
 import type { Intent } from './intents.ts';
 
 export const CONFIG_VERSION = 5;
@@ -161,8 +161,44 @@ export type Team = Record<Intent, RoleGuidance>;
 // a selection or instructions is not a string, or when a key of team.roles
 // is no role; that last message also names the seven roles. The whole
 // section is checked, whichever role the caller needs.
-export function teamOf(_document: Record<string, unknown> | null, _fileAt: FileAt): Team {
-  throw new Error('not implemented');
+export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt): Team {
+  const fail = (path: string[], message: string) => new UsageError(`${fileAt(path)}: ${path.join('.')} ${message}.`);
+  // The mapping value at path, or {} when it is absent or null.
+  const mappingAt = (path: string[], value: unknown): Record<string, unknown> => {
+    if (value === undefined || value === null) return {};
+    if (!isMapping(value)) throw fail(path, `must be a mapping, got ${show(value)}`);
+    return value;
+  };
+  // The two texts of the entry at path, each null when nobody wrote it.
+  const textsAt = (path: string[], value: unknown) => {
+    const entry = mappingAt(path, value);
+    const text = (kind: 'selection' | 'instructions'): string | null => {
+      const held = entry[kind] ?? null;
+      if (held !== null && typeof held !== 'string') throw fail([...path, kind], `must be a string, got ${show(held)}`);
+      return held === null || held.trim() === '' ? null : held;
+    };
+    return { selection: text('selection'), instructions: text('instructions') };
+  };
+
+  const team = mappingAt(['team'], document?.team);
+  const base = textsAt(['team', 'default'], team.default);
+  const roles = mappingAt(['team', 'roles'], team.roles);
+  for (const key of Object.keys(roles)) {
+    if (!(INTENTS as readonly string[]).includes(key)) throw fail(['team', 'roles', key], `is not a role: the roles are ${INTENTS.join(', ')}`);
+  }
+  const sourceOf = (own: string | null, shared: string | null): TextSource => {
+    if (own !== null) return 'role';
+    return shared === null ? 'none' : 'default';
+  };
+  return Object.fromEntries(INTENTS.map((role): [Intent, RoleGuidance] => {
+    const own = textsAt(['team', 'roles', role], roles[role]);
+    return [role, {
+      selection: own.selection ?? base.selection,
+      selectionSource: sourceOf(own.selection, base.selection),
+      instructions: own.instructions ?? base.instructions,
+      instructionsSource: sourceOf(own.instructions, base.instructions),
+    }];
+  })) as Team;
 }
 
 // The default question mode, from go.questions in a document parseDocument
