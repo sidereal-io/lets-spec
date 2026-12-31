@@ -208,6 +208,13 @@ describe('a bad team section', () => {
     assert.ok(!result.stderr.includes('null'), result.stderr);
   });
 
+  test('a number with no end inside a list is named too', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 5\nteam:\n  limit: [.inf]\n' });
+    const result = await repo.run(team);
+    rejected(result, repo.userConfig, 'team.limit', 'Infinity');
+    assert.ok(!result.stderr.includes('null'), result.stderr);
+  });
+
   test('a bad user\'s text that the repository replaces does not stop it', async (t) => {
     const repo = delegateRepo(t, { user: config({ default: { selection: 42 } }), repo: config({ default: { selection: 'Never use gemini.' } }) });
     assert.equal(printed(await repo.run(team)).roles.test.selection, 'Never use gemini.');

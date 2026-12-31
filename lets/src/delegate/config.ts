@@ -283,7 +283,8 @@ const isWholeFromOne = (value: unknown): value is number => Number.isInteger(val
 function show(value: unknown): string {
   // JSON has no .inf and no .nan, and would show each as null.
   if (typeof value === 'number') return String(value);
-  return JSON.stringify(value) ?? String(value);
+  const named = (_key: string, held: unknown) => (typeof held === 'number' && !Number.isFinite(held) ? String(held) : held);
+  return JSON.stringify(value, named) ?? String(value);
 }
 
 // Whether value is a mapping as YAML parses one: a plain object. A value
