@@ -67,12 +67,12 @@ export async function readLetsConfig(deps: ConfigDeps & { cwd: string }): Promis
 }
 
 // The delegate config in effect where cwd is, or null when there is
-// neither file, and the file each value came from. Throws a UsageError that
-// names the file and the bad value when either file, or the delegate
-// section in effect, is not valid.
-export async function readConfig(deps: ConfigDeps & { cwd: string }): Promise<{ config: Config | null; fileOf: FileOf }> {
-  const { document, fileOf } = await readLetsConfig(deps);
-  return { config: document === null ? null : checkConfig(document, fileOf), fileOf };
+// neither file, the guidance of every role, and the file each value came
+// from. Throws a UsageError that names the file and the bad value when
+// either file, or the delegate or team section in effect, is not valid.
+export async function readConfig(deps: ConfigDeps & { cwd: string }): Promise<{ config: Config | null; team: Team; fileOf: FileOf }> {
+  const { document, fileOf, fileAt } = await readLetsConfig(deps);
+  return { config: document === null ? null : checkConfig(document, fileOf), team: teamOf(document, fileAt), fileOf };
 }
 
 // The document in text, read from path, with every key as written. Throws a
