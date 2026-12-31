@@ -274,8 +274,8 @@ Saves the prompt that lets delegate step run would send to a reviewer, with
 the instructions that apply to the role, to
 .workspace/lets-delegate/<name>.prompt.md in the repository root. A review
 skill that runs its review in a subagent, for whatever reason, gives it
-the saved prompt. It replaces a file that an earlier round saved. <name> is --name in
-lowercase kebab-case, whole.
+the saved prompt. It replaces a file that an earlier round saved. <name>
+is --name in lowercase kebab-case, whole.
 
 --for is review-plan or review-build. Only a reviewer's prompt is saved this
 way: when no resolver starts a step, lets delegate step run saves its prompt.

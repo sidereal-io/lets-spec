@@ -277,10 +277,10 @@ test('instructions --help names the two selection keys and the three sources, as
   }
 });
 
-test('step --help names instructions, run, start and wait', async () => {
+test('step --help names each of its commands', async () => {
   const { code, stdout } = await lets('delegate', 'step', '--help');
   assert.equal(code, 0);
-  for (const command of ['instructions', 'run', 'start', 'wait']) assert.match(stdout, new RegExp(`^ {2}${command}\\b`, 'm'), command);
+  for (const command of ['instructions', 'run', 'start', 'wait', 'read', 'save-prompt']) assert.match(stdout, new RegExp(`^ {2}${command}\\b`, 'm'), command);
 });
 
 test('step --help says review-plan and review-build start a read-only reviewer', async () => {
