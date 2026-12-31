@@ -1,6 +1,6 @@
 ## Why
 
-The operator can steer only one thing about the team today: the models for each role. Nothing in the lets config tells a delegate how to do its work, and nothing guides the team as a whole. The settings also sit under `delegate`, beside the resolvers, so the config does not read as a description of a team. Epic #432 turns `lets-go` into a coordinator, and Mo needs one place to influence the team that it forms.
+The operator can steer only one thing about the team today: the models for each role. Nothing in the lets config tells a delegate how to do its work, and nothing guides the team as a whole. The settings also sit under `delegate`, beside the resolvers, so the config does not read as a description of a team. Epic [#432 lets-go coordinates a team](https://github.com/sidereal-io/lets-spec/issues/432) turns `lets-go` into a coordinator, and Mo needs one place to influence the team that it forms.
 
 ## What Changes
 
@@ -16,7 +16,7 @@ The operator can steer only one thing about the team today: the models for each 
 - A new command, `lets delegate step save-prompt`, saves the full prompt of a reviewer. The three review skills run that saved prompt when the review runs in a subagent, so the instructions reach that reviewer too (D19).
 - *Set up delegation* in the README explains the `team` section, and warns that a preference in `team.default.selection` also ranks the models of the reviewers and the test writer (D24, D28).
 
-This change does not limit how many delegates run at the same time: #482 adds that limit (D21). It adds no roles that the operator defines, no model ranks that code can read (#428) and no effort settings (#88). Each can add its keys to `team` later with no new version (D2).
+This change does not limit how many delegates run at the same time: [#482 delegate-limit](https://github.com/sidereal-io/lets-spec/issues/482) adds that limit (D21). It adds no roles that the operator defines, no model ranks that code can read ([#428 Structured delegate guidance](https://github.com/sidereal-io/lets-spec/issues/428)) and no effort settings ([#88 delegation-effort](https://github.com/sidereal-io/lets-spec/issues/88)). Each can add its keys to `team` later with no new version (D2).
 
 ## Capabilities
 

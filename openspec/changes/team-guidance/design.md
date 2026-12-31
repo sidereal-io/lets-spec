@@ -10,7 +10,7 @@
 
 **Goals:**
 
-- One place in the config that describes the team, which #428, #88 and #482 can extend with keys and no new version.
+- One place in the config that describes the team, which [#428 Structured delegate guidance](https://github.com/sidereal-io/lets-spec/issues/428), [#88 delegation-effort](https://github.com/sidereal-io/lets-spec/issues/88) and [#482 delegate-limit](https://github.com/sidereal-io/lets-spec/issues/482) can extend with keys and no new version.
 - One check of that place, and one rule that finds the text for a role, which every command that reads it shares.
 - Instructions that reach every delegate, whichever way it starts, with `lets` code and not with skill text.
 - Fewer lines in `config.ts` and in the skills than before.
@@ -20,7 +20,7 @@
 - Code that knows older formats: no detection, no conversion, no message about an old key.
 - Ranking in code. A selection stays prose for an agent.
 - An effect of a selection on more than model choice. Today the coordinator has no other choice to steer.
-- A role that the operator defines, or a role for work that is not a step. #441 adds the second kind to the set in `lets`.
+- A role that the operator defines, or a role for work that is not a step. [#441 added-assignments](https://github.com/sidereal-io/lets-spec/issues/441) adds the second kind to the set in `lets`.
 
 ## Test Seams
 
