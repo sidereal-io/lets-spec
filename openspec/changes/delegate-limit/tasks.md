@@ -1,0 +1,22 @@
+## 1. The limit in the config
+
+- [ ] 1.1 [medium] `lets go team` accepts `team.limit`, a whole number of 1 or more, from the merged config, and exits 2 for any other value but null, with the file, `team.limit` and the value on stderr, also for `.inf`. `teamOf` in `lets/src/delegate/config.ts` returns `{ roles, limit }`, and `readConfig` keeps its result (specs *The limit counts the delegates that the coordinator starts* and *A bad team section stops the command*, design D-1) (verify: node --test tests/go/team.test.ts)
+- [ ] 1.2 [easy] The `line` of `lets go team` ends with `; limit: <n>.` when the config sets a limit, also with no text for any role, and is `null` only with no text and no limit. The JSON line keeps its two keys. The help in `lets/src/main.ts` names `team.limit`, its values and what it counts (specs *The line names the source for every role* and *The help of lets go team names the keys*, design D-5) (verify: node --test tests/go/team.test.ts)
+- [ ] 1.3 [easy] A bad `team.limit` makes `lets delegate step instructions`, `run` and `save-prompt` exit 2 before they ask a resolver, and with `team.limit: 1` a reviewer's session starts while the session of its step runs (specs *A bad team section stops the command* and *The limit counts the delegates that the coordinator starts*, design D-1) (verify: node --test tests/delegate/step.test.ts tests/delegate/instructions.test.ts tests/delegate/save-prompt.test.ts)
+
+## 2. The epic calls [depends-on: 1]
+
+- [ ] 2.1 [medium] `lets go epic next` offers the first ready stories of the current wave, no more than the free places. With a ready story and no free place, it settles nothing and gives `then: wait`, and the story stays `ready`. With no limit, it gives what it gives today. The record gets no new field (spec *The next call gives the stories that can start now*, design D-3) (verify: node --test tests/go/epic.test.ts)
+- [ ] 2.2 [easy] `lets go epic next` reads the `team` section at each call, before its first `gh` read, so a new limit holds from the next call. A `team` section that is not valid makes it exit 2 with the record unchanged, while `settle` and `lines` still work (specs *A backlog error, a failed read or a bad argument stops the command* and *A bad team section stops the command*, design D-2) (verify: node --test tests/go/epic.test.ts)
+- [ ] 2.3 [easy] `lets go epic --help` says that `next` offers no more stories than `team.limit` allows, that a `ready` story can wait for a place, what `wait` then means, and that a bad `team` section makes `next` exit 2 (spec *The help says what each call, key and state holds*) (verify: node --test tests/go/epic-help.test.ts)
+
+## 3. The skill and the README [depends-on: 2]
+
+- [ ] 3.1 [parallel] [medium] In `skills/lets-go/references/epic-run.md`, the run goes back to *Pick the next story* after each story that it settles, from a child's report, a walk or a stop, and *Wait for the wave* walks one story of `handed-back` at a time. After a stop between stories, it settles the running children and runs no `lets go epic next`. No text of `lets-go` says that `then: wait` means that every story not started is settled, or that a whole wave always runs at the same time; that includes *The run at a glance* in `SKILL.md`. The text that design D-4 names is removed (specs *An epic run waits for the children of a wave*, *An epic run picks each story as next picks it* and *A failure or a stop skips only the stories that depend on it*) (verify: node --test "tests/contracts/*.test.ts")
+- [ ] 3.2 [parallel] [easy] *Set up delegation* in `README.md` shows `limit: 2` in its example of `team`, and says each thing about `team.limit` that the spec *The README's guidance table explains every key* lists. The README's text on an epic run says that the limit can hold back a story of a wave, and links that section (verify: node --test "tests/contracts/*.test.ts")
+
+## 4. Integration [depends-on: 3]
+
+- [ ] 4.1 [medium] A sequence of calls with `team.limit: 2` and a wave of three stories picks two, waits, settles one, picks the third, and ends with one line for each story. Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only a skill's text holds. The pull request description compares the line count of `skills/` with the base, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
+
+## Deviations Ledger
