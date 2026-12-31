@@ -1468,7 +1468,8 @@ go
 
 // Both options are optional to commander: lets go change-name checks that
 // exactly one is given. Commander's own errors, such as an option given
-// twice, start lets go: too, and name both options.
+// twice, start lets go: too, and name both options. They print no
+// "Did you mean" line, because the help promises one line on stderr.
 go
   .command('change-name')
   .usage('--issue <i> | --name <name>')
@@ -1476,6 +1477,7 @@ go
   .description('Print whether an issue\'s change name can still be built, or whether a proposed change name is free, as one JSON line.')
   .option('--issue <i>', 'the issue\'s key, as lets backlog prints it', once('--issue', 'Give one of --issue and --name, once.'))
   .option('--name <name>', 'a proposed change name, in lower-case kebab-case', once('--name', 'Give one of --issue and --name, once.'))
+  .showSuggestionAfterError(false)
   .configureOutput({ outputError: (text, write) => write(text.replace(/^error: /, 'lets go: ')) })
   .addHelpText('after', GO_CHANGE_NAME_HELP)
   .action(async (options: ChangeNameOptions) => {
