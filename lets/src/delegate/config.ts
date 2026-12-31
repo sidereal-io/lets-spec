@@ -175,7 +175,8 @@ export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt)
     if (own !== null) return 'role';
     return shared === null ? 'none' : 'default';
   };
-  if ((team.limit ?? null) !== null) throw new Error('team.limit: not implemented');
+  const limit = team.limit ?? null;
+  if (limit !== null && !isWholeFromOne(limit)) throw fail(['team', 'limit'], `must be a whole number of 1 or more, got ${show(limit)}`);
   const guidance = Object.fromEntries(INTENTS.map((role): [Intent, RoleGuidance] => {
     const own = textsAt(['team', 'roles', role], roles[role]);
     return [role, {
@@ -185,7 +186,7 @@ export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt)
       instructionsSource: sourceOf(own.instructions, base.instructions),
     }];
   })) as Team;
-  return { roles: guidance, limit: null };
+  return { roles: guidance, limit };
 }
 
 // The default question mode, from go.questions in a document parseDocument
@@ -277,7 +278,11 @@ export function mergeDocuments(user: ConfigSource, repo: ConfigSource): LetsConf
   return { document, fileOf, fileAt };
 }
 
+const isWholeFromOne = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
+
 function show(value: unknown): string {
+  // JSON has no .inf and no .nan, and would show each as null.
+  if (typeof value === 'number') return String(value);
   return JSON.stringify(value) ?? String(value);
 }
 

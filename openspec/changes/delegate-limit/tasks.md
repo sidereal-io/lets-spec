@@ -1,6 +1,6 @@
 ## 1. The limit in the config
 
-- [ ] 1.1 [medium] `lets go team` accepts `team.limit`, a whole number of 1 or more, from the merged config, and exits 2 for any other value but null, with the file, `team.limit` and the value on stderr, also for `.inf`, which `show` prints as `Infinity`. `teamOf` in `lets/src/delegate/config.ts` returns `{ roles, limit }`, and `readConfig` keeps its result (specs *The limit counts the delegates that the coordinator starts* and *A bad team section stops the command*, design D-1) (verify: node --test tests/go/team.test.ts)
+- [x] 1.1 [medium] `lets go team` accepts `team.limit`, a whole number of 1 or more, from the merged config, and exits 2 for any other value but null, with the file, `team.limit` and the value on stderr, also for `.inf`, which `show` prints as `Infinity`. `teamOf` in `lets/src/delegate/config.ts` returns `{ roles, limit }`, and `readConfig` keeps its result (specs *The limit counts the delegates that the coordinator starts* and *A bad team section stops the command*, design D-1) (verify: node --test tests/go/team.test.ts) (✓ `node --test tests/go/team.test.ts` passed, and the tests of a bad section in tests/delegate and tests/go/epic.test.ts pass too)
 - [ ] 1.2 [easy] The `line` of `lets go team` ends with `; limit: <n>.` when the config sets a limit, also with no text for any role, and is `null` only with no text and no limit. The JSON line keeps its two keys. The help in `lets/src/main.ts` names `team.limit`, its values and what it counts (specs *The line names the source for every role* and *The help of lets go team names the keys*, design D-5) (verify: node --test tests/go/team.test.ts)
 - [ ] 1.3 [easy] A bad `team.limit` makes `lets delegate step instructions`, `run` and `save-prompt` exit 2 before they ask a resolver, and with `team.limit: 1` a reviewer's session starts while the session of its step runs (specs *A bad team section stops the command* and *The limit counts the delegates that the coordinator starts*, design D-1) (verify: node --test tests/delegate/step.test.ts tests/delegate/instructions.test.ts tests/delegate/save-prompt.test.ts)
 
@@ -20,3 +20,7 @@
 - [ ] 4.1 [medium] A sequence of calls with `team.limit: 2` and a wave of three stories picks two, waits, settles one, picks the third, and ends with one line for each story. Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only a skill's text holds. The pull request description compares the line count of `skills/` with the base, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
 
 ## Deviations Ledger
+
+- lineOf takes limit as an optional second parameter, null by default, so that the calls in tests/go/team.test.ts still pass the type check.
+- lets go epic next has no stub: it does not read team.limit until the code round of tasks 2.1 and 2.2, so a config with a limit gives every ready story until then.
+- The help text is committed in the contracts round as usage text, so a help test can pass before the code round.
