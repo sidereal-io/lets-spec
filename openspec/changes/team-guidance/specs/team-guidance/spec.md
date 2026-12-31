@@ -41,6 +41,10 @@ Each text SHALL be a string. A step SHALL have no guidance of its own: its sessi
 - **WHEN** the user's lets config holds `team.roles.build.selection` `Prefer claude.`, and `.lets/config.yaml` holds `version: 5` and `team.default.selection` `Prefer gpt.`
 - **THEN** `lets go team` prints `Prefer claude.` with the source `role` as the selection of `build`, and `Prefer gpt.` with the source `default` as the selection of `plan`
 
+#### Scenario: A blank text in the repository's file
+- **WHEN** the user's lets config holds `team.roles.build.selection` `Prefer gemini.`, and `.lets/config.yaml` holds `version: 5`, `team.roles.build.selection: ""` and `team.default.selection` `Never use gemini.`
+- **THEN** `lets go team` prints `Never use gemini.` with the source `default` as the selection of `build`
+
 #### Scenario: A blank text for a role
 - **WHEN** the config holds `team.roles.build.instructions: "  "` and `team.default.instructions` `Keep each function short.`
 - **THEN** `lets go team` prints `Keep each function short.` with the source `default` as the instructions of `build`

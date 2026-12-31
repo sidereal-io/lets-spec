@@ -50,7 +50,7 @@ It SHALL then hold the text itself, with `> ` before each of its lines, so that 
 - **THEN** the prompt sent to the resolver holds the line `> Stop at the first failed check.`
 
 ### Requirement: save-prompt saves the full prompt of a reviewer
-`lets delegate step save-prompt --for <intent> --name <name> --prompt-file <path>` SHALL compose the prompt that `lets delegate step run` would send for the same options, with the instructions that apply to the role, and save it to `.workspace/lets-delegate/<name>.prompt.md` in the repository root, where `<name>` is the normalized `--name`. It SHALL replace a file that is there already. It SHALL print one JSON line on stdout, `{"promptFile":"<path>"}`, with the absolute path of the saved file, and exit 0. `--for` SHALL be `review-plan` or `review-build`. For any other value, the command SHALL exit 2 and say on stderr that only a reviewer's prompt is saved this way. It SHALL also exit 2, print nothing on stdout and save nothing when an option is missing, the prompt file cannot be read or is empty, or the config is not valid. It SHALL start no session, ask no resolver, and write nothing to the assignment record. Its help text SHALL list the exit codes 0 and 2, and say that a review skill runs the saved prompt in a subagent.
+`lets delegate step save-prompt --for <intent> --name <name> --prompt-file <path>` SHALL compose the prompt that `lets delegate step run` would send for the same options, with the instructions that apply to the role, and save it to `.workspace/lets-delegate/<name>.prompt.md` in the repository root, where `<name>` is `--name`, normalized as a session's name is, but SHALL NOT be cut to that name's 32 characters. It SHALL replace a file that is there already. It SHALL print one JSON line on stdout, `{"promptFile":"<path>"}`, with the absolute path of the saved file, and exit 0. `--for` SHALL be `review-plan` or `review-build`. For any other value, the command SHALL exit 2 and say on stderr that only a reviewer's prompt is saved this way. It SHALL also exit 2, print nothing on stdout and save nothing when an option is missing, the prompt file cannot be read or is empty, or the config is not valid. It SHALL start no session, ask no resolver, and write nothing to the assignment record. Its help text SHALL list the exit codes 0 and 2, and say that a review skill runs the saved prompt in a subagent.
 
 #### Scenario: A reviewer with instructions
 - **WHEN** `p.md` holds `REVIEW THIS`, the config holds `team.roles.review-plan.instructions` `Look for races.`, and the user runs `lets delegate step save-prompt --for review-plan --name "X Plan Review" --prompt-file p.md` in the repository `/r`
@@ -59,6 +59,10 @@ It SHALL then hold the text itself, with `> ` before each of its lines, so that 
 #### Scenario: A reviewer with no instructions
 - **WHEN** `p.md` holds `REVIEW THIS`, no config file exists, and the user runs `lets delegate step save-prompt --for review-build --name x --prompt-file p.md`
 - **THEN** it exits 0, and the saved file holds the text of `p.md`, unchanged
+
+#### Scenario: Two long names
+- **WHEN** the user runs `lets delegate step save-prompt --for review-plan --name reshaped-issue-gets-a-new-change-name-plan-review` and `lets delegate step save-prompt --for review-build --name reshaped-issue-gets-a-new-change-name-code-review`, each with its own prompt file
+- **THEN** both exit 0, `.workspace/lets-delegate/reshaped-issue-gets-a-new-change-name-plan-review.prompt.md` holds the first prompt, and `.workspace/lets-delegate/reshaped-issue-gets-a-new-change-name-code-review.prompt.md` holds the second
 
 #### Scenario: A second round
 - **WHEN** the saved file of the first round exists, `p.md` now holds `ROUND TWO`, and the user runs the same command again

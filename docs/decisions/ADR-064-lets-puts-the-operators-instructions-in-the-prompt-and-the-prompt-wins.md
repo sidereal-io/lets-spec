@@ -12,11 +12,11 @@ description: Architecture decision record (ADR) for composing the operator's ins
 
 ## Context
 
-The lets config can hold instructions for a role, or a default for each role that has none: a text in which the operator, the person who writes the config, tells the delegates of that role how to do their work. A delegate is a session that `lets delegate step` starts for a workflow step, for a reviewer or for a story of an epic. Several skills start delegates, each with its own prompt. When no resolver can start a session, a skill runs the prompt in a subagent. The workflow depends on parts of each prompt: the steps, the report that `lets` parses, the limits on permissions and the read-only rule of a reviewer. A repository can commit the config, so the text can come from a person other than the user.
+The lets config can hold instructions for a role, or a default for each role that has none: a text in which the operator, the person who writes the config, tells the delegates of that role how to do their work. A delegate is a session that a `lets-go` run starts through `lets delegate`, for a workflow step, a review or a story of an epic. `lets delegate step` also starts sessions outside a run, such as a reviewer of `lets-review-pr`, and those are not delegates. Several skills start these sessions, each with its own prompt. When no resolver can start a session, a skill runs the prompt in a subagent. The workflow depends on parts of each prompt: the steps, the report that `lets` parses, the limits on permissions and the read-only rule of a reviewer. A repository can commit the config, so the text can come from a person other than the user.
 
 ## Decision
 
-`lets` code adds the instructions that apply to the role to the prompt, in one section of its own, whenever it composes a prompt for a delegate. No skill adds them. The section quotes the text, says that it comes from the operator, and says that the prompt and the skills it names win where the two disagree. For a reviewer that a skill runs in a subagent, `lets` composes and saves the same prompt on request, and the skill runs the saved file.
+`lets` code adds the instructions that apply to the role to the prompt, in one section of its own, whenever `lets delegate step` composes a prompt, for a delegate or for a session outside a run. No skill adds them. The section quotes the text, says that it comes from the operator, and says that the prompt and the skills it names win where the two disagree. For a reviewer that a skill runs in a subagent, `lets` composes and saves the same prompt on request, and the skill runs the saved file.
 
 ## Consequences
 
@@ -26,7 +26,7 @@ The lets config can hold instructions for a role, or a default for each role tha
 - Easier: the quote marks keep a heading in the text from passing as a section that `lets` wrote, such as the answers of the user.
 - Harder: the operator cannot use the instructions to drop a step or to change a report. The skill has to change for that.
 - Harder: the order of authority is prose that a model must follow. `lets` still checks the report and, after a session it started for a reviewer, the working tree, but it cannot check that a delegate weighed the text correctly.
-- Harder: a repository's config can write to the prompts of agents that work in its checkout. That is the trust that the repository's own agent instructions already have. It holds for a reviewer too: one that runs on a change's own branch gets the instructions that the branch commits.
+- Harder: a repository's config can write to the prompts of agents that work in its checkout. That is the trust that the repository's own agent instructions already have. It holds for a reviewer too: one that runs on a change's own branch gets the instructions that the working tree holds, committed or not, and sees a change to them only when a commit in the range it reviews makes that change.
 - Harder: a skill that runs a reviewer in a subagent must run the saved prompt and not its own file.
 
 ## Alternatives Considered
