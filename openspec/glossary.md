@@ -304,6 +304,24 @@ The person who writes the lets config that guides the team: the user's
 lets config, the repository's lets config, or both. In a repository of
 one person, the operator and the user are the same person.
 
+## Team guidance
+
+Everything the operator writes in the lets config to guide the team:
+the selection text, the instructions text and the limit on how many
+delegates run at the same time.
+
+## Selection
+
+The operator's text that steers which delegates are started, such as the
+model family for a role, where a role is a `--for` value. The session
+that starts the delegate reads it before the start. That session is most
+often the coordinator. For a reviewer, it is the review step.
+
+## Instructions
+
+The operator's text that tells the delegate of a role how to do its
+work. `lets` puts it in the prompt of the delegate.
+
 ## Assignment record
 
 The file in which `lets` keeps every assignment of one goal, with its
