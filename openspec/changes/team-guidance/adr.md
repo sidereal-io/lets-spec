@@ -5,18 +5,19 @@
 
 ## Review Summary
 
-ADR review completed for this change. Two decisions of `design.md` are costly to reverse and get a record: the format of the `team` section (D-1, with D-2), and the way the operator's instructions join a prompt (D-7). The other decisions do not qualify: the output keys, the finished line, `save-prompt` and the check of the whole section are cheap to change, or the specs hold them.
+ADR review completed for this change. Two decisions of `design.md` are costly to reverse and get a record: the format of the `team` section, with the rule that finds the one text for a role (D-1, with D-2 and D-3), and the way the operator's instructions join a prompt (D-7). The other decisions do not qualify: the output keys, the finished line, `save-prompt`, the check of the whole section and the rank of a text from `team.default` in `lets-choose-model` (D-6) are cheap to change, or the specs hold them.
 
 ## In-Force ADRs Reviewed
 
 These records bear on this change:
 
 - [ADR-011: lets has one config file, shaped like its commands](../../../docs/decisions/ADR-011-one-config-file-shaped-like-the-commands.md): partly superseded. A note in it names ADR-063.
-- [ADR-026: A repository's lets config sits beside the user's and wins, leaf by leaf](../../../docs/decisions/ADR-026-a-repository-config-wins-leaf-by-leaf.md): holds, and covers `team`.
+- [ADR-026: A repository's lets config sits beside the user's and wins, leaf by leaf](../../../docs/decisions/ADR-026-a-repository-config-wins-leaf-by-leaf.md): holds, and covers `team`: the files merge before `lets` finds the text for a role.
 - [ADR-029: A step skill owns its rules, and the step prompt only names it](../../../docs/decisions/ADR-029-a-step-skill-owns-its-rules.md): holds. ADR-064 builds on it.
 - [ADR-033: Each guidance key names the step it steers](../../../docs/decisions/ADR-033-each-guidance-key-names-the-step-it-steers.md): partly superseded by ADR-063.
 - [ADR-043: A review step's own session keeps the author's guidance](../../../docs/decisions/ADR-043-a-review-step-keeps-the-authors-guidance.md): holds. A note in it names the new keys.
-- [ADR-053: One skill ranks the models for every delegated session](../../../docs/decisions/ADR-053-one-skill-ranks-the-models-for-every-delegated-session.md): holds. The skill reads two texts in place of one.
+- [ADR-053: One skill ranks the models for every delegated session](../../../docs/decisions/ADR-053-one-skill-ranks-the-models-for-every-delegated-session.md): holds. The skill still reads one text, from a new key, and names that key.
+- [ADR-054: Code review ranks model families by what they wrote](../../../docs/decisions/ADR-054-code-review-ranks-families-by-what-they-wrote.md): holds. The guidance still ranks before the families, and a text from `team.default` counts as guidance.
 
 The other in-force records were checked and do not conflict with this change:
 
@@ -63,7 +64,6 @@ The other in-force records were checked and do not conflict with this change:
 - [ADR-050: Step instructions lists another family's models first for the test step and the build step](../../../docs/decisions/ADR-050-step-instructions-lists-another-family-first.md)
 - [ADR-051: A Deviations Ledger note made before the first tick travels in a commit message](../../../docs/decisions/ADR-051-a-note-made-before-the-first-tick-travels-in-a-commit-message.md)
 - [ADR-052: A dispute round's outcome reaches the builder as a marked answer](../../../docs/decisions/ADR-052-a-dispute-rounds-outcome-reaches-the-builder-as-a-marked-answer.md)
-- [ADR-054: Code review ranks model families by what they wrote](../../../docs/decisions/ADR-054-code-review-ranks-families-by-what-they-wrote.md)
 - [ADR-055: Let's Spec writes to ASD-STE100, named and not copied](../../../docs/decisions/ADR-055-lets-spec-writes-to-asd-ste100-named-not-copied.md)
 - [ADR-056: A step that stops to ask leaves the records in agreement](../../../docs/decisions/ADR-056-a-step-that-stops-to-ask-leaves-the-records-in-agreement.md)
 - [ADR-057: lets go records holds the order of the steps, and lets-go holds no step table](../../../docs/decisions/ADR-057-lets-go-records-holds-the-order-of-the-steps.md)

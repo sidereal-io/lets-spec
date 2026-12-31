@@ -12,11 +12,11 @@ description: Architecture decision record (ADR) for composing the operator's ins
 
 ## Context
 
-The lets config can hold instructions for a role: a text in which the operator, the person who writes the config, tells the delegates of that role how to do their work. A delegate is a session that `lets delegate step` starts for a workflow step, for a reviewer or for a story of an epic. Several skills start delegates, each with its own prompt. When no resolver can start a session, a skill runs the prompt in a subagent. The workflow depends on parts of each prompt: the steps, the report that `lets` parses, the limits on permissions and the read-only rule of a reviewer. A repository can commit the config, so the text can come from a person other than the user.
+The lets config can hold instructions for a role, or a default for each role that has none: a text in which the operator, the person who writes the config, tells the delegates of that role how to do their work. A delegate is a session that `lets delegate step` starts for a workflow step, for a reviewer or for a story of an epic. Several skills start delegates, each with its own prompt. When no resolver can start a session, a skill runs the prompt in a subagent. The workflow depends on parts of each prompt: the steps, the report that `lets` parses, the limits on permissions and the read-only rule of a reviewer. A repository can commit the config, so the text can come from a person other than the user.
 
 ## Decision
 
-`lets` code adds the instructions of the role to the prompt, in one section of its own, whenever it composes a prompt for a delegate. No skill adds them. The section quotes the text, says that it comes from the operator, and says that the prompt and the skills it names win where the two disagree. For a reviewer that a skill runs in a subagent, `lets` composes and saves the same prompt on request, and the skill runs the saved file.
+`lets` code adds the instructions that apply to the role to the prompt, in one section of its own, whenever it composes a prompt for a delegate. No skill adds them. The section quotes the text, says that it comes from the operator, and says that the prompt and the skills it names win where the two disagree. For a reviewer that a skill runs in a subagent, `lets` composes and saves the same prompt on request, and the skill runs the saved file.
 
 ## Consequences
 

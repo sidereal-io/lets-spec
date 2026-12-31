@@ -12,7 +12,7 @@ description: Architecture decision record (ADR) for naming each guidance key in 
 
 > Partly superseded by [ADR-043](ADR-043-a-review-step-keeps-the-authors-guidance.md): the rule that a review step's own session takes `delegate.plan` or `delegate.build` no longer has an end date. So the two *Decision* sentences that start "This rule is temporary" and "Epic #352's stories" no longer hold, nor do the end dates "until #354 and #355 ship" and "until then" in the two *Consequences* bullets. The keys, `version: 4` and the rule itself still hold. [ADR-034](ADR-034-one-delegate-command-starts-every-session.md) later changed the `lets delegate` commands and `--for` values that this record describes.
 
-> Partly superseded by [ADR-063](ADR-063-the-lets-config-describes-the-team-by-role.md): the guidance for a role now sits at `team.roles.<role>`, as `selection` and `instructions`, and the config is `version: 5`. The rule that each key names the step it steers still holds.
+> Partly superseded by [ADR-063](ADR-063-the-lets-config-describes-the-team-by-role.md): the guidance now sits at `team.roles.<role>`, as `selection` and `instructions`, with `team.default` for a role that has no text of its own, and the config is `version: 5`. Each key names a role and not a step: the session of a step gets the guidance of its role.
 
 ## Context
 
