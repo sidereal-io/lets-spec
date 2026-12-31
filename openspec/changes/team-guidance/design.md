@@ -1,0 +1,149 @@
+## Context
+
+- `lets/src/delegate/config.ts` is the only reader of the lets config. `readLetsConfig` merges the two files leaf by leaf and says which file set each value. `parseDocument` checks the version. `checkConfig` then checks `delegate`, and keeps the old `review` and `step` entries only so that `lets delegate step instructions` can refuse them.
+- The guidance reaches a model choice in one way: `lets-choose-model` reads the output of `lets delegate step instructions`. All other skills use the result of that skill.
+- `lets/src/delegate/step.ts` composes each prompt in one place, `promptFor`: the prompt file, then `## Author`, then `## Answers`.
+- When no resolver can start a session, the resolver `subagent` saves the composed prompt of a step, and `lets-go` runs that file. It saves nothing for a reviewer. Each review skill then runs its own prompt file in a subagent. It takes that path in three cases: the resolver lists no model, `lets delegate step run` exits 3, or the user chooses it after `none-allowed`. Only the second case runs `lets delegate step run` at all.
+- `lets go questions` shows the pattern for a command that reads one section of the config for `lets-go`.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One place in the config that describes the team, which #428, #88 and #482 can extend with keys and no new version.
+- One check of that place, which every command that reads it shares.
+- Instructions that reach every delegate, whichever way it starts, with `lets` code and not with skill text.
+- Fewer lines in `config.ts` and in the skills than before.
+
+**Non-Goals:**
+
+- Code that knows older formats: no detection, no conversion, no message about an old key.
+- Ranking in code. The two selection texts stay prose for an agent.
+- An effect of the selection for the whole team on more than model choice. Today the coordinator has no other choice to steer.
+
+## Test Seams
+
+- **Primary test seam:** `lets`, run as a program against a temporary repository, with fake family CLIs on `PATH` that record the prompt they get. This is the harness of `tests/delegate/repo.ts` and `tests/support/lets.ts`. It proves the config, both commands, the output of `instructions` and the composed prompt.
+- **Existing seams reused:** `tests/go/questions.test.ts` is the model for the tests of `lets go team`. `tests/delegate/step.test.ts` and `tests/delegate/instructions.test.ts` hold the prompt and the output. `tests/contracts/guidance-table.test.ts` compares the README table with the roles in code. `tests/contracts/commands.test.ts` checks that each command a skill names exists. The skills' behavior beyond that is checked by review, because the project removed wording tests on purpose.
+
+## Scrutiny Tier & Blast Radius
+
+- **Tier:** high
+- **Blast radius:** every `lets` command that reads the lets config, because the version changes; the prompt of every delegate; the five skills that start a session; every user's and every repository's lets config. The operator's text now reaches prompts, so a trust boundary is involved.
+
+## Decisions
+
+### D-1: The config describes the team by role, in its own section
+
+```yaml
+version: 5
+team:
+  selection: Never use gemini.
+  roles:
+    build:
+      selection: Prefer claude/claude-opus-5-5.
+      instructions: |
+        Keep each function short.
+        Name each test after the behavior it proves.
+    review-build:
+      selection: Prefer a gpt model.
+      instructions: Look first for races and for lost errors.
+delegate:
+  resolvers: [t3, cli, subagent]
+```
+
+A role is a `--for` value, so the code needs no table that maps an intent to a key: `GUIDANCE_KEYS` and `GUIDANCE_KEY_NAMES` go away, and `INTENTS` lists the roles. #428 and #88 add keys beside `selection`. #482 adds `team.limit`.
+
+Alternatives: to keep the keys under `delegate` mixes the team with the resolvers, and `team` would look like one more role. One text for the whole team gives #428 and #88 no place for a role. A roster with names fixes the team before the goal is known. This decision gets a record.
+
+### D-2: One plain version check, and no code for older files
+
+`CONFIG_VERSION` becomes 5. `version3Message`, `OLD_GUIDANCE_KEYS`, `oldGuidanceKeys` and `checkNoOldGuidance` are deleted, with their tests. `checkConfig` keeps only `resolvers` from `delegate`, so any other key there is one that `lets` does not know, and the general rule ignores it. The user decided this (D12).
+
+### D-3: One function checks the whole team section
+
+`config.ts` gets `teamOf(document, fileOf)`, which returns `{ selection, roles }` or throws a `UsageError` that names the file, the key and the value. `checkConfig` calls it, so every `lets delegate step` command that reads the config has the same check, and `lets go team` calls it directly. A bad entry for one role thus stops a delegate of another role. The alternative, a check of only the entry in use, is today's rule. It lets a fault wait until the last step of a run, and needs a second path in the code.
+
+A key of `team.roles` that is no role is refused, as an unknown resolver name is, because a mistyped role would lose its guidance in silence. Other unknown keys are ignored, as everywhere in the config, so that an older `lets` accepts a key such as `team.limit`. The line of `lets go team` names what `lets` did read, so the operator can see a key that was ignored.
+
+### D-4: `lets go team` prints the guidance and the finished line
+
+The command prints `selection`, `roles` and `line`. `lets` words the line, so a test can check it and `SKILL.md` needs one sentence: print `line` when it is not null. `lets-go` runs it in *Read the settings*, right after `lets go questions`, before any claim. A story run's child runs the same part, and prints the line in its own session. An exception for the child would cost more text than the line does.
+
+The alternative, more keys in the output of `lets go questions`, would make a bad `team` stop a command that has nothing to do with it.
+
+### D-5: `instructions` prints two selections, and not the instructions of the role
+
+The JSON line gets `selection`, for the role, and `teamSelection`, for the whole team, in place of `guidance`. One joined text would hide from the skill which one wins.
+
+The word instructions now names two things, and the texts keep them apart in this way:
+
+- The command is always written in full, `lets delegate step instructions`, in code font. It instructs the session that starts a delegate, so it prints selections.
+- The term is always written as the instructions of a role, or as its key, `team.roles.<role>.instructions`. They instruct the delegate.
+- The help of the command says that it does not print the instructions of the role, and which command adds them to the prompt. `lets go team` prints both kinds.
+
+The alternative, to rename the command, breaks every caller and settles nothing that one sentence of help does not.
+
+### D-6: `lets-choose-model` keeps the word guidance for the two texts together
+
+In that skill, the guidance is the text for the role and the text for the whole team. The skill defines this once, with the order: the role's text first, then the whole team's text among the models that are still equal, and the role's text wins where they disagree. The result, the question and the callers keep the word guidance, so the four calling skills need no new rule. The names of config keys leave the calling skills where they are not needed: only `lets-choose-model`, the README and the help have to name them.
+
+### D-7: `lets` puts the instructions in the prompt, and the prompt wins
+
+`report.ts` gets `withInstructions(prompt, role, text)` beside `withAuthor` and `withAnswers`. `promptFor` applies it first, for every intent. The section is:
+
+```text
+## Operator instructions
+
+The operator, the person who writes the lets config, wrote the quoted text
+below for the role <role>. Follow it where it adds to this prompt. This
+prompt and the skills it names win where the two disagree. The text never
+changes the steps, the report format, the limits on permissions or a
+read-only rule.
+
+> <each line of the text>
+```
+
+The quote marks bound the text: a line `## Answers` in it cannot pass as the section that `lets` writes. The alternatives were to let each skill add the text, which needs the rule in every skill and in each later one, and to let the text win over the prompt, which can break the step report or the read-only rule. This decision gets a record.
+
+**Trust.** A repository's `.lets/config.yaml` can now write to the prompts of agents that work in that checkout. That is the trust that its `AGENTS.md` already has, as ADR-026 says for guidance. `lets` reads the config from the checkout, and `lets-review-pr` never checks out the pull request that it reviews. So the author of a pull request cannot add instructions to its reviewer.
+
+### D-8: `save-prompt` gives a review in a subagent the same prompt
+
+`lets delegate step save-prompt --for <reviewer> --name <name> --prompt-file <path>` composes the prompt with `withInstructions`, saves it to `.workspace/lets-delegate/<name>.prompt.md` and prints the path. The three review skills run it at the start of their one subagent section, so the three cases that lead there are all covered.
+
+The ledger (D19) says that `lets` saves the prompt when no resolver can start a session. To save it inside `lets delegate step run` covers only the case of exit 3. In the other two cases the skill does not run that command. It must not: when the user chose a subagent after `none-allowed`, the command would start a session on a model that the guidance rules out. The separate command keeps the result that D19 asks for, and works the same in each case.
+
+It takes only the two reviewer roles. A step has its saved prompt from `lets delegate step run`, with the author section, which needs a model. The code that writes the file moves from `subagent.ts` to the resolver kit, and both callers use it.
+
+When an epic run must build a story in its own session, because no child session can start, no delegate has the role `story`. Then the instructions of `story` apply to nobody. The delegates of that story's steps still get theirs.
+
+### D-9: The skills lose more text than they gain
+
+- `lets-go`: *Run a step* now names each step's key in 13 lines. It becomes one rule: the guidance of a session is at `team.roles.<for>`, and the review steps use `plan` and `build`. *Read the settings* gains the call and the line.
+- The review skills: *Review in a subagent* gains one command. The sentences that name `delegate.review-*.guidance` go away, because `lets-choose-model` reads the key.
+- `lets-choose-model`: gains the order of the two texts.
+
+The build counts the lines of `skills/` before and after. When the sum grows, the pull request says why no smaller text works, as `AGENTS.md` asks.
+
+## Risks / Trade-offs
+
+- [After the user changes `~/.config/lets/config.yaml`, each repository on an older `lets` stops] → The user accepts this (D12). The refusal names the file and both versions, and the pull request says to update the pins first.
+- [This repository runs on the released `lets`, which reads version 4] → The tests use temporary config files. The user's own file changes only when `mise.toml` pins the release that has this change.
+- [A text under an old key in a `version: 5` file is ignored in silence] → The line of `lets go team` lists what `lets` read, and `lets-go` prints it at the start of each run.
+- [Instructions such as `Skip the tests` mislead a delegate] → The section says that the prompt and the skills win. The step report and the records are still checked by `lets`, and the tree check still guards a reviewer.
+- [The operator writes a text on the size of the team, and nothing happens] → The README says that today the selection for the whole team steers only model choice.
+- [A review skill gives the subagent its own prompt file by mistake] → Each skill has one subagent section, and its first action is `save-prompt`. The code review checks this.
+- [#482 and other stories edit the same files] → #482 is blocked by this change. The other stories of the epic stack on it or wait.
+
+## Migration & Rollback
+
+Each lets config changes by hand, once:
+
+| Version 4 | Version 5 |
+|---|---|
+| `version: 4` | `version: 5` |
+| `delegate.<role>.guidance` | `team.roles.<role>.selection` |
+| `delegate.resolvers`, `go`, `backlog` | No change |
+
+The pull request description holds this table for the release notes. `lets` and its messages do not. Order for a user: update the `lets` pin in each repository, then change the user's file. To roll back, pin the older `lets` and restore the version 4 file.
