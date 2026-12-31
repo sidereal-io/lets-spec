@@ -14,7 +14,7 @@ The ready stories SHALL be the stories of the current wave that `lets backlog re
 
 A story of a later wave SHALL not be a candidate while the current wave holds a story not settled yet.
 
-At each call, before it reads anything from GitHub or the backlog, `next` SHALL read `team.limit` from the lets config in effect in the checkout that it runs in. *team-guidance* says what the limit counts and which values are valid. A story SHALL take one place from its `picked` call until it is settled, also while its child waits for an answer, and while it waits for the epic run to walk its steps. The free places SHALL be the limit less the number of places taken, and never less than none. With no limit, there SHALL always be a free place for every ready story.
+At each call, before it reads anything from GitHub or the backlog, `next` SHALL read `team.limit` from the lets config in effect in the checkout that it runs in. *team-guidance* says what the limit counts and which values are valid. A story SHALL take one place from its `picked` call until it is settled, also while its child waits for an answer, and while it waits for the epic run to walk its steps. The free places SHALL be the limit less the number of places taken, and never less than zero. With no limit, there SHALL always be a free place for every ready story.
 
 The candidates SHALL be the first of the ready stories, in their order, and no more than the free places. So when `lets-go` skips a candidate, the next call can offer another story in its place. A limit that becomes lower than the number of places taken SHALL stop no story: it only holds back the next start.
 

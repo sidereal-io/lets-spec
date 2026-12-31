@@ -25,6 +25,8 @@ The coordinator is the `lets-go` session that the user starts. It gives out assi
 - Easier: a run for one story obeys every limit with no code, because its coordinator gives out one step at a time.
 - Easier: other work that the coordinator gives out at the same time can take places by the same rule.
 - Harder: the number is not the number of sessions. With a limit of 2, two story runs can have six sessions or more, and the operator must read that in the documents.
+- Harder: the limit holds for one coordinator, not for the machine or the account. Two runs at the same time can each reach it.
+- Harder: a limit that becomes lower stops no delegate, so more than the new number run until enough stories are settled.
 - Harder: a story that waits for the user's answer holds its place, so a late answer can hold up the other stories of the wave.
 - Harder: each command that offers work to run at the same time must apply the limit itself. No guard in `lets delegate` stops a session that such a command should not have offered.
 
@@ -43,4 +45,4 @@ The coordinator is the `lets-go` session that the user starts. It gives out assi
 ### Alternative 3: A story gives up its place while it waits for the user
 - **Pros**: the other stories go on when the user answers late.
 - **Cons**: after the answer, the story must wait for a free place, or the run exceeds the limit. The record needs a state for a story that waits.
-- **Why not**: the operator sets the limit because more would be too many, so it must hold at every moment. The operator can raise it while the run works.
+- **Why not**: the operator sets the limit because more would be too many, so no start may go past it. The operator can raise it while the run works.

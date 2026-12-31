@@ -3,7 +3,7 @@
 ### Requirement: The limit counts the delegates that the coordinator starts
 `team.limit` SHALL set how many of the delegates that the coordinator starts itself run at the same time. Its value SHALL be a whole number of 1 or more. When `team.limit` is absent or null in the config in effect, there SHALL be no limit. The repository's value SHALL win over the user's, also when it is higher.
 
-Each delegate that the coordinator starts SHALL count once, together with every delegate under it. A story run SHALL count once, with the sessions of its steps and their reviewers. So more sessions than the limit can run at the same time.
+Each delegate that the coordinator starts SHALL count once, together with every delegate under it. A story run SHALL count once, with the sessions of its steps and their reviewers. So more sessions than the limit can run at the same time. Each coordinator SHALL count only the delegates that it starts itself, so two runs at the same time can each reach the limit.
 
 In an epic run, `lets go epic next` SHALL apply the limit to the story runs, as *go-epic* says. In a run for one story, the coordinator gives out one step at a time, so every limit is obeyed, and the limit SHALL change nothing. No `lets delegate step` command SHALL refuse or delay a session because of the limit.
 
@@ -53,7 +53,7 @@ Each text SHALL be a string. A step SHALL have no guidance of its own: its sessi
 - `team` is not a mapping
 - `team.default` is not a mapping
 - `team.roles` is not a mapping
-- `team.limit` is not a whole number of 1 or more, and is not null, such as `0`, `-1`, `1.5`, `"2"`, `all`, `true` or `[2]`
+- `team.limit` is not a whole number of 1 or more, and is not null, such as `0`, `-1`, `1.5`, `.inf`, `"2"`, `all`, `true` or `[2]`
 - `team.roles` holds a key that is not a role
 - `team.roles.<role>` is not a mapping, for any role
 - `selection` or `instructions` is not a string, in `team.default` or in `team.roles.<role>` for any role
@@ -100,6 +100,10 @@ Stderr SHALL name the file that holds the bad value, as *delegate-config*'s *A m
 - **WHEN** the user's lets config holds `team.limit: 3`, `.lets/config.yaml` holds `version: 5` and `team.limit: "2"`, and the user runs `lets go team`
 - **THEN** it exits 2, stdout is empty, stderr names `.lets/config.yaml`, `team.limit` and `"2"`, and does not name the user's lets config file
 
+#### Scenario: A limit with no end
+- **WHEN** the config holds `team.limit: .inf`, and the user runs `lets go team`
+- **THEN** it exits 2, stdout is empty, and stderr names the config file and `team.limit`, holds `Infinity`, and does not hold `null`
+
 #### Scenario: A bad limit stops a delegate
 - **WHEN** the config holds `team.limit: 1.5`, and the user runs `lets delegate step run --for build` with every required option
 - **THEN** it exits 2, stdout is empty, stderr names the config file, `team.limit` and `1.5`, and no resolver is asked
@@ -107,6 +111,10 @@ Stderr SHALL name the file that holds the bad value, as *delegate-config*'s *A m
 #### Scenario: A bad limit during an epic run
 - **WHEN** `lets go epic picked 278 280` has run, the config then holds `team.limit: all`, and `lets go epic next 278` runs
 - **THEN** it exits 2, stdout is empty, stderr names the config file, `team.limit` and `all`, and a later `lets go epic settle 278 280 --stopped 'the user stopped it'` exits 0
+
+#### Scenario: A bad text of a role during an epic run
+- **WHEN** the config holds `team.limit: 2` and `team.roles.build.instructions: 42`, and `lets go epic next 278` runs
+- **THEN** it exits 2, stdout is empty, stderr names the config file, `team.roles.build.instructions` and `42`, and the record is unchanged
 
 ### Requirement: The line names the source for every role
 When a text applies to at least one role, or the config sets a limit, `line` SHALL be `Team guidance: selection: <groups>; instructions: <groups>.` When the config sets a limit, `line` SHALL also hold `; limit: <n>` before its last period, where `<n>` is the limit. The line SHALL name the limit whatever the run is for, because `lets-go` prints it before it knows if the request is an epic. When no text applies to any role and the config sets no limit, `line` SHALL be `null`.

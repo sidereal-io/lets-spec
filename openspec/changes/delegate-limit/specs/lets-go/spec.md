@@ -133,7 +133,7 @@ Once `lets go epic next <parent>` gives `then: wait`, the epic run SHALL wait fo
 
 When `lets delegate step wait` exits 6, the epic run SHALL run it again with the same names. When it exits with any other code, the epic run SHALL say its error, and end the epic run: it SHALL name each child still running and its worktree, and print every line, from `lets go epic lines <parent>`, as *End of the run* does.
 
-Once no child of the wave runs, the epic run SHALL walk the first story kept for later, settle it, and run `lets go epic next <parent>` again.
+Once no child of the wave runs, the epic run SHALL walk the first story kept for later, settle it, and run `lets go epic next <parent>` again. When that call, or the call after a child's story settles, starts another child, the stories kept for later SHALL wait for that child too, and SHALL keep their places.
 
 So the epic run SHALL run `lets go epic next <parent>` after each story that it settles, whether the config sets a limit or not. That call gives a story of the same wave that waited for a place, gives `then: wait` while a story of the wave still runs or is kept for later, picks from the next wave that holds a story not settled yet, or gives `then: end`, as *An epic run ends with one line per story* says. The epic run SHALL start no story of a later wave while a story of the current wave is not settled. The one exception is a stop between stories, as *A failure or a stop skips only the stories that depend on it* says: after it, the epic run settles the running stories and runs no `lets go epic next`.
 
@@ -160,6 +160,10 @@ So the epic run SHALL run `lets go epic next <parent>` after each story that it 
 #### Scenario: A story whose child asks keeps its place
 - **WHEN** the config holds `team.limit: 2`, the children of #280 and #281 run, #282 of the same wave waits for a place, and #281's child ends with a `needs-input` report
 - **THEN** the epic run relays the questions and starts #281's child again, and starts no child for #282 before #280 or #281 has settled
+
+#### Scenario: A story kept for later while other stories wait for a place
+- **WHEN** the config holds `team.limit: 2`, #280's child exits 3, #281's child still runs, #282 of the same wave waits for a place, and #281's child then ends with a `done` report
+- **THEN** the epic run settles #281, runs `lets go epic next 278`, which gives #282, starts #282's child, and walks #280's steps only after #282 has settled
 
 #### Scenario: A story kept for later under a limit of 1
 - **WHEN** the config holds `team.limit: 1`, #280's child exits 3, and #281 of the same wave is ready

@@ -39,7 +39,7 @@
 <file>: team.limit must be a whole number of 1 or more, got 0.
 ```
 
-`Number.isInteger(value) && value >= 1` is the whole test. YAML reads `2.0` as the number 2, so it is valid. YAML also reads `.inf` and `.nan` as numbers, and `show` prints both as `null` today. It must print such a value as it is, because the message names the value.
+`Number.isInteger(value) && value >= 1` is the whole test. YAML reads `2.0` as the number 2, so it is valid. YAML also reads `.inf` and `.nan` as numbers, and `show` prints both as `null` today. It must print such a value as it is, because the message names the value. `show` words the value in every message of the config check, so another key with such a value, such as `version: .inf`, is then named correctly too.
 
 `readConfig` keeps its result: its `team` is the `roles` of `teamOf`. So the three `lets delegate step` commands refuse a bad limit with no other change.
 
@@ -85,7 +85,9 @@ This removes text from `references/epic-run.md`:
 
 Action 2 of *Wait for the wave* walks the first story of `handed-back`, and no longer the whole list. After its settle, `next` can start a child for a story that waited, and the next walk then waits until no child runs, as the rule for walks already says.
 
-One path must not call `next`: after a stop between stories, `lets-go` settles the running children and starts no other story. *Settle the story whose run ended* says so beside its last sentence, because that sentence now sends the run to *Pick the next story*.
+So with a limit of 2 or more, a story of `handed-back` is walked after every story of the wave that waits for a place and can start in a child session, and it keeps its place meanwhile (ledger D6 and D9). This makes the wave slower only when one child could not start and later ones can. When no child session can start at all, each child ends at once with exit 3, and the walks go on one after the other. The alternative, to walk the story before the next call of `next`, needs a rule in the skill that compares the children with `handed-back`, and no other story could start during that walk.
+
+One path must not call `next`: after a stop between stories, `lets-go` settles the running children and starts no other story. *Settle the story whose run ended* says so beside its last sentence, because that sentence now sends the run to *Pick the next story*. The exception stands only there. *Backlog errors* in `SKILL.md` and *A stop in an epic run* both send a stopped run to *Wait for the wave*, which settles each child through that section, so each of the two links the exception and does not repeat it.
 
 The build counts the lines of `skills/` before and after. When the sum grows, the pull request says why no smaller text works, as `AGENTS.md` asks.
 
@@ -102,9 +104,11 @@ The limit counts a story run once, with every session under it (ledger D4). `nex
 ## Risks / Trade-offs
 
 - [The operator sets `limit: 2` and sees six sessions] → The README says that a story run counts once and that more sessions can run. The glossary and the help of `lets go team` say what the limit counts.
-- [A story whose child waits for an answer keeps its place, so a late answer holds up the wave] → Ledger D6 accepts this. The limit is never exceeded, and the operator can raise it during the run.
+- [A story whose child waits for an answer keeps its place, so a late answer holds up the wave] → Ledger D6 accepts this. No start goes past the limit, and the operator can raise it during the run.
+- [Two epic runs at the same time each reach the full limit] → The limit counts the delegates of one coordinator, and each run has a record of its own. The README says that each run counts only its own delegates.
 - [The operator lowers the limit and expects sessions to stop] → The spec says that a lower limit only holds back the next start. The README says when `lets` reads the limit.
-- [A bad edit during a run ends the epic run] → `next` stops before the next claim, the running stories still get their lines, and `lets-go` on the epic again goes on with the rest.
+- [A bad edit during a run ends the epic run, and can fail the stories that run] → `next` stops before the next claim. Each running story reads the same user's lets config: when it starts its next session, `lets delegate step run` exits 2, and the story's run fails, although no `lets delegate` command uses the limit. Each running story still gets its line, and `lets-go` on the epic again goes on with the unfinished stories. The packet asks for this check (ledger D12). The README warns the operator to write a valid value.
+- [A stop between stories leaves the stories that wait for a place with no line] → With a low limit, more `next` calls come while stories still wait, so one failed read can leave more stories not started than today. The run prints no line for them, as it prints none today for a story of a later wave (ledger D14). `lets-go` on the epic again builds them, and the README says so.
 - [Each settled story costs one more `next`: a list of pull requests and a read of the candidates] → For an epic of ten stories, that is at most ten more calls in a run of hours.
 - [The skill sends a run back to `next` after a stop between stories, and `next` offers a story] → The exception stands beside the sentence that sends the run back. The code review checks that path.
 - [An older `lets` ignores `team.limit`] → Its `Team guidance:` line shows no limit, so the operator can see it.
