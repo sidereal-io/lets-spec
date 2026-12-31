@@ -304,18 +304,27 @@ The person who writes the lets config that guides the team: the user's
 lets config, the repository's lets config, or both. In a repository of
 one person, the operator and the user are the same person.
 
+## Role
+
+A kind of work that `lets` knows, such as `plan`, `test` or
+`review-build`. Each assignment has one role. The role decides which
+team guidance the delegate gets, and if its session can change files. A
+role is not a member of the team. The roles of `lets-review-pr`, such as
+its examiner and its challenger, are something else.
+
 ## Team guidance
 
 Everything the operator writes in the lets config to guide the team:
-the selection text, the instructions text and the limit on how many
-delegates run at the same time.
+the selection text and the instructions text, for each role and in
+`team.default`, and the limit on how many delegates run at the same
+time.
 
 ## Selection
 
 The operator's text that steers which delegates are started, such as the
-model family for a role, where a role is a `--for` value. The session
-that starts the delegate reads it before the start. That session is most
-often the coordinator. For a reviewer, it is the review step.
+model family for a role. The session that starts the delegate reads it
+before the start. That session is most often the coordinator. For a
+reviewer, it is the review step.
 
 ## Instructions
 
