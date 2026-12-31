@@ -34,11 +34,14 @@ export const ENTRY_KEYS = ['key', 'label', 'title', 'name', 'url', 'state', 'pul
 
 // A story's state. The first five and not-ready come from a settled
 // story's line, or from the start; started is a story whose run started
-// in this epic run, or whose line is a failed or stopped line.
+// in this epic run, or whose line is a failed or stopped line. A ready
+// story can wait for a place under team.limit.
 export const STATES = ['built', 'stacked', 'merged', 'closed', 'another-repository', 'started', 'ready', 'blocked', 'not-ready'] as const;
 export type State = (typeof STATES)[number];
 
-// What the epic run does next, for start and next only.
+// What the epic run does next, for start and next only. With wait, a story
+// of the wave can still be ready and have no line, when every place under
+// team.limit is taken.
 export const THEN_VALUES = ['next', 'pick', 'wait', 'end'] as const;
 export type Then = (typeof THEN_VALUES)[number];
 
@@ -106,7 +109,8 @@ export type EpicLine = {
   stories: StoryEntry[];
   // The current wave, counted from 1, or null when the run has none.
   wave: number | null;
-  // For next with then: pick, the ranked candidates; else null.
+  // For next with then: pick, the first ranked candidates, no more than
+  // the free places under team.limit; else null.
   candidates: ReadyIssue[] | null;
   // For stack, what it decided; else null.
   stack: StackLine | null;
@@ -192,6 +196,10 @@ export type EpicOptions = {
 // something the call cannot use, or the record cannot be read, holds
 // another version or cannot be written, with stdout empty. Exit 2 and exit
 // 4 print one line on stderr that starts lets go:.
+//
+// next reads the lets config before anything from gh or the backlog. A
+// config or team section that is not valid is a usage error of next. No
+// other call checks the team section, so a running story can still settle.
 //
 // Pre: none; run checks the options before any read. Post: on exit 0,
 // stdout is one EpicLine as JSON and a newline. On any other exit, the
@@ -791,6 +799,13 @@ function builtOrStacked(record: EpicRecord, story: StoryRecord, url: string, bas
 
 // next
 
+// The stories that can start now, no more than the free places: the
+// team.limit in effect at this call, less the running stories, and never
+// less than zero. With no limit, every ready story has a place.
+//
+// Post: with a ready story and no free place, no story is settled, then is
+// wait and candidates is null. The record holds no limit. A UsageError for
+// a team section that is not valid comes before the first read of gh.
 async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
   const met = metStories(record, await openPullRequests(ctx));
   const metKeys = met.map(({ key }) => key);

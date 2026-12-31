@@ -10,13 +10,16 @@ import { INTENTS } from '../delegate/intents.ts';
 import type { Deps } from '../io.ts';
 import { EXIT } from '../resolvers/kit/errors.ts';
 
-// The line on stdout, with its keys in this order.
+// The line on stdout, with its keys in this order. Only line names the
+// limit.
 export type TeamLine = { roles: Team; line: string | null };
 
 // The line lets-go prints: for each kind of guidance, the source for every
 // role, as "Team guidance: selection: <groups>; instructions: <groups>."
-// null when no text applies to any role.
-export function lineOf(team: Team): string | null {
+// With a limit, "; limit: <n>" comes before the last period. null when no
+// text applies to any role and there is no limit.
+export function lineOf(team: Team, limit: number | null = null): string | null {
+  if (limit !== null) throw new Error('the limit in the line: not implemented');
   const groups = (kind: 'selectionSource' | 'instructionsSource'): string => {
     const own = INTENTS.filter((role) => team[role][kind] === 'role');
     if (own.length === INTENTS.length) return 'all roles (role)';
@@ -35,8 +38,8 @@ export function lineOf(team: Team): string | null {
 export function run(deps: Pick<Deps, 'env' | 'io' | 'cwd' | 'stdout' | 'stderr'>): Promise<number> {
   return guarded(deps, async () => {
     const { document, fileAt } = await readLetsConfig(deps);
-    const roles = teamOf(document, fileAt);
-    const printed: TeamLine = { roles, line: lineOf(roles) };
+    const { roles, limit } = teamOf(document, fileAt);
+    const printed: TeamLine = { roles, line: lineOf(roles, limit) };
     deps.stdout(`${JSON.stringify(printed)}\n`);
     return EXIT.ok;
   }, 'lets go: ');

@@ -70,7 +70,7 @@ export async function readLetsConfig(deps: ConfigDeps & { cwd: string }): Promis
 // either file, or the delegate or team section in effect, is not valid.
 export async function readConfig(deps: ConfigDeps & { cwd: string }): Promise<{ config: Config | null; team: Team; fileOf: FileOf }> {
   const { document, fileOf, fileAt } = await readLetsConfig(deps);
-  return { config: document === null ? null : checkConfig(document, fileOf), team: teamOf(document, fileAt), fileOf };
+  return { config: document === null ? null : checkConfig(document, fileOf), team: teamOf(document, fileAt).roles, fileOf };
 }
 
 // The document in text, read from path, with every key as written. Throws a
@@ -126,8 +126,15 @@ export type RoleGuidance = {
 // The guidance of every role, in the order of INTENTS.
 export type Team = Record<Intent, RoleGuidance>;
 
-// The guidance that applies to each role, from the team section of the
-// merged document, or of null when there is neither file.
+// The team section in effect. limit is team.limit: how many of the
+// delegates that the coordinator starts itself run at the same time, a
+// whole number of 1 or more. Each counts once, together with every
+// delegate under it. null means no limit.
+export type TeamSection = { roles: Team; limit: number | null };
+
+// The guidance that applies to each role, and the limit on delegates, from
+// the team section of the merged document, or of null when there is
+// neither file.
 //
 // Post: each of the two texts is found on its own: the role's text, else
 // the text of team.default, else none. Two texts are never joined. A null
@@ -135,10 +142,11 @@ export type Team = Record<Intent, RoleGuidance>;
 // know are ignored, but for a key of team.roles. Errors: a UsageError that
 // names the file fileAt gives for the key, the key and the bad value, when
 // team, team.default, team.roles or any role's entry is not a mapping, when
-// a selection or instructions is not a string, or when a key of team.roles
-// is no role; that last message also names the seven roles. The whole
-// section is checked, whichever role the caller needs.
-export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt): Team {
+// a selection or instructions is not a string, when team.limit is neither
+// null nor a whole number of 1 or more, or when a key of team.roles is no
+// role; that last message also names the seven roles. The whole section is
+// checked, whichever part of it the caller needs.
+export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt): TeamSection {
   const fail = (path: string[], message: string) => new UsageError(`${fileAt(path)}: ${path.join('.')} ${message}.`);
   // The mapping value at path, or {} when it is absent or null.
   const mappingAt = (path: string[], value: unknown): Record<string, unknown> => {
@@ -167,7 +175,8 @@ export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt)
     if (own !== null) return 'role';
     return shared === null ? 'none' : 'default';
   };
-  return Object.fromEntries(INTENTS.map((role): [Intent, RoleGuidance] => {
+  if ((team.limit ?? null) !== null) throw new Error('team.limit: not implemented');
+  const guidance = Object.fromEntries(INTENTS.map((role): [Intent, RoleGuidance] => {
     const own = textsAt(['team', 'roles', role], roles[role]);
     return [role, {
       selection: own.selection ?? base.selection,
@@ -176,6 +185,7 @@ export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt)
       instructionsSource: sourceOf(own.instructions, base.instructions),
     }];
   })) as Team;
+  return { roles: guidance, limit: null };
 }
 
 // The default question mode, from go.questions in a document parseDocument
