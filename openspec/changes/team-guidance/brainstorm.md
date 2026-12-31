@@ -31,7 +31,7 @@ https://github.com/sidereal-io/lets-spec/issues/438
 
 ## Changes from the story
 
-- Split out: the limit on how many delegates run at the same time, item 4 of **Scope** (D9, D10, D21), because the story was larger than M. The new issue waits for the user's yes to its packet, and this entry then gets its number. Its paths are `lets/src/go/epic.ts` and `skills/lets-go/references/epic-run.md`, with the code and the texts of the team guidance.
+- Split out: the limit on how many delegates run at the same time, item 4 of **Scope** (D9, D10, D21), because the story was larger than M. The new story is [#482 delegate-limit](https://github.com/sidereal-io/lets-spec/issues/482). #438 blocks it, and it blocks #446, whose packet says that `lets-go` obeys the limit. Its paths are `lets/src/go/epic.ts` and `skills/lets-go/references/epic-run.md`, with the code and the texts of the team guidance.
 - Added to **Scope**: a refactor of the config around the team, with selection and instructions for each role (D7, D11, D15, D16), and a new version of the config that replaces `delegate.<step>.guidance` (D12). The packet has one kind of guidance, and does not name a new version. The user changed the direction on 2026-12-31.
 - Added to **Changed paths**:
   - `openspec/glossary.md`, for the terms operator (D6), team guidance, selection and instructions (D15).
