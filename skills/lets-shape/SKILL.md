@@ -814,7 +814,8 @@ Then hand off:
 ## Shape one issue
 
 Use this when the user brings one bug, chore or small story, or names an
-open issue that has no packet. It shapes that one issue. It never edits a
+open issue that has no packet, or one that `lets go request` stopped on
+with `reshaped`. It shapes that one issue. It never edits a
 discovery map. Work too large for one issue goes to
 [Ask about discovery](#ask-about-discovery) instead. Another skill can send work
 here too, such as `lets-brainstorm` when it splits a story; it gives you the
@@ -826,7 +827,11 @@ issue's parent and what blocks it.
    you create it in step 7. When the input says open issues were already
    searched and none is the same work, skip the search, and create the
    issue in step 7. Read a named or confirmed issue with
-   `lets backlog item <i>`. Read its thread as [Issue
+   `lets backlog item <i>`. For an existing open issue, also run
+   `lets go change-name --issue <i>` and keep its `rename`. When
+   `lets go change-name` exits non-zero, here or in step 7, show the
+   `message` field when stdout holds one, else its stderr, write
+   nothing, and stop. Read its thread as [Issue
    comments](references/issue-comments.md) says, and show the user the list.
    If the issue has a **Glossary handoff**, recover its recorded checkpoint
    before continuing or deciding whether this run has glossary edits. When
@@ -866,12 +871,20 @@ issue's parent and what blocks it.
    definition before the answer. Once sizing passes, agree each meaning and
    scope with the user and write it as
    [Develop the vocabulary](#develop-the-vocabulary) says.
-7. **Confirm, then write.** The issue is public, so show the user its title,
+7. **Confirm, then write.** When `rename` is true, the issue's pull
+   request closed or merged, and its change name cannot be built again.
+   Propose a new name first: lower-case kebab-case, saying the new
+   scope, not the old name with a number added. Check it with
+   `lets go change-name --name <name>`, and propose another until its
+   `usable` is true. The new title is that name, ` — `, and the rest of
+   the title. When `rename` is false, keep the change name.
+   The issue is public, so show the user its title,
    body, Kind, Priority and Size, and get a yes. This is a confirmation
    question, with no recommendation. The body carries every
    fold, so one write covers them all. When the user confirms that an
-   existing packet stands unchanged, write nothing and leave its Project
-   fields as they are. Otherwise write the packet, retaining any existing
+   existing packet stands unchanged, leave its body and Project fields as
+   they are. Write only a new title, if it has one, with
+   `lets backlog edit <i> --title '<title>'`. Otherwise write the packet, retaining any existing
    **Glossary handoff** recovery record when replacing the body. Write it
    with one command, as [Write an issue](#write-an-issue) says:
    - **An existing issue:** `lets backlog edit <i> --title '<title>' --body-file <file> --kind <kind> --priority <priority> --size <size> --status Todo`.
