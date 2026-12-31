@@ -35,10 +35,11 @@ https://github.com/sidereal-io/lets-spec/issues/438
 | D26 | What counts as no text, and what does `lets` check? | A key that is absent or null, and a text that holds only white space, count as no text, so the default applies. To keep a role away from the default, the operator writes a text for that role, such as `No preference.`, which replaces the default. `lets` checks `team.default` as it checks the entry of a role: each text must be a string. It ignores each other key that it does not know, `team.selection` included, because no release had that key. | Assumption |
 | D27 | How can #428, #88 and #482 add their settings? | #428 and #88 add keys beside the two texts, such as `team.roles.build.effort`, and can add the same keys to `team.default`. #482 adds `team.limit`. None of them needs a new version of the config. | Assumption |
 | D28 | What does the README say about `team.default`, in place of the advice about `team.selection`? | Three things. A text of a role replaces the default, so a rule such as `Never use gemini.` in the default does not reach a role with its own selection: write it there too. A preference in `team.default.selection` also reaches the reviewers and the test writer (D24): to keep the review by another family, write a selection for `review-plan`, `review-build` and `test`. Text that every session must read belongs in the `AGENTS.md` or `CLAUDE.md` file of the repository or of the user, because the default does not reach a role with its own instructions. | Assumption |
-| D29 | Which glossary entries change? | Role is a new entry, with the first four sentences of D13, which the user agreed to. Two entries follow from it: Selection loses the words "where a role is a `--for` value", and Team guidance names the texts for each role and in `team.default`. The skill `lets-review-pr` uses the word role for something else, its examiner and its challenger: it keeps the word in this story, and the entry for Role says that this use is different. Texts write `team.default` in full, because "the default" already names the resolver `subagent`. | Assumption |
+| D29 | Which glossary entries change? | Role is a new entry, with the first four sentences of D13, which the user agreed to. Two entries follow from it: Selection loses the words "where a role is a `--for` value", and Team guidance names the texts for each role and in `team.default`. Texts write `team.default` in full, because "the default" already names the resolver `subagent`. | Assumption |
 | D30 | Which fixes of the first plan review stay? | All ten fixes of commit 0f14506c, with one change: D28 replaces the README advice of finding 1. The next revision of the plan keeps the other fixes, and gets a new review. | Assumption |
+| D31 | What happens to the other meaning of the word role in the skill `lets-review-pr`, whose examiner and challenger are roles too? | The skill keeps its word in this story. The entry for Role gets one more sentence, which says that the roles of `lets-review-pr` are something else. A rename is possible later work, only if the two meanings cause a problem. It gets no issue. | User |
 
-Rows D20, D23, D24 and D29 each hold the recommendation of the plan step for a question that is still open. The answers can change these rows.
+The user confirmed rows D1 to D30 on 2026-12-31. For the open questions behind D20, D23 and D24, `lets-go` accepted the recommendation that each row holds, so these rows stay assumptions. D31 holds the user's answer to the fourth question.
 
 ## Changes from the story
 
@@ -46,11 +47,11 @@ Rows D20, D23, D24 and D29 each hold the recommendation of the plan step for a q
 - Added to **Scope**: a refactor of the config around the team, with selection and instructions for each role (D7, D11, D15, D16), a default for a role that has no text (D17), and a new version of the config that replaces `delegate.<step>.guidance` (D12). The packet has one kind of guidance, and does not name a new version. The user changed the direction on 2026-12-31, and changed it again on the same day, after the first plan and its review: a role is one of a known set, a step has no guidance of its own, and `team.default` replaces the selection for the whole team (D13, D17, D22).
 - Left to other stories: the roles for work that is not a step, to #441 (D13), and the role of an assignment that holds several steps, to #440, because each assignment has one role (D13).
 - Added to **Changed paths**:
-  - `openspec/glossary.md`, for the terms operator (D6), team guidance, selection and instructions (D15), and role (D13, D29).
+  - `openspec/glossary.md`, for the terms operator (D6), team guidance, selection and instructions (D15), and role (D13, D29, D31).
   - `skills/lets-choose-model/SKILL.md` and `lets/src/delegate/instructions.ts`, because selection steers the choice of models (D8) and the output names the source of the text (D25).
   - `lets/src/delegate/intents.ts`, which holds the known set of roles (D13).
   - `lets/src/delegate/step.ts`, which adds the instructions that apply to the prompt (D8, D17) and saves the prompt of a reviewer (D19).
   - `skills/lets-review-plan/SKILL.md`, `skills/lets-review-build/SKILL.md` and `skills/lets-review-pr/SKILL.md`, which run the saved prompt (D19).
   - `docs/resolvers.md` and each skill that names a `delegate.<step>.guidance` key, because the keys move (D12).
 
-Confirmed by user: no
+Confirmed by user: yes
