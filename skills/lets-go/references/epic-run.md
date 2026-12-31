@@ -207,8 +207,9 @@ session walks. Its `session` is `<name>-story`.
      stay in their report files. Run `lets go epic lines <parent>`, and
      print its `print`, as [End of the run](../SKILL.md#end-of-the-run)
      does. Then stop.
-2. Once no child is left to wait for, walk the first story in
-   `handed-back`. Any others keep waiting there. Print:
+2. Once no child is left to wait for, stop if this wait follows a stop
+   between stories. Otherwise walk the first story in `handed-back`. Any
+   others keep waiting there. Print:
 
    ```text
    No child session could start for #<i>, so this session walks its steps.
@@ -522,9 +523,9 @@ On a stop in a story run, take these actions in order.
    itself fails, do not come back to this section:
    [Backlog errors](../SKILL.md#backlog-errors) says how the epic run
    ends.
-3. Wherever the stop came from, go back to *Pick the next story*, as
-   the end of *Settle the story whose run ended* in
-   [Run the epic](#run-the-epic) says.
+3. Wherever the stop came from, go back to *Pick the next story*. After
+   a stop between stories, obey the exception at the end of *Settle the
+   story whose run ended* in [Run the epic](#run-the-epic) instead.
    `lets go epic next` gives none of the stories settled in action 2.
    Run no `git switch`: the epic run's checkout stays where it is.
 
