@@ -116,14 +116,17 @@ When a `lets` message names the config file, because a value in it is bad or bec
 - **THEN** `lets delegate step run --for review-build` asks `cli`, and does not exit 2
 
 ### Requirement: The README's guidance table explains every key
-The README's *Set up delegation* section SHALL explain the `team` section. It SHALL hold one table with one row for each role, and no other row. The first cell of each row SHALL name the key, `team.roles.<role>`. Each row SHALL also name the sessions that the role covers, the skill that starts them, and a sensible selection. The section SHALL say each of these:
+The README's *Set up delegation* section SHALL explain the `team` section. It SHALL say that a role is a kind of work that `lets` knows, and that a role with no guidance is normal. It SHALL hold one table with one row for each role, and no other row. The first cell of each row SHALL name the key, `team.roles.<role>`. Each row SHALL also name the sessions that the role covers, the skill that starts them, and a sensible selection. The section SHALL say each of these:
 
 - `selection` ranks and filters the models that a resolver lists. The session that starts the delegate reads it before the start.
 - `instructions` go into the prompt of the delegate. They add to the prompt, and the prompt wins: they never change the steps, the report format, the limits on permissions or a read-only rule.
-- `team.selection` is the selection for every role, and the selection of the role wins where the two disagree. Today `lets-go` uses it only to choose models, so a text on the size of the team changes nothing yet. A preference in it, such as `Prefer claude.`, also ranks the models of the reviewers and the test writer, before the rule that prefers another family. To keep that rule, use `team.selection` only to rule models out, or write a selection for those roles.
-- Text that every session must read belongs in the `AGENTS.md` or `CLAUDE.md` file of the repository or of the user.
-- The review plan step's own session takes `team.roles.plan`, and the review build step's own session takes `team.roles.build`, so one value of each key serves both sessions. The section SHALL give no end date for that rule.
-- `lets go team` prints the guidance in effect. When `lets-go` prints no `Team guidance:` line, `lets` read no guidance, so run `lets go team` after each edit of the file.
+- `team.default` holds a selection and instructions for each role that has none of its own. For each of the two kinds, the text of the role replaces the text of `team.default`, and `lets` never joins them. So a rule such as `Never use gemini.` in `team.default.selection` does not reach a role with its own selection: write it there too. To keep a role away from `team.default`, write a text for that role, such as `No preference.`
+- `lets` merges the two files first. So the text of a role in the user's lets config applies before `team.default` in the repository's lets config.
+- A preference in `team.default.selection`, such as `Prefer claude.`, also ranks the models of the reviewers and the test writer, before the rule that prefers another family. To keep the review by another family, write a selection for `review-plan`, `review-build` and `test`.
+- Today `lets-go` uses a selection only to choose models, so a text on the size of the team changes nothing yet.
+- Text that every session must read belongs in the `AGENTS.md` or `CLAUDE.md` file of the repository or of the user, because `team.default.instructions` does not reach a role with its own instructions.
+- A step has no guidance of its own: its session gets the guidance of its role. The review plan step's own session takes `team.roles.plan`, and the review build step's own session takes `team.roles.build`, so one value of each key serves both sessions. The section SHALL give no end date for that rule.
+- `lets go team` prints the text that applies to each role, with its source: `role`, `default` or `none`. The `Team guidance:` line of `lets-go` shows the sources. When `lets-go` prints no `Team guidance:` line, `lets` read no guidance, so run `lets go team` after each edit of the file.
 
 The project's Node tests SHALL fail when the table lacks a row for a role that `lets delegate step instructions --for` takes, or holds a row for any other key, and the failure SHALL name the key.
 
@@ -134,6 +137,10 @@ The project's Node tests SHALL fail when the table lacks a row for a role that `
 #### Scenario: What each kind does
 - **WHEN** a reader wants the build delegate to use `claude` and to keep functions short
 - **THEN** the section shows an example that sets `team.roles.build.selection` and `team.roles.build.instructions`, and says which session reads each text
+
+#### Scenario: A default and a role
+- **WHEN** a reader has `Never use gemini.` in `team.default.selection` and `Prefer claude.` in `team.roles.build.selection`, and wants to know if `gemini` can build
+- **THEN** the section says that the text of the role replaces the text of `team.default`, so the rule must be written in `team.roles.build.selection` too
 
 #### Scenario: The rows that share a step
 - **WHEN** a reader reads the rows for `team.roles.plan` and `team.roles.review-plan`
@@ -156,11 +163,11 @@ The project's Node tests SHALL fail when the table lacks a row for a role that `
 - **THEN** `pnpm test` fails, and the failure names `team.roles.security`
 
 ### Requirement: The help and the resolvers guide point to the table
-`lets delegate --help` SHALL show a config example that holds `version: 5`, `delegate.resolvers`, and a `team` section with a selection and instructions. It SHALL say, in one sentence, that `team.roles.review-plan` guides the plan reviewer while the review plan step's own session takes `team.roles.plan`, and that `team.roles.review-build` and `team.roles.build` pair the same way. It SHALL point to the README's *Set up delegation* section for the full table. The *The step's guidance* section of `docs/resolvers.md` SHALL say the same in one sentence, and link to that section.
+`lets delegate --help` SHALL show a config example that holds `version: 5`, `delegate.resolvers`, and a `team` section with a selection and instructions in `default` and in one role. It SHALL say, in one sentence, that `team.roles.review-plan` guides the plan reviewer while the review plan step's own session takes `team.roles.plan`, and that `team.roles.review-build` and `team.roles.build` pair the same way. It SHALL point to the README's *Set up delegation* section for the full table. The *The step's guidance* section of `docs/resolvers.md` SHALL say the same in one sentence, and link to that section.
 
 #### Scenario: The delegate help
 - **WHEN** the user runs `lets delegate --help`
-- **THEN** the output contains `version: 5`, `selection`, `instructions`, `team.roles.review-plan`, `team.roles.plan`, `team.roles.review-build`, `team.roles.build` and `Set up delegation`
+- **THEN** the output contains `version: 5`, `default:`, `selection`, `instructions`, `team.roles.review-plan`, `team.roles.plan`, `team.roles.review-build`, `team.roles.build` and `Set up delegation`
 
 #### Scenario: The resolvers guide
 - **WHEN** a reader reads *The step's guidance* in `docs/resolvers.md`

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
-### Requirement: The output holds the selection for the role and for the team
-`selection` SHALL be the string at `team.roles.<role>.selection` in the config in effect, unchanged, where `<role>` is the `--for` value. `teamSelection` SHALL be the string at `team.selection`, unchanged, for every `--for` value. Each SHALL be `null` when the config holds no such text, as *team-guidance* says. The two texts steer these sessions:
+### Requirement: The output holds the selection that applies to the role
+`selection` SHALL be the selection that applies to the role that `--for` names, unchanged, or `null`, and `selectionSource` SHALL be its source, `role`, `default` or `none`, as *team-guidance*'s *One text of each kind applies to a role* says. The selection of a role steers these sessions:
 
 - `shape`: the shape step's session
 - `plan`: the plan step's session, and the review plan step's own session, which `lets-go` starts with `--for plan`
@@ -11,23 +11,23 @@
 - `review-build`: the read-only code reviewer
 - `story`: the child `lets-go` session of a story run
 
-The help text of `lets delegate step instructions` SHALL name `team.roles.<role>.selection` and `team.selection`, and say that `<role>` is the `--for` value.
+The help text of `lets delegate step instructions` SHALL name `team.roles.<role>.selection` and `team.default.selection`, say that `<role>` is the `--for` value and that its text replaces the text of `team.default`, and name the three sources.
 
 #### Scenario: Guidance for the intent
 - **WHEN** the config holds `team.roles.review-build.selection` `Use the strongest gpt model.`, and the user runs `lets delegate step instructions --for review-build`
-- **THEN** its JSON line has `"selection":"Use the strongest gpt model."` and `"teamSelection":null`
+- **THEN** its JSON line has `"selection":"Use the strongest gpt model."` and `"selectionSource":"role"`
 
-#### Scenario: Guidance for the role and for the team
-- **WHEN** the config holds `team.roles.build.selection` `Prefer claude.` and `team.selection` `Never use gemini.`, and the user runs `lets delegate step instructions --for build`
-- **THEN** its JSON line has `"selection":"Prefer claude."` and `"teamSelection":"Never use gemini."`
+#### Scenario: The text of the role replaces the default
+- **WHEN** the config holds `team.roles.build.selection` `Prefer claude.` and `team.default.selection` `Never use gemini.`, and the user runs `lets delegate step instructions --for build`
+- **THEN** its JSON line has `"selection":"Prefer claude."` and `"selectionSource":"role"`, and does not contain `Never use gemini.`
 
-#### Scenario: Guidance for the team only
-- **WHEN** the config holds only `team.selection` `Never use gemini.` under `team`, and the user runs `lets delegate step instructions --for story`
-- **THEN** its JSON line has `"selection":null` and `"teamSelection":"Never use gemini."`
+#### Scenario: A role with no text of its own
+- **WHEN** the config holds only `team.default.selection` `Never use gemini.` under `team`, and the user runs `lets delegate step instructions --for story`
+- **THEN** its JSON line has `"selection":"Never use gemini."` and `"selectionSource":"default"`
 
 #### Scenario: Guidance for another intent only
 - **WHEN** the config holds `team.roles.plan.selection` `Prefer claude.` and nothing else under `team`, and the user runs `lets delegate step instructions --for review-plan`
-- **THEN** its JSON line has `"selection":null`
+- **THEN** its JSON line has `"selection":null` and `"selectionSource":"none"`
 
 #### Scenario: The review plan step takes the plan guidance
 - **WHEN** the config holds `team.roles.plan.selection` `Prefer claude.` and `team.roles.review-plan.selection` `Prefer gpt.`, and the user runs `lets delegate step instructions --for plan`, as `lets-go` does for the review plan step's own session
@@ -51,12 +51,12 @@ The help text of `lets delegate step instructions` SHALL name `team.roles.<role>
 
 #### Scenario: The help names the keys
 - **WHEN** the user runs `lets delegate step instructions --help`
-- **THEN** the output names `team.roles.<role>.selection` and `team.selection`
+- **THEN** the output names `team.roles.<role>.selection`, `team.default.selection`, `role`, `default` and `none`
 
 ## MODIFIED Requirements
 
 ### Requirement: The instructions command
-`lets delegate step instructions --for <intent>` SHALL ask the resolvers which models they can run now, for every intent `--for` takes: the six steps and `story`. It SHALL print one JSON line on stdout, then exit 0. The line SHALL hold `for` (the intent given), `resolver` and `options` from the resolver that answered, `selection` and `teamSelection`. It SHALL hold no instructions of a role: the session that starts a delegate does not act on them, and *delegate-step* says how they reach the delegate. It SHALL hold no `strategy`. It SHALL start no session.
+`lets delegate step instructions --for <intent>` SHALL ask the resolvers which models they can run now, for every intent `--for` takes: the six steps and `story`. It SHALL print one JSON line on stdout, then exit 0. The line SHALL hold `for` (the intent given), `resolver` and `options` from the resolver that answered, `selection` and `selectionSource`. It SHALL hold no `instructions` text: the session that starts a delegate does not act on them, and *delegate-step* says how they reach the delegate. It SHALL hold no `strategy`. It SHALL start no session.
 
 #### Scenario: A resolver with models
 - **WHEN** the config lists `t3`, which can run `gpt/gpt-6-luna` and `claude`, and the user runs `lets delegate step instructions --for review-build`
@@ -74,13 +74,13 @@ The help text of `lets delegate step instructions` SHALL name `team.roles.<role>
 - **WHEN** the user runs `lets delegate step instructions --for review-plan`
 - **THEN** no resolver is asked to run or finish a session
 
-#### Scenario: Instructions of the role are left out
-- **WHEN** the config holds `team.roles.build.instructions` `Keep each function short.`, and the user runs `lets delegate step instructions --for build`
+#### Scenario: Instructions are left out
+- **WHEN** the config holds `team.roles.build.instructions` or `team.default.instructions` `Keep each function short.`, and the user runs `lets delegate step instructions --for build`
 - **THEN** it exits 0, and stdout does not contain `Keep each function short.`
 
 #### Scenario: The help tells the command from the instructions of a role
 - **WHEN** the user runs `lets delegate step instructions --help`
-- **THEN** the output says that the command prints no `team.roles.<role>.instructions`, and that `lets delegate step run` adds that text to the prompt
+- **THEN** the output says that the command prints no `instructions` text of the lets config, and that `lets delegate step run` adds that text to the prompt
 
 ### Requirement: Options from another family come first for the test step and the build step
 For `--for test` and `--for build`, `lets delegate step instructions` SHALL print in `options` the same models the resolver listed, each once, in this order: first every model whose family is not a builder family, then every model whose family is one, each group in the resolver's order. It SHALL leave no model out, whatever the builder families are. A model's family is its text before the first `/`, or its whole text when it has no `/`.
@@ -92,7 +92,7 @@ The builder families are the families that the `Co-Authored-By` trailers of one 
 
 `<branch>` is the name of the current branch. A trailer names a family when its value is `<family>` or `<family>/<model>`, for a family of `gpt`, `claude` or `gemini`. A trailer with any other value names none.
 
-`options` SHALL keep the resolver's order when there are no builder families: there is no current branch, the record is `null`, the commit has no `Co-Authored-By` trailer that names a family, or the command cannot read the record. For every other intent, `options` SHALL keep the resolver's order. The order SHALL NOT change `selection`, `teamSelection`, the exit code, or any other key of the JSON line.
+`options` SHALL keep the resolver's order when there are no builder families: there is no current branch, the record is `null`, the commit has no `Co-Authored-By` trailer that names a family, or the command cannot read the record. For every other intent, `options` SHALL keep the resolver's order. The order SHALL NOT change `selection`, `selectionSource`, the exit code, or any other key of the JSON line.
 
 #### Scenario: The test writer comes from outside the contracts round's family
 - **WHEN** the config lists `cli`, which can run `claude/claude-opus-5-5` and `gpt/gpt-6-luna`, in that order, the current branch is `demo`, its contracts round's commit carries `Lets-Step: build-contracts` and `Co-Authored-By: claude/claude-opus-5-5`, and the user runs `lets delegate step instructions --for test`
@@ -141,8 +141,8 @@ The builder families are the families that the `Co-Authored-By` trailers of one 
 ## REMOVED Requirements
 
 ### Requirement: The guidance is the config entry for the intent
-**Reason**: *The output holds the selection for the role and for the team* replaces it. The key moved to `team.roles.<role>.selection`, and the output holds a second text, for the whole team.
-**Migration**: Read `selection` and `teamSelection` in place of `guidance`.
+**Reason**: *The output holds the selection that applies to the role* replaces it. The key moved to `team.roles.<role>.selection`, `team.default.selection` applies to a role with no selection of its own, and the output names the source.
+**Migration**: Read `selection` in place of `guidance`.
 
 ### Requirement: Malformed guidance stops the command
 **Reason**: *team-guidance*'s *A bad team section stops the command* replaces it. Every command that reads the team now checks the whole section, not only the entry of one intent.

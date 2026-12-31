@@ -1,13 +1,13 @@
 ## ADDED Requirements
 
 ### Requirement: The prompt carries the instructions of its role
-When the config in effect holds `team.roles.<role>.instructions` for the `--for` value, `lets delegate step run` SHALL add one section to the prompt, for every `--for` value, a reviewer's included. The section SHALL come right after the text of the prompt file, before the author section and the answers. It SHALL start with the heading `## Operator instructions`. It SHALL say each of these:
+When instructions apply to the role that `--for` names, as *team-guidance*'s *One text of each kind applies to a role* says, `lets delegate step run` SHALL add one section to the prompt, for every `--for` value, a reviewer's included. The section SHALL come right after the text of the prompt file, before the author section and the answers. It SHALL start with the heading `## Operator instructions`. It SHALL say each of these:
 
-- the text comes from the operator, the person who writes the lets config, and is for the role that `--for` names;
+- the text comes from the operator, the person who writes the lets config. When its source is `role`, the text is for the role that `--for` names. When its source is `default`, it is for each role with no instructions of its own, and the section SHALL NOT say that the operator wrote it for this role;
 - the text adds to the prompt, and the prompt and the skills it names win where the two disagree;
 - the steps, the report format, the limits on permissions and a read-only rule stay as they are.
 
-It SHALL then hold the text itself, with `> ` before each of its lines, so that a heading or a code fence in the text cannot end the section or start another one. A line SHALL end at `\n`, `\r\n` or `\r`. When the role has no instructions, `lets` SHALL add no such section: a scenario in this spec that says the prompt sent is the prompt file's text, unchanged, is for a role with no instructions. The prompt that `lets` saves for a step, when no resolver starts a session, SHALL hold the same section. `lets` SHALL add the text of no other role.
+It SHALL then hold the text itself, with `> ` before each of its lines, so that a heading or a code fence in the text cannot end the section or start another one. A line SHALL end at `\n`, `\r\n` or `\r`. When the source is `none`, `lets` SHALL add no such section: a scenario in this spec that says the prompt sent is the prompt file's text, unchanged, is for a config where no instructions apply to the role. The prompt that `lets` saves for a step, when no resolver starts a session, SHALL hold the same section. `lets` SHALL add one text only: never the text of another role, and never both the text of the role and the text of `team.default`.
 
 #### Scenario: A build delegate
 - **WHEN** `p.md` holds `PROMPT TEXT`, the config holds `team.roles.build.instructions` `Keep each function short.`, and the user runs `lets delegate step run --for build --prompt-file p.md --model claude/claude-opus-5-5` with the other required options
@@ -16,6 +16,14 @@ It SHALL then hold the text itself, with `> ` before each of its lines, so that 
 #### Scenario: A reviewer
 - **WHEN** the config holds `team.roles.review-build.instructions` `Look for races.`, and the user runs `lets delegate step run --for review-build` with every required option
 - **THEN** the prompt of the read-only session holds the line `> Look for races.`, and says that a read-only rule stays as it is
+
+#### Scenario: The default instructions
+- **WHEN** the config holds only `team.default.instructions` `Write short sentences.` under `team`, and the user runs `lets delegate step run --for build` with every required option
+- **THEN** the prompt sent holds the line `> Write short sentences.`, says that the text is for each role with no instructions of its own, and does not say that it was written for the role `build`
+
+#### Scenario: The instructions of the role replace the default
+- **WHEN** the config holds `team.default.instructions` `Write short sentences.` and `team.roles.build.instructions` `Keep each function short.`, and the user runs `lets delegate step run --for build` with every required option
+- **THEN** the prompt sent holds the line `> Keep each function short.`, one `## Operator instructions` section, and not `Write short sentences.`
 
 #### Scenario: The instructions of another role
 - **WHEN** the config holds only `team.roles.review-build.instructions` under `team`, and the user runs `lets delegate step run --for build`
@@ -42,7 +50,7 @@ It SHALL then hold the text itself, with `> ` before each of its lines, so that 
 - **THEN** the prompt sent to the resolver holds the line `> Stop at the first failed check.`
 
 ### Requirement: save-prompt saves the full prompt of a reviewer
-`lets delegate step save-prompt --for <intent> --name <name> --prompt-file <path>` SHALL compose the prompt that `lets delegate step run` would send for the same options, with the instructions of the role, and save it to `.workspace/lets-delegate/<name>.prompt.md` in the repository root, where `<name>` is the normalized `--name`. It SHALL replace a file that is there already. It SHALL print one JSON line on stdout, `{"promptFile":"<path>"}`, with the absolute path of the saved file, and exit 0. `--for` SHALL be `review-plan` or `review-build`. For any other value, the command SHALL exit 2 and say on stderr that only a reviewer's prompt is saved this way. It SHALL also exit 2, print nothing on stdout and save nothing when an option is missing, the prompt file cannot be read or is empty, or the config is not valid. It SHALL start no session, ask no resolver, and write nothing to the assignment record. Its help text SHALL list the exit codes 0 and 2, and say that a review skill runs the saved prompt in a subagent.
+`lets delegate step save-prompt --for <intent> --name <name> --prompt-file <path>` SHALL compose the prompt that `lets delegate step run` would send for the same options, with the instructions that apply to the role, and save it to `.workspace/lets-delegate/<name>.prompt.md` in the repository root, where `<name>` is the normalized `--name`. It SHALL replace a file that is there already. It SHALL print one JSON line on stdout, `{"promptFile":"<path>"}`, with the absolute path of the saved file, and exit 0. `--for` SHALL be `review-plan` or `review-build`. For any other value, the command SHALL exit 2 and say on stderr that only a reviewer's prompt is saved this way. It SHALL also exit 2, print nothing on stdout and save nothing when an option is missing, the prompt file cannot be read or is empty, or the config is not valid. It SHALL start no session, ask no resolver, and write nothing to the assignment record. Its help text SHALL list the exit codes 0 and 2, and say that a review skill runs the saved prompt in a subagent.
 
 #### Scenario: A reviewer with instructions
 - **WHEN** `p.md` holds `REVIEW THIS`, the config holds `team.roles.review-plan.instructions` `Look for races.`, and the user runs `lets delegate step save-prompt --for review-plan --name "X Plan Review" --prompt-file p.md` in the repository `/r`
@@ -71,7 +79,7 @@ It SHALL then hold the text itself, with `> ` before each of its lines, so that 
 ## MODIFIED Requirements
 
 ### Requirement: Answers resume a step
-`lets delegate step run` MAY take `--answers-file <path>`. The file SHALL be a YAML list of mappings, each with a string `question` and a string `answer`, and SHALL hold at least one. Each `question` and `answer` SHALL hold text other than white space. `lets` SHALL send the resolver the prompt file's text, then the section with the instructions of the role when it has any, then the author section when the step is `plan`, `build` or `test`, then one section that names each question and its answer, in order, and says those questions are settled and must not be asked again. A question or answer of several lines SHALL stay inside its own entry of that section. The caller SHALL be able to give the same `--prompt-file` as the run that reported `needs-input`. When the file cannot be read, is not such a list, is empty, or holds a blank question or answer, the command SHALL exit 2, name `--answers-file` on stderr, and ask no resolver.
+`lets delegate step run` MAY take `--answers-file <path>`. The file SHALL be a YAML list of mappings, each with a string `question` and a string `answer`, and SHALL hold at least one. Each `question` and `answer` SHALL hold text other than white space. `lets` SHALL send the resolver the prompt file's text, then the `## Operator instructions` section when instructions apply to the role, then the author section when the step is `plan`, `build` or `test`, then one section that names each question and its answer, in order, and says those questions are settled and must not be asked again. A question or answer of several lines SHALL stay inside its own entry of that section. The caller SHALL be able to give the same `--prompt-file` as the run that reported `needs-input`. When the file cannot be read, is not such a list, is empty, or holds a blank question or answer, the command SHALL exit 2, name `--answers-file` on stderr, and ask no resolver.
 
 #### Scenario: A resumed step
 - **WHEN** `p.md` holds `PROMPT TEXT`, `a.yaml` holds one pair, question `Which schema?` and answer `lets-minimal`, and the user runs `lets delegate step run --for plan --prompt-file p.md --answers-file a.yaml` with the other required options
