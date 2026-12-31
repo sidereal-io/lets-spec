@@ -1,12 +1,12 @@
 // lets delegate step instructions: tell a skill what can run for a
 // delegation before it runs one. Asks the first resolver that does not
 // decline the kind of session the intent runs which models it can run, and
-// adds the guidance for the intent. It starts no session. No process
-// access here; everything comes through deps.
+// adds the selection that applies to the role. It starts no session. No
+// process access here; everything comes through deps.
 import { KEBAB, type StepCommits, stepCommits } from '../go/records.ts';
 import { runner } from '../go/read.ts';
 import type { Deps } from '../io.ts';
-import { guidanceFor, readConfig } from './config.ts';
+import { readConfig } from './config.ts';
 import type { RoleGuidance } from './config.ts';
 import { EXIT } from '../resolvers/kit/errors.ts';
 import { type Family, parseModel } from '../resolvers/kit/families.ts';
@@ -69,18 +69,18 @@ function otherFamiliesFirst(options: string[], families: Set<Family>): string[] 
   return [...options.filter((option) => !builder(option)), ...options.filter(builder)];
 }
 
-// The exit code: 0 ok, 2 usage, a bad guidance, or every resolver declined,
+// The exit code: 0 ok, 2 usage, a bad config, or every resolver declined,
 // 4 the outcome is unknown.
 export function run({ for: intent }: InstructionsOptions, deps: Deps): Promise<number> {
   return guarded(deps, async () => {
-    const { config, fileOf } = await readConfig(deps);
-    // Checked first, so a bad guidance asks no resolver.
-    const guidance = guidanceFor(config, intent, fileOf);
+    const { config, team, fileOf } = await readConfig(deps);
     const adapter = await pick(kindFor(intent), { ...deps, config, fileOf });
     const listed = await inAdapter(() => adapter.options((message) => deps.stderr(`lets delegate: ${message}\n`)));
     // After the resolver answered, so a declined or bad config fails as before.
     const options = otherFamiliesFirst(listed, await builderFamilies(deps, intent));
-    deps.stdout(`${JSON.stringify({ for: intent, resolver: adapter.name, options, guidance })}\n`);
+    const { selection, selectionSource } = team[intent];
+    const printed: InstructionsLine = { for: intent, resolver: adapter.name, options, selection, selectionSource };
+    deps.stdout(`${JSON.stringify(printed)}\n`);
     return EXIT.ok;
   });
 }

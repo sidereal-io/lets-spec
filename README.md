@@ -897,29 +897,30 @@ as `delegate.build.guidance: Prefer claude.` Guidance only ranks and
 filters the models a resolver lists; it never changes a skill's steps. A
 value that is not a string makes `instructions` exit 2.
 
-| Key | Session it steers | Read by | Run by | A sensible value |
-|---|---|---|---|---|
-| `delegate.shape` | The shape step's session | `lets delegate step instructions --for shape` | `lets-go` | The model you want shaping. |
-| `delegate.plan` | The plan step's session, and the review plan step's own session | `lets delegate step instructions --for plan`, which `lets-go` runs for both | `lets-go` | The model you want planning. It also runs the review plan step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
-| `delegate.review-plan` | The read-only plan reviewer | `lets delegate step instructions --for review-plan` | `lets-review-plan`, and `lets-review-pr` for decisions | A family other than the one that writes the change. Guidance ranks first; after it, the `lets-choose-model` skill ranks a family outside every author family first. |
-| `delegate.build` | The build step's session, and the review build step's own session | `lets delegate step instructions --for build`, which `lets-go` runs for both | `lets-go` | The model you want building. It also runs the review build step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
-| `delegate.test` | The test writer's session, which writes a change's tests before its code | `lets delegate step instructions --for test` | `lets-go` | Usually none: `lets` already lists another family's models first. Guidance ranks before that order, so name a family here only when you want that family. |
-| `delegate.review-build` | The read-only code reviewer | `lets delegate step instructions --for review-build` | `lets-review-build`, and `lets-review-pr` for implementation | A family other than the one that writes the change. Guidance ranks first; after it, code review prefers a family that wrote neither the code nor the tests. |
-| `delegate.story` | The child `lets-go` session of a story run | `lets delegate step instructions --for story` | `lets-go`, in an epic run | The model that should run a child `lets-go` session. |
+| Key | Sessions of the role | Started by | A sensible selection |
+|---|---|---|---|
+| `team.roles.shape` | The shape step's session | `lets-go` | The model you want shaping. |
+| `team.roles.plan` | The plan step's session, and the review plan step's own session | `lets-go` | The model you want planning. It also fixes or rebuts the plan reviewer's findings, so a strong model, often the author's family. |
+| `team.roles.review-plan` | The read-only plan reviewer | `lets-review-plan`, and `lets-review-pr` for decisions | A family other than the one that writes the change. With no selection, the `lets-choose-model` skill ranks a family outside every author family first. |
+| `team.roles.build` | The build step's sessions, and the review build step's own session | `lets-go` | The model you want building. It also fixes or rebuts the code reviewer's findings, so a strong model, often the author's family. |
+| `team.roles.test` | The test writer's session, which writes a change's tests before its code | `lets-go` | Usually none: `lets` already lists another family's models first. Name a family here only when you want that family. |
+| `team.roles.review-build` | The read-only code reviewer | `lets-review-build`, and `lets-review-pr` for implementation | A family other than the one that writes the change. With no selection, code review prefers a family that wrote neither the code nor the tests. |
+| `team.roles.story` | The child `lets-go` session of a story run | `lets-go`, in an epic run | The model that should run a child `lets-go` session. |
+
+A step has no guidance of its own: its session gets the guidance of its
+role. The review plan step's own session takes `team.roles.plan`, and the
+review build step's own session takes `team.roles.build`, because each
+answers the reviewer's findings for the author. So one value of each key
+serves both sessions; choose it with both in mind.
 
 `--for test` and `--for build` list the models of another family first,
 so the tests and the code do not share one family's blind spots. `--for test`
 puts the contracts round's family last, and `--for build` the test writer's
 family. Each family comes from the `Co-Authored-By` trailer of that step's
 commit. No model is left out, so a run never stops for lack of another
-family. Guidance still ranks first: the `lets-choose-model` skill ranks
-the models for every session a skill starts through `lets delegate`, by
-the guidance before any family rule.
-
-The review plan step's own session takes `delegate.plan`, and the review
-build step's own session takes `delegate.build`, because it answers the
-reviewer's findings for the author. So one value of each key serves
-both sessions; choose it with both in mind.
+family. Your selection still ranks first: the `lets-choose-model` skill
+ranks the models for every session a skill starts through `lets delegate`,
+by the selection before any family rule.
 
 `go` holds the settings for `lets-go`. `go.questions`, the question
 mode, is `ask` or `auto`, and is optional. `lets-go` reads it through

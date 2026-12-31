@@ -1,5 +1,6 @@
 // The intents of lets delegate: what a session is for. The intent alone
-// decides the kind of session asked for, and picks the user's guidance.
+// decides the kind of session asked for, and it is the session's role, which
+// picks the guidance of the team section.
 import type { Kind } from './lookup.ts';
 
 // The six steps, in the order they run.
@@ -23,19 +24,3 @@ export const kindFor = (intent: Intent): Kind => (isReviewer(intent) ? 'run' : '
 // from another family.
 export const AUTHOR_INTENTS = ['plan', 'build', 'test'] as const;
 export const recordsAuthor = (intent: Intent): boolean => (AUTHOR_INTENTS as readonly string[]).includes(intent);
-
-// The guidance key each intent reads: the user's guidance for that session
-// sits at delegate.<key>.guidance. A table, not a rule, so the help text and
-// the README's contract test read the keys from one place.
-export const GUIDANCE_KEYS: Record<Intent, string> = {
-  shape: 'shape',
-  plan: 'plan',
-  'review-plan': 'review-plan',
-  build: 'build',
-  test: 'test',
-  'review-build': 'review-build',
-  story: 'story',
-};
-
-// Every guidance key lets reads, each once.
-export const GUIDANCE_KEY_NAMES: readonly string[] = [...new Set(Object.values(GUIDANCE_KEYS))];

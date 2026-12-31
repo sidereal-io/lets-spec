@@ -1,7 +1,7 @@
 // The lets config: the user's lets config, merged with the repository's
 // lets config, .lets/config.yaml at the repository root, whose values win.
-// It holds the chain, the resolvers lets asks, in order, the guidance for
-// each step's sessions, and the settings of lets go and lets backlog.
+// It holds the chain, the resolvers lets asks, in order, the guidance of
+// the team by role, and the settings of lets go and lets backlog.
 // People write both files by hand, and lets is the only reader. Keys this
 // lets does not know are ignored, so a later lets can add one beside them.
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { configDir } from '../config-dir.ts';
 import type { Deps, Io } from '../io.ts';
 import { findRepoRoot } from './git.ts';
 import { UsageError } from '../resolvers/kit/errors.ts';
-import { GUIDANCE_KEY_NAMES, GUIDANCE_KEYS, INTENTS } from './intents.ts';
+import { INTENTS } from './intents.ts';
 import type { Intent } from './intents.ts';
 
 export const CONFIG_VERSION = 5;
@@ -21,13 +21,11 @@ export type ResolverName = (typeof RESOLVER_NAMES)[number];
 export const QUESTION_MODES = ['ask', 'auto'] as const;
 export type QuestionMode = (typeof QUESTION_MODES)[number];
 
-// The file's shape, with the keys this lets does not know dropped. delegate
-// is {} when the file has none. Each resolver is one of RESOLVER_NAMES. The
-// guidance keys are as the user wrote them: only lets delegate step
-// instructions reads them, so a bad entry never stops a run.
+// The delegate section, with the keys this lets does not know dropped.
+// delegate is {} when the file has none.
 export type Config = {
   version: typeof CONFIG_VERSION;
-  delegate: { resolvers?: ResolverName[] } & Record<string, unknown>;
+  delegate: { resolvers?: ResolverName[] };
 };
 
 export type ConfigDeps = { env: Deps['env']; io: Io };
@@ -107,28 +105,7 @@ export function checkConfig(value: Record<string, unknown>, fileOf: FileOf): Con
     });
     config.delegate.resolvers = resolvers;
   }
-  for (const key of GUIDANCE_KEY_NAMES) {
-    if (delegate[key] !== undefined) config.delegate[key] = delegate[key];
-  }
   return config;
-}
-
-// The guidance for an intent, from delegate.<key>.guidance, where
-// GUIDANCE_KEYS gives the key for the intent, or null when there
-// is no config or any level is missing. Throws a UsageError that names the
-// file fileOf gives for the dotted key, and the key, when a level has the
-// wrong type. Other keys' entries are not checked.
-export function guidanceFor(config: Config | null, intent: Intent, fileOf: FileOf): string | null {
-  const fail = (key: string, expected: string, value: unknown) =>
-    new UsageError(`${fileOf(key)}: ${key} must be ${expected}, got ${JSON.stringify(value) ?? String(value)}.`);
-  const key = GUIDANCE_KEYS[intent];
-  const entry = config?.delegate[key];
-  if (entry === undefined || entry === null) return null;
-  if (!isObject(entry)) throw fail(`delegate.${key}`, 'a mapping', entry);
-  const { guidance } = entry;
-  if (guidance === undefined || guidance === null) return null;
-  if (typeof guidance !== 'string') throw fail(`delegate.${key}.guidance`, 'a string', guidance);
-  return guidance;
 }
 
 // Where the text that applies to a role comes from: the role's own entry,
