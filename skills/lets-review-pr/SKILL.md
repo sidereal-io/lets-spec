@@ -122,14 +122,13 @@ decisions, and `--for review-build` for implementation. Name the known
 implementer families as author families. Pass each implementer value you
 gathered, from captured PR provenance notes and from `Co-Authored-By`
 trailers, unchanged as an author model, such as `Claude Opus 5.5`. Name
-no test writer's or builder's family. The skill reads
-`delegate.review-plan.guidance` or `delegate.review-build.guidance`,
-matches a value to a listed model only where the identity is clear, and
-ranks the models the guidance allows: the guidance first, then families
-outside every known implementer family, with a known exact model after
-its family's other models, then the order `options` lists them. This
-skill runs no discovery, matching or ranking of its own. An explicit
-user model choice still takes precedence.
+no test writer's or builder's family. The skill matches a value to a
+listed model only where the identity is clear, and ranks the models the
+guidance allows: the guidance first, then families outside every known
+implementer family, with a known exact model after its family's other
+models, then the order `options` lists them. This skill runs no
+discovery, matching or ranking of its own. An explicit user model choice
+still takes precedence.
 
 For example, with the trailer value `Claude Opus 5.5`, `options` listing
 `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` and
@@ -227,9 +226,21 @@ incomplete.
 When the `lets-choose-model` skill returns `none-listed`, the user
 chooses the subagent fallback after `none-allowed`, or the run exits 3
 (all models refused),
-use an available fresh read-only subagent with no inherited context and the
-same filled prompt. The subagent must respect the guidance exclusions:
-use no subagent whose family or model the guidance rules out. When no
+use an available fresh read-only subagent with no inherited context. For
+each examiner, challenger and examiner response, first save the full
+prompt, which adds the operator's instructions for that `--for` value:
+
+```bash
+lets delegate step save-prompt --for <review-plan-or-review-build> \
+  --name <run-pass-role-model> --prompt-file <absolute-prompt-path>
+```
+
+When it exits non-zero, show the user its stderr and stop: run no
+subagent. Otherwise give the subagent the prompt in the file that its
+`promptFile` names, not the role prompt you wrote.
+
+The subagent must respect the guidance exclusions: use no subagent whose
+family or model the guidance rules out. When no
 permitted subagent can run, stop and ask the user which model or
 subagent to allow for this run; start no role session before the
 answer. Record its tool-reported model and compare working-tree

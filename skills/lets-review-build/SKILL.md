@@ -129,8 +129,7 @@ Commit first. The review covers commits, not the working tree.
    ([its file](../lets-choose-model/SKILL.md)), for `--for review-build`.
    Name the author families, the test writer's families, even when they
    are none, and the builder's families, as
-   [Find the author](#find-the-author) found them. The skill reads
-   `delegate.review-build.guidance` from the `lets` config, and ranks the
+   [Find the author](#find-the-author) found them. The skill ranks the
    models the guidance allows: the guidance first, then the family
    tiers `no commit on the branch`, `plan author only`,
    `the test writer's family` and `the builder's family`, then the order
@@ -231,7 +230,19 @@ Take this step only when the command exits 3, when the
 `lets-choose-model` skill returns `none-listed`, or when the user
 explicitly chooses it after `none-allowed`.
 A fallback must respect the guidance exclusions. If no permitted subagent
-can run, stop and ask the user. Run the prompt in a read-only subagent that
+can run, stop and ask the user.
+
+First save the full prompt, which adds the operator's instructions for the
+role:
+
+```bash
+lets delegate step save-prompt --for review-build --name <branch>-code-review \
+  --prompt-file .workspace/<branch>-code-review-prompt.md
+```
+
+When it exits non-zero, show the user its stderr and stop: run no subagent,
+and record no review. Otherwise run the prompt in the file that its
+`promptFile` names, not your own prompt file, in a read-only subagent that
 starts with no context from this session.
 
 Save its output to `.workspace/<branch>-code-review-raw.md`. Run `git status --porcelain` before and after, and stop if they differ.
