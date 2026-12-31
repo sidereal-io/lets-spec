@@ -5,12 +5,12 @@ an epic.
 
 An epic run first sorts its stories into waves and prints them, with
 why each story waits. It then builds the stories of one wave at the
-same time, each in a git worktree of its own, and starts the next wave
-once every story of this one is settled. Each story ends at a pull
-request ready for review, and the epic run ends with one line per
-story. The epic run routes each story, and claims it and creates or
-reuses its worktree with `lets go enter`, and its own checkout stays
-where it is. A
+same time, as many as `team.limit` in the lets config allows, each in a
+git worktree of its own, and starts the next wave once every story of
+this one is settled. Each story ends at a pull request ready for
+review, and the epic run ends with one line per story. The epic run
+routes each story, and claims it and creates or reuses its worktree with
+`lets go enter`, and its own checkout stays where it is. A
 child `lets-go` session then walks the story's steps in its worktree,
 in the background, so the epic run's context grows by a few lines per
 story. When no child session can start, the epic run walks the story's
@@ -75,16 +75,18 @@ run.
 
    Print the call's `print`: the story's line, then the line of each
    story that depends on it, when the story did not finish. Start no
-   child session again for the story in this run. Then go back to
-   [Wait for the wave](#wait-for-the-wave).
+   child session again for the story in this run.
 
-   After a lost claim, the run comes back from
-   [Enter the branch](../SKILL.md#enter-the-branch), which has settled
-   the story already: go on to the next step.
+   After a lost claim or a stop in a story run,
+   [Enter the branch](../SKILL.md#enter-the-branch) or
+   [A stop in an epic run](#a-stop-in-an-epic-run) has settled the story
+   already.
 
-   After a stop in a story run, the run comes back from
-   [A stop in an epic run](#a-stop-in-an-epic-run), which has settled
-   the story and its dependents, and says where the run goes on.
+   Then go on to *Pick the next story*. The one exception is a stop
+   between stories: after it, run no `lets go epic next`, start no other
+   story and walk none. Go back to
+   [Wait for the wave](#wait-for-the-wave) while a child is left to wait
+   for, then stop.
 3. **Pick the next story.** Run this before each pick, and print its
    `print`: the waves on the first call, and the line of each story it
    settles.
@@ -95,8 +97,8 @@ run.
 
    Act on its `then`:
    - **`pick`:** its `candidates` key holds the only candidates, in
-     its order: the stories of the current wave that can start now.
-     Run the third case, `next`, of
+     its order: the stories of the current wave that can start now, no
+     more than `team.limit` allows. Run the third case, `next`, of
      [Find the source of demand](../SKILL.md#find-the-source-of-demand)
      on them: check the prerequisite, run `lets go request` and confirm
      the packet of each, as `next` does, with each candidate as `<i>`
@@ -121,10 +123,10 @@ run.
      [Set the question mode](../SKILL.md#set-the-question-mode) in this
      session, then [Start the story run](#start-the-story-run), which
      starts the story's steps in a child session, and comes back to
-     *Pick the next story*. The epic run picks the next story at once,
-     so the stories of one wave run at the same time.
-   - **`wait`:** the call has settled each story of the current wave
-     that did not start. Go to [Wait for the wave](#wait-for-the-wave).
+     *Pick the next story* at once.
+   - **`wait`:** no story can start now. A story whose `state` is
+     `ready` waits until another story is settled, because of
+     `team.limit`. Go to [Wait for the wave](#wait-for-the-wave).
    - **`end`:** every story is settled. Go to
      [End of the run](../SKILL.md#end-of-the-run), once you have
      [reported the maps' edits](#report-the-maps-edits).
@@ -144,11 +146,10 @@ or `Resumed` line.
 ### Wait for the wave
 
 *Pick the next story* runs this once `lets go epic next` has given
-`then: wait`, and so has settled the stories of the wave that did not
-start. It waits for the
-children [Start the story run](#start-the-story-run) started for the
-current wave, and acts on each one as it ends, one at a time. The
-run's assignment record lists them. Read it before each action below:
+`then: wait`. It waits for the children
+[Start the story run](#start-the-story-run) started for the current
+wave, and acts on each one as it ends, one at a time. The run's
+assignment record lists them. Read it before each action below:
 
 ```bash
 lets go assignments '<goal>'
@@ -195,7 +196,7 @@ session walks. Its `session` is `<name>-story`.
 
    - **Any other:** go to *Settle the story whose run ended*, in
      [Run the epic](#run-the-epic), which settles the story from its
-     report and meta file, and comes back here.
+     report and meta file.
 
    On any other exit of `lets delegate step wait` itself:
    - **6:** run the same command again. No child ended in 5 minutes,
@@ -206,9 +207,8 @@ session walks. Its `session` is `<name>-story`.
      stay in their report files. Run `lets go epic lines <parent>`, and
      print its `print`, as [End of the run](../SKILL.md#end-of-the-run)
      does. Then stop.
-2. Once no child is left to wait for, walk each story in
-   `handed-back`, one at a
-   time, in the list's order. For each one, print:
+2. Once no child is left to wait for, walk the first story in
+   `handed-back`. Any others keep waiting there. Print:
 
    ```text
    No child session could start for #<i>, so this session walks its steps.
@@ -235,13 +235,7 @@ session walks. Its `session` is `<name>-story`.
    cannot give each step a fresh session. When the walk ends, come back
    to the epic run's own checkout for every later command, and the run
    goes to *Settle the story whose run ended*, in
-   [Run the epic](#run-the-epic), which settles the story and comes
-   back here.
-3. Once no child is left to wait for and `handed-back` holds no
-   story, the current
-   wave is settled. Go back to *Pick the next story*, in
-   [Run the epic](#run-the-epic): `lets go epic next` picks from the
-   next wave that holds a story not settled yet, or gives `then: end`.
+   [Run the epic](#run-the-epic).
 
 ### Report the maps' edits
 
@@ -486,11 +480,11 @@ committed, except the lost claim:
 and goes back to [Run the epic](#run-the-epic). A stop between stories,
 such as a failed `lets go epic next`, still ends the epic run, as
 [Backlog errors](../SKILL.md#backlog-errors) says. When children of the
-wave run at that stop, first start no other story, and walk none: wait
-for each child that runs, and settle its story, as
-[Wait for the wave](#wait-for-the-wave) says. Ending at once would
-leave the children with nobody to answer their questions or read their
-reports.
+wave run at that stop, first wait for each, as
+[Wait for the wave](#wait-for-the-wave) says, and settle its story, with
+the exception at the end of *Settle the story whose run ended* in
+[Run the epic](#run-the-epic). Ending at once would leave the children
+with nobody to answer their questions or read their reports.
 
 On a stop in a story run, take these actions in order.
 
@@ -528,10 +522,9 @@ On a stop in a story run, take these actions in order.
    itself fails, do not come back to this section:
    [Backlog errors](../SKILL.md#backlog-errors) says how the epic run
    ends.
-3. Go back to where the epic run was: *Pick the next story*, in
-   [Run the epic](#run-the-epic), when the stop came before the story's
-   child started, or [Wait for the wave](#wait-for-the-wave) when it
-   came from a child's report or a walk in this session.
+3. Wherever the stop came from, go back to *Pick the next story*, as
+   the end of *Settle the story whose run ended* in
+   [Run the epic](#run-the-epic) says.
    `lets go epic next` gives none of the stories settled in action 2.
    Run no `git switch`: the epic run's checkout stays where it is.
 
