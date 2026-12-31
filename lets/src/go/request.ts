@@ -255,13 +255,15 @@ export function changeName(title: string): string | null {
   return KEBAB.test(name) ? name : null;
 }
 
-type PullRequest = PullRequestView & { closedAt: string | null };
+export type PullRequest = PullRequestView & { closedAt: string | null };
 
 const NO_PR = /no pull requests found/i;
 
 // The change's pull request, by the change's name, or null when gh finds
 // none. A MERGED or CLOSED pull request has a closedAt that is a timestamp.
-async function pullRequest(run: Exec, name: string): Promise<PullRequest | null> {
+// lets go change-name reads it here too, so both commands read a change
+// name's pull request the same way.
+export async function pullRequest(run: Exec, name: string): Promise<PullRequest | null> {
   const result = await run('gh', ['pr', 'view', name, '--json', 'number,url,state,closedAt']);
   if (result.code !== 0) {
     if (!result.timedOut && NO_PR.test(result.stderr)) return null;
