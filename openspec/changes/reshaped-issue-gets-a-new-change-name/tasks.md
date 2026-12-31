@@ -20,4 +20,4 @@
 
 ## 4. Integration [depends-on: 3]
 
-- [ ] 4.1 [medium] Every requirement in `specs/go-change-name/spec.md` has a black-box test in `tests/go/change-name.test.ts`, the requirement in `specs/shape-backlog-writes/spec.md` is met by the text of 3.1 and the contract test of 3.2, and the project's checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test)
+- [x] 4.1 [medium] Every requirement in `specs/go-change-name/spec.md` has a black-box test in `tests/go/change-name.test.ts`, the requirement in `specs/shape-backlog-writes/spec.md` is met by the text of 3.1 and the contract test of 3.2, and the project's checks pass: `pnpm test`, `nix flake check` and `mise run check` (verify: pnpm test) (✓ pnpm test passed, 2155 of 2155; nix flake check and mise run check passed)
