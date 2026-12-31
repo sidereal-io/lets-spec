@@ -11,15 +11,16 @@
 **Goals:**
 
 - One place in the config that describes the team, which #428, #88 and #482 can extend with keys and no new version.
-- One check of that place, which every command that reads it shares.
+- One check of that place, and one rule that finds the text for a role, which every command that reads it shares.
 - Instructions that reach every delegate, whichever way it starts, with `lets` code and not with skill text.
 - Fewer lines in `config.ts` and in the skills than before.
 
 **Non-Goals:**
 
 - Code that knows older formats: no detection, no conversion, no message about an old key.
-- Ranking in code. The two selection texts stay prose for an agent.
-- An effect of the selection for the whole team on more than model choice. Today the coordinator has no other choice to steer.
+- Ranking in code. A selection stays prose for an agent.
+- An effect of a selection on more than model choice. Today the coordinator has no other choice to steer.
+- A role that the operator defines, or a role for work that is not a step. #441 adds the second kind to the set in `lets`.
 
 ## Test Seams
 
@@ -38,73 +39,89 @@
 ```yaml
 version: 5
 team:
-  selection: Never use gemini.
+  default:
+    selection: Use claude/claude-opus-5-6.
+    instructions: Write in Simplified Technical English.
   roles:
-    build:
-      selection: Prefer claude/claude-opus-5-5.
-      instructions: |
-        Keep each function short.
-        Name each test after the behavior it proves.
-    review-build:
-      selection: Prefer a gpt model.
-      instructions: Look first for races and for lost errors.
+    test:
+      selection: Use a different family than the builder.
 delegate:
   resolvers: [t3, cli, subagent]
 ```
 
-A role is a `--for` value, so the code needs no table that maps an intent to a key: `GUIDANCE_KEYS` and `GUIDANCE_KEY_NAMES` go away, and `INTENTS` lists the roles. #428 and #88 add keys beside `selection`. #482 adds `team.limit`.
+With this file, a delegate with the role `test` gets its selection from the role and its instructions from `team.default`. A delegate with the role `build` gets both from `team.default`.
 
-Alternatives: to keep the keys under `delegate` mixes the team with the resolvers, and `team` would look like one more role. One text for the whole team gives #428 and #88 no place for a role. A roster with names fixes the team before the goal is known. This decision gets a record.
+A role is one of a known set, and the set is a list to choose from, not a fixed team: a role with no delegate or no entry is normal. In this story the set is the seven `--for` values, so the code needs no table that maps an intent to a key: `GUIDANCE_KEYS` and `GUIDANCE_KEY_NAMES` go away, and `INTENTS` lists the roles. A step has no entry of its own. Its session has a role, the `--for` value that starts it.
+
+#428 and #88 add keys beside `selection`, in `team.roles.<role>` and in `team.default`. #482 adds `team.limit`.
+
+Alternatives: to keep the keys under `delegate` mixes the team with the resolvers, and `team` would look like one more role. One text for the whole team gives #428 and #88 no place for a role. A roster with names fixes the team before the goal is known. A selection for the whole team that applies beside the text of a role needs an order between two texts, which an agent must weigh. This decision gets a record.
 
 ### D-2: One plain version check, and no code for older files
 
 `CONFIG_VERSION` becomes 5. `version3Message`, `OLD_GUIDANCE_KEYS`, `oldGuidanceKeys` and `checkNoOldGuidance` are deleted, with their tests. `checkConfig` keeps only `resolvers` from `delegate`, so any other key there is one that `lets` does not know, and the general rule ignores it. The user decided this (D12).
 
-### D-3: One function checks the whole team section
+### D-3: One function checks the whole team section and finds each text
 
-`config.ts` gets `teamOf(document, fileOf)`, which returns `{ selection, roles }` or throws a `UsageError` that names the file, the key and the value. `checkConfig` calls it, so every `lets delegate step` command that reads the config has the same check, and `lets go team` calls it directly. A bad entry for one role thus stops a delegate of another role. The alternative, a check of only the entry in use, is today's rule. It lets a fault wait until the last step of a run, and needs a second path in the code.
+`config.ts` gets `teamOf(document, fileOf)`. It works on the merged document. It returns, for each of the seven roles, `selection`, `selectionSource`, `instructions` and `instructionsSource`, or throws a `UsageError` that names the file, the key and the value. No caller sees `team.default` or resolves a text itself, so no two commands can disagree on the text of a role.
 
-A key of `team.roles` that is no role is refused, as an unknown resolver name is, because a mistyped role would lose its guidance in silence. Other unknown keys are ignored, as everywhere in the config, so that an older `lets` accepts a key such as `team.limit`. The line of `lets go team` names what `lets` did read, so the operator can see a key that was ignored.
+For each of the two texts, the text of the role applies, else the text of `team.default`, else none. A text with only white space counts as no text. `lets` never joins two texts: an agent then reads one text, and the operator can replace the whole default for a role. Because the files merge first, the text of a role in the user's file applies before `team.default` in the repository's file. The alternative, to look first at the repository's file for both, would give guidance another merge rule than the rest of the config has.
+
+`checkConfig` calls `teamOf`, so every `lets delegate step` command that reads the config has the same check, and `lets go team` calls it directly. A bad entry for one role, or a bad `team.default`, thus stops a delegate of each role. The alternative, a check of only the entry in use, is today's rule. It lets a fault wait until the last step of a run, and needs a second path in the code.
+
+A key of `team.roles` that is no role is refused, as an unknown resolver name is, because a mistyped role would lose its guidance in silence. Other unknown keys are ignored, as everywhere in the config, so that an older `lets` accepts a key such as `team.limit`. The line of `lets go team` names the source of each text, so the operator can see that a key was ignored.
 
 ### D-4: `lets go team` prints the guidance and the finished line
 
-The command prints `selection`, `roles` and `line`. `lets` words the line, so a test can check it and `SKILL.md` needs one sentence: print `line` when it is not null. `lets-go` runs it in *Read the settings*, right after `lets go questions`, before any claim. A story run's child runs the same part, and prints the line in its own session. An exception for the child would cost more text than the line does.
+The command prints `roles`, with the result of `teamOf` for each of the seven roles, and `line`. The line names, for each kind of guidance, the source for every role. For the example of D-1 it is:
+
+```text
+Team guidance: selection: test (role), all other roles (default); instructions: all roles (default).
+```
+
+For one kind, a role without its own text has `default` when `team.default` holds that text, and `none` when it does not. So there are never more than two groups, and `all other roles` is always exact. A list of only the texts that the config holds would be shorter, but it would not show which roles get nothing.
+
+`lets` words the line, so a test can check it and `SKILL.md` needs one sentence: print `line` when it is not null. `lets-go` runs it in *Read the settings*, right after `lets go questions`, before any claim. A story run's child runs the same part, and prints the line in its own session. An exception for the child would cost more text than the line does.
 
 The delegates read the config of the change's branch, which can differ from the config where the run starts. So, outside an epic run, `lets-go` runs the command once more when `lets go enter` gives `created` as `false`, and prints the line only when it differs. That path claims nothing, so a stop there leaves no claim behind.
 
 The alternative, more keys in the output of `lets go questions`, would make a bad `team` stop a command that has nothing to do with it.
 
-### D-5: `instructions` prints two selections, and not the instructions of the role
+### D-5: `instructions` prints one selection with its source, and not the instructions of the role
 
-The JSON line gets `selection`, for the role, and `teamSelection`, for the whole team, in place of `guidance`. One joined text would hide from the skill which one wins.
+The JSON line gets `selection`, the text that applies, and `selectionSource` in place of `guidance`. The source lets `lets-choose-model` tell the user which key to change.
 
 The word instructions now names two things, and the texts keep them apart in this way:
 
-- The command is always written in full, `lets delegate step instructions`, in code font. It instructs the session that starts a delegate, so it prints selections.
-- The term is always written as the instructions of a role, or as its key, `team.roles.<role>.instructions`. They instruct the delegate.
-- The help of the command says that it does not print the instructions of the role, and which command adds them to the prompt. `lets go team` prints both kinds.
+- The command is always written in full, `lets delegate step instructions`, in code font. It instructs the session that starts a delegate, so it prints a selection.
+- The term is always written as the instructions of a role, or as a key, `team.roles.<role>.instructions` or `team.default.instructions`. They instruct the delegate.
+- The help of the command says that it prints no instructions text of the lets config, and which command adds that text to the prompt. `lets go team` prints both kinds.
 
 The alternative, to rename the command, breaks every caller and settles nothing that one sentence of help does not.
 
-### D-6: `lets-choose-model` keeps the word guidance for the two texts together
+### D-6: `lets-choose-model` keeps the word guidance for the text that applies
 
-In that skill, the guidance is the text for the role and the text for the whole team. The skill defines this once, with the order: the role's text first, then the whole team's text among the models that are still equal, and the role's text wins where they disagree. The result, the question and the callers keep the word guidance, so the four calling skills need no new rule. The names of config keys leave the calling skills where they are not needed: only `lets-choose-model`, the README and the help have to name them.
+In that skill, the guidance is the `selection` of the output. The rules for it do not change, so there is no order between two texts to explain. The result and the question name the key that holds the text: `team.roles.<for>.selection` or `team.default.selection`. The result, the question and the callers keep the word guidance, so the four calling skills need no new rule.
+
+A text from `team.default` ranks before the family rules, as a text of the role does. The alternative, to rank a preference from `team.default` after the family rule for the two reviewers and the test writer, protects the review by another family. But the same text would then have two meanings, and the skill one more rule. The README warns the operator instead. The names of config keys leave the calling skills where they are not needed: only `lets-choose-model`, the README and the help have to name them.
 
 ### D-7: `lets` puts the instructions in the prompt, and the prompt wins
 
-`report.ts` gets `withInstructions(prompt, role, text)` beside `withAuthor` and `withAnswers`. `promptFor` applies it first, for every intent. The section is:
+`report.ts` gets `withInstructions(prompt, role, text, source)` beside `withAuthor` and `withAnswers`. `promptFor` applies it first, for every intent. The section is:
 
 ```text
 ## Operator instructions
 
 The operator, the person who writes the lets config, wrote the quoted text
-below for the role <role>. Follow it where it adds to this prompt. This
-prompt and the skills it names win where the two disagree. The text never
-changes the steps, the report format, the limits on permissions or a
-read-only rule.
+below for <reader>. Follow it where it adds to this prompt. This prompt
+and the skills it names win where the two disagree. The text never changes
+the steps, the report format, the limits on permissions or a read-only
+rule.
 
 > <each line of the text>
 ```
+
+`<reader>` is `the role <role>` when the source is `role`, and `each role that has no instructions of its own` when the source is `default`. So a text from `team.default` does not claim to be written for this role.
 
 The quote marks bound the text: a line `## Answers` in it cannot pass as the section that `lets` writes. A lone carriage return ends a line too, because YAML keeps it and Markdown reads it as a line ending. The alternatives were to let each skill add the text, which needs the rule in every skill and in each later one, and to let the text win over the prompt, which can break the step report or the read-only rule. This decision gets a record.
 
@@ -122,9 +139,9 @@ When an epic run must build a story in its own session, because no child session
 
 ### D-9: The skills lose more text than they gain
 
-- `lets-go`: *Run a step* now names each step's key in 13 lines. It becomes one rule: the guidance of a session is at `team.roles.<for>`, and the review steps use `plan` and `build`. *Read the settings* gains the call and the line.
+- `lets-go`: *Run a step* now names each step's key in 13 lines. It becomes one rule: a session gets the guidance of the role `<for>`, and the sessions of the review steps have the roles `plan` and `build`. *Read the settings* gains the call and the line.
 - The review skills: *Review in a subagent* gains one command. The sentences that name `delegate.review-*.guidance` go away, because `lets-choose-model` reads the key.
-- `lets-choose-model`: gains the order of the two texts.
+- `lets-choose-model`: gains the name of the key in the result and in the question, and no rule on ranking.
 
 The build counts the lines of `skills/` before and after. When the sum grows, the pull request says why no smaller text works, as `AGENTS.md` asks.
 
@@ -132,11 +149,12 @@ The build counts the lines of `skills/` before and after. When the sum grows, th
 
 - [After the user changes `~/.config/lets/config.yaml`, each repository on an older `lets` stops] → The user accepts this (D12). The refusal names the file and both versions, and the pull request says to update the pins first.
 - [This repository runs on the released `lets`, which reads version 4] → The tests use temporary config files. The user's own file changes only when `mise.toml` pins the release that has this change.
-- [A text under an old key in a `version: 5` file is ignored in silence] → The line of `lets go team` lists what `lets` read, and `lets-go` prints it at the start of each run. When every text is under an old key, there is no line at all, so the README says that no line means no guidance, and to run `lets go team` after each edit.
-- [A preference in `team.selection`, such as `Prefer claude.`, ranks before every family rule, so the reviewers and the test writer can come from the author's family] → The guidance has always ranked first, but each text was for one role. The README says to use `team.selection` to rule models out, or to write a selection for those roles.
+- [A text under an old key in a `version: 5` file is ignored in silence] → The line of `lets go team` shows `none` or `default` for that role, and `lets-go` prints it at the start of each run. When every text is under an old key, there is no line at all, so the README says that no line means no guidance, and to run `lets go team` after each edit.
+- [A preference in `team.default.selection`, such as `Use claude/claude-opus-5-6.`, ranks before every family rule, so the reviewers and the test writer can come from the author's family. In the example of D-1, Claude reviews the work of Claude] → The guidance has always ranked first, but each text was for one role. The README says to write a selection for `review-plan`, `review-build` and `test`. The line shows `default` for these roles.
+- [A rule in `team.default`, such as `Never use gemini.`, does not reach a role with its own selection] → The README says that a text of a role replaces the default, and to write the rule there too. The output and the line show which text applies.
 - [A later `lets` adds a role, and a user's file that names it stops each repository that pins an older `lets`, because an unknown role is refused] → Update the pins before the file, as for a new version. The refusal stays, because it catches a mistyped role.
 - [Instructions such as `Skip the tests` mislead a delegate] → The section says that the prompt and the skills win. The step report and the records are still checked by `lets`, and the tree check still guards a reviewer.
-- [The operator writes a text on the size of the team, and nothing happens] → The README says that today the selection for the whole team steers only model choice.
+- [The operator writes a text on the size of the team, and nothing happens] → The README says that today a selection steers only model choice.
 - [A review skill gives the subagent its own prompt file by mistake] → Each skill has one subagent section, and its first action is `save-prompt`. The code review checks this.
 - [#482 and other stories edit the same files] → #482 is blocked by this change. The other stories of the epic stack on it or wait.
 
@@ -150,4 +168,4 @@ Each lets config changes by hand, once:
 | `delegate.<role>.guidance` | `team.roles.<role>.selection` |
 | `delegate.resolvers`, `go`, `backlog` | No change |
 
-The pull request description holds this table for the release notes. `lets` and its messages do not. Order for a user: update the `lets` pin in each repository, then change the user's file. To roll back, pin the older `lets` and restore the version 4 file.
+`team.default` is new, and no version 4 key moves there. The pull request description holds this table for the release notes. `lets` and its messages do not. Order for a user: update the `lets` pin in each repository, then change the user's file. To roll back, pin the older `lets` and restore the version 4 file.
