@@ -17,7 +17,7 @@
 
 ## 4. Integration [depends-on: 3]
 
-- [ ] 4.1 [medium] A sequence of calls with `team.limit: 2` and a wave of three stories picks two, waits, settles one, picks the third, and ends with one line for each story. Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only a skill's text holds. The pull request description compares the line count of `skills/` with the base, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 4.1 [medium] A sequence of calls with `team.limit: 2` and a wave of three stories picks two, waits, settles one, picks the third, and ends with one line for each story. Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only a skill's text holds. The pull request description compares the line count of `skills/` with the base, and the project's checks pass (verify: pnpm test && nix flake check && mise run check) (✓ `pnpm test`, `nix flake check` and `mise run check` passed; "with every place taken, next waits and settles nothing" in tests/go/epic.test.ts runs the sequence up to the third pick, and "from start to end" gives one line for each story; each requirement has a test, but for the three of lets-go, which were read against the skill; `skills/` has 8375 lines, and the base 8381)
 
 ## Deviations Ledger
 
