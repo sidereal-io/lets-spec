@@ -300,6 +300,13 @@ describe('the limit in the line', () => {
     }
   });
 
+  test('the user\'s limit holds beside the repository\'s guidance and a key from a later lets', async (t) => {
+    const repo = delegateRepo(t, { user: config({ limit: 2 }), repo: config({ budget: 3, roles: { build: { selection: 'Prefer gpt.' } } }) });
+    const { roles, line } = printed(await repo.run(team));
+    assert.deepEqual(of(roles.build), ['Prefer gpt.', 'role', null, 'none']);
+    assert.equal(line, 'Team guidance: selection: build (role), all other roles (none); instructions: all roles (none); limit: 2.');
+  });
+
   test('a null limit is no limit, so it alone gives no line, and a limit alone gives one', async (t) => {
     const lineOfLimit = async (limit: number | null) => printed(await delegateRepo(t, { user: config({ limit }) }).run(team)).line;
     assert.equal(await lineOfLimit(null), null);
