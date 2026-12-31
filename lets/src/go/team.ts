@@ -19,7 +19,6 @@ export type TeamLine = { roles: Team; line: string | null };
 // With a limit, "; limit: <n>" comes before the last period. null when no
 // text applies to any role and there is no limit.
 export function lineOf(team: Team, limit: number | null = null): string | null {
-  if (limit !== null) throw new Error('the limit in the line: not implemented');
   const groups = (kind: 'selectionSource' | 'instructionsSource'): string => {
     const own = INTENTS.filter((role) => team[role][kind] === 'role');
     if (own.length === INTENTS.length) return 'all roles (role)';
@@ -30,8 +29,9 @@ export function lineOf(team: Team, limit: number | null = null): string | null {
     const names = own.length === 1 ? own[0] : `${own.slice(0, -1).join(', ')} and ${own.at(-1)}`;
     return `${names} (role), all other roles (${rest})`;
   };
-  if (INTENTS.every((role) => team[role].selection === null && team[role].instructions === null)) return null;
-  return `Team guidance: selection: ${groups('selectionSource')}; instructions: ${groups('instructionsSource')}.`;
+  if (limit === null && INTENTS.every((role) => team[role].selection === null && team[role].instructions === null)) return null;
+  const last = limit === null ? '' : `; limit: ${limit}`;
+  return `Team guidance: selection: ${groups('selectionSource')}; instructions: ${groups('instructionsSource')}${last}.`;
 }
 
 // The exit code: 0 ok, 2 a bad config or team section, with stdout empty.
