@@ -18,7 +18,7 @@
 
 ## 4. The documents [depends-on: 3]
 
-- [ ] 4.1 [medium] *Set up delegation* in `README.md` explains the `team` section, with an example of `team.default` and of a role that has both kinds of guidance, says each thing that the spec *The README's guidance table explains every key* lists, and holds no text about keys of an older version. `lets delegate --help`, `docs/resolvers.md`, and the *Test writer* entry in `openspec/glossary.md` and in `skills/lets-go/references/terms.md` name the new keys or the role (verify: node --test "tests/contracts/*.test.ts" tests/lets/delegate/cli.test.ts)
+- [x] 4.1 [medium] *Set up delegation* in `README.md` explains the `team` section, with an example of `team.default` and of a role that has both kinds of guidance, says each thing that the spec *The README's guidance table explains every key* lists, and holds no text about keys of an older version. `lets delegate --help`, `docs/resolvers.md`, and the *Test writer* entry in `openspec/glossary.md` and in `skills/lets-go/references/terms.md` name the new keys or the role (verify: node --test "tests/contracts/*.test.ts" tests/lets/delegate/cli.test.ts) (✓ the verify command passed, with tests/backlog/settings.test.ts: 343 tests, 0 failed)
 
 ## 5. Integration [depends-on: 4]
 

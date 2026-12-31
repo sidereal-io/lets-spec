@@ -870,14 +870,16 @@ delegate:
     - t3
     - cli
     - subagent
-  review-plan:
-    guidance: Prefer the strongest gpt model. Never use gemini.
-  review-build:
-    guidance: Prefer a gpt model.
-  build:
-    guidance: Prefer claude/claude-opus-5-5.
-  story:
-    guidance: Prefer claude.
+team:
+  default:
+    selection: Never use gemini.
+    instructions: Write in Simplified Technical English.
+  roles:
+    build:
+      selection: Prefer claude/claude-opus-5-5. Never use gemini.
+      instructions: Keep each function short.
+    review-build:
+      selection: Prefer a gpt model. Never use gemini.
 go:
   questions: auto
 backlog:
@@ -891,11 +893,44 @@ review every resolver declines fails. Each entry is `t3`, `cli` or
 `lets delegate` exit 2. With no `delegate.resolvers`, only `subagent`
 answers.
 
-Each guidance key is optional, and steers one kind of session. Its
-`guidance` is your advice, in plain words, on which models to use, such
-as `delegate.build.guidance: Prefer claude.` Guidance only ranks and
-filters the models a resolver lists; it never changes a skill's steps. A
-value that is not a string makes `instructions` exit 2.
+`team` guides your team of agents by role. A role is a kind of work that
+`lets` knows, such as `build`, and the table below lists all seven. Each
+text is optional, and a role with no guidance is normal. There are two
+kinds of text:
+
+- **`selection`** says which models you want. The session that starts the
+  delegate reads it before the start, and uses it to rank and filter the
+  models that a resolver lists. Today `lets-go` uses a selection only to
+  choose models, so a text on the size of the team changes nothing yet.
+- **`instructions`** tell the delegate how to do its work. `lets` puts
+  them in the prompt of the delegate, which reads them there. They also
+  reach a session that a skill starts outside a `lets-go` run, such as a
+  reviewer of `lets-review-pr`. They add to the prompt, and the prompt
+  wins: they never change the steps, the report format, the limits on
+  permissions or a read-only rule.
+
+In the example, the session that starts the build delegate reads
+`Prefer claude/claude-opus-5-5. Never use gemini.`, and the build
+delegate itself reads `Keep each function short.`
+
+`team.default` holds a selection and instructions for each role that has
+none of its own:
+
+- **A text of a role replaces the default.** For each of the two kinds,
+  `lets` uses the text of the role, or else the text of `team.default`,
+  and never joins them. So `Never use gemini.` in `team.default.selection`
+  does not reach a role with its own selection. Write it there too, as
+  the example does for `build`.
+- **To keep a role away from the default,** write a text for that role,
+  such as `No preference.`
+- **A preference in the default reaches the reviewers.** A default such
+  as `Prefer claude.` also ranks the models of the reviewers and the test
+  writer, before the rule that prefers another family. To keep the review
+  by another family, write a selection for `review-plan`, `review-build`
+  and `test`.
+- **Text that every session must read** belongs in the `AGENTS.md` or
+  `CLAUDE.md` file of the repository, or in your own. The default
+  instructions do not reach a role with its own instructions.
 
 | Key | Sessions of the role | Started by | A sensible selection |
 |---|---|---|---|
@@ -922,10 +957,18 @@ family. Your selection still ranks first: the `lets-choose-model` skill
 ranks the models for every session a skill starts through `lets delegate`,
 by the selection before any family rule.
 
+Run `lets go team` after each edit of the file. It prints the text that
+applies to each role, with its source: `role`, `default` or `none`. At
+the start of a run, `lets-go` shows the sources in one line that starts
+`Team guidance:`. When it prints no such line, `lets` read no guidance.
+`lets` ignores a key it does not know, but a `team.roles` key that is no
+role, or a text that is not a string, makes `lets go team` exit 2. It
+also stops every session that `lets delegate` would start.
+
 `go` holds the settings for `lets-go`. `go.questions`, the question
 mode, is `ask` or `auto`, and is optional. `lets-go` reads it through
 `lets go questions`. The `lets delegate` commands ignore `go`, and
-`lets go questions` ignores `delegate`.
+`lets go questions` ignores `delegate` and `team`.
 
 `backlog` holds the settings for `lets backlog`. `backlog.provider` names
 the backlog provider, the backend that holds the backlog. It is optional,
@@ -989,17 +1032,25 @@ The repository's value wins, leaf by leaf. Mappings merge at every depth.
 Any other value, such as a string or the `delegate.resolvers` list,
 replaces yours whole; two lists are never joined. A key the repository's
 file leaves out, or sets to `null`, keeps your value. For example, this
-file sets the backlog provider and the code review guidance, and keeps
-your chain and your other guidance:
+file sets the backlog provider and the selection of the code reviewer,
+and keeps your chain and your other guidance:
 
 ```yaml
 version: 5
 backlog:
   provider: github
-delegate:
-  review-build:
-    guidance: Prefer a gpt model.
+team:
+  roles:
+    review-build:
+      selection: Prefer a gpt model.
 ```
+
+`lets` merges the two files first, and then looks for the text of a role.
+So the text of a role in your file applies before `team.default` in the
+repository's file. To make a rule hold for every user of a repository,
+write it for each role in the repository's file. Its `instructions` reach
+the prompts of the agents that work in that checkout, as its `AGENTS.md`
+does.
 
 If a repository commits `delegate.resolvers`, end the list with
 `subagent`. A contributor may not have every resolver the list names, and
@@ -1161,7 +1212,7 @@ you Node 26, pnpm and the OpenSpec CLI. Then run
 | `skills/` | The authored skills, one `lets-*` folder each: the entry points, and the flow skills the schemas call |
 | `schemas/` | The OpenSpec schemas, each with its templates |
 | `overlays/` | The rules fragment and the files `lets sync` creates in a project. Each flow has its own `openspec/config.yaml`, in `openspec/config.d/<schema>.yaml` |
-| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer and `lets-test` the test step's trailer that `lets go records` reads. It also holds black-box tests of `lets go test-ownership`, which run it as a program in a temporary git repository. It also holds black-box tests of `lets go change-name`, which run it as a program with a stand-in `gh` in a temporary git repository with an origin. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
+| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `step run`, `step save-prompt`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions` and `lets go team`, which run them in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer and `lets-test` the test step's trailer that `lets go records` reads. It also holds black-box tests of `lets go test-ownership`, which run it as a program in a temporary git repository. It also holds black-box tests of `lets go change-name`, which run it as a program with a stand-in `gh` in a temporary git repository with an origin. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
 | `.github/workflows/` | `ci.yml` runs `nix flake check`, `mise run check` and a mise smoke test; `release.yml` publishes a release when a `v*` tag is pushed |
 
 ### Releases
