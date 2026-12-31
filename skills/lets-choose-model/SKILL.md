@@ -42,8 +42,12 @@ together, or neither.
 
    `<for>` is the caller's `--for` value. The command prints one JSON
    line. Its `options` are the **listed models**: the models the
-   resolver can run now, in the resolver's order. Its `guidance` is the
-   user's prose for this kind of session, or `null`.
+   resolver can run now, in the resolver's order. Its `selection` is the
+   **guidance**: the user's prose for this kind of session, or `null`.
+   Its `selectionSource` gives `<key>`, the config key that holds the
+   guidance: `team.roles.<for>.selection` for `role`, and
+   `team.default.selection` for `default`. Name `<key>` wherever you
+   return or show guidance, so the user knows which key to change.
 
    When the command exits non-zero, return `failed` with its stderr.
    Rank nothing.
@@ -75,7 +79,7 @@ Sort the allowed models by these four keys, first to last. Each key only
 breaks the ties that the keys before it leave:
 
 1. **The guidance.** A preference in the guidance decides first, even
-   when it prefers an author family.
+   when it prefers an author family or comes from `team.default`.
 2. **The family tier,** as [The family tiers](#the-family-tiers) says.
 3. **An exact author model last in its tier:** within a tier, each exact
    author model ranks after the tier's other models.
@@ -146,7 +150,7 @@ guidance is `null` unless the example says otherwise.
 | No author family; guidance `Prefer gpt.` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-opus-5-5` |
 | No author family; guidance `Never use gemini.` | `gemini/gemini-3-pro`, `gpt/gpt-6-luna`, `claude/claude-opus-5-5` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-opus-5-5` |
 | Author families `gpt` and `claude` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna`, `gemini/gemini-3-pro` | `ranked`: `gemini/gemini-3-pro`, `claude/claude-opus-5-5`, `gpt/gpt-6-luna` |
-| Author family `claude`; guidance `Prefer claude.` | `claude/claude-opus-5-5`, `gpt/gpt-6-luna` | `ranked`: `claude/claude-opus-5-5`, `gpt/gpt-6-luna` |
+| `--for review-build`, author family `claude`; guidance `Prefer claude.` from `team.default.selection` | `gpt/gpt-6-luna`, `claude/claude-opus-5-5` | `ranked`: `claude/claude-opus-5-5`, `gpt/gpt-6-luna` |
 | Author family `claude` | `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` | `ranked`: `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5` |
 | Author model `claude/claude-opus-5-5` | `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-sonnet-5-5`, `claude/claude-opus-5-5` |
 | Author model `Claude Opus 5.5` | `claude/claude-opus-5-5`, `claude/claude-sonnet-5-5`, `gpt/gpt-6-luna` | `ranked`: `gpt/gpt-6-luna`, `claude/claude-sonnet-5-5`, `claude/claude-opus-5-5` |
@@ -167,14 +171,15 @@ guidance is the user's, and only the user can set it aside.
 
 ```text
 The guidance for <for> sessions rules out every model that lets delegate lists.
-Guidance: <guidance>
+Guidance: <guidance> (<key>)
 Listed models: <every listed model, in the order options lists them>
 Which listed model should this run use? Your answer allows it for this run only; it changes no config.
 ```
 
 For example, with `options` listing `gemini/gemini-3-pro` and
-`gpt/gpt-6-luna`, and the guidance `Use claude only.`, the question
-shows `Use claude only.`, `gemini/gemini-3-pro` and `gpt/gpt-6-luna`.
+`gpt/gpt-6-luna`, and the guidance `Use claude only.` from
+`team.roles.plan.selection`, the question shows `Use claude only.`,
+that key, `gemini/gemini-3-pro` and `gpt/gpt-6-luna`.
 When the caller then gives `gpt/gpt-6-luna` as the model the user
 allowed, return `ranked` with `gpt/gpt-6-luna` only.
 
@@ -185,7 +190,7 @@ starts with the rejected answer:
 ```text
 <answer> is not listed: lets delegate cannot run it now.
 The guidance for <for> sessions rules out every model that lets delegate lists.
-Guidance: <guidance>
+Guidance: <guidance> (<key>)
 Listed models: <every listed model, in the order options lists them>
 Which listed model should this run use? Your answer allows it for this run only; it changes no config.
 ```
@@ -214,7 +219,9 @@ the caller named, and `ranked` carries each model's tier beside the
 model. A family the caller did not name is in the tier
 `no commit on the branch`.
 
-Give the result in this shape, so the caller can read it at a glance:
+Give the result in this shape, so the caller can read it at a glance.
+Guidance that is not `null` ends with its key, as in
+`guidance: Prefer claude. (team.roles.build.selection)`.
 
 ```text
 ranked
