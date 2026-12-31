@@ -452,8 +452,9 @@ Finish once *Start* sends you here. On `lets-standard`, that means the
 ## Write the test ownership
 
 The test writer's tests are the change's checks, and the builder
-changes them only as the user's answer to its question says. The **Test ownership** section shows the user, before
-they merge, each commit that changed one of the test writer's files.
+changes them only as the user's answer to its question says. The
+**Test ownership** section shows the user, before they merge, each
+commit that changed one of the test writer's files.
 
 `lets go test-ownership --base <base>` prints one JSON line with three
 keys:
