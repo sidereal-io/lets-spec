@@ -298,6 +298,12 @@ Every delegate for one goal, over the whole run, including the
 delegates that are finished. The team holds every delegate of the run,
 not only the delegates that the coordinator starts itself.
 
+## Operator
+
+The person who writes the lets config that guides the team: the user's
+lets config, the repository's lets config, or both. In a repository of
+one person, the operator and the user are the same person.
+
 ## Assignment record
 
 The file in which `lets` keeps every assignment of one goal, with its
