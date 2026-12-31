@@ -167,6 +167,13 @@ describe('a bad team section', () => {
     { what: 'a boolean for the selection of a role', section: { roles: { shape: { selection: true } } }, named: ['team.roles.shape.selection', 'true'] },
     { what: 'a list for the selection of the default', section: { default: { selection: ['a', 'b'] } }, named: ['team.default.selection'] },
     { what: 'a number for the instructions of the default', section: { default: { instructions: 7 } }, named: ['team.default.instructions', '7'] },
+    { what: 'a limit of zero', section: { limit: 0 }, named: ['team.limit', '0'] },
+    { what: 'a negative limit', section: { limit: -1 }, named: ['team.limit', '-1'] },
+    { what: 'a limit that is not whole', section: { limit: 1.5 }, named: ['team.limit', '1.5'] },
+    { what: 'a limit in quotes', section: { limit: '2' }, named: ['team.limit', '"2"'] },
+    { what: 'a word for the limit', section: { limit: 'all' }, named: ['team.limit', 'all'] },
+    { what: 'a boolean for the limit', section: { limit: true }, named: ['team.limit', 'true'] },
+    { what: 'a list for the limit', section: { limit: [2] }, named: ['team.limit', '2'] },
   ];
   for (const { what, section, named } of cases) {
     test(`${what} exits 2, naming the file that holds it, the key and the value`, async (t) => {
@@ -185,6 +192,20 @@ describe('a bad team section', () => {
     const result = await repo.run(team);
     rejected(result, repo.repoConfig, 'bu.ild');
     assert.ok(!result.stderr.includes(repo.userConfig), result.stderr);
+  });
+
+  test('a limit in quotes over a good user\'s limit names only the repository\'s file', async (t) => {
+    const repo = delegateRepo(t, { user: config({ limit: 3 }), repo: config({ limit: '2' }) });
+    const result = await repo.run(team);
+    rejected(result, repo.repoConfig, 'team.limit', '"2"');
+    assert.ok(!result.stderr.includes(repo.userConfig), result.stderr);
+  });
+
+  test('a limit with no end is named as Infinity, not as null', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 5\nteam:\n  limit: .inf\n' });
+    const result = await repo.run(team);
+    rejected(result, repo.userConfig, 'team.limit', 'Infinity');
+    assert.ok(!result.stderr.includes('null'), result.stderr);
   });
 
   test('a bad user\'s text that the repository replaces does not stop it', async (t) => {
@@ -258,6 +279,34 @@ describe('the line that names the source for every role', () => {
   });
 });
 
+describe('the limit in the line', () => {
+  const NO_TEXT = 'Team guidance: selection: all roles (none); instructions: all roles (none)';
+
+  test('a default and a limit', async (t) => {
+    const repo = delegateRepo(t, { user: config({ default: { selection: 'x' }, limit: 2 }) });
+    assert.equal(printed(await repo.run(team)).line, 'Team guidance: selection: all roles (default); instructions: all roles (none); limit: 2.');
+  });
+
+  test('a limit and no text: the line names the limit, and no role has guidance', async (t) => {
+    const read = printed(await delegateRepo(t, { user: config({ limit: 3 }) }).run(team));
+    assert.equal(read.line, `${NO_TEXT}; limit: 3.`);
+    assert.deepEqual(read.roles, Object.fromEntries(ROLES.map((role) => [role, NONE])));
+  });
+
+  test('the repository\'s limit wins, also when it is higher, and a null there keeps the user\'s', async (t) => {
+    for (const [repository, limit] of [[4, 4], [1, 1], [null, 2]]) {
+      const repo = delegateRepo(t, { user: config({ limit: 2 }), repo: config({ limit: repository }) });
+      assert.equal(printed(await repo.run(team)).line, `${NO_TEXT}; limit: ${limit}.`, String(repository));
+    }
+  });
+
+  test('a null limit is no limit, so it alone gives no line, and a limit alone gives one', async (t) => {
+    const lineOfLimit = async (limit: number | null) => printed(await delegateRepo(t, { user: config({ limit }) }).run(team)).line;
+    assert.equal(await lineOfLimit(null), null);
+    assert.equal(await lineOfLimit(1), `${NO_TEXT}; limit: 1.`);
+  });
+});
+
 test('lets go questions and lets delegate step read do not check the section', async (t) => {
   const prompt = 'Prose.\n\n```step-report\noutcome: failed\nreason: no\n```\n';
   const repo = delegateRepo(t, { user: config('small', { go: { questions: 'auto' } }), prompt });
@@ -279,9 +328,10 @@ test('lets go --help names team, and each key its own help names is one it reads
   for (const word of ['role', 'default', 'none', 'line']) assert.match(text, new RegExp(`\\b${word}\\b`), word);
   assert.match(help.stdout, /^ +0 /m);
   assert.match(help.stdout, /^ +2 /m);
-  const keys = [...new Set(text.match(/team\.(?:roles\.<role>|default)\.[a-z]+/g))].sort();
-  assert.deepEqual(keys, ['team.default.instructions', 'team.default.selection', 'team.roles.<role>.instructions', 'team.roles.<role>.selection']);
-  for (const key of keys) {
+  const keys = [...new Set(text.match(/team\.(?:(?:roles\.<role>|default)\.[a-z]+|limit)/g))].sort();
+  assert.deepEqual(keys, ['team.default.instructions', 'team.default.selection', 'team.limit', 'team.roles.<role>.instructions', 'team.roles.<role>.selection']);
+  assert.match(printed(await delegateRepo(t, { user: config({ limit: 2 }) }).run(team)).line ?? '', /; limit: 2\.$/, 'team.limit');
+  for (const key of keys.filter((name) => name !== 'team.limit')) {
     const [, where, ...rest] = key.split('.');
     const kind = rest.at(-1)!;
     const section = where === 'default' ? { default: { [kind]: key } } : { roles: { build: { [kind]: key } } };

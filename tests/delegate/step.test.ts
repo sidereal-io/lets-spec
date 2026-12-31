@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { agy, claude, codex, git, type LetsResult, unstartable } from '../support/lets.ts';
+import { agy, claude, codex, git, type LetsResult, sharedState, tempDir, unstartable } from '../support/lets.ts';
 import { delegateRepo, PROMPT } from './repo.ts';
 import { agyRead, agyWrite, assertClockDate, assertClockMs, authorSection, claudeRead, claudeWrite, codexRead, codexWrite, ending, operatorSection, stepRun, type StepArgs } from './steps.ts';
 
@@ -886,6 +886,38 @@ describe('the operator\'s instructions', () => {
         noCalls(clis);
       }
     }
+  });
+
+  test('a bad limit is exit 2 for a step and for a reviewer, naming the file, the key and the value, and no CLI runs', async (t) => {
+    for (const over of [{}, { for: 'review-plan', sourceFamily: 'gpt' }]) {
+      const repo = delegateRepo(t, { user: teamed('{ limit: 1.5 }') });
+      const clis = everyCli(repo.standIns);
+      const result = await repo.run(stepRun(over));
+      failed(result, 2);
+      const at = result.stderr.indexOf(repo.userConfig);
+      assert.notEqual(at, -1, result.stderr);
+      for (const named of ['team.limit', '1.5']) assert.ok(result.stderr.slice(at + repo.userConfig.length).includes(named), `${named} in ${result.stderr}`);
+      noCalls(clis);
+    }
+  });
+
+  test('with a limit of 1, a reviewer runs to its end while the plan step\'s session still runs', async (t) => {
+    const repo = delegateRepo(t, { user: teamed('{ limit: 1 }') });
+    const shared = sharedState(join(tempDir(t), 'claude-state'));
+    claude(repo.standIns, { shared, rows: [{ args: claudeWrite(), stdout: DONE, gate: 'plan' }, { args: claudeRead(), stdout: FINDINGS }] });
+    let planEnded = false;
+    const plan = repo.run(stepRun({ for: 'plan', name: 'X Plan' })).finally(() => { planEnded = true; });
+    try {
+      await shared.waiting('plan', 1);
+      const review = await repo.run(stepRun({ for: 'review-plan', name: 'X Plan Review', sourceFamily: 'gpt' }));
+      const { outcome, findings } = reportOf(review);
+      assert.deepEqual({ outcome, findings }, { outcome: 'done', findings: FINDINGS });
+      assert.equal(planEnded, false, 'the plan step still runs');
+    } finally {
+      shared.open('plan');
+      await plan;
+    }
+    assert.equal(reportOf(await plan).outcome, 'done');
   });
 
   test('a bad team section leaves no saved prompt when subagent is the chain', async (t) => {

@@ -975,6 +975,187 @@ describe('next, waves, picked and skipped', () => {
   });
 });
 
+describe('the limit on delegates', () => {
+  const userConfig = (r: EpicRepo) => join(r.xdg, 'lets', 'config.yaml');
+  // JSON is YAML, so a config is written as the object it holds.
+  function writeTeam(path: string, team: object, version = 5): void {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify({ version, team })}\n`);
+  }
+  const keys = (line: EpicLine) => line.candidates?.map(({ key }) => key) ?? null;
+  const ready = (r: EpicRepo, number: number, headRefName: string) =>
+    r.updateWorld((w) => { w.prs.push({ number, state: 'OPEN', isDraft: false, headRefName, baseRefName: 'main' }); });
+
+  /** An epic run on 278 that has started, with `team` in the user's lets config, when given. */
+  async function begun(t: TestContext, team: object | null, stories: MockIssue[]): Promise<EpicRepo> {
+    const r = setupRepo(t, { issues: [epicIssue(278, stories), ...stories] });
+    if (team !== null) writeTeam(userConfig(r), team);
+    printed(await r.epic(['start', '278']));
+    return r;
+  }
+  const wave = (...numbers: number[]) => numbers.map((number) => story(number, `story-${number} — one of the wave`));
+
+  /** Checks that `next` refused the config at `path`: exit 2, `named` after the path on stderr, no gh call, and the record as it was. */
+  async function refusesConfig(r: EpicRepo, path: string, ...named: string[]): Promise<void> {
+    const record = r.recordRaw('278');
+    const calls = r.gh.calls().length;
+    const result = await r.epic(['next', '278']);
+    failedWith(result, 2, path);
+    // Only after the path, so a short value such as 0 cannot match the random temporary path.
+    const message = result.stderr.slice(result.stderr.indexOf(path) + path.length);
+    for (const text of named) assert.ok(message.includes(text), `${text} in ${result.stderr}`);
+    assert.equal(r.gh.calls().length, calls, 'next reads nothing from gh');
+    assert.equal(r.recordRaw('278'), record);
+  }
+
+  test('a limit of 2 in a wave of three gives the first two, and the third is ready and waits', async (t) => {
+    const r = await begun(t, { limit: 2 }, wave(280, 281, 282));
+    const first = printed(await r.epic(['next', '278']));
+    assert.deepEqual(keys(first), ['280', '281']);
+    assert.equal(first.then, 'pick');
+    assert.equal(byKey(first, '282').state, 'ready');
+    printed(await r.epic(['picked', '278', '280']));
+    assert.deepEqual(keys(printed(await r.epic(['next', '278']))), ['281']);
+  });
+
+  test('the free place goes to the first ready story in rank order, not in the epic order', async (t) => {
+    const [s280, s281] = wave(280, 281);
+    const r = await begun(t, { limit: 1 }, [s280, { ...s281, priority: 'Must' }]);
+    assert.deepEqual(keys(printed(await r.epic(['next', '278']))), ['281']);
+  });
+
+  test('with every place taken, next waits and settles nothing, also after a child asks, until a story settles', async (t) => {
+    const r = await begun(t, { limit: 2 }, [...wave(280, 281, 282), story(283, 'story-283 — blocked', { blockedBy: [{ number: 263 }] })]);
+    printed(await r.epic(['next', '278']));
+    printed(await r.epic(['picked', '278', '280']));
+    printed(await r.epic(['picked', '278', '281']));
+    const waits = async () => {
+      const line = printed(await r.epic(['next', '278']));
+      assert.deepEqual([line.then, line.candidates, line.print, line.wave], ['wait', null, [], 1]);
+      assert.deepEqual([byKey(line, '282').state, byKey(line, '282').line], ['ready', null]);
+      assert.deepEqual([byKey(line, '283').state, byKey(line, '283').line], ['blocked', null]);
+    };
+    await waits();
+
+    writeFileSync(join(r.root, '.workspace', 'lets-go', 'story-281-story-report.json'), '{"outcome":"needs-input","questions":[{"question":"Which?"}]}\n');
+    failedWith(await r.epic(['settle', '278', '281', '--child', '0']), 2);
+    await waits();
+
+    ready(r, 311, 'story-281');
+    printed(await r.epic(['settle', '278', '281', '--done']));
+    const freed = printed(await r.epic(['next', '278']));
+    assert.deepEqual([freed.then, keys(freed), freed.wave], ['pick', ['282'], 1]);
+  });
+
+  test('a skipped candidate gives its place to the next ready story, and has no line yet', async (t) => {
+    const r = await begun(t, { limit: 1 }, wave(281, 282));
+    assert.deepEqual(keys(printed(await r.epic(['next', '278']))), ['281']);
+    printed(await r.epic(['skipped', '278', '281', '--why', 'packet']));
+    const after = printed(await r.epic(['next', '278']));
+    assert.deepEqual(keys(after), ['282']);
+    assert.equal(byKey(after, '281').line, null);
+  });
+
+  test('with every place taken, a story is settled only once it is no longer ready', async (t) => {
+    const r = await begun(t, { limit: 1 }, wave(280, 283));
+    printed(await r.epic(['next', '278']));
+    printed(await r.epic(['picked', '278', '280']));
+    const waiting = printed(await r.epic(['next', '278']));
+    assert.deepEqual([waiting.then, waiting.candidates, waiting.print], ['wait', null, []]);
+
+    r.updateWorld((w) => { w.issues['283'].blockedBy = [{ number: 263 }]; });
+    const blocked = printed(await r.epic(['next', '278']));
+    assert.deepEqual([blocked.then, blocked.print], ['wait', ['#283 story-283: not built, blocked by #263']]);
+  });
+
+  test('next reads the limit at each call: a higher one frees a place, and a lower one stops no story', async (t) => {
+    const r = await begun(t, { limit: 2 }, wave(280, 281, 282, 283));
+    printed(await r.epic(['next', '278']));
+    printed(await r.epic(['picked', '278', '280']));
+    printed(await r.epic(['picked', '278', '281']));
+    writeTeam(userConfig(r), { limit: 3 });
+    assert.deepEqual(keys(printed(await r.epic(['next', '278']))), ['282']);
+    writeTeam(userConfig(r), { limit: 1 });
+    const lowered = printed(await r.epic(['next', '278']));
+    assert.deepEqual([lowered.then, lowered.candidates, lowered.print], ['wait', null, []]);
+    for (const key of ['280', '281']) assert.deepEqual([byKey(lowered, key).state, byKey(lowered, key).line], ['started', null], key);
+  });
+
+  test('the repository\'s limit wins over the user\'s, and with no limit in either file next gives the whole wave', async (t) => {
+    const r = await begun(t, null, wave(280, 281, 282));
+    const offered = async () => keys(printed(await r.epic(['next', '278'])));
+    const repoConfig = join(r.root, '.lets', 'config.yaml');
+    assert.deepEqual(await offered(), ['280', '281', '282'], 'no config file');
+    writeTeam(userConfig(r), { limit: 1 });
+    assert.deepEqual(await offered(), ['280'], 'the user\'s limit');
+    writeTeam(repoConfig, { limit: 2 });
+    assert.deepEqual(await offered(), ['280', '281'], 'the repository\'s limit');
+    writeTeam(userConfig(r), { default: { selection: 'Prefer claude.' } });
+    writeTeam(repoConfig, { limit: null });
+    assert.deepEqual(await offered(), ['280', '281', '282'], 'a null limit');
+  });
+
+  test('from start to end, no more stories run than the limit, every place is used, and each story gets one line', async (t) => {
+    for (const limit of [1, 3]) {
+      const numbers = [280, 281, 282, 283];
+      const r = await begun(t, { limit }, wave(...numbers));
+      const running: string[] = [];
+      let most = 0;
+      // Each story takes one pick and at most one wait.
+      for (let calls = 0; ; calls++) {
+        assert.ok(calls <= 2 * numbers.length, `the run ends, with a limit of ${limit}`);
+        const line = printed(await r.epic(['next', '278']));
+        if (line.then === 'end') break;
+        if (line.then === 'pick') {
+          const offered = keys(line)!;
+          assert.ok(offered.length > 0 && offered.length <= limit - running.length, `${offered} with ${running} running, and a limit of ${limit}`);
+          printed(await r.epic(['picked', '278', offered[0]]));
+          running.push(offered[0]);
+          most = Math.max(most, running.length);
+        } else {
+          assert.equal(line.then, 'wait');
+          assert.ok(running.length > 0, 'next waits only while a story runs');
+          printed(await r.epic(['settle', '278', running.shift()!, '--stopped', 'x']));
+        }
+      }
+      assert.equal(most, limit);
+      const { print } = printed(await r.epic(['lines', '278']));
+      assert.deepEqual(print.toSorted(), numbers.map((number) => `#${number} story-${number}: stopped: x`));
+    }
+  });
+
+  test('a limit, a text of a role or a version that is not valid stops next before it reads gh', async (t) => {
+    const r = await begun(t, { limit: 0 }, wave(280, 281));
+    await refusesConfig(r, userConfig(r), 'team.limit', '0');
+    writeTeam(userConfig(r), { limit: 2, roles: { build: { instructions: 42 } } });
+    await refusesConfig(r, userConfig(r), 'team.roles.build.instructions', '42');
+    writeTeam(userConfig(r), { limit: 2 }, 4);
+    await refusesConfig(r, userConfig(r), 'version must be 5, got 4');
+    writeTeam(userConfig(r), { limit: 2 });
+    writeTeam(join(r.root, '.lets', 'config.yaml'), { limit: '2' });
+    await refusesConfig(r, join(r.root, '.lets', 'config.yaml'), 'team.limit', '"2"');
+  });
+
+  test('a limit that becomes bad during the run stops next only: every other call still works', async (t) => {
+    const r = await begun(t, { limit: 'all' }, wave(280, 281));
+    printed(await r.epic(['picked', '278', '280']));
+    stackLine(await r.epic(['stack', '278', '280']));
+    printed(await r.epic(['skipped', '278', '281', '--why', 'packet']));
+    await refusesConfig(r, userConfig(r), 'team.limit', 'all');
+    const line = '#280 story-280: stopped: the user stopped it';
+    assert.deepEqual(printed(await r.epic(['settle', '278', '280', '--stopped', 'the user stopped it'])).print, [line]);
+    assert.deepEqual(printed(await r.epic(['lines', '278'])).print, [line]);
+  });
+
+  test('the help names team.limit, and it is a key that next reads', async (t) => {
+    const r = await begun(t, { limit: 1 }, wave(280, 281));
+    const help = await r.epic(['--help']);
+    assert.equal(help.code, 0, help.output);
+    assert.match(help.stdout, /\bteam\.limit\b/);
+    assert.deepEqual(keys(printed(await r.epic(['next', '278']))), ['280']);
+  });
+});
+
 describe('settle options, child files, dependents and worktrees', () => {
   test('settle --done handles draft, merged, closed, no PR, no change name, built and stacked', async (t) => {
     const s280 = story(280, 'story-draft — draft');
