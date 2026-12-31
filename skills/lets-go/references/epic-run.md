@@ -501,8 +501,11 @@ On a stop in a story run, take these actions in order.
 2. Settle the story, as [Settle a story](#settle-a-story) says. For a
    failed step, `<step name>` is the step's name in plain words, as its
    `Failed` line names it, such as `review build`. A failed dispute
-   round is a failed step, with `dispute round` as `<step name>`, so the
-   story's line is the same as when the story's child fails the round.
+   round is a failed step, with `dispute round` as `<step name>`. For
+   `the dispute round moved the test record`, `<reason>` also holds what
+   action 2 of
+   [Act on the round's outcome](../SKILL.md#act-on-the-rounds-outcome)
+   says, as the child's does.
    For any other stop, pass `--stopped '<reason>'` in
    place of `--failed` and `--reason`, where the reason is what the
    stop said. Quote each value for the shell, as
