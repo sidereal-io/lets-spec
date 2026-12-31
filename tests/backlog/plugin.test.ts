@@ -35,7 +35,7 @@ test('a plugin path in the user\'s lets config is found from the lets config fol
 });
 
 test('a plugin path with no file there is unknown-backlog-provider, naming the value, the file and the path', async (t) => {
-  const p = withPlugin(t, {}, { repoConfig: 'version: 4\nbacklog:\n  provider: ./missing.mjs\n' });
+  const p = withPlugin(t, {}, { repoConfig: 'version: 5\nbacklog:\n  provider: ./missing.mjs\n' });
   const result = await p.lets('item', '136');
   assert.equal(result.code, 1, result.output);
   const out = p.json(result);
@@ -55,7 +55,7 @@ test('a plugin package is found from the folder of the lets config, import-only,
 
 test('a plugin package that is not installed is unknown-backlog-provider, naming the value, the file and github, and runs no command', async (t) => {
   const p = withPlugin(t, {}, { place: { userPath: 'unused.mjs' } });
-  write(p.configFile, 'version: 4\nbacklog:\n  provider: lets-jira\n');
+  write(p.configFile, 'version: 5\nbacklog:\n  provider: lets-jira\n');
   const result = await p.lets('ready');
   assert.equal(result.code, 1, result.output);
   const out = p.json(result);
@@ -69,7 +69,7 @@ test('an absolute path, a URL or a Node built-in is refused before any module lo
   const p = withPlugin(t, TWO_STORIES);
   const absolute = join(p.dir, 'jira.mjs');
   for (const value of [absolute, pathToFileURL(absolute).href, 'node:fs', 'lets-jira/provider', '.\\jira.mjs']) {
-    write(p.repoConfigFile, `version: 4\nbacklog:\n  provider: '${value}'\n`);
+    write(p.repoConfigFile, `version: 5\nbacklog:\n  provider: '${value}'\n`);
     const result = await p.lets('ready');
     assert.equal(result.code, 1, `${value}\n${result.output}`);
     const out = p.json(result);
@@ -90,7 +90,7 @@ test('the help names the plugin in use, the file that set it and its description
 
 test('a shipped name wins over a package of that name, which never loads', async (t) => {
   const rows = [...LOOKUP_ONE, itemList([]), { args: ['issue', 'list', '--search'], prefix: true, ...json([]) }];
-  const p = withPlugin(t, TWO_STORIES, { place: { package: 'github' }, rows, repoConfig: 'version: 4\nbacklog:\n  provider: github\n' });
+  const p = withPlugin(t, TWO_STORIES, { place: { package: 'github' }, rows, repoConfig: 'version: 5\nbacklog:\n  provider: github\n' });
   const result = await p.lets('ready');
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(p.json(result), { issues: [] });

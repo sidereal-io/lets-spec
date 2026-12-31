@@ -12,7 +12,7 @@ import { backlogDeps } from './fixtures/fake-gh.ts';
 // Runs lets backlog where with a plugin whose create runs `sleep` once with
 // each of `given` as its options, then fails. The options each command got.
 async function optionsGiven(given: unknown[]): Promise<LetsExecOptions[]> {
-  const t = backlogDeps([], { repoConfig: 'version: 4\nbacklog:\n  provider: ./jira.mjs\n', files: { '/repo/.lets/jira.mjs': '' } });
+  const t = backlogDeps([], { repoConfig: 'version: 5\nbacklog:\n  provider: ./jira.mjs\n', files: { '/repo/.lets/jira.mjs': '' } });
   const got: LetsExecOptions[] = [];
   t.deps.io.execFile = async (cmd, _args, options = {}) => {
     if (cmd === 'git') return { stdout: '/repo\n', stderr: '', code: 0 };

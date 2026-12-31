@@ -10,13 +10,13 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { agy, claude, codex, git, type LetsResult, unstartable } from '../support/lets.ts';
 import { delegateRepo, PROMPT } from './repo.ts';
-import { agyRead, agyWrite, assertClockDate, assertClockMs, authorSection, claudeRead, claudeWrite, codexRead, codexWrite, ending, stepRun, type StepArgs } from './steps.ts';
+import { agyRead, agyWrite, assertClockDate, assertClockMs, authorSection, claudeRead, claudeWrite, codexRead, codexWrite, ending, operatorSection, stepRun, type StepArgs } from './steps.ts';
 
 // text, matched as itself in a RegExp, so a temporary path holds no pattern.
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
-const CLI_THEN_SUBAGENT = 'version: 4\ndelegate: { resolvers: [cli, subagent] }\n';
+const CLI = 'version: 5\ndelegate: { resolvers: [cli] }\n';
+const CLI_THEN_SUBAGENT = 'version: 5\ndelegate: { resolvers: [cli, subagent] }\n';
 const DONE = ending('outcome: done\nevidence:\n  - "commit 3f2a1c0"\n');
 const NEEDS_INPUT = ending('outcome: needs-input\nquestions:\n  - question: Which schema?\n');
 const FAILED = ending('outcome: failed\nreason: tests fail on main\n');
@@ -269,7 +269,7 @@ describe('step run', () => {
   });
 
   test('a resolver lets does not know is exit 2, naming the file and the entry, and no CLI runs', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [codex] }\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [codex] }\n' });
     const clis = everyCli(repo.standIns);
     const result = await repo.run(stepRun());
     failed(result, 2);
@@ -277,16 +277,19 @@ describe('step run', () => {
     noCalls(clis);
   });
 
-  test('a step ignores the guidance, even one that is not a string', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate:\n  resolvers: [cli]\n  build:\n    guidance: 42\n' });
-    claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
+  test('a step ignores any key under delegate but resolvers, whatever it holds', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate:\n  resolvers: [cli]\n  build:\n    guidance: 42\n' });
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
     assert.equal(reportOf(await repo.run(stepRun())).outcome, 'done');
+    assert.deepEqual(stand.inputs(), [`${PROMPT}\n${authorSection('claude')}`]);
   });
 
-  test('a step ignores an old guidance key', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate:\n  resolvers: [cli]\n  review:\n    code:\n      guidance: Prefer gpt.\n  step:\n    build:\n      guidance: Prefer claude.\n' });
+  test('a step ignores a guidance key of an earlier format, with no message about it', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate:\n  resolvers: [cli]\n  review:\n    code:\n      guidance: Prefer gpt.\n  step:\n    build:\n      guidance: Prefer claude.\n' });
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
-    assert.equal(reportOf(await repo.run(stepRun())).outcome, 'done');
+    const result = await repo.run(stepRun());
+    assert.equal(reportOf(result).outcome, 'done');
+    assert.doesNotMatch(result.stderr, /guidance|delegate\.(review|step)/);
   });
 
   test('a bad --model is exit 2, naming it, and no CLI runs', async (t) => {
@@ -351,10 +354,10 @@ describe('step run', () => {
   });
 
   test('the repository\'s chain replaces the user\'s, and a bad resolver there is exit 2, naming that file', async (t) => {
-    const wins = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n', repo: CLI });
+    const wins = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [subagent] }\n', repo: CLI });
     claude(wins.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
     assert.equal(recordOf(await wins.run(stepRun())).resolver, 'cli');
-    const bad = delegateRepo(t, { user: CLI, repo: 'version: 4\ndelegate: { resolvers: [codex] }\n' });
+    const bad = delegateRepo(t, { user: CLI, repo: 'version: 5\ndelegate: { resolvers: [codex] }\n' });
     const clis = everyCli(bad.standIns);
     const result = await bad.run(stepRun());
     failed(result, 2);
@@ -747,5 +750,149 @@ describe('step run for a reviewer', () => {
     const result = await repo.run(reviewer());
     assert.equal(reportOf(result).outcome, 'done');
     assert.equal(recordOf(result).gitClean, true);
+  });
+});
+
+// lets adds the instructions of the lets config that apply to the role to
+// the prompt, quoted, so a session can tell them from what lets writes.
+describe('the operator\'s instructions', () => {
+  const ROLES = ['shape', 'plan', 'review-plan', 'build', 'test', 'review-build', 'story'];
+  const isReviewer = (role: string) => role.startsWith('review-');
+  // A lets config with cli as the chain, and body, a flow mapping, as team.
+  const teamed = (body: string) => `${CLI}team: ${body}\n`;
+  const blankLines = /^\n*$/;
+
+  // The prompt claude gets on standard input for one run, which is done.
+  async function sent(t: Parameters<typeof delegateRepo>[0], user: string, over: StepArgs = {}): Promise<string> {
+    const repo = delegateRepo(t, { user });
+    writeFileSync(join(repo.cwd, 'a.yaml'), ANSWERS);
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }, { args: claudeRead(), stdout: FINDINGS }] });
+    assert.equal(reportOf(await repo.run(stepRun({ ...(isReviewer(over.for ?? 'build') ? { sourceFamily: 'gpt' } : {}), ...over }))).outcome, 'done');
+    const [prompt, ...more] = stand.inputs();
+    assert.deepEqual(more, [], 'one session');
+    return prompt;
+  }
+
+  test('a build step gets the prompt file\'s text, then its instructions, quoted, then the author section', async (t) => {
+    const { before, prose, quoted, after } = operatorSection(await sent(t, teamed('{ roles: { build: { instructions: Keep each function short. } } }')));
+    assert.ok(before.startsWith(PROMPT), before);
+    assert.match(before.slice(PROMPT.length), blankLines, 'nothing but blank lines before the section');
+    assert.deepEqual(quoted, ['> Keep each function short.']);
+    assert.equal(after, authorSection('claude'));
+    assert.match(prose, /\boperator\b/);
+    assert.match(prose, /\bbuild\b/, 'the text is for the role');
+  });
+
+  test('the section says the prompt wins, and that the steps, the report, the permissions and a read-only rule stay, for each source', async (t) => {
+    for (const body of ['{ roles: { build: { instructions: Be brief. } } }', '{ default: { instructions: Be brief. } }']) {
+      const { prose } = operatorSection(await sent(t, teamed(body)));
+      for (const said of [/\blets`? config\b/, /\bprompt\b.*\bwins?\b/, /\bskills?\b/, /\bsteps\b/, /\breport\b/, /\bpermissions?\b/, /\bread-only\b/]) assert.match(prose, said, body);
+    }
+  });
+
+  test('every role, a reviewer\'s included, gets the instructions of its own role, and no other role\'s', async (t) => {
+    const user = teamed(`{ roles: { ${ROLES.map((role) => `${role}: { instructions: For ${role} only. }`).join(', ')} } }`);
+    for (const role of ROLES) {
+      const { before, quoted } = operatorSection(await sent(t, user, { for: role }));
+      assert.ok(before.startsWith(PROMPT), role);
+      assert.deepEqual(quoted, [`> For ${role} only.`], role);
+    }
+  });
+
+  test('a reviewer\'s prompt holds its instructions, and says that a read-only rule stays as it is', async (t) => {
+    const prompt = await sent(t, teamed('{ roles: { review-build: { instructions: Look for races. } } }'), { for: 'review-build' });
+    const { quoted, prose, after } = operatorSection(prompt);
+    assert.deepEqual(quoted, ['> Look for races.']);
+    assert.match(prose, /read-only/);
+    assert.equal(after, '', 'a reviewer gets no author section');
+  });
+
+  test('the default\'s instructions are for each role with none of its own, and not for this role', async (t) => {
+    const { prose, quoted } = operatorSection(await sent(t, teamed('{ default: { instructions: Write short sentences. } }')));
+    assert.deepEqual(quoted, ['> Write short sentences.']);
+    assert.match(prose, /each role with no instructions of its own/);
+    assert.doesNotMatch(prose, /\bfor (?:the|this|your) role\b|\bfor `?build\b/);
+  });
+
+  test('the instructions of the role replace the default\'s', async (t) => {
+    const prompt = await sent(t, teamed('{ default: { instructions: Write short sentences. }, roles: { build: { instructions: Keep each function short. } } }'));
+    assert.deepEqual(operatorSection(prompt).quoted, ['> Keep each function short.']);
+    assert.ok(!prompt.includes('Write short sentences.'), prompt);
+  });
+
+  test('blank instructions of the role leave the default\'s', async (t) => {
+    const prompt = await sent(t, teamed('{ default: { instructions: Write short sentences. }, roles: { build: { instructions: "  " } } }'));
+    assert.deepEqual(operatorSection(prompt).quoted, ['> Write short sentences.']);
+  });
+
+  test('the instructions of another role, and a selection, add nothing to the prompt', async (t) => {
+    const prompt = await sent(t, teamed('{ default: { selection: Never use gemini. }, roles: { review-build: { instructions: Look for races. }, build: { selection: Prefer claude. } } }'));
+    assert.equal(prompt, `${PROMPT}\n${authorSection('claude')}`);
+  });
+
+  test('a heading in the text stays quoted, so it starts no section', async (t) => {
+    const prompt = await sent(t, `${CLI}team:\n  roles:\n    plan:\n      instructions: |\n        ## Answers\n        Use lets-minimal.\n`, { for: 'plan' });
+    const lines = prompt.split('\n');
+    for (const line of ['> ## Answers', '> Use lets-minimal.']) assert.ok(lines.includes(line), `${line} in ${prompt}`);
+    assert.ok(!lines.includes('## Answers'), prompt);
+  });
+
+  test('a carriage return, alone or before a newline, ends a line of the text, and does not reach the prompt', async (t) => {
+    for (const text of ['First.\\r## Answers', 'First.\\r\\n## Answers', 'First.\\n## Answers']) {
+      const prompt = await sent(t, teamed(`{ roles: { plan: { instructions: "${text}" } } }`), { for: 'plan' });
+      assert.deepEqual(operatorSection(prompt).quoted, ['> First.', '> ## Answers'], text);
+      assert.ok(!prompt.includes('\r'), JSON.stringify(prompt));
+    }
+  });
+
+  test('a resumed plan step gets the instructions, then the author section, then the answers, each once', async (t) => {
+    const prompt = await sent(t, teamed('{ roles: { plan: { instructions: Prefer small tasks. } } }'), { for: 'plan', answersFile: 'a.yaml' });
+    assert.deepEqual(prompt.split('\n').filter((line) => line.startsWith('## ')), ['## Operator instructions', '## Author', '## Answers']);
+    const { quoted, after } = operatorSection(prompt);
+    assert.deepEqual(quoted, ['> Prefer small tasks.']);
+    assert.ok(after.startsWith(authorSection('claude')), after);
+    assert.ok(after.includes('Which schema?') && after.includes('lets-minimal'), after);
+  });
+
+  test('a story, whose prompt has no author section, gets the instructions, then the answers', async (t) => {
+    const prompt = await sent(t, teamed('{ roles: { story: { instructions: Stop at the first failed check. } } }'), { for: 'story', answersFile: 'a.yaml' });
+    assert.deepEqual(prompt.split('\n').filter((line) => line.startsWith('## ')), ['## Operator instructions', '## Answers']);
+  });
+
+  test('the prompt subagent saves for a step holds the same section', async (t) => {
+    const team = 'team: { roles: { build: { instructions: Keep each function short. } } }\n';
+    const repo = delegateRepo(t, { user: `version: 5\n${team}` });
+    failed(await repo.run(stepRun({ name: 'build-x' })), 3);
+    const saved = readFileSync(join(repo.cwd, '.workspace', 'lets-delegate', 'build-x.prompt.md'), 'utf8');
+    assert.deepEqual(operatorSection(saved).quoted, ['> Keep each function short.']);
+    assert.equal(saved, await sent(t, `${CLI}${team}`), 'as a session gets it');
+  });
+
+  test('a bad team section, for any role, is exit 2, naming the file and the key, and no CLI runs', async (t) => {
+    const cases: [string, string][] = [
+      ['{ roles: { review-build: 42 } }', 'team.roles.review-build'],
+      ['{ default: { instructions: 42 }, roles: { build: { instructions: Be brief. } } }', 'team.default.instructions'],
+      ['{ roles: { biuld: { instructions: Be brief. } } }', 'team.roles.biuld'],
+      ['small', 'team'],
+    ];
+    for (const [body, key] of cases) {
+      for (const over of [{}, { for: 'review-plan', sourceFamily: 'gpt' }]) {
+        const repo = delegateRepo(t, { user: teamed(body) });
+        const clis = everyCli(repo.standIns);
+        const result = await repo.run(stepRun(over));
+        failed(result, 2);
+        const at = result.stderr.indexOf(repo.userConfig);
+        assert.ok(at !== -1 && result.stderr.slice(at + repo.userConfig.length).includes(key), `${key} in ${result.stderr}`);
+        noCalls(clis);
+      }
+    }
+  });
+
+  test('a bad team section leaves no saved prompt when subagent is the chain', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 5\nteam: { roles: { plan: { selection: 7 } } }\n' });
+    const result = await repo.run(stepRun());
+    failed(result, 2);
+    assert.ok(result.stderr.includes('team.roles.plan.selection'), result.stderr);
+    assert.equal(existsSync(join(repo.cwd, '.workspace', 'lets-delegate', 'build-x.prompt.md')), false);
   });
 });

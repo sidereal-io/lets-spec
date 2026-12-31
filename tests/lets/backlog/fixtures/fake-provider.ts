@@ -11,7 +11,7 @@ import type { Adapter, Candidate, Claim, CreatePart, Item, ListedIssue } from '.
 import { BacklogError, WriteFailed } from '../../../../lets/src/backlog/adapter.ts';
 import type { Provider } from '../../../../lets/src/backlog/providers.ts';
 
-export const JIRA_CONFIG = 'version: 4\nbacklog:\n  provider: jira\n';
+export const JIRA_CONFIG = 'version: 5\nbacklog:\n  provider: jira\n';
 export const JIRA_KEY = /^[A-Z][A-Z0-9]*-[1-9][0-9]*$/;
 export const LOGIN = 'octocat';
 

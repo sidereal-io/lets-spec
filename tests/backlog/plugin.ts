@@ -81,7 +81,7 @@ export function write(path: string, text: string): void {
  * Makes a test repository, as `backlog` does with `rows` for its stand-in
  * `gh`, and copies the fake plugin to `place`, the `.lets/jira.mjs` path
  * when absent, with `fake` as its fake-plugin.json. The lets config names
- * the plugin, with `version: 4`; `repoConfig`, when given, replaces the
+ * the plugin, with `version: 5`; `repoConfig`, when given, replaces the
  * repository's lets config.
  */
 export function withPlugin(t: TestContext, fake: FakeBacklog = {}, { place = { path: 'jira.mjs' }, rows = [], repoConfig }: { place?: Place; rows?: StandInRow[]; repoConfig?: string } = {}): PluginRepo {
@@ -94,19 +94,19 @@ export function withPlugin(t: TestContext, fake: FakeBacklog = {}, { place = { p
     const file = join(dirname(b.repoConfigFile), place.path);
     dir = dirname(file);
     write(file, fakePluginSource());
-    write(b.repoConfigFile, repoConfig ?? `version: 4\nbacklog:\n  provider: ${value}\n`);
+    write(b.repoConfigFile, repoConfig ?? `version: 5\nbacklog:\n  provider: ${value}\n`);
   } else if ('userPath' in place) {
     value = `../${place.userPath}`;
     const file = join(xdg, place.userPath);
     dir = dirname(file);
     write(file, fakePluginSource());
-    write(b.configFile, `version: 4\nbacklog:\n  provider: ${value}\n`);
+    write(b.configFile, `version: 5\nbacklog:\n  provider: ${value}\n`);
     if (repoConfig !== undefined) write(b.repoConfigFile, repoConfig);
   } else {
     dir = join(b.repo, 'node_modules', place.package);
     value = place.package;
     installPackage(dir, place.package, fakePluginSource());
-    write(b.repoConfigFile, repoConfig ?? `version: 4\nbacklog:\n  provider: '${value}'\n`);
+    write(b.repoConfigFile, repoConfig ?? `version: 5\nbacklog:\n  provider: '${value}'\n`);
   }
   writeFileSync(join(dir, 'fake-plugin.json'), JSON.stringify(fake));
   const logFile = join(dir, 'fake-plugin.log');
@@ -145,7 +145,7 @@ export function withModule(t: TestContext, source: string, file = 'plugin.mjs'):
   const b = backlog(t, []);
   const value = `./${file}`;
   write(join(dirname(b.repoConfigFile), file), source);
-  write(b.repoConfigFile, `version: 4\nbacklog:\n  provider: ${value}\n`);
+  write(b.repoConfigFile, `version: 5\nbacklog:\n  provider: ${value}\n`);
   return { ...b, value };
 }
 

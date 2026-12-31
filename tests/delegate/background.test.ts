@@ -13,9 +13,9 @@ import { realIo } from '../../lets/src/io.ts';
 import { eventsOf, handedBack, only, pointerFile, pointerOf, readRun, readsStartTimes, recordFile, recordText, started as startOf, startRun, states, writeRun } from '../go/assignment-record.ts';
 import { claude, codex, agy, git, type LetsResult, pathWith, tempDir } from '../support/lets.ts';
 import { type DelegateRepo, delegateRepo, PROMPT } from './repo.ts';
-import { agyWrite, assertClockMs, authorSection, claudeRead, claudeWrite, cleanUpStep, codexWrite, ending, stepRun, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
+import { agyWrite, assertClockMs, authorSection, claudeRead, claudeWrite, cleanUpStep, codexWrite, ending, operatorSection, stepRun, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
 
-const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
+const CLI = 'version: 5\ndelegate: { resolvers: [cli] }\n';
 const DONE = ending('outcome: done\nevidence:\n  - "commit 3f2a1c0"\n');
 const ANSWERS = '- question: Which schema?\n  answer: lets-minimal\n';
 // The prompt lets composes from PROMPT and ANSWERS.
@@ -98,6 +98,18 @@ describe('step start', () => {
     assert.deepEqual(ended(await waitFor(repo, ['fix-x'])), { name: 'fix-x', exit: 0 });
     assert.deepEqual(stand.cwds(), [worktree]);
     assert.equal(JSON.parse(readFileSync(join(repo.cwd, 'r.json'), 'utf8')).outcome, 'done');
+  });
+
+  test('a story in another checkout gets the instructions of that checkout\'s lets config', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const worktree = join(repo.cwd, '.workspace', 'lets-go', 'worktrees', 'fix-x');
+    assert.equal(git(repo.cwd, 'worktree', 'add', '-q', '-b', 'fix-x', worktree).code, 0);
+    mkdirSync(join(worktree, '.lets'));
+    writeFileSync(join(worktree, '.lets', 'config.yaml'), 'version: 5\nteam: { roles: { story: { instructions: Stop at the first failed check. } } }\n');
+    const stand = claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
+    await started(t, repo, { for: 'story', name: 'Fix X', checkout: '.workspace/lets-go/worktrees/fix-x' });
+    assert.deepEqual(ended(await waitFor(repo, ['fix-x'])), { name: 'fix-x', exit: 0 });
+    assert.deepEqual(operatorSection(stand.inputs()[0]).quoted, ['> Stop at the first failed check.']);
   });
 
   test('from a subfolder, --for, --effort, every --model, --timeout-minutes and --answers-file reach step run, which runs in the root', async (t) => {
@@ -294,7 +306,7 @@ describe('step start in a lets-go run', () => {
   });
 
   test('a background step that no resolver starts is handed back', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [subagent] }\n' });
     await startRun(repo.run, '432');
     const { pid } = await started(t, repo, { for: 'story', name: STORY });
     await untilGone(pid);
@@ -334,7 +346,7 @@ describe('step start inside T3 Code', () => {
   // waits for it to end. The record lines of its meta file, and the meta
   // file's text.
   async function startedWith(t: TestContext, resolvers: string, t3Home: string) {
-    const repo = delegateRepo(t, { user: `version: 4\ndelegate: { resolvers: ${resolvers} }\n` });
+    const repo = delegateRepo(t, { user: `version: 5\ndelegate: { resolvers: ${resolvers} }\n` });
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: DONE }] });
     // Without /proc, as on macOS, lets finds a parent process with ps, which
     // the stand-ins-and-git PATH leaves out. macOS keeps ps in /bin.

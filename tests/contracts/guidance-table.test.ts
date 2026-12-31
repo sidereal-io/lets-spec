@@ -1,25 +1,26 @@
 // The README's "Set up delegation" section holds one table with a row for
-// each guidance key lets reads. The keys come from GUIDANCE_KEYS, so a key
-// lets gains or drops without a README row fails here, not in a reader who
-// cannot tell which session a key steers.
+// each role of the lets config. The roles come from INTENTS, so a role lets
+// gains or drops without a README row fails here, not in a reader who
+// cannot tell which sessions a role covers.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { GUIDANCE_KEY_NAMES } from '../../lets/src/delegate/intents.ts';
+import { INTENTS } from '../../lets/src/delegate/intents.ts';
 import { repo, tempDir } from '../support/lets.ts';
 import { type Finding, readText } from './texts.ts';
 
 const README = 'README.md';
 const SECTION = 'Set up delegation';
+const EVERY_KEY = INTENTS.map((role) => `team.roles.${role}`);
 
 /**
- * Each guidance key the README's table under `root` lacks, and each row
- * for a key lets does not read. The table is the first one in the
+ * Each role's key the README's table under `root` lacks, and each row for
+ * any other key. The table is the first one in the
  * "Set up delegation" section, up to the next heading of the same or a
  * higher level, whose header row's first cell is `Key`. A row's key is the
  * code span in its first cell. Each finding names `README.md` and the key,
- * as `delegate.<key>`. A missing section, or a section with no such table,
+ * as `team.roles.<role>`. A missing section, or a section with no such table,
  * is one finding that names what is missing.
  */
 function guidanceTableFindings(root: string): Finding[] {
@@ -34,10 +35,9 @@ function guidanceTableFindings(root: string): Finding[] {
   const rows = lines.slice(header + 2);
   const last = rows.findIndex((row) => !row.startsWith('|'));
   const listed = (last === -1 ? rows : rows.slice(0, last)).map((row) => /^\|\s*`([^`]+)`/.exec(row)?.[1] ?? row);
-  const read = GUIDANCE_KEY_NAMES.map((key) => `delegate.${key}`);
   return [
-    ...read.filter((key) => !listed.includes(key)),
-    ...listed.filter((key) => !read.includes(key)),
+    ...EVERY_KEY.filter((key) => !listed.includes(key)),
+    ...listed.filter((key) => !EVERY_KEY.includes(key)),
   ].map((name) => ({ file: README, name }));
 }
 
@@ -46,47 +46,61 @@ function smallReadme(t: Parameters<typeof tempDir>[0], keys: string[] | null): s
   const dir = tempDir(t);
   mkdirSync(dir, { recursive: true });
   const table = keys === null ? [] : ['| Key | Session it steers |', '|---|---|', ...keys.map((key) => `| \`${key}\` | a session |`)];
-  writeFileSync(join(dir, README), ['# Tool', '', `### ${SECTION}`, '', ...table, '', '### Later', '', '| Key | Other |', '|---|---|', '| `delegate.other` | x |', ''].join('\n'));
+  writeFileSync(join(dir, README), ['# Tool', '', `### ${SECTION}`, '', ...table, '', '### Later', '', '| Key | Other |', '|---|---|', '| `team.roles.other` | x |', ''].join('\n'));
   return dir;
 }
 
-const EVERY_KEY = GUIDANCE_KEY_NAMES.map((key) => `delegate.${key}`);
+/** The README's row for `role`, with its spaces folded. */
+function row(role: string): string {
+  const found = readText(repo, README).source.split('\n').filter((line) => line.startsWith(`| \`team.roles.${role}\` |`));
+  assert.equal(found.length, 1, `the README has one team.roles.${role} row`);
+  return found[0].replace(/\s+/g, ' ');
+}
 
-test('the README\'s guidance table has a row for each key lets reads, and no other', () => {
+test('the README\'s guidance table has a row for each role, and no other', () => {
   assert.deepEqual(guidanceTableFindings(repo), []);
 });
 
-test('the test writer\'s row names its session, the command that reads it, lets-go, and a value that no longer asks for another family', () => {
-  const row = readText(repo, README).source.split('\n').find((line) => line.startsWith('| `delegate.test` |'));
-  assert.ok(row !== undefined, 'the README has a delegate.test row');
-  const [, , session, readBy, runBy, value] = row.split('|').map((cell) => cell.trim());
-  assert.match(session, /test writer's session/);
-  assert.equal(readBy, '`lets delegate step instructions --for test`');
-  assert.equal(runBy, '`lets-go`');
-  assert.match(value, /already lists another family's models first/);
-  assert.doesNotMatch(value, /family other than the builder's/);
+test('each row names the skill that starts the role\'s sessions', () => {
+  const skills: Record<string, string> = { shape: 'lets-go', plan: 'lets-go', 'review-plan': 'lets-review-plan', build: 'lets-go', test: 'lets-go', 'review-build': 'lets-review-build', story: 'lets-go' };
+  assert.deepEqual(Object.keys(skills), [...INTENTS]);
+  for (const role of INTENTS) assert.ok(row(role).includes(`\`${skills[role]}\``), `${skills[role]} in ${row(role)}`);
 });
 
-test('after the guidance table, the README says --for test and --for build list another family first, and the guidance still ranks first', () => {
+test('the rows of plan and build name both sessions each covers, and the reviewers have rows of their own', () => {
+  assert.match(row('plan'), /plan step's session.*review plan step's own session/);
+  assert.match(row('build'), /build step's session.*review build step's own session/);
+  assert.match(row('review-plan'), /read-only plan reviewer/);
+  assert.match(row('review-build'), /read-only code reviewer/);
+});
+
+test('the test writer\'s row names its session, lets-go, and that lets already lists another family\'s models first', () => {
+  assert.match(row('test'), /test writer's session/);
+  assert.match(row('test'), /`lets-go`/);
+  assert.match(row('test'), /already lists another family's models first/);
+  assert.doesNotMatch(row('test'), /family other than the builder's/);
+});
+
+test('after the guidance table, the README says --for test and --for build list another family first, and the text of the operator still ranks first', () => {
   const source = readText(repo, README).source;
-  const table = source.indexOf('| `delegate.story` |');
-  assert.notEqual(table, -1, 'the README has a delegate.story row');
-  const after = source.slice(table).split('\n\n')[1].replace(/\s+/g, ' ');
+  const table = source.indexOf('| `team.roles.story` |');
+  assert.notEqual(table, -1, 'the README has a team.roles.story row');
+  const after = source.slice(table, source.indexOf('\n#', table)).replace(/\s+/g, ' ');
   assert.match(after, /`--for test` and `--for build` list the models of another family first/);
   assert.match(after, /No model is left out/);
-  assert.match(after, /Guidance still ranks first/);
+  assert.match(after, /(guidance|selection) still ranks first/i);
 });
 
 test('the guidance table check passes a small README with every key', (t) => {
   assert.deepEqual(guidanceTableFindings(smallReadme(t, EVERY_KEY)), []);
 });
 
-test('a table without a row for a key lets reads names that key', (t) => {
-  assert.deepEqual(guidanceTableFindings(smallReadme(t, EVERY_KEY.filter((key) => key !== 'delegate.story'))), [{ file: README, name: 'delegate.story' }]);
+test('a table without a row for a role names that role\'s key', (t) => {
+  assert.deepEqual(guidanceTableFindings(smallReadme(t, EVERY_KEY.filter((key) => key !== 'team.roles.story'))), [{ file: README, name: 'team.roles.story' }]);
 });
 
-test('a row for a key lets does not read names that key', (t) => {
-  assert.deepEqual(guidanceTableFindings(smallReadme(t, [...EVERY_KEY, 'delegate.review.code'])), [{ file: README, name: 'delegate.review.code' }]);
+test('a row for any other key names that key', (t) => {
+  assert.deepEqual(guidanceTableFindings(smallReadme(t, [...EVERY_KEY, 'team.roles.security'])), [{ file: README, name: 'team.roles.security' }]);
 });
 
 test('a section with no guidance table is a finding', (t) => {

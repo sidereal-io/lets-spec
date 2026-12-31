@@ -124,18 +124,34 @@ test('delegate --help describes the chain in config.yaml, and names neither setu
   assert.doesNotMatch(text, /lets-delegate-resolver/);
 });
 
-test('delegate --help gives the lets config path and a version 4 example', async () => {
-  const text = (await lets('delegate', '--help')).stdout.replace(/\s+/g, ' ');
+test('delegate --help gives the lets config path and a version 5 example, which lets go team reads', async () => {
+  const { stdout } = await lets('delegate', '--help');
+  const text = stdout.replace(/\s+/g, ' ');
   assert.match(text, /\$XDG_CONFIG_HOME\/lets\/config\.yaml/);
   assert.match(text, /~\/\.config\/lets\/config\.yaml/);
-  assert.match(text, /version: 4 delegate: resolvers: - t3 - subagent review-build: guidance: .* build: guidance: /);
-  assert.doesNotMatch(text, /lets-delegate\/|version: [23]|delegations|delegate\.step|delegate\.<strategy>/);
+  assert.doesNotMatch(text, /lets-delegate\/|version: [234]|guidance:|delegations|delegate\.step|delegate\.<strategy>/);
+  // The example: the indented lines from version: 5 to the next blank line.
+  const example = /^ +version: 5\n(?: +.*\n)+/m.exec(stdout);
+  assert.ok(example !== null, stdout);
+  for (const named of ['resolvers:', 'default:', 'selection: Never use gemini.', 'instructions: ']) assert.ok(example[0].includes(named), `${named} in ${example[0]}`);
+  const { code, stdout: printed, stderr } = await letsIn(repo(example[0].replace(/^ {2}/gm, '')), 'go', 'team');
+  assert.equal(code, 0, stderr);
+  const guidance: { selection: string | null; selectionSource: string; instructions: string | null; instructionsSource: string }[] = Object.values(JSON.parse(printed).roles);
+  assert.ok(guidance.some((entry) => entry.selection === 'Never use gemini.' && entry.selectionSource === 'default' && entry.instructionsSource === 'default'), printed);
+  assert.ok(guidance.some((entry) => entry.selectionSource === 'role' && entry.instructionsSource === 'role'), printed);
 });
 
-test('delegate --help says the plan reviewer and the review plan step take different keys, and points to the README', async () => {
+test('delegate --help says the plan reviewer and the review plan step take different roles, as step instructions does, and points to the README', async () => {
   const text = (await lets('delegate', '--help')).stdout.replace(/\s+/g, ' ');
-  assert.match(text, /delegate\.review-plan steers the plan reviewer, while the review plan step's own session takes delegate\.plan; delegate\.review-build and delegate\.build pair the same way\./);
+  const sentence = text.split(/(?<=\.) (?=[A-Z]|team\.)/).find((part) => part.includes('team.roles.review-plan')) ?? '';
+  for (const named of ['plan reviewer', "review plan step's own session", 'team.roles.plan', 'team.roles.review-build', 'team.roles.build']) assert.ok(sentence.includes(named), `${named} in ${sentence}`);
   assert.match(text, /"Set up delegation" in the lets-spec README/);
+  const r = repo('version: 5\nteam:\n  roles:\n    plan: { selection: THE STEP }\n    review-plan: { selection: THE REVIEWER }\n');
+  for (const [intent, selection] of [['plan', 'THE STEP'], ['review-plan', 'THE REVIEWER']]) {
+    const { stdout, stderr } = await letsIn(r, 'delegate', 'step', 'instructions', '--for', intent);
+    assert.notEqual(stdout, '', stderr);
+    assert.equal(JSON.parse(stdout).selection, selection, intent);
+  }
 });
 
 test('delegate --help says review-plan and review-build start a read-only reviewer', async () => {
@@ -151,7 +167,7 @@ test('delegate --help names story among the intents', async () => {
 test('with no config, step instructions --for test prints one JSON line for test', async () => {
   const { code, stdout } = await letsIn(repo(), 'delegate', 'step', 'instructions', '--for', 'test');
   assert.equal(code, 0);
-  assert.deepEqual(JSON.parse(stdout), { for: 'test', resolver: 'subagent', options: [], guidance: null });
+  assert.deepEqual(JSON.parse(stdout), { for: 'test', resolver: 'subagent', options: [], selection: null, selectionSource: 'none' });
 });
 
 test('delegate --help lists the resolvers by name, not by path', async () => {
@@ -191,7 +207,7 @@ function repo(config?: string) {
 test('with no config, step instructions --for review-plan prints one JSON line from subagent, with no strategy', async () => {
   const { code, stdout } = await letsIn(repo(), 'delegate', 'step', 'instructions', '--for', 'review-plan');
   assert.equal(code, 0);
-  assert.equal(stdout, '{"for":"review-plan","resolver":"subagent","options":[],"guidance":null}\n');
+  assert.equal(stdout, '{"for":"review-plan","resolver":"subagent","options":[],"selection":null,"selectionSource":"none"}\n');
 });
 
 test('run takes --model more than once, in order', async () => {
@@ -220,7 +236,7 @@ test('the old review intent code is a usage error that names --for and the new i
 
 test('a resolver listed by path is exit 2, naming it and the config file', async () => {
   const example = '/opt/r/old-resolver';
-  const r = repo(`version: 4\ndelegate:\n  resolvers:\n    - ${example}\n    - subagent\n`);
+  const r = repo(`version: 5\ndelegate:\n  resolvers:\n    - ${example}\n    - subagent\n`);
   const { code, stdout, stderr } = await letsIn(r, 'delegate', 'step', 'instructions', '--for', 'review-build');
   assert.equal(code, 2);
   assert.equal(stdout, '');
@@ -229,30 +245,36 @@ test('a resolver listed by path is exit 2, naming it and the config file', async
 });
 
 test('a name lets does not know is exit 2, naming it and the three names', async () => {
-  const { code, stdout, stderr } = await letsIn(repo('version: 4\ndelegate: { resolvers: [codex] }\n'), ...REVIEW);
+  const { code, stdout, stderr } = await letsIn(repo('version: 5\ndelegate: { resolvers: [codex] }\n'), ...REVIEW);
   assert.equal(code, 2);
   assert.equal(stdout, '');
   assert.match(stderr, /codex/);
   assert.match(stderr, /t3, cli or subagent/);
 });
 
-test('instructions --help names its output and exit codes', async () => {
+test('instructions --help names its output, as the command prints it, and its exit codes', async () => {
   const text = (await lets('delegate', 'step', 'instructions', '--help')).stdout.replace(/\s+/g, ' ');
-  assert.match(text, /one JSON line with for, resolver, options and guidance/);
+  assert.match(text, /one JSON line with for, resolver, options, selection and selectionSource/);
   assert.doesNotMatch(text, /strategy/);
   assert.match(text, /Exit codes: 0 ok 2 usage error/);
+  const { stdout } = await letsIn(repo(), 'delegate', 'step', 'instructions', '--for', 'build');
+  assert.deepEqual(Object.keys(JSON.parse(stdout)), ['for', 'resolver', 'options', 'selection', 'selectionSource']);
 });
 
-test('instructions --help names the guidance key for each intent', async () => {
-  const lines = ['--for shape: delegate.shape.guidance', '--for plan: delegate.plan.guidance', '--for review-plan: delegate.review-plan.guidance',
-    '--for build: delegate.build.guidance', '--for test: delegate.test.guidance', '--for review-build: delegate.review-build.guidance',
-    '--for story: delegate.story.guidance'];
-  const text = (await lets('delegate', 'step', 'instructions', '--help')).stdout;
-  for (const named of lines) assert.match(text, new RegExp(`^ +${named.replaceAll('.', '\\.')}$`, 'm'), named);
-  for (const key of ['shape', 'plan', 'review-plan', 'build', 'test', 'review-build', 'story']) {
-    assert.equal(text.split(`delegate.${key}.`).length - 1, 1, `delegate.${key} is named once`);
+test('instructions --help names the two selection keys and the three sources, as the command prints them, and says where the instructions go', async () => {
+  const text = (await lets('delegate', 'step', 'instructions', '--help')).stdout.replace(/\s+/g, ' ');
+  for (const key of ['team.roles.<role>.selection', 'team.default.selection']) assert.ok(text.includes(key), key);
+  assert.match(text, /prints no instructions text of the lets config: lets delegate step run adds that text to the prompt/);
+  assert.doesNotMatch(text, /delegate\.<strategy>|delegate\.[a-z-]+\.guidance/);
+  const r = repo('version: 5\nteam:\n  default: { selection: THE DEFAULT }\n  roles:\n    build: { selection: THE ROLE }\n');
+  const cases: [ReturnType<typeof repo>, string, string | null, string][] = [[r, 'build', 'THE ROLE', 'role'], [r, 'plan', 'THE DEFAULT', 'default'], [repo(), 'plan', null, 'none']];
+  for (const [where, intent, selection, source] of cases) {
+    assert.match(text, new RegExp(`\\b${source}\\b`), source);
+    const { stdout, stderr } = await letsIn(where, 'delegate', 'step', 'instructions', '--for', intent);
+    assert.notEqual(stdout, '', stderr);
+    const line = JSON.parse(stdout);
+    assert.deepEqual([line.selection, line.selectionSource], [selection, source]);
   }
-  assert.doesNotMatch(text, /delegate\.<strategy>/);
 });
 
 test('step --help names instructions, run, start and wait', async () => {
@@ -285,7 +307,7 @@ test('step run and step instructions take the six steps and story as intents', a
 test('with no config, step instructions --for story prints one JSON line for story', async () => {
   const { code, stdout } = await letsIn(repo(), 'delegate', 'step', 'instructions', '--for', 'story');
   assert.equal(code, 0);
-  assert.deepEqual(JSON.parse(stdout), { for: 'story', resolver: 'subagent', options: [], guidance: null });
+  assert.deepEqual(JSON.parse(stdout), { for: 'story', resolver: 'subagent', options: [], selection: null, selectionSource: 'none' });
 });
 
 test('step run --help lists exit codes 0, 2, 3, 4 and 6, and says exit 0 carries a report whatever its outcome', async () => {
@@ -380,7 +402,7 @@ test('with no config, step instructions prints one JSON line from subagent', asy
   for (const intent of ['build', 'plan']) {
     const { code, stdout } = await letsIn(repo(), 'delegate', 'step', 'instructions', '--for', intent);
     assert.equal(code, 0, intent);
-    assert.deepEqual(JSON.parse(stdout), { for: intent, resolver: 'subagent', options: [], guidance: null });
+    assert.deepEqual(JSON.parse(stdout), { for: intent, resolver: 'subagent', options: [], selection: null, selectionSource: 'none' });
   }
 });
 
@@ -407,7 +429,7 @@ test('go questions --help names the config file, the key, its two values and the
 });
 
 test('go questions with a question mode lets does not know is exit 2, naming the config file and go.questions', async () => {
-  const r = repo('version: 4\ngo:\n  questions: loud\n');
+  const r = repo('version: 5\ngo:\n  questions: loud\n');
   const { code, stdout, stderr } = await letsIn(r, 'go', 'questions');
   assert.equal(code, 2);
   assert.equal(stdout, '');

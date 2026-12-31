@@ -26,7 +26,7 @@ function recordingGithub(): { provider: Provider; received: unknown[] } {
 
 test('The GitHub provider declares no settings: its create receives an empty object', async () => {
   const github = recordingGithub();
-  const t = backlogDeps(LOOKUP_ONE, { repoConfig: 'version: 4\nbacklog:\n  github:\n    project: Roadmap\n' });
+  const t = backlogDeps(LOOKUP_ONE, { repoConfig: 'version: 5\nbacklog:\n  github:\n    project: Roadmap\n' });
   assert.equal(await run(['where'], t.deps, { ...PROVIDERS, github: github.provider }), 0, t.stdout());
   assert.deepEqual(github.received, [{}]);
   assert.ok(Object.isFrozen(github.received[0]));

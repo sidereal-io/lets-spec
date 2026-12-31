@@ -293,7 +293,7 @@ describe('classifying the rest of the request', () => {
   });
 
   test('several words on the default branch need no backlog provider', async (t) => {
-    const r = setupRepo(t, [], { repoConfig: 'version: 4\nbacklog:\n  provider: no-such-provider\n' });
+    const r = setupRepo(t, [], { repoConfig: 'version: 5\nbacklog:\n  provider: no-such-provider\n' });
     const out = printed(await r.request(['--', 'add a --quiet flag to lets sync']));
     assert.equal(out.request, 'idea');
     assert.equal(out.issue, null);

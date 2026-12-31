@@ -68,6 +68,29 @@ export function authorSection(model: string): string {
 }
 
 /**
+ * The one `## Operator instructions` section of `prompt`: the text before
+ * it; its own prose, folded to one line, without the quoted lines; the
+ * quoted lines, as they are; and what comes after it, from the next
+ * heading that is not quoted. Fails when `prompt` holds no such section,
+ * or more than one.
+ */
+export function operatorSection(prompt: string): { before: string; prose: string; quoted: string[]; after: string } {
+  const lines = prompt.split('\n');
+  const found = lines.flatMap((line, index) => (line === '## Operator instructions' ? [index] : []));
+  assert.equal(found.length, 1, `one ## Operator instructions section in ${JSON.stringify(prompt)}`);
+  const [start] = found;
+  const next = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+  const end = next === -1 ? lines.length : next;
+  const own = lines.slice(start + 1, end);
+  return {
+    before: lines.slice(0, start).join('\n'),
+    prose: own.filter((line) => !line.startsWith('>')).join(' ').replace(/\s+/g, ' ').trim(),
+    quoted: own.filter((line) => line.startsWith('>')),
+    after: lines.slice(end).join('\n'),
+  };
+}
+
+/**
  * The arguments of `lets delegate step run`: a build step named Build X,
  * on p.md, at high effort, on claude, unless `over` says otherwise. Never
  * fails.

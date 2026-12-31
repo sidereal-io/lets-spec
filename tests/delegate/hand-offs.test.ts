@@ -9,7 +9,7 @@ import { handedBack, only, readRun, recordFile, startRun, started, states, write
 import { delegateRepo } from './repo.ts';
 import { cleanUpStep, ending, stepRun, stepStart, type StepArgs, untilGone } from './steps.ts';
 
-const SUBAGENT = 'version: 4\ndelegate: { resolvers: [subagent] }\n';
+const SUBAGENT = 'version: 5\ndelegate: { resolvers: [subagent] }\n';
 const REVIEW: StepArgs = { for: 'review-plan', name: 'assignment-record-plan-review', sourceFamily: 'claude' };
 
 test('a reviewer that no resolver starts is ended at exit 3, so its next round is not refused', async (t) => {
@@ -51,7 +51,7 @@ test('a background step that fails before its session starts records its end', a
 });
 
 test('step start that cannot write the record still reports the start of its running child', async (t) => {
-  const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n' });
+  const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [subagent] }\n' });
   await startRun(repo.run, '432');
   chmodSync(recordFile(repo.cwd, '432'), 0o444);
   const result = await repo.run(stepStart({ for: 'story', name: 'assignment-record-story' }));
