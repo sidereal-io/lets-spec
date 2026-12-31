@@ -14,6 +14,7 @@ import { PROVIDERS } from '../backlog/providers.ts';
 import type { WaveStory } from '../backlog/waves.ts';
 import { placeWaves, wavePaths } from '../backlog/waves.ts';
 import { append, fold, isoAt, openRecord, processAlive } from '../delegate/assignment-record.ts';
+import { readLetsConfig, teamOf } from '../delegate/config.ts';
 import { guarded } from '../delegate/guarded.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Deps, Io } from '../io.ts';
@@ -807,6 +808,9 @@ function builtOrStacked(record: EpicRecord, story: StoryRecord, url: string, bas
 // wait and candidates is null. The record holds no limit. A UsageError for
 // a team section that is not valid comes before the first read of gh.
 async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
+  const { document, fileAt } = await readLetsConfig(ctx.deps);
+  const { limit } = teamOf(document, fileAt);
+  const places = limit === null ? Infinity : Math.max(0, limit - record.stories.filter((story) => isRunning(record, story)).length);
   const met = metStories(record, await openPullRequests(ctx));
   const metKeys = met.map(({ key }) => key);
   const startedKeys = record.stories.filter(({ branched }) => branched).map(({ key }) => key);
@@ -832,8 +836,10 @@ async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
       const wave = record.waves[index].map(({ key }) => storyOf(record, key));
       const ranked = ready(candidates, { only: wave.map(({ key }) => key), exclude: excluded(), met: metKeys, started: startedKeys });
       if (ranked.length > 0) {
-        found = ranked;
-        then = 'pick';
+        // The limit is 1 or more, so with no free place a story runs, and
+        // there is one to wait for.
+        found = places > 0 ? ranked.slice(0, places) : null;
+        then = places > 0 ? 'pick' : 'wait';
         break;
       }
       for (const story of wave) {
