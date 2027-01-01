@@ -2224,6 +2224,26 @@ describe('skipped lines', () => {
       'Skipped test: every task is ticked, and no test step is on record since the contracts round.');
   });
 
+  test('every task ticked with no contracts round and no test commit: the test line counts from the plan and names no contracts round', async (t) => {
+    const plans = {
+      'a plan with delta specs': { [SPEC]: ADDED_SPEC, [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' },
+      'a chore with no delta specs': { [`${CHANGE}/.openspec.yaml`]: 'schema: lets-minimal\nskip_specs: true\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' },
+    };
+    for (const [name, plan] of Object.entries(plans)) {
+      const r = repo(t, [noPr()]);
+      r.commit('docs: plan', plan, '2026-11-03');
+      r.commit('feat: a', { 'src/a.ts': 'a\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+      r.state([changeState('all_done')]);
+      const records = printed(await r.records());
+      assert.equal(records['build-contracts'], null, name);
+      assert.equal(records.test, null, name);
+      assert.equal(stepEntry(records, 'build-contracts').line,
+        'Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.', name);
+      assert.equal(stepEntry(records, 'test').line,
+        'Skipped test: every task is ticked, and no test step is on record since the plan last changed.', name);
+    }
+  });
+
   test('a bug\'s test commit with no contracts round: build-contracts gets the no-requirement line and test gets the commit line', async (t) => {
     const bug = 'lets-go-bug';
     const r = repo(t, [noPr(bug)]);

@@ -1402,26 +1402,42 @@ and report never overwrite the build step's or the test step's.
    stops come first.
 2. Compare the `commit` of its `test` record with the one in the latest
    output of `lets go records <name>` from before the round. When they
-   differ, the round failed with the reason
-   `the dispute round moved the test record`: its commit carries a
-   `Lets-Step: test` trailer, and a new run would read it as the test
-   step's commit. Fail the round as action 4 says, and in the stop also
-   name the commit that the `test` record now names, and say to take
-   that commit off the branch before running `lets-go` again.
+   differ, or the record is now `null` where it named a commit before,
+   the round failed with the reason
+   `the dispute round moved the test record`. Fail the round as action 4
+   says. In the stop, also say to take the round's commit off the
+   branch before running `lets-go` again, and say why:
+   - **The record names a commit:** name it. A new run would read it as
+     the test step's commit.
+   - **The record is `null`:** say that a commit of the round changed a
+     path under `openspec/changes/<name>/` or `docs/decisions/`, which
+     voids the `test` record. Name no commit as the record's.
 3. Read `.workspace/lets-go/<name>-test-dispute-report.json`. When its
    `outcome` is `done`, act on its first evidence line:
    - **`test changed: commit <sha>`,** where `<sha>` is the commit
      that changed the test: print
-     `Dispute round: the test writer changed <test> in commit <sha>.`
+
+     ```text
+     Dispute round: the test writer changed <test> in commit <sha>.
+     ```
+
      Append to the build's answers file the pair of `<question>` and
      `The test writer changed the test in commit <sha>. (the test writer settled this in a dispute round; the user did not decide)`.
    - **`test kept: <reason>`:** print
-     `Dispute round: the test writer kept <test>: <reason>`
+
+     ```text
+     Dispute round: the test writer kept <test>: <reason>
+     ```
+
      Append to the build's answers file the pair of `<question>` and
      `The test writer kept the test: <reason> (the test writer settled this in a dispute round; the user did not decide)`.
    - **`gap in the specs: <note>`,** where `<note>` is the test
      writer's note on the gap: print
-     `Dispute round: the specs leave a gap for <test>; the question goes to the user.`
+
+     ```text
+     Dispute round: the specs leave a gap for <test>; the question goes to the user.
+     ```
+
      In `.workspace/lets-go/<name>-build-report.json`, replace that
      question with one whose text is `<question>`, a blank line, and
      `The test writer found a gap in the specs: <note>`, with no
@@ -1435,9 +1451,15 @@ and report never overwrite the build step's or the test step's.
    quoted.
 4. The round failed when its report is `failed` or `needs-input`, or is
    `done` with a first evidence line that starts with none of the three
-   above. Print `Failed dispute round: <reason>`, with the report's
-   `reason`, or, for a `needs-input` or `done` report, the reason
-   `the dispute round named no outcome`. Then stop as
+   above. Print this line, with the report's `reason`, or, for a
+   `needs-input` or `done` report, the reason
+   `the dispute round named no outcome`:
+
+   ```text
+   Failed dispute round: <reason>
+   ```
+
+   Then stop as
    [Read the report](#read-the-report) stops on a `failed` report from
    the build step: name the build step and the branch `<name>`, say
    that running `lets-go` again on the branch carries on from the first

@@ -175,9 +175,12 @@ function skippedLine(step: Step, changeSchema: string | null, answers: Done, rec
     case 'test': {
       const record = records.test;
       if (record) return `Skipped test: failing tests committed ${record.date} (${record.commit}).`;
-      return answers.build
-        ? 'Skipped test: every task is ticked, and no test step is on record since the contracts round.'
-        : 'Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.';
+      if (answers.build) {
+        return records['build-contracts']
+          ? 'Skipped test: every task is ticked, and no test step is on record since the contracts round.'
+          : 'Skipped test: every task is ticked, and no test step is on record since the plan last changed.';
+      }
+      return 'Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.';
     }
     case 'build': {
       const record = records.build;

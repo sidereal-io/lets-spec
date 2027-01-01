@@ -706,7 +706,7 @@ When a step's entry has `"done":true`, its `line` SHALL be the step's `Skipped` 
 - Plan: `Skipped plan: the plan is ready, tasks.md committed <date> (<sha>).`, from the `plan` record.
 - Review plan: `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, from the `review-plan` record. When the change's schema is `lets-minimal`, the schema that review plan's `done` answer reads, the line SHALL be `Skipped review plan: not in the lets-minimal route.`, and no record fills it.
 - Build contracts: `Skipped build contracts: contracts committed <date> (<sha>).`, from the `build-contracts` record. When that record is `null`, the line SHALL be `Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed.` when the `done` key maps `build` to `true`, and `Skipped build contracts: the delta specs add, change or remove no requirement.` when it maps `build` to `false`.
-- Test: `Skipped test: failing tests committed <date> (<sha>).`, from the `test` record. When that record is `null`, the line SHALL be `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when the `done` key maps `build` to `true`, and `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.` when it maps `build` to `false`.
+- Test: `Skipped test: failing tests committed <date> (<sha>).`, from the `test` record. When that record is `null` and the `done` key maps `build` to `true`, the line SHALL be `Skipped test: every task is ticked, and no test step is on record since the contracts round.` when the `build-contracts` record names a commit, and `Skipped test: every task is ticked, and no test step is on record since the plan last changed.` when the `build-contracts` record is `null`. When that record is `null` and the `done` key maps `build` to `false`, the line SHALL be `Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked.`
 - Build: `Skipped build: every task is ticked, last task commit <date> (<sha>).`, from the `build` record.
 - Review build: `Skipped review build: archived <date> (<sha>); pull request #<pr> is ready for review.`, from the `review-build` record. The line is the same on every flow.
 
@@ -757,8 +757,12 @@ When a value that the line needs is `null`, such as the record of a done plan, o
 - **THEN** test's entry holds `"line":"Skipped test: no test step is due: the delta specs add, change or remove no requirement, or a task is already ticked."`
 
 #### Scenario: Every task ticked with no test commit
-- **WHEN** the change state is `all_done`, and the `test` record is `null`
+- **WHEN** the change state is `all_done`, the `build-contracts` record is `{"commit":"5e1f0aa","date":"2026-12-11"}`, and the `test` record is `null`
 - **THEN** test's entry holds `"line":"Skipped test: every task is ticked, and no test step is on record since the contracts round."`
+
+#### Scenario: Every task ticked with no contracts round and no test commit
+- **WHEN** the change state is `all_done`, and the `build-contracts` record and the `test` record are both `null`
+- **THEN** build contracts' entry holds `"line":"Skipped build contracts: every task is ticked, and no contracts round is on record since the plan last changed."`, and test's entry holds `"line":"Skipped test: every task is ticked, and no test step is on record since the plan last changed."`, which names no contracts round
 
 #### Scenario: A bug's test commit with no contracts round
 - **WHEN** the change's `.openspec.yaml` holds `issue_kind: Bug`, its delta specs add no requirement, the `build-contracts` record is `null`, and the `test` record is `{"commit":"9c0ffee","date":"2026-12-12"}`

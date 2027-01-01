@@ -562,7 +562,8 @@ as the contracts round, those whose delta specs add, change or remove a
 requirement, `lets-go` runs the test step between the contracts round
 and the code round: a test writer, in a fresh session, commits failing
 tests from the specs and the contracts, and the code round makes them
-pass without editing them. For a change whose issue's Kind is Bug, on
+pass. The code round never changes them on its own judgment, only as
+the user's answer to its question says. For a change whose issue's Kind is Bug, on
 every schema, the test step also writes a failing test that reproduces
 the bug before the fix, from the issue's **Expected**, **Actual** and
 **How to reproduce** lines. It runs even when the fix changes no spec,

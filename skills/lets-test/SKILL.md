@@ -9,7 +9,7 @@ Write the failing tests for one planned change, on its branch. This is
 the test step. `lets-go` runs it in a session of its own, after the
 contracts round has committed the change's shared contracts, when the
 change needs one, and before the code round builds the code. The code
-round then makes these tests pass, and never edits them.
+round then makes these tests pass.
 
 When the change is a bug, you also write a failing test that reproduces
 the bug from its bug report, before anyone fixes it. This holds on every
@@ -232,9 +232,8 @@ In your one `test:` commit, rewrite each such test to check the new
 behavior, or that the old behavior is gone, so it fails until the code
 changes. Never delete it and never skip it: a deleted test leaves no
 failing test, and the code round cannot tell a deleted test from a lost
-one. A rewritten test counts as one of your tests, which the code round
-never changes. Name it on the `Tested:` line of the requirement it
-checks.
+one. A rewritten test counts as one of your tests. Name it on the
+`Tested:` line of the requirement it checks.
 
 ### Name each requirement about wording
 
