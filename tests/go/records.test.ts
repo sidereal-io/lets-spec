@@ -1,8 +1,7 @@
-// lets go records, run as a program in a temporary Git repository, with a
-// stand-in gh on PATH that answers `pr view` from a table, and a stand-in
-// openspec that answers `instructions apply` with a fixed state. Each commit sets
-// its author and committer dates, and each expected short hash is read back
-// from the repository, so no hash is hard-coded.
+// lets go records, run as a program in the temporary repository of
+// records-repo.ts. Each expected short hash is read back from the
+// repository, so no hash is hard-coded. The tests of the checks key, and of
+// what it changes in the other keys, are in checks.test.ts.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,126 +9,11 @@ import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { CONTRACTS_TRAILER_VALUE, ISSUE_KIND_KEY, STEP_TRAILER_KEY, TEST_TRAILER_VALUE } from '../../lets/src/go/records.ts';
 import { addEvents, CLOSED, confirmed, ended, eventsOf, recordText, started, writeRun } from './assignment-record.ts';
-import { git, type LetsResult, pinnedEnv, repo as repoRoot, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
+import { ARCHIVE, CHANGE, changeState, NAME, noPr, pr, printed, type Repo, repo, reviewBody } from './records-repo.ts';
+import { git, type LetsResult, repo as repoRoot, runLets, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
 
-const NAME = 'lets-go-chore';
-
-/** gh's answer for a branch with no pull request. */
-const noPr = (name = NAME): StandInRow => ({
-  args: ['pr', 'view', name], prefix: true,
-  stderr: `no pull requests found for branch "${name}"\n`, code: 1,
-});
-
-/** gh's answer for a branch whose pull request is `number`, with `body`: open and ready for review, unless `more` says otherwise. */
-const pr = (number: number, body: string, name = NAME, more: { state?: string; isDraft?: boolean } = {}): StandInRow => ({
-  args: ['pr', 'view', name], prefix: true,
-  stdout: `${JSON.stringify({ number, body, state: 'OPEN', isDraft: false, ...more })}\n`,
-});
-
-/** openspec's answer to `instructions apply`: the change state `state`. */
-const changeState = (state: string, more: Record<string, unknown> = {}): StandInRow => ({
-  args: ['instructions', 'apply'], prefix: true,
-  stdout: `${JSON.stringify({ state, ...more })}\n`,
-});
-
-interface Repo {
-  root: string;
-  /** The folder of the stand-ins, first on `PATH`. */
-  bin: string;
-  /** The stand-in `gh`, as the last `answer` left it. */
-  gh: StandIn;
-  /** Replaces the stand-in `gh`'s table with `rows`, for a body that names a commit made after the repository. */
-  answer(rows: StandInRow[]): void;
-  /** The stand-in `openspec`, as the last `state` left it. It says `ready` until then. */
-  openspec: StandIn;
-  /** Replaces the stand-in `openspec`'s table with `rows`. */
-  state(rows: StandInRow[]): void;
-  /** Writes `files`, and commits them, authored on `author` and committed on `committer` (the author date when absent). With `empty`, the commit may change no file. Returns the short hash. */
-  commit(message: string, files: Record<string, string>, author: string, committer?: string, options?: { empty?: boolean }): string;
-  /** Moves `from` to `to` with `git mv`, and commits it on `date`. Returns the short hash. */
-  move(message: string, from: string, to: string, date: string): string;
-  /** Runs `lets go records <args>`, `NAME` when absent. */
-  records(...args: string[]): Promise<LetsResult>;
-  /** Runs `lets <args>` in the repository, with the stand-in `gh`. */
-  lets(...args: string[]): Promise<LetsResult>;
-}
-
-/**
- * A new repository with one commit that touches no change, and a stand-in
- * `gh` that answers from `rows`.
- */
-function repo(t: TestContext, rows: StandInRow[]): Repo {
-  const root = tempDir(t);
-  const bin = tempDir(t);
-  let gh = standIn(bin, 'gh', rows);
-  let openspec = standIn(bin, 'openspec', [changeState('ready')]);
-  const run = (env: Record<string, string>, ...args: string[]) => {
-    const result = spawnSync('git', args, { cwd: root, env: pinnedEnv(env), encoding: 'utf8' });
-    assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
-    return result.stdout.trim();
-  };
-  const dated = (author: string, committer = author) => ({ GIT_AUTHOR_DATE: `${author}T12:00:00Z`, GIT_COMMITTER_DATE: `${committer}T12:00:00Z` });
-  run({}, 'init', '--quiet', '--initial-branch', NAME);
-  writeFileSync(join(root, 'README.md'), 'app\n');
-  run({}, 'add', '.');
-  run(dated('2026-11-01'), 'commit', '--quiet', '-m', 'chore: start');
-  return {
-    root,
-    bin,
-    get gh() { return gh; },
-    answer(next) { gh = standIn(bin, 'gh', next); },
-    get openspec() { return openspec; },
-    state(next) { openspec = standIn(bin, 'openspec', next); },
-    commit(message, files, author, committer, { empty = false } = {}) {
-      for (const [path, text] of Object.entries(files)) {
-        mkdirSync(dirname(join(root, path)), { recursive: true });
-        writeFileSync(join(root, path), text);
-      }
-      run({}, 'add', '.');
-      run(dated(author, committer), 'commit', '--quiet', ...(empty ? ['--allow-empty'] : []), '-m', message);
-      return run({}, 'log', '-1', '--format=%h');
-    },
-    move(message, from, to, date) {
-      mkdirSync(dirname(join(root, to)), { recursive: true });
-      run({}, 'mv', from, to);
-      run(dated(date), 'commit', '--quiet', '-m', message);
-      return run({}, 'log', '-1', '--format=%h');
-    },
-    records: (...args) => runLets(['go', 'records', ...(args.length === 0 ? [NAME] : args)], { cwd: root, standIns: bin }),
-    lets: (...args) => runLets(args, { cwd: root, standIns: bin }),
-  };
-}
-
-/** The records a run printed. Asserts exit 0, an empty stderr and exactly one line on stdout. */
-function printed(result: LetsResult): Record<string, unknown> {
-  assert.equal(result.code, 0, result.output);
-  assert.equal(result.stderr, '');
-  assert.match(result.stdout, /^[^\n]*\n$/, 'stdout is exactly one line');
-  const value = JSON.parse(result.stdout);
-  stepsAgree(value);
-  return value;
-}
-
-const STEP_ORDER = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'];
-
-// The invariant of the scenario *Every entry agrees with the done key*,
-// checked on every output that a test in this file reads, so each fixture
-// repository checks it.
-function stepsAgree(value: Record<string, unknown>): void {
-  const entries = value.steps as { step: string; done: boolean; line: string | null }[];
-  const answers = value.done as Record<string, boolean>;
-  const found = value.disagreements as { row: string; found: string }[];
-  assert.deepEqual(entries.map((entry) => entry.step), STEP_ORDER, 'the steps key lists the six steps in order');
-  const nullRecord = new Set(found.filter((d) => d.row === 'null-record').flatMap((d) => d.found.split(', ')));
-  for (const entry of entries) {
-    assert.equal(entry.done, answers[entry.step], `${entry.step}: done equals the done key`);
-    const lineNull = !entry.done
-      || nullRecord.has(entry.step)
-      || (entry.step === 'review-plan' && found.some((d) => d.row === 'archive-without-plan-review'))
-      || (entry.step === 'review-build' && found.some((d) => d.row === 'archive-not-ready' && d.found === 'no pull request'));
-    assert.equal(entry.line === null, lineNull, `${entry.step}: line ${JSON.stringify(entry.line)} with done ${entry.done} and disagreements ${JSON.stringify(found)}`);
-  }
-}
+// The keys of the line, in their order.
+const KEYS = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'done', 'steps', 'checks', 'disagreements', 'pull-request'];
 
 describe('a new change', () => {
   test('a new change with no commit, no archive and no pull request prints six null records, nothing done, six steps and no disagreement', async (t) => {
@@ -146,17 +30,17 @@ describe('a new change', () => {
       + '{"step":"test","done":false,"skill":"lets-test","for":"test","session":"lets-go-chore-test","line":null,"settled":false},'
       + '{"step":"build","done":false,"skill":"lets-build","for":"build","session":"lets-go-chore-build","line":null,"settled":false},'
       + '{"step":"review-build","done":false,"skill":"lets-review-build","for":"build","session":"lets-go-chore-review-build","line":null,"settled":false}'
-      + '],"disagreements":[],"pull-request":null}\n');
+      + '],"checks":null,"disagreements":[],"pull-request":null}\n');
   });
 
-  test('every step has a record: ten keys in order, with plan, review-plan, build and review-build non-null', async (t) => {
+  test('every step has a record: eleven keys in order, with plan, review-plan, build and review-build non-null', async (t) => {
     const r = repo(t, []);
     const sha = r.commit('docs: tasks', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
     r.commit('feat: a', { [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
     r.move('chore: archive', CHANGE, ARCHIVE, '2026-11-06');
     r.answer([pr(167, `## Plan review\n\nReviewed: ${sha}\n- **Verdict:** APPROVE\n\n## Code review\n\nReviewed: x\n`)]);
     const records = printed(await r.records());
-    assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'done', 'steps', 'disagreements', 'pull-request']);
+    assert.deepEqual(Object.keys(records), KEYS);
     for (const key of ['plan', 'review-plan', 'build', 'review-build']) assert.notEqual(records[key], null, key);
   });
 
@@ -172,10 +56,13 @@ describe('a new change', () => {
     for (const call of r.openspec.calls()) assert.deepEqual(call.slice(0, 2), ['instructions', 'apply']);
   });
 
-  test('a new change: gh is asked for the number, body, state and draft flag in one call', async (t) => {
+  test('a new change: gh is asked for the number, body, state, draft flag and base branch in one call', async (t) => {
     const r = repo(t, [noPr()]);
     printed(await r.records());
-    assert.deepEqual(r.gh.calls(), [['pr', 'view', NAME, '--json', 'number,body,state,isDraft']]);
+    assert.equal(r.gh.calls().length, 1);
+    const [[pr, view, name, json, fields, ...rest]] = r.gh.calls();
+    assert.deepEqual([pr, view, name, json, rest], ['pr', 'view', NAME, '--json', []]);
+    assert.deepEqual(fields.split(',').sort(), ['baseRefName', 'body', 'isDraft', 'number', 'state']);
   });
 });
 
@@ -185,7 +72,7 @@ describe('pull-request key', () => {
       const r = repo(t, [pr(167, '', NAME, { state })]);
       const records = printed(await r.records());
       assert.equal(records['pull-request'], state);
-      assert.deepEqual(Object.keys(records), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build', 'done', 'steps', 'disagreements', 'pull-request']);
+      assert.deepEqual(Object.keys(records), KEYS);
       assert.deepEqual(Object.keys(records.done as object), ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build']);
     });
   }
@@ -205,9 +92,6 @@ describe('pull-request key', () => {
     }
   });
 });
-
-const CHANGE = `openspec/changes/${NAME}`;
-const ARCHIVE = `openspec/changes/archive/2026-11-06-${NAME}`;
 
 describe('plan record', () => {
   test('the plan record is the commit that added tasks.md, with its date', async (t) => {
@@ -845,9 +729,6 @@ describe('review-plan record', () => {
   }
 });
 
-/** A pull request body whose `## Plan review` section says `Reviewed: <sha>` and `- **Verdict:** <verdict>`, then holds `lines`. */
-const reviewBody = (sha: string, verdict: string, ...lines: string[]) => ['Closes #268', '', '## Plan review', '', `Reviewed: ${sha}`, '',
-  '- **Reviewer:** codex/gpt-5, fresh session, independent: yes', `- **Verdict:** ${verdict}`, ...lines, '', '## Code review', '', 'Pending.', ''].join('\n');
 
 /** Like `reviewBody`, but the `## Code review` section holds `codeReview` in place of `Pending.`. */
 const withCodeReview = (codeReview: string[], sha: string, verdict: string, ...lines: string[]) =>
@@ -1905,13 +1786,39 @@ describe('help', () => {
     const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
     const text = result.stdout.replace(/\s+/g, ' ');
-    for (const name of ['steps', 'step', 'skill', 'for', 'session', 'line', 'Skipped plan:', 'ten keys']) {
+    for (const name of ['steps', 'step', 'skill', 'for', 'session', 'line', 'Skipped plan:']) {
       assert.ok(text.includes(name), `${name} in ${result.stdout}`);
     }
     for (const phrase of ["the step's Skipped line", 'null when the step is not done', 'a value that the line needs is null']) {
       assert.ok(text.includes(phrase), `${phrase} in ${result.stdout}`);
     }
     assert.match(result.stdout, /"steps":\[\{"step":"plan"/, 'the example output shows the steps key');
+  });
+
+  test('lets go records --help names every key that the command prints, those of the checks key included, and how many there are', async (t) => {
+    const r = repo(t, []);
+    r.commit('chore: config', { 'openspec/config.yaml': 'schema: lets-standard\n' }, '2026-11-02');
+    assert.equal(git(r.root, 'branch', 'main').code, 0);
+    const sha = r.commit('docs: plan', { [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    r.answer([pr(167, `## Check choices\n\n- **Plan review:** omitted, chosen at ${sha}. task-list: a reason.\n`)]);
+    const records = printed(await r.records());
+    assert.deepEqual(Object.keys(records), KEYS);
+    const checks = records.checks as Record<string, { choice: object | null }>;
+    const names = [...KEYS, ...Object.keys(checks), ...Object.keys(checks['plan-review']), ...Object.keys(checks['plan-review'].choice ?? {})];
+    for (const name of ['plan-review', 'code-review', 'covered', 'since', 'planning', 'other', 'choice', 'due']) assert.ok(names.includes(name), `the output holds ${name}`);
+
+    const help = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
+    assert.equal(help.code, 0, help.output);
+    const text = help.stdout.replace(/\s+/g, ' ');
+    for (const name of [...names, 'eleven keys', 'Check choices', 'lets go choose-check', 'exact revert']) assert.ok(text.includes(name), `${name} in ${help.stdout}`);
+    // The entries of done and of disagreements, each up to the next key's entry.
+    const entry = (key: string, next: string) => {
+      const found = new RegExp(`^ {2}${key} {2,}[\\s\\S]*?(?=^ {2}${next} {2,})`, 'm').exec(help.stdout);
+      assert.ok(found !== null, `an entry for ${key} in ${help.stdout}`);
+      return found[0].replace(/\s+/g, ' ');
+    };
+    for (const part of [entry('done', 'steps'), entry('disagreements', 'pull-request')]) assert.ok(part.includes('omitted'), part);
+    assert.ok(!text.includes('Review plan is done on a lets-minimal change;'), 'the help still says that review plan is done on each lets-minimal change');
   });
 
   test('lets go records --help names settled, says it comes from the assignment record, and that the command writes only there', async (t) => {

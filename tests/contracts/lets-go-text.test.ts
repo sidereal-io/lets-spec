@@ -169,10 +169,13 @@ test('the discovery map is checked with git status and committed on the story\'s
   for (const fixed of ['git status --porcelain -uall -- openspec/discovery.md openspec/discovery', 'docs: the discovery map from #<parent>']) assert.ok(text.includes(fixed), fixed);
 });
 
-test('review build says only the flow\'s schema decides the code review', () => {
+test('review build says the flow\'s schema decides the code review, and that only the Omitted review section of the step prompt omits it', () => {
   const start = fold(sectionBody('skills/lets-review-build/SKILL.md', 'Start'));
-  assert.ok(start.includes("Only the flow's schema decides the code review."), start);
-  assert.ok(start.includes("Neither the change's schema nor the route line in a `lets-go` step prompt does"), start);
+  assert.match(start, /\bthe flow's schema decides the code review\b/i);
+  assert.match(start, /\bneither the change's schema nor the route line in a `lets-go` step prompt does\b/i);
+  assert.ok(start.includes('`## Omitted review`'), start);
+  // The flow's schema alone no longer decides.
+  assert.ok(!start.includes("Only the flow's schema decides the code review."), start);
 });
 
 /** The data rows of each Markdown table in `body`, as arrays of trimmed cell strings. */
