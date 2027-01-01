@@ -58,7 +58,7 @@ The pull request read asks `gh` for one more field, `baseRefName`.
 
 ### D-2: The lists come from commits, not from one diff
 
-`planning` and `other` are the paths of each commit in `<since>..HEAD` that counts. A commit does not count when it is a fix that a review named, or half of an archive and its exact revert. A merge commit gives only the paths that differ from all its parents, which `git log -c --name-only --no-renames` prints, so a conflict that the author resolved is in the list. The commits that a merge brought in are in the range too, and they count. So the list can be too long after a merge, and never too short. Git finds renames by default, and then prints only the new path of a moved file. `--no-renames` prints both, so a commit that moves a file out of the plan touches the plan.
+`planning` and `other` are the paths of each commit in `<since>..HEAD` that counts. A commit does not count when it is a fix that a review named, or half of an archive and its exact revert. A merge commit gives only the paths that differ from all its parents, which `git log -z -c --name-only --no-renames` prints, so a conflict that the author resolved is in the list. The commits that a merge brought in are in the range too, and they count. So the list can be too long after a merge, and never too short. Git finds renames by default, and then prints only the new path of a moved file. `--no-renames` prints both, so a commit that moves a file out of the plan touches the plan. Without `-z`, Git prints a path with a non-ASCII character in quotes and with escapes, and such a path of the plan would then be in `other`.
 
 The alternative, `git diff --name-only <since> HEAD`, is one call and hides an edit that a later commit undid. But it cannot leave out a fix, and a fix must not cause a second review.
 
@@ -117,11 +117,15 @@ The alternative, patterns in `lets` code, gives a verdict for each change. That 
 
 ### D-9: The loop has two exceptions, for review plan and build
 
-In *Give out the work*, the rule that passes over a step with a line or `settled` stays, and gets two exceptions: review plan and build, each when its `done` is `false`. That covers the same run and a new run. Each pass needs a new unticked task or a new edit of the plan that no review asked for, so the loop ends.
+In *Give out the work*, the rule that passes over a step with a line or `settled` stays, and gets two exceptions: review plan and build, each when its `done` is `false`. That covers the same run and a new run. Each further pass needs a new unticked task or a new edit of the plan that no review asked for. That is a condition for a pass, and no limit on their number: a builder that edits the plan in each build makes a new choice due each time. `lets-go` can then omit the review, with its reason.
 
 Build needs the exception because a plan review after the build can change what must be built. Without it, no step builds that change, and review build stops at the unticked task (ledger row D20). `lets-review-plan` adds the task, because only the author of the fix knows if it needs a build.
 
-The contracts round and the test step do not run again, so no second model family writes the tests of such a task. `lets-build` needs no new rule for this. A fix that changes a delta spec, `design.md` or a decision record already voids the `build-contracts` and `test` records, and with both `null` the builder writes the contracts and the tests itself. A fix that changes only `tasks.md` voids neither, and then the earlier tests still count. A new run with no assignment record decides from the records alone, as today, so it can give out the contracts round again.
+The contracts round and the test step do not run again, so no second model family writes the tests of such a task. `lets-build` needs no new rule for this. A fix that changes a delta spec, `design.md` or a decision record already voids the `build-contracts` and `test` records, and with both `null` the builder writes the contracts and the tests itself. A fix that changes only `tasks.md` voids neither, and then the earlier tests still count.
+
+A voided `test` record has a cost: `lets-build` then does not apply its rules that keep the test writer's tests and that ask before one is changed. So the second build can change such a test for a task that was already built. The **Test ownership** section of the pull request still lists that commit, because `lets go test-ownership` reads the trailers and not the record. An edit of the plan during the build voids the record in the same way today, and [#467 planned-adr-edit-resets-records](https://github.com/sidereal-io/lets-spec/issues/467) holds that problem. This change accepts it.
+
+A new run with no assignment record decides from the records alone, as today, so it can give out the contracts round again.
 
 The alternatives were to stop with a named reason, which makes the user carry each such task, and to run no plan review after the build, which reverses a part of D19.
 
@@ -140,8 +144,11 @@ The alternatives were to stop with a named reason, which makes the user carry ea
 - [Anyone who can edit the description can record an omitted review] → The same person can write `- **Verdict:** APPROVE` today. The section is a record, not a permission.
 - [A rebase makes each recorded commit unknown] → The choice no longer stands, so `lets-go` chooses again. The reviews have the same limit today.
 - [The base branch on `origin` is old, so `since` is too early] → The lists are then too long, which can only add a review. `lets go request` fetches the default branch, and nothing fetches the base of a stacked change.
-- [A clone has no base branch or no merge base, as a single-branch or a shallow clone] → `lets go records` exits 4 and names the base, and the run stops with that message. The user fetches the base branch or the missing history, and runs `lets-go` again.
+- [A clone has no base branch or no merge base, as a single-branch or a shallow clone] → `lets go records` exits 4 and names the base, and the run stops with that message. `lets-build` and `lets-test` run the same command, so those steps stop too. The user fetches the base branch or the missing history, and runs `lets-go` again.
 - [A plan review after the build adds a task, and the same builder writes its code and its tests] → The code review still reads the branch, unless `lets-go` omits it with a reason that the user sees.
+- [The second build changes a test of the test writer and asks nobody, because the `test` record is void] → **Test ownership** lists the commit, and the user sees it before the merge. D-9 says why this change accepts it.
+- [A build edits the plan each time, so reviews and builds repeat with no limit] → Each new choice is printed with its reason, and `lets-go` can omit the review. Each `run` costs a review session, and a new task costs a build session. In an epic run, the story keeps its place under the limit on delegates for that time.
+- [Review build asks a question after it committed code, and its next round still omits the code review] → With the flag, that step only finishes the change, and its fixes come from a review that did not run. A commit of code is then not expected, and the user sees each commit before the merge.
 - [A merge of the default branch brings in a decision record, and review plan is no longer done] → This happens today. Now `lets-go` can omit the second review, with its reason.
 - [The help, the skill and the code of `lets go records` name the same keys] → `tests/go/records.test.ts` checks the help, and the contract test reads the strings that the code needs in *Check an earlier review*.
 

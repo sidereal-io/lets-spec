@@ -5,7 +5,7 @@ When the loop reaches review plan or review build, its `done` is `false`, and th
 
 `lets-go` SHALL choose from the entry's `covered`, `planning` and `other`, and from the check patterns. When the paths do not settle a pattern, it SHALL read `git diff <since> HEAD -- <path>` for the paths in question. It SHALL ask the user nothing for the choice. It SHALL then run `lets go choose-check <name>` with `--check`, `--choice` and `--reason`, and print the `print` of its output, also for `omit`. The reason SHALL name the pattern that decided, and say in one sentence what the change touched. When `lets-go` ignores a pattern, the reason SHALL say which one and why. `lets-go` SHALL pass the reason in single quotes, with each `'` in it written as `'\''`, because the shell changes a name in backticks inside double quotes. A name that starts with `@`, such as `@types/node`, SHALL stand in backticks in the reason, so that GitHub notifies nobody. When the command exits non-zero, `lets-go` SHALL show its stderr and stop, as for any stop of the loop.
 
-After the choice, `lets-go` SHALL run `lets go records <name>` again and go through the entries of that output from the first entry. An omitted plan review is then done. Review build runs also when the code review is omitted: `lets-go` SHALL then add `--omit-code-review` to its `lets go step-prompt` command. When the omitted code review is a choice that stands from an earlier run, `lets-go` SHALL first print `Code review: omitted, chosen at <commit>. <reason>`, from the `choice` of the `code-review` entry. So each run that omits the code review says so. In an epic run, the child session of a story run chooses for its own story.
+After the choice, `lets-go` SHALL run `lets go records <name>` again and go through the entries of that output from the first entry. When that output still holds `"due":true` for the same review, `lets-go` SHALL stop, name the review, and say that the recorded choice does not stand. It SHALL not choose a second time. An omitted plan review is then done. Review build runs also when the code review is omitted: `lets-go` SHALL then add `--omit-code-review` to its `lets go step-prompt` command. When the omitted code review is a choice that stands from an earlier run, `lets-go` SHALL first print `Code review: omitted, chosen at <commit>. <reason>`, from the `choice` of the `code-review` entry. So each run that omits the code review says so. In an epic run, the child session of a story run chooses for its own story.
 
 #### Scenario: A new requirement
 - **WHEN** the plan is ready, and the `plan-review` entry holds `"due":true` and a `planning` list with `openspec/changes/csv-export/specs/export/spec.md`
@@ -35,6 +35,10 @@ After the choice, `lets-go` SHALL run `lets go records <name>` again and go thro
 - **WHEN** an earlier run recorded the code review as omitted at `9c0ffee` with the reason `dependencies: only package.json and the lock file changed.` and stopped, and the first output of the new run holds that `choice`, `"due":false`, and `"done":false` only for review build
 - **THEN** `lets-go` prints `Code review: omitted, chosen at 9c0ffee. dependencies: only package.json and the lock file changed.`, and gives out review build with `--omit-code-review`
 
+#### Scenario: A recorded choice that does not stand
+- **WHEN** `lets go choose-check` exits 0 for the plan review, and the output of `lets go records <name>` right after it still holds `"due":true` for `plan-review`
+- **THEN** `lets-go` stops, says that the recorded choice of the plan review does not stand, and runs no second `lets go choose-check`
+
 #### Scenario: A reason with a name in backticks
 - **WHEN** a reader reads *Choose the checks* in `skills/lets-go/SKILL.md`
 - **THEN** its example of `lets go choose-check` holds the reason in single quotes, and the section says how to write a `'` and a name that starts with `@`
@@ -54,7 +58,7 @@ After the choice, `lets-go` SHALL run `lets go records <name>` again and go thro
 | `dependencies` | The change touches only dependency versions and lock files | No review |
 | `reviewed` | The change touched nothing that the review covers after that review last ran | No second review |
 
-The section SHALL say that the patterns are not rules: `lets-go` weighs them, and can ignore one in either direction, with a reason. It SHALL say that the review runs when no pattern fits or when `lets-go` is in doubt. It SHALL say that `lets go records` applies `reviewed` itself, through `due`, so that no choice is due for a review that still covers the change. No other file under `skills/` and no schema SHALL hold a pattern. A skill that needs the patterns SHALL link to the section or name it.
+The section SHALL say that the patterns do not bind `lets-go`: it weighs them, and can ignore one in either direction, with a reason. It SHALL say that the review runs when no pattern fits or when `lets-go` is in doubt. It SHALL say that `lets go records` applies `reviewed` itself, through `due`, so that no choice is due for a review that still covers the change. No other file under `skills/` and no schema SHALL hold a pattern. A skill that needs the patterns SHALL link to the section or name it.
 
 #### Scenario: One list
 - **WHEN** a reader looks for the check patterns in `skills/` and `schemas/`
@@ -175,15 +179,15 @@ The latest output is the one from before the first assignment, the one from afte
 - **THEN** `lets-go` gives out build, and prints no `line` for build
 
 #### Scenario: A step that a later step undoes
-- **WHEN** `lets-go` printed `Done build contracts:` in this run, a later commit then changed a decision record, and the output after the build step's `done` report says `"done":true` for review plan and for build, and `"done":false` for build contracts and for review build
-- **THEN** `lets-go` prints `Done build:`, passes over build contracts because it has a line in this run, and goes on to review build
+- **WHEN** `lets-go` printed a `Done` line for review plan, build contracts, test and build in this run, a commit of the build changed a decision record, `lets-go` then omitted the second plan review, and the output after that choice says `"done":false` only for review build
+- **THEN** `lets-go` prints no second line for a step, and goes on to the choice of the code review
 
 #### Scenario: The build edits the plan
 - **WHEN** `lets-go` printed `Done review plan:` in this run, the build step changed `design.md` and reports `done`, and the output after it says `"done":false` for review plan and `"due":true` for `plan-review`
 - **THEN** `lets-go` prints `Done build:`, then chooses the plan review again and prints the choice with its reason, before it chooses the code review
 
 #### Scenario: A plan review after the build adds a task
-- **WHEN** `lets-go` printed `Done build contracts:`, `Done test:` and `Done build:` in this run, review plan then ran again and added a requirement and an unticked task, and the output after its `done` report says `"done":true` for plan and review plan and `"done":false` for the other steps
+- **WHEN** `lets-go` printed `Done build contracts:`, `Done test:` and `Done build:` in this run, review plan then ran again and added a requirement and an unticked task, and the output after its `done` report says `"done":true` for plan, review plan and test, because a task is ticked, and `"done":false` for build contracts, build and review build
 - **THEN** `lets-go` prints a second `Done review plan:` line, passes over build contracts and test, gives out build, and after its checked `done` report prints a second `Done build:` line, before it chooses the code review
 
 #### Scenario: A plan review after the build adds no task
@@ -191,8 +195,8 @@ The latest output is the one from before the first assignment, the one from afte
 - **THEN** `lets-go` gives out no build, and goes on to the choice of the code review
 
 #### Scenario: A new run finds an unticked task after a settled build
-- **WHEN** an earlier run on #442 printed `Done build:`, its second plan review added an unticked task, the run then stopped, and in the new run the output before the first assignment says `"done":false` and `"settled":true` for build contracts, test and build, and `"done":true` for review plan
-- **THEN** `lets-go` prints no line for build contracts and test, and gives out build before review build
+- **WHEN** an earlier run on #442 printed `Done build:`, its second plan review added an unticked task, the run then stopped, and in the new run the output before the first assignment says `"settled":true` for every entry but review build, `"done":false` for build contracts, build and review build, and `"done":true` for plan, review plan and test
+- **THEN** `lets-go` prints no line for the settled steps, and gives out build before review build
 
 #### Scenario: An unknown change state
 - **WHEN** `lets go records lets-go-chore` exits 4, and its stderr names the state `no_tasks` and holds the CLI's `instruction`

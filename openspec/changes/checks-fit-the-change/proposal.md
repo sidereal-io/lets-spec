@@ -34,7 +34,7 @@ These stay as they are: the minimal flow, which has no reviews (D17); a review s
 - **Code:** `lets/src/go/records.ts`, `walk.ts`, `plan-review.ts` and `step-prompt.ts`, two new files beside them, and the help in `lets/src/main.ts`.
 - **Skills:** `lets-go`, `lets-plan`, `lets-review-plan` and `lets-review-build`.
 - **Schema:** one sentence of the apply instruction in `schemas/lets-standard/schema.yaml`, which says today that the plan was reviewed.
-- **Output:** the JSON line of `lets go records` has eleven keys, and had ten. `lets-go` is its only reader in this project.
+- **Output:** the JSON line of `lets go records` has eleven keys, and had ten. `lets-go`, `lets-build` and `lets-test` read it, and only `lets-go` reads the new key.
 - **Cost:** a small `lets-minimal` story or bug that changes a requirement now gets a plan review, which is one more session. A change can also get a second plan review after the build, and then a second build session.
 - **Risk to accept:** a run can omit a review that a pattern asks for. The user sees that in the run and in the pull request, before the merge.
 - **Documents:** `README.md`, where it says which flow gets which review.

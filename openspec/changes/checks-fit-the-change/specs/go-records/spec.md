@@ -10,8 +10,8 @@ The `checks` key SHALL hold facts about the plan review and the code review, and
 
 Otherwise it SHALL be an object with the keys `plan-review` and `code-review`, in this order. Each SHALL hold an object with these keys, in this order:
 
-- `covered`: the short hash of the commit that the review last covered. For the plan review, this is the commit that the `review-plan` record names. For the code review, it is `<head-sha>` of the first line in the **Code review** section that starts `Reviewed: ` and has the form `Reviewed: <base> <base-sha>..<head-sha>`. It SHALL be `null` when there is no such record or line, when `<head-sha>` is not 4 to 40 lowercase hexadecimal characters, when git finds no such commit, and when the commit is not an ancestor of `HEAD`.
-- `since`: the short hash of the commit that the two lists below count from. It is `covered`, or, when `covered` is `null`, the commit where the branch started: the merge base of `HEAD` and the pull request's base branch.
+- `covered`: the short hash, as `git log`'s `%h` prints it, of the commit that the review last covered. For the plan review, this is the commit that the `review-plan` record names. For the code review, it is `<head-sha>` of the first line in the **Code review** section that starts `Reviewed: ` and has the form `Reviewed: <base> <base-sha>..<head-sha>`. It SHALL be `null` when there is no such record or line, when `<head-sha>` is not 4 to 40 lowercase hexadecimal characters, when git finds no such commit, and when the commit is not an ancestor of `HEAD`.
+- `since`: the short hash, in the same form, of the commit that the two lists below count from. It is `covered`, or, when `covered` is `null`, the commit where the branch started: the merge base of `HEAD` and the pull request's base branch.
 - `planning`: each path under `openspec/changes/<name>/` or `docs/decisions/` that a commit after `since` touched. Once a task is ticked, as *Review plan's done answer applies Check an earlier review* defines it, `openspec/changes/<name>/tasks.md` SHALL not be in the list.
 - `other`: each other path that a commit after `since` touched.
 - `choice`: the recorded choice, as *The checks key holds a recorded choice while it stands* says, or `null`.
@@ -32,6 +32,14 @@ The command SHALL find the base branch as `origin/<base>`, or as the local branc
 #### Scenario: A plan file that a commit moves
 - **WHEN** the **Plan review** section covers `7d16565`, and the only later commit moves `openspec/changes/lets-go-chore/design.md` to `docs/design.md` with no change to its content
 - **THEN** the `plan-review` entry holds `"planning":["openspec/changes/lets-go-chore/design.md"]`, `"other":["docs/design.md"]` and `"due":true`
+
+#### Scenario: A plan file with a non-ASCII name
+- **WHEN** the **Plan review** section covers `7d16565`, and the only later commit adds `openspec/changes/lets-go-chore/specs/café/spec.md`
+- **THEN** the `plan-review` entry holds `"planning":["openspec/changes/lets-go-chore/specs/café/spec.md"]` and `"other":[]`
+
+#### Scenario: A full hash in the review's section
+- **WHEN** the `Reviewed: ` line of the **Plan review** section holds the 40 characters of the commit whose short hash is `7d16565`
+- **THEN** the `plan-review` entry holds `"covered":"7d16565"` and `"since":"7d16565"`
 
 #### Scenario: A fix that a review asked for
 - **WHEN** the **Code review** section says `Reviewed: main 1a2b3c4..9c0ffee` and holds `1. CONFIRMED. Fixed in c0de0001: records.ts reads the section.`, and `c0de0001` is the only commit after `9c0ffee`
@@ -162,11 +170,15 @@ A revert that also changes a file of the plan is not exact for the plan, so both
 - **THEN** `done` maps `review-plan` to `false`, and `planning` is `["openspec/changes/lets-go-chore/design.md"]`
 
 ### Requirement: The records help describes the checks key
-`lets go records --help` SHALL say that the line has eleven keys. It SHALL name the `checks` key, its entries `plan-review` and `code-review`, and their keys `covered`, `since`, `planning`, `other`, `choice` and `due`. It SHALL say when `checks` is `null`, when `due` is `true`, that `lets go choose-check` records a choice, and that an archive commit and its exact revert change no plan.
+`lets go records --help` SHALL say that the line has eleven keys. It SHALL name the `checks` key, its entries `plan-review` and `code-review`, and their keys `covered`, `since`, `planning`, `other`, `choice` and `due`. It SHALL say when `checks` is `null`, when `due` is `true`, that `lets go choose-check` records a choice, and that an archive commit and its exact revert change no plan. Where the help explains `done`, it SHALL say that review plan is done without a review on a `lets-minimal` change only when the flow's schema is not `lets-standard`, and that it is done when the plan review is omitted. Where the help explains `archive-not-ready`, `archive-without-plan-review` and `null-record`, it SHALL say that a review that is recorded as omitted is not missing.
 
 #### Scenario: The help names the key
 - **WHEN** the user runs `lets go records --help`
 - **THEN** the output names `eleven keys`, `checks`, `plan-review`, `code-review`, `covered`, `since`, `planning`, `other`, `choice`, `due`, `Check choices` and `lets go choose-check`
+
+#### Scenario: The help knows an omitted review
+- **WHEN** a reader reads the text on `done` and on `disagreements` in `lets go records --help`
+- **THEN** the reader finds the word `omitted` in both, and finds no sentence that says that review plan is done on each `lets-minimal` change
 
 ## MODIFIED Requirements
 
