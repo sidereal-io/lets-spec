@@ -407,12 +407,15 @@ Review again when any of these is true:
 2. The reviewed head is no longer in the branch's history: `git merge-base --is-ancestor <head-sha> HEAD` fails. The branch was rebased or squashed
    after the review.
 3. A commit after `<head-sha>` changes files outside `openspec/changes/`,
-   and `git show <sha>` shows it is neither of these:
+   and `git show <sha>` shows it is none of these:
    - a listed fix that touches nothing but what its finding names;
    - this change's archive commit, which moves the change folder into
      `openspec/changes/archive/` and whose only changes outside
      `openspec/changes/` are merges into `openspec/specs/` that match its
-     delta specs as the archive commit's parent holds them.
+     delta specs as the archive commit's parent holds them;
+   - this change's archive commit or its exact revert, when that revert
+     undoes it on every path. A revert that also changes something else is
+     not exact.
 
    `git log --oneline <head-sha>..HEAD -- . ':(exclude)openspec/changes/'`
    lists the commits to check.

@@ -524,6 +524,11 @@ line too. Run this skill again when any of these is true:
      `lets-review-build` already limits it to what its finding names. It
      counts as no fix item, and answers no required change.
 
+Leave the change's archive commit and its exact revert out of that list:
+together they change no plan. The revert is exact when it puts each file
+under the two paths back as it was, as `git revert` does. A revert that also
+changes one of those files is not exact, and both commits count.
+
 Once a task is ticked, add `':(exclude)openspec/changes/<name>/tasks.md'` to
 rule 4's pathspec. Each task's commit ticks tasks.md, and a tick does not
 change the plan. A later edit to any other plan file still calls for a new

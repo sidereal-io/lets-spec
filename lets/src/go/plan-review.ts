@@ -167,12 +167,16 @@ export async function tasksTicked(run: Run, name: string, tasksInHead: boolean):
 
 // The full hash of each commit in from..HEAD that changes the plan of
 // change name, newest first: a path under planPaths, leaving out tasks.md
-// when ticked. Fixes are not set aside here. Review plan's rule 4 and the
-// build-contracts record both start from this list.
+// when ticked, and leaving out an archive commit and its exact revert, as
+// archivePairs finds them. Fixes are not set aside here. Review plan's rule
+// 4 and the build-contracts record both start from this list.
 export async function planCommits(run: Run, name: string, from: string, ticked: boolean): Promise<string[]> {
   const exclude = ticked ? [`:(exclude)openspec/changes/${name}/tasks.md`] : [];
-  return (await run('git', ['log', '--format=%H', `${from}..HEAD`, '--', ...planPaths(name), ...exclude]))
+  const commits = (await run('git', ['log', '--format=%H', `${from}..HEAD`, '--', ...planPaths(name), ...exclude]))
     .split('\n').filter((line) => line !== '');
+  if (commits.length === 0) return commits;
+  const undone = new Set((await archivePairs(run, name, from, 'plan')).flatMap(({ archive, revert }) => [archive, revert]));
+  return commits.filter((commit) => !undone.has(commit));
 }
 
 // An archive commit of a change and its exact revert, as full hashes.
@@ -189,8 +193,63 @@ export type ArchivePair = { archive: string; revert: string };
 // every path. A pair of scope plan is no change to the plan, so planCommits
 // leaves both commits out for each of its callers. A pair of scope all is no
 // change at all.
-export async function archivePairs(_run: Run, _name: string, _from: string, _scope: 'plan' | 'all'): Promise<ArchivePair[]> {
-  throw new Error('not implemented');
+export async function archivePairs(run: Run, name: string, from: string, scope: 'plan' | 'all'): Promise<ArchivePair[]> {
+  const tasks = `openspec/changes/${name}/tasks.md`;
+  // The commits that add or delete tasks.md, newest first. A merge is in
+  // neither list: git log shows no diff for it here.
+  const touching = async (filter: 'A' | 'D', range: string[]) =>
+    (await run('git', ['log', '--topo-order', '--full-history', '--no-renames', `--diff-filter=${filter}`, '--format=%H', ...range, '--', tasks]))
+      .split('\n').filter((line) => line !== '');
+  // Every revert adds tasks.md again, so most changes stop after this read.
+  const inRange = new Set(await touching('A', [`${from}..HEAD`]));
+  if (inRange.size === 0) return [];
+  const paths = scope === 'plan' ? planPaths(name) : null;
+  const pairs: ArchivePair[] = [];
+  const taken = new Set<string>();
+  // Newest archive first: when a change is reopened twice, one revert can
+  // undo both archive commits, and it belongs to the nearest.
+  for (const archive of await touching('D', ['HEAD'])) {
+    const before = await contents(run, archive);
+    if (![...before].some(([path, { change }]) => change === 'A' && isArchivedTasks(path, name))) continue;
+    const later = (await touching('A', ['--ancestry-path', `${archive}..HEAD`])).reverse();
+    for (const revert of later) {
+      if (taken.has(revert) || !undoes(before, await contents(run, revert), paths)) continue;
+      taken.add(revert);
+      pairs.push({ archive, revert });
+      break;
+    }
+  }
+  return pairs.filter(({ revert }) => inRange.has(revert));
+}
+
+// Whether path is tasks.md in openspec/changes/archive/<YYYY-MM-DD>-<name>/.
+function isArchivedTasks(path: string, name: string): boolean {
+  const folder = /^openspec\/changes\/archive\/\d{4}-\d{2}-\d{2}-([^/]+)\/tasks\.md$/.exec(path);
+  return folder !== null && folder[1] === name;
+}
+
+type Content = { before: string; after: string; change: string };
+
+// What commit did to each path: its mode and blob before and after.
+// --no-renames, so a move is a deletion and an addition, and -z, so git
+// quotes no path.
+async function contents(run: Run, commit: string): Promise<Map<string, Content>> {
+  const fields = (await run('git', ['diff-tree', '-r', '-z', '--root', '--no-commit-id', '--no-renames', '--no-abbrev', commit])).split('\0');
+  const found = new Map<string, Content>();
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [oldMode, mode, oldBlob, blob, change] = fields[i].slice(1).split(' ');
+    found.set(fields[i + 1], { before: `${oldMode} ${oldBlob}`, after: `${mode} ${blob}`, change });
+  }
+  return found;
+}
+
+// Whether later changes the same paths as earlier, each with its content
+// before and after swapped, among the paths under folders, or all paths.
+function undoes(earlier: Map<string, Content>, later: Map<string, Content>, folders: string[] | null): boolean {
+  const within = (all: Map<string, Content>) => [...all].filter(([path]) => folders === null || folders.some((folder) => path.startsWith(folder)));
+  const changed = within(earlier);
+  return changed.length === within(later).length
+    && changed.every(([path, { before, after }]) => later.get(path)?.before === after && later.get(path)?.after === before);
 }
 
 // Whether commit changes only paths under plan. --no-renames, so a move out
