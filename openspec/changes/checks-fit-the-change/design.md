@@ -1,0 +1,142 @@
+## Context
+
+- `lets/src/go/records.ts` reads Git, the pull request and the change state once, and prints one JSON line. `lets/src/go/walk.ts` turns these facts into `done`, `steps` and `disagreements`, as pure functions. `lets/src/go/plan-review.ts` reads the sections **Plan review** and **Code review** and applies *Check an earlier review*.
+- Two lines fix the reviews today. In `walk.ts`, `done` makes review plan done when the change's schema is `lets-minimal`. In `skills/lets-review-build/SKILL.md`, *Start* reviews the code on each `lets-standard` flow.
+- `planCommits` in `plan-review.ts` lists the commits that touch the plan after a commit. Review plan's rule 4, the `build-contracts` record and the `test` record start from it. An archive commit and its revert are in that list, which is the defect of [#456 reopened-change-keeps-plan-review](https://github.com/sidereal-io/lets-spec/issues/456).
+- `lets-go` passes over each step that has a line in the run or is `settled`, also when the step is no longer done.
+- The stand-in `gh` of the tests records the stdin of each call, so a test can read the body that a command writes.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- `lets` gives facts that a test can check. The judgement stays in one short section of `lets-go`.
+- The loop keeps one read, `lets go records <name>`. The `git diff` of D-8 is the one exception, and only for a choice.
+- A project on the minimal flow sees no change, except for the new key and the rule on an archive commit and its revert.
+
+**Non-Goals:**
+
+- Patterns in the lets config ([#445 operator-check-patterns](https://github.com/sidereal-io/lets-spec/issues/445)).
+- A change to what the two reviews look for, or to how they rank their models.
+- The records of the contracts round and the test step after a planned edit of a decision record ([#467 planned-adr-edit-resets-records](https://github.com/sidereal-io/lets-spec/issues/467)).
+
+## Test Seams
+
+- **Primary test seam:** `lets go records`, run as a program in a temporary Git repository with a stand-in `gh` and a stand-in `openspec`. Real commits, real reverts and a body in the stand-in prove each fact from outside.
+- **Existing seams reused:** `tests/go/records.test.ts` for the key and the rule on a revert, `tests/go/step-prompt.test.ts` for the flag, and `tests/contracts/` for the skill text that code reads, the links, the terms and the field names.
+- **New file at the same seam:** `tests/go/choose-check.test.ts` runs `lets go choose-check` as a program, and reads the body from the stdin of the stand-in `gh`. One test runs both commands in turn, so the writer and the reader of the section cannot drift apart.
+- Review checks the rest of the skill text, because the project removed wording tests on purpose.
+
+## Scrutiny Tier & Blast Radius
+
+- **Tier:** high
+- **Blast radius:** each `lets-go` run on the standard flow, because this change decides if an independent review runs. The JSON line of `lets go records` gets a key. Four skills change: `lets-go`, `lets-plan`, `lets-review-plan` and `lets-review-build`.
+
+## Decisions
+
+### D-1: A new file computes the `checks` key
+
+`lets/src/go/checks.ts` holds the reader and the writer of the section **Check choices**, and `reviewChecks`, which gives the two entries:
+
+```ts
+type Check = 'plan-review' | 'code-review';
+type Choice = { choice: 'run' | 'omit'; commit: string; reason: string };
+type CheckEntry = {
+  covered: string | null;
+  since: string;
+  planning: string[];
+  other: string[];
+  choice: Choice | null;
+  due: boolean;
+};
+type Checks = Record<Check, CheckEntry>;
+```
+
+`records.ts` calls it when the four conditions of the spec hold, and gives the result to `walk.ts` as facts: `done`, `steps` and `disagreements` stay pure. `reviewPlanDone` splits its answer, because `due` needs the parts: whether the review is finished (rules 1, 2 and 5), whether its commit is an ancestor (rule 3), and which plan commits are no fix (rule 4).
+
+The pull request read asks `gh` for one more field, `baseRefName`.
+
+### D-2: The lists come from commits, not from one diff
+
+`planning` and `other` are the paths of each commit in `<since>..HEAD` that counts. A commit does not count when it is a fix that a review named, or half of an archive and its exact revert. A merge commit gives only the paths that differ from all its parents, which `git log -c --name-only` prints, so a conflict that the author resolved is in the list. The commits that a merge brought in are in the range too, and they count. So the list can be too long after a merge, and never too short.
+
+The alternative, `git diff --name-only <since> HEAD`, is one call and hides an edit that a later commit undid. But it cannot leave out a fix, and a fix must not cause a second review.
+
+### D-3: `lets` says when a choice is due
+
+`due` joins three facts that `lets` can check: no recorded choice stands, the review does not still cover the change, and no plan review is open. The skill then needs one condition, and not a comparison of commits. This is also how the pattern `reviewed` works: when nothing was touched after a review, no choice is due. `lets-go` has nothing to ignore there, because *Check an earlier review* in both review skills keeps a review that still covers the change, whoever asks for it.
+
+`due` is not a verdict. It says that a choice is missing, and not which one is right.
+
+A choice that no longer stands is `null` in the output. The alternative, to print the old choice with a mark, makes each reader check the mark.
+
+### D-4: `lets go choose-check` writes the choice
+
+The choice has a fixed form that `lets go records` reads in a later run. So one program writes it and reads it. It takes the commit from `HEAD` itself, replaces only its own section, and sends the body to `gh pr edit <number> --body-file -`. Its `print` is the line for the user, so the line in the run and the line in the pull request are always the same.
+
+The section looks like this:
+
+```markdown
+## Check choices
+
+- **Plan review:** run, chosen at 7d16565. requirement: the change adds a requirement to go-records.
+- **Code review:** omitted, chosen at 9c0ffee. dependencies: only package.json and the lock file changed.
+```
+
+The word `run` says what was chosen. The sections **Plan review** and **Code review** say what happened.
+
+The alternative, to let the agent edit the body as the review skills do, adds the form and the rule for the span to `lets-go`, and a slip in the form loses the choice with no message.
+
+### D-5: An omitted code review reaches review build in its prompt
+
+Review build runs also when the code review is omitted, because it archives the change. `lets go step-prompt` gets `--omit-code-review`, which adds a `## Checks` section to the prompt. `lets-review-build` obeys that section only.
+
+The alternative, to let the skill read **Check choices**, changes what happens when a person runs the skill alone. Ledger row D11 says that this stays as it is.
+
+### D-6: An open plan review cannot be omitted
+
+A plan review with the verdict `REVISE`, or with a required change that has no fix, is not finished. `lets go choose-check` refuses to omit it, `due` is `false`, and `lets-go` gives out review plan as today. Otherwise one line in the pull request could pass over a Critical finding that a reviewer already made. To ignore a pattern is to decide that a review is not needed. It is not a way to close a review that found something.
+
+### D-7: An exact revert is found by its content
+
+`lets` lists the archive commits of the change: each commit that deletes the change's `tasks.md` and adds it in the change's archive folder. For each one, it compares the raw output of `git diff-tree -r --no-renames` with that of each later commit. The revert is exact when both hold the same paths with the old and the new blob and mode swapped. The comparison uses the paths of the plan for the plan, and all paths for the rest. Most changes have no archive commit in the range, and then there is one more `git log` call and no comparison.
+
+`planCommits` leaves the pairs out, so all its callers get the same answer.
+
+The alternative, to read `This reverts commit <sha>` from the message, trusts a text that stays when the author amends the revert. The alternative, to compare the tree of the plan at the reviewed commit and at `HEAD`, fails as soon as a fix is between them.
+
+### D-8: The patterns are a table in `lets-go`
+
+*Choose the checks* in `skills/lets-go/SKILL.md` holds the five patterns with the names of the spec, the rule that `lets-go` weighs them, the command, and what the reason must name. The names give the reason a fixed word that a person can find in the table.
+
+The paths settle most choices. Some need the content: a changed `package.json` can hold a version or a script, and an edit of `design.md` can be a correction or a new decision. `lets-go` then reads `git diff <since> HEAD -- <path>` for those paths. `lets` keeps the knowledge of where the planning files are: `lets-go` reads only paths that `lets` listed.
+
+The alternative, patterns in `lets` code, gives a verdict for each change. That is the fixed list that epic [#432 lets-go coordinates a team](https://github.com/sidereal-io/lets-spec/issues/432) rules out.
+
+### D-9: The loop has one exception, for review plan
+
+In *Give out the work*, the rule that passes over a step with a line or `settled` stays, and gets one exception: review plan, when its `done` is `false`. That covers the same run and a new run. Each pass needs a new edit of the plan that no review asked for, so the loop ends.
+
+### D-10: The flow's schema decides if there is a choice
+
+`checks` is `null` unless the `schema:` line of `openspec/config.yaml` is `lets-standard`. This is the test that `archive-not-ready` and `lets-review-build` use today. The change's schema only says which planning files exist. A `lets-minimal` change that was archived before this change has no choice and no review, and stays without a disagreement.
+
+### D-11: The skill text gets longer, and no smaller fix works
+
+`AGENTS.md` asks why a change adds lines to `skills/`. The section *Choose the checks* is new text that must be somewhere, because the choice is a judgement. All that can be checked moves to `lets`: the form of the record, when a choice is due, and the rule on a revert. The change also removes text: the sentence that `lets-minimal` skips review plan, and each limit to `lets-standard` in `lets-review-plan`. The pull request description compares the line counts.
+
+## Risks / Trade-offs
+
+- [A run omits a review that the change needed] → The review runs when no pattern fits or in doubt. The reason names the pattern, in the run and in the pull request, and the user owns the merge.
+- [A small story gets a plan review, and costs one more session] → The user saw this cost. The `low` effort for a narrow fix stays.
+- [Anyone who can edit the description can record an omitted review] → The same person can write `- **Verdict:** APPROVE` today. The section is a record, not a permission.
+- [A rebase makes each recorded commit unknown] → The choice no longer stands, so `lets-go` chooses again. The reviews have the same limit today.
+- [The base branch on `origin` is old, so `since` is too early] → The lists are then too long, which can only add a review. `lets go enter` fetches before the loop starts.
+- [A merge of the default branch brings in a decision record, and review plan is no longer done] → This happens today. Now `lets-go` can omit the second review, with its reason.
+- [The help, the skill and the code of `lets go records` name the same keys] → `tests/go/records.test.ts` checks the help, and the contract test reads the strings that the code needs in *Check an earlier review*.
+
+## Migration & Rollback
+
+No data changes form. An open pull request without **Check choices** works: a review that covers the change stays valid, and otherwise `lets-go` makes a first choice. After a rollback, the section stays in the description, and nothing reads it.
+
+`lets` and the skills ship in one release. A project that commits its skills gets both with the next `lets sync`.
