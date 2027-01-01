@@ -1020,9 +1020,10 @@ each. When `checks` is `null`, or the entry's `due` is `false`, make no
 choice: a choice that stands applies. Otherwise choose `run` or `omit`,
 and ask the user nothing:
 
-1. Weigh the check patterns against the entry. `covered` is the commit
-   that the review last covered, and `planning` and `other` are the
-   paths that the change touched after `since`:
+1. Weigh the [check patterns](references/terms.md#check-pattern)
+   against the entry. `covered` is the commit that the review last
+   covered, and `planning` and `other` are the paths that the change
+   touched after `since`:
 
    | Name | When it fits | Check |
    |---|---|---|
