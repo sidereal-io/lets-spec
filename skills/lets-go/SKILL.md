@@ -774,6 +774,8 @@ wins:
   the goal finished: print no line for it. Review plan and build are the
   exceptions: while the `done` of one of them is `false`, do not pass
   over it. A later step then edited the plan, or added an unticked task.
+  Before you choose or give out one of them again, judge if the work
+  converges, as [Raise a flag](#raise-a-flag) says.
 - **`done` is `true`:** print its `line` as it is, and run nothing.
   Fill no line yourself.
 - **`done` is `false`, the step is review plan or review build, and the
@@ -1071,6 +1073,54 @@ run recorded that omitted code review, print it before you give out
 review build, from the `choice` of `code-review`:
 `Code review: omitted, chosen at `, then its `commit`, a dot, a space
 and its `reason`.
+
+## Raise a flag
+
+No number limits how often review plan and build run. Each time before you
+choose or give out review plan again, and before you give out build again,
+judge if the work converges. These signs guide your judgement, and are not
+a limit:
+
+- Two delegates disagree, and neither has new evidence.
+- The same problem comes back after a fix.
+- The passes continue, but the open work does not get smaller.
+- A fix would change the scope, or an answer that the user confirmed.
+
+This session may not have seen the earlier passes, as in a new run or a
+new child of a story run. So read these sources first:
+
+- `git log -p <base>..HEAD -- openspec/changes/<name>/`, where `<base>` is
+  the base branch of the pull request, such as `origin/main`: the edits of
+  the plan and the tasks that each pass added.
+- The **Plan review** section of the pull request: the last findings, and
+  the verdict of the round before.
+- The pairs whose question starts `Flag: ` in
+  `.workspace/lets-go/<name>-review-plan-answers.yaml` and
+  `.workspace/lets-go/<name>-build-answers.yaml`: each flag that the user
+  answered.
+
+When the work converges, go on. When it does not, raise a flag before you
+give out more work. Raise no second flag for the same problem without new
+evidence.
+
+Tell the user what does not converge, the evidence and your
+recommendation, and wait for the answer, at `auto` and at `ask`: never take
+your own recommendation as the answer. A story run's child asks the user
+nothing: it [passes the flag up](references/story-run.md#pass-a-flag-up)
+instead. Then do what the answer says:
+
+- **To stop:** stop, and give out no step. In an epic run, this ends only
+  the story's run, as
+  [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+  says.
+- **Anything else:** append the flag and the answer to the answers file of
+  the step that the flag is about, review plan or build, and to no other.
+  Write the pair as action 6 of [Relay the questions](#relay-the-questions)
+  does, with no marker, and start its question with `Flag: `. Then go on as
+  the answer says. When you give out that step, pass the file as
+  `--answers-file`. When the answer settles a choice of the plan review,
+  [record that choice](#choose-the-checks) with a reason that names the
+  answer.
 
 ## Run a step
 
