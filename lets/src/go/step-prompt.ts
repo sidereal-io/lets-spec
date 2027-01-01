@@ -116,12 +116,19 @@ function checkedStep(options: StepPromptOptions): StepPromptFor {
       throw new UsageError(`--${flag} holds a line break: give it on one line.`);
     }
   }
-  const stack = STACK.filter((flag) => options[flag] !== undefined);
-  if (stack.length > 0 && stack.length < STACK.length) {
-    const absent = STACK.filter((flag) => options[flag] === undefined);
-    throw new UsageError(`${flags(stack, 'and')} also ${stack.length === 1 ? 'needs' : 'need'} ${flags(absent, 'and')}: give all three stack flags, or none.`);
-  }
+  allOrNone(options, STACK, 'stack');
+  allOrNone(options, MISSED, '--missed-');
+  const blank = MISSED.find((flag) => (options[flag] as string | undefined)?.trim() === '');
+  if (blank !== undefined) throw new UsageError(`--${blank} is blank: give the fact on one line.`);
   return step;
+}
+
+// Refuses one or two of three flags that only make sense together.
+function allOrNone(options: StepPromptOptions, three: StepPromptFlag[], kind: string): void {
+  const given = three.filter((flag) => options[flag] !== undefined);
+  if (given.length === 0 || given.length === three.length) return;
+  const absent = three.filter((flag) => options[flag] === undefined);
+  throw new UsageError(`${flags(given, 'and')} also ${given.length === 1 ? 'needs' : 'need'} ${flags(absent, 'and')}: give all three ${kind} flags, or none.`);
 }
 
 async function repoRoot(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string> {
@@ -284,8 +291,16 @@ ${body}${fence}`;
 // - **Found by:** <by>, - **Missing:** <work> and - **Evidence:** <evidence>.
 // Pre: checkedStep has refused one or two of the three, and a blank one,
 // with a UsageError that names the flag.
-function missedSection(_by: string, _work: string, _evidence: string): string {
-  throw new Error('not implemented');
+function missedSection(by: string, work: string, evidence: string): string {
+  return `## Missed work
+
+An earlier build finished this change. Work was then found missing. The
+unticked tasks of the change's tasks.md are the work to do. These facts
+say why they are open:
+
+- **Found by:** ${by}
+- **Missing:** ${work}
+- **Evidence:** ${evidence}`;
 }
 
 // ## Omitted review, for review build: the coordinator omitted the code
