@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { CHECKS, type Choice, recordedChoice, withChoice } from '../../lets/src/go/checks.ts';
 import { PULL_REQUEST_GH, type PullRequestState } from './pull-request-gh.ts';
-import { CHANGE, NAME, printed, type Repo, repo } from './records-repo.ts';
+import { ARCHIVE, CHANGE, changeState, NAME, printed, type Repo, repo } from './records-repo.ts';
 import { git, type LetsResult, runLets, sharedState, type StandIn, type StandInRow, standIn, tempDir } from '../support/lets.ts';
 
 const HEADING = '## Check choices';
@@ -251,6 +251,47 @@ describe('a choice that cannot hold', () => {
       assert.equal(edits(w.gh).length, verb === 'edit' ? 1 : 0);
       assert.equal(w.body(), 'Closes #149\n');
     }
+  });
+});
+
+describe('from a ready plan to an archived change', () => {
+  type Entry = { planning: string[]; other: string[]; choice: { choice: string; commit: string } | null; due: boolean };
+  type Output = { done: Record<string, boolean>; checks: Record<string, Entry> | null; disagreements: unknown[] };
+
+  test('each choice stands until the change touches more, and after the archive and its exact revert', async (t) => {
+    const w = world(t, 'Closes #149\n');
+    const read = async () => printed(await w.r.records()) as unknown as Output;
+    const entry = async (check: string) => (await read()).checks![check];
+
+    assert.equal((await entry('plan-review')).due, true);
+    chosen(await w.choose(NAME, ...flags('plan-review', 'omit', REASON)));
+    const omitted = await read();
+    assert.equal(omitted.done['review-plan'], true);
+    assert.equal(omitted.checks!['plan-review'].due, false);
+
+    w.r.commit('docs: the design', { [`${CHANGE}/design.md`]: 'd\n' }, '2026-11-04');
+    const edited = await read();
+    assert.equal(edited.done['review-plan'], false);
+    assert.equal(edited.checks!['plan-review'].due, true);
+    const plan = chosen(await w.choose(NAME, ...flags('plan-review', 'omit', 'I ignored requirement: the design only names a path.')));
+
+    w.r.commit('chore: bump', { 'package.json': '{}\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n' }, '2026-11-05');
+    w.r.state([changeState('all_done')]);
+    assert.equal((await entry('plan-review')).choice?.commit, plan.commit);
+    assert.equal((await entry('code-review')).due, true);
+    const code = chosen(await w.choose(NAME, ...flags('code-review', 'omit', 'dependencies: only package.json changed.')));
+
+    w.r.move('chore: archive the change', CHANGE, ARCHIVE, '2026-11-06');
+    const archived = await read();
+    assert.deepEqual(archived.disagreements, []);
+    assert.ok(Object.values(archived.done).every(Boolean), JSON.stringify(archived.done));
+
+    assert.equal(git(w.r.root, 'revert', '--no-edit', 'HEAD').code, 0);
+    const reopened = await read();
+    assert.deepEqual(reopened.disagreements, []);
+    assert.equal(reopened.done['review-plan'], true);
+    assert.equal(reopened.checks!['plan-review'].choice?.commit, plan.commit);
+    assert.equal(reopened.checks!['code-review'].choice?.commit, code.commit);
   });
 });
 
