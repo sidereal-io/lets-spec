@@ -75,9 +75,12 @@ function lineChoice(line: string, check: Check): Choice | null {
 
 // The recorded line without its Markdown, which is also what lets-go prints:
 // <label>: <run or omitted>, chosen at <commit>. <reason>
-export function choiceText(_check: Check, _choice: Choice): string {
-  throw new Error('not implemented');
+export function choiceText(check: Check, choice: Choice): string {
+  return `${CHECK_LABEL[check]}: ${lineRest(choice)}`;
 }
+
+// The text of a line after the review's name.
+const lineRest = ({ choice, commit, reason }: Choice) => `${WORD[choice]}, chosen at ${commit}. ${reason}`;
 
 // body with choice as the one line for check in its ## Check choices section,
 // the plan review's line first. The other review's line stays as it is, and so
@@ -87,8 +90,26 @@ export function choiceText(_check: Check, _choice: Choice): string {
 // Pre: choice.reason is one line, with no space around it, and is not empty.
 // Post: recordedChoice(withChoice(body, check, choice), check) equals choice,
 // and recordedChoice gives the same answer as before for the other review.
-export function withChoice(_body: string, _check: Check, _choice: Choice): string {
-  throw new Error('not implemented');
+export function withChoice(body: string, check: Check, choice: Choice): string {
+  const end = body.includes('\r\n') ? '\r\n' : '\n';
+  // Each line with its own end, so the text around the section stays as it is.
+  const lines = body.split(/(?<=\n)/);
+  const start = lines.findIndex((line) => line.trimEnd() === CHECK_CHOICES_HEADING);
+  const next = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  const own = (start === -1 ? [] : lines.slice(start + 1, next === -1 ? undefined : next)).map((line) => line.replace(/\r?\n$/, ''));
+  const written = CHECKS.flatMap((one) => {
+    if (one === check) return linePrefix(one) + lineRest(choice);
+    // A line that a person broke stays too, when no line has the form.
+    return own.find((line) => lineChoice(line, one) !== null) ?? own.find((line) => line.startsWith(linePrefix(one).trimEnd())) ?? [];
+  });
+  const content = end + written.map((line) => line + end).join('');
+  if (start === -1) {
+    const gap = body === '' || body.endsWith(end + end) ? '' : body.endsWith('\n') ? end : end + end;
+    return body + gap + CHECK_CHOICES_HEADING + end + content;
+  }
+  const heading = lines[start].endsWith('\n') ? lines[start] : lines[start] + end;
+  const after = next === -1 ? '' : end + lines.slice(next).join('');
+  return lines.slice(0, start).join('') + heading + content + after;
 }
 
 export type ReviewChecksInput = {

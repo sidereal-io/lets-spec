@@ -27,10 +27,10 @@ export const TEST_TRAILER_VALUE = 'test';
 export const ISSUE_KIND_KEY = 'issue_kind';
 export const BUG_KIND = 'Bug';
 
-type PullRequest = { number: number; body: string; state: string; isDraft: boolean; baseRefName: string };
+export type PullRequest = { number: number; body: string; state: string; isDraft: boolean; baseRefName: string };
 
 // The branch's pull request, or null when gh finds none.
-async function pullRequest(io: Pick<Io, 'execFile'>, cwd: string, name: string): Promise<PullRequest | null> {
+export async function pullRequest(io: Pick<Io, 'execFile'>, cwd: string, name: string): Promise<PullRequest | null> {
   const result = await exec(io, cwd)('gh', ['pr', 'view', name, '--json', 'number,body,state,isDraft,baseRefName']);
   if (result.code !== 0) {
     if (!result.timedOut && NO_PR.test(result.stderr)) return null;
@@ -312,7 +312,7 @@ async function recordedBug(git: Run, name: string, own: boolean): Promise<boolea
 }
 
 // The paths of HEAD's tree, among paths, that exist.
-async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
+export async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
   const out = await git('git', ['ls-tree', '--name-only', '-z', 'HEAD', '--', ...paths]);
   return new Set(out.split('\0').filter((path) => path !== ''));
 }
