@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { itemRead, waveRead, selectFields, PROJECT, itemList, issue, issueState, json, LOOKUP_ONE, REPO } from '../backlog/github.ts';
 import { type DelegateRepo, delegateRepo, PROMPT } from '../delegate/repo.ts';
 import { agyWrite, assertClockDate, authorSection, claudeWrite, cleanUpStep, codexWrite, ending, stepRun, stepStart, untilGone } from '../delegate/steps.ts';
+import { readRun, startRun } from '../go/assignment-record.ts';
 import { agy, claude, codex, type LetsResult, sharedState, type StandInReply, type StandInRow, standIn, tempDir } from '../support/lets.ts';
 import { useRelease } from '../sync/project.ts';
 
@@ -277,4 +278,33 @@ test('the epic-wave journey: lets go epic start and next, then a story run for e
     assert.deepEqual(report.evidence, [`story ${key}`], text);
   }
   for (const { pid } of started) await untilGone(pid);
+});
+
+test('the settled-step journey: a run starts its record, gives out a plan step and checks it, and a new run on the goal finds the step settled until the run ends', async (t) => {
+  const repo = delegateRepo(t, { user: CLI });
+  const change = 'assignment-record';
+  const tasks = `openspec/changes/${change}/tasks.md`;
+  mkdirSync(join(repo.cwd, 'openspec', 'changes', change), { recursive: true });
+  standIn(repo.standIns, 'gh', [{ args: ['pr', 'view'], prefix: true, stderr: `no pull requests found for branch "${change}"\n`, code: 1 }]);
+  standIn(repo.standIns, 'openspec', [{ args: ['instructions', 'apply'], prefix: true, stdout: '{"state":"ready"}\n' }]);
+  claude(repo.standIns, { rows: [{ args: claudeWrite(), files: { [tasks]: '- [ ] 1.1 a\n' }, commit: 'docs: list the tasks', stdout: done('the plan') }] });
+  const records = async () => printed(await repo.run(['go', 'records', change]), `go records ${change}`).steps[0];
+
+  await startRun(repo.run, '442');
+  const plan = await records();
+  assert.deepEqual([plan.step, plan.settled], ['plan', false]);
+  const step = stepRun({ for: plan.for, name: plan.session });
+  assert.equal(printed(await repo.run(step), step.join(' ')).outcome, 'done');
+  // lets-go's check of the done report confirms the end.
+  const checked = await records();
+  assert.deepEqual([checked.done, checked.settled], [true, false]);
+
+  // A new run on the goal goes on from the record.
+  const again = await startRun(repo.run, '442');
+  assert.deepEqual(again.assignments.map(({ session, state, outcome }) => [session, state, outcome]), [[plan.session, 'ended', 'done']]);
+  assert.equal((await records()).settled, true);
+
+  exited(await repo.run(['go', 'assignments', '442', '--end']), 'go assignments 442 --end');
+  assert.equal((await records()).settled, false);
+  assert.equal((await readRun(repo.run, '442')).state, 'closed');
 });

@@ -297,3 +297,9 @@ alone, is not a delegate.
 Every delegate for one goal, over the whole run, including the
 delegates that are finished. The team holds every delegate of the run,
 not only the delegates that the coordinator starts itself.
+
+## Assignment record
+
+The file in which `lets` keeps every assignment of one goal, with its
+delegate, role, models and state. Only `lets` writes it. It is not a
+step record, and it does not decide which work is done.

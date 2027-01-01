@@ -523,3 +523,57 @@ test('the candidates row of Read the request goes on to Check the issue with the
   assert.ok(action.includes('lets go request'), `the candidates row names the candidate's lets go request: ${action}`);
   assert.ok(!action.includes('act on its result, an error included'), `the candidates row acts on a second result: ${action}`);
 });
+
+const START = "lets go assignments '<goal>' --start";
+const WAIT = "lets go assignments '<goal>' --wait --timeout-minutes 5";
+const END = "lets go assignments '<goal>' --end";
+/** Every file of lets-go, folded to one line, by path. */
+const letsGoTexts = () => skillFiles(repo, 'skills/lets-go').map((path) => ({ path, text: fold(readText(repo, path).source) }));
+/** The files of lets-go that hold `needle`, one entry for each time. */
+const holders = (needle: string) => letsGoTexts().flatMap(({ path, text }) => Array<string>(count(text, needle)).fill(path));
+
+test('Read the request starts the assignment record once it is past a story run\'s child, and waits for an earlier run\'s delegates while --wait exits 6', () => {
+  const body = fold(sectionBody(GO, 'Read the request'));
+  const child = body.indexOf('You run a story run of a lets-go epic run:');
+  const start = body.indexOf(START);
+  assert.ok(start !== -1, `Read the request runs ${START}`);
+  assert.ok(child !== -1 && child < start, 'a story run\'s child leaves before the record is started');
+  // An idea's goal is its shape name, so the record starts after that is known.
+  assert.ok(body.indexOf('lets go shape-name') < start, 'the record starts after the goal is known');
+  assert.ok(body.includes('`running`') && body.includes(WAIT), `Read the request runs ${WAIT} while running is not empty`);
+  assert.match(body.slice(start), /\b6\b/, 'Read the request names exit 6');
+  assert.deepEqual(holders(START), [GO], 'the record is started in one place');
+  assert.deepEqual(holders('lets go assignments').filter((path) => path.endsWith('story-run.md')), [], 'a story run\'s child runs no lets go assignments');
+});
+
+test('End of the run closes the assignment record once, after the pull request\'s URL and the epic run\'s lines', () => {
+  const body = fold(sectionBody(GO, 'End of the run'));
+  const end = body.indexOf(END);
+  assert.ok(end !== -1, `End of the run runs ${END}`);
+  for (const printed of ['gh pr view <name> --json url --jq .url', 'lets go epic lines <parent>']) {
+    assert.ok(body.includes(printed) && body.indexOf(printed) < end, `${printed} comes before ${END}`);
+  }
+  assert.deepEqual(holders(END), [GO], 'the record is closed in one place');
+});
+
+test('Wait for the wave reads the children from the running and handed-back lists of lets go assignments', () => {
+  const body = fold(sectionBody(`${REFERENCES}/epic-run.md`, 'Wait for the wave'));
+  for (const named of ["lets go assignments '<goal>'", '`running`', '`handed-back`', '`role`', 'story']) assert.ok(body.includes(named), `Wait for the wave names ${named}`);
+  assert.ok(body.includes('lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story --name epic-run-failures-story'), body);
+});
+
+test('no file of lets-go keeps a children file, or runs grep, echo or : > for a list of children', () => {
+  assert.ok(fold(sectionBody(`${REFERENCES}/epic-run.md`, 'Wait for the wave')).includes('lets delegate step wait'));
+  for (const path of skillFiles(repo, 'skills/lets-go')) {
+    const text = readText(repo, path);
+    assert.ok(!/epic-<parent>-children/.test(text.source), `${path} still names the children file`);
+    const commands = text.code.map((line) => line.text.trim()).filter((line) => /^(grep|echo|: >)/.test(line));
+    assert.deepEqual(commands, [], `${path} still runs a command for a list of children`);
+  }
+});
+
+test('Give out the work passes over an entry whose settled is true', () => {
+  // Each bullet, numbered action and paragraph of the section.
+  const pieces = sectionBody(GO, 'Give out the work').split(/\n\s*\n|\n(?=- |\d+\. )/).map(fold);
+  assert.ok(pieces.some((piece) => piece.includes('`settled`') && /\bpass(es)? over\b/.test(piece)), 'Give out the work says to pass over a settled entry');
+});

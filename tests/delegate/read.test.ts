@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
+import { handedBack, only, readRun, recordText, started, states, writeRun } from '../go/assignment-record.ts';
 import type { LetsResult } from '../support/lets.ts';
 import { delegateRepo } from './repo.ts';
 import { assertClockDate, ending } from './steps.ts';
@@ -105,5 +106,40 @@ describe('step read', () => {
     const repo = delegateRepo(t);
     mkdirSync(join(repo.cwd, 'notes'));
     usageError(await repo.run(['delegate', 'step', 'read', '--message-file', 'notes']), 'notes');
+  });
+});
+
+describe('step read in a lets-go run', () => {
+  const PLAN = 'assignment-record-plan';
+  const BUILD = 'assignment-record-build';
+  const NEEDS_INPUT = ending('outcome: needs-input\nquestions:\n  - question: Which schema?\n');
+
+  test('step read ends the one session handed back in its checkout, with the report\'s outcome', async (t) => {
+    const repo = withMessage(t, NEEDS_INPUT);
+    writeRun(repo.cwd, '442', [
+      started(PLAN, 101, { checkout: repo.cwd }), handedBack(PLAN, 101),
+      started(BUILD, 102, { checkout: join(repo.cwd, 'another-checkout') }), handedBack(BUILD, 102),
+    ]);
+    const report = reportOf(await repo.run(READ));
+    assert.deepEqual(report, { outcome: 'needs-input', questions: [{ question: 'Which schema?' }] });
+    const line = await readRun(repo.run, '442');
+    assert.deepEqual(states(line), [[PLAN, 'ended'], [BUILD, 'handed-back']]);
+    assert.equal(only(line, PLAN).outcome, 'needs-input');
+
+    // Now the checkout has none, so the next read records nothing.
+    const text = recordText(repo.cwd, '442');
+    assert.deepEqual(reportOf(await repo.run(READ)), report);
+    assert.equal(recordText(repo.cwd, '442'), text);
+  });
+
+  test('step read records nothing when its checkout has two sessions handed back, and prints the same report', async (t) => {
+    const repo = withMessage(t, NEEDS_INPUT);
+    const outside = await repo.run(READ);
+    writeRun(repo.cwd, '442', [PLAN, BUILD].flatMap((session, i) => [started(session, 101 + i, { checkout: repo.cwd }), handedBack(session, 101 + i)]));
+    const text = recordText(repo.cwd, '442');
+    const inside = await repo.run(READ);
+    assert.deepEqual(inside, outside);
+    assert.equal(recordText(repo.cwd, '442'), text);
+    assert.deepEqual(states(await readRun(repo.run, '442')), [[PLAN, 'handed-back'], [BUILD, 'handed-back']]);
   });
 });

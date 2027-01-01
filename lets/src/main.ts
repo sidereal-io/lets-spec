@@ -18,6 +18,8 @@ import { run as epic } from './go/epic.ts';
 import type { EpicOptions } from './go/epic.ts';
 import { run as enter } from './go/enter.ts';
 import type { EnterOptions } from './go/enter.ts';
+import { run as assignments } from './go/assignments.ts';
+import type { AssignmentsOptions } from './go/assignments.ts';
 import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
 import { run as request } from './go/request.ts';
@@ -172,9 +174,15 @@ question and answer pairs, which lets appends to the prompt. Give the same
 --model may be given more than once, best first. When the resolver
 refuses a model, lets asks the same resolver for the next one.
 
+In a lets-go run, the assignment record that .workspace/lets-go/goal.json
+names gets the session's start and end. Exit 3 hands the session back to
+the coordinator, except for a reviewer, whose session ends.
+
 Exit codes:
   0  a report is on stdout, whatever its outcome
-  2  usage error, or every resolver in the config declined
+  2  usage error, or every resolver in the config declined, or the
+     assignment record holds --name as running or handed back. stderr
+     names it.
   3  no fresh session can run here on any model given: the harness or the
      account said no before the model gave any output, or no resolver
      started a session. stderr names each model and why. When no resolver
@@ -195,7 +203,9 @@ rules lets delegate step run uses: lets adds date to a done report, and a
 message with no valid report is a failed report whose reason says what is
 wrong, and whose message holds the final message.
 
-It starts no session, asks no resolver and reads no lets config.
+It starts no session, asks no resolver and reads no lets config. In a
+lets-go run, it ends the one session that the assignment record holds as
+handed back in this checkout, other than a story's.
 
 Exit codes:
   0  a step report is on stdout, whatever its outcome
@@ -219,7 +229,8 @@ while its step runs.
 Exit codes:
   0  the step has started
   2  usage error, such as a missing option, a file that cannot be read, or
-     a name whose step still runs. stderr names it. Nothing starts.
+     a name whose step still runs or that the assignment record holds as
+     running or handed back. stderr names it. Nothing starts.
   4  the background process could not start`;
 
 const STEP_WAIT_HELP = `
@@ -339,7 +350,9 @@ const GO_RECORDS_HELP = `
 Reads where the change <name> stands, for lets-go's walk: the record each
 step left in the current branch's history and in the branch's pull
 request, whether each step is done, and which records disagree. It reads
-with git, gh pr view and openspec instructions apply, and writes nothing.
+with git, gh pr view and openspec instructions apply. It writes nothing to
+the repository, the branch or the pull request; it writes only to the
+assignment record, as settled below says.
 
 stdout: one JSON line, an object with ten keys, in this order.
 
@@ -401,7 +414,8 @@ adds pr, which is null when the branch has no pull request.
   steps          a list of six entries, one for each step, in the order
                  plan, review-plan, build-contracts, test, build,
                  review-build. This order is lets-go's loop. Each entry
-                 is {"step","done","skill","for","session","line"}:
+                 is {"step","done","skill","for","session","line",
+                 "settled"}:
                    step     the step's key
                    done     the step's value in done
                    skill    the skill the step runs, such as lets-plan
@@ -416,6 +430,20 @@ adds pr, which is null when the branch has no pull request.
                             is not done, or when a value that the line
                             needs is null; disagreements then names
                             that record
+                   settled  from the assignment record that the
+                            pointer .workspace/lets-go/goal.json of
+                            this repository root names, as lets go
+                            assignments --help says. true when the
+                            record is open, and the last session whose
+                            label is session ended with a done report
+                            whose end is confirmed as done. The first
+                            call after such an end confirms it: it
+                            records whether this step's done is true in
+                            its own output, and a later call does not
+                            change that. false in every other case,
+                            such as with no pointer, or a record that
+                            is none or closed. settled does not change
+                            done or line
   disagreements  a list of {"row":<row>,"found":<what was found>}, one for
                  each row that matches, in this order, or []:
                    dirty-tree        git status lists a path outside .workspace/
@@ -448,10 +476,12 @@ adds pr, which is null when the branch has no pull request.
            "build":true,"review-build":false},
    "steps":[{"step":"plan","done":true,"skill":"lets-plan","for":"plan",
              "session":"lets-go-chore-plan",
-             "line":"Skipped plan: the plan is ready, tasks.md committed 2026-11-03 (2bbc7d0)."},
+             "line":"Skipped plan: the plan is ready, tasks.md committed 2026-11-03 (2bbc7d0).",
+             "settled":false},
             ...,
             {"step":"review-build","done":false,"skill":"lets-review-build",
-             "for":"build","session":"lets-go-chore-review-build","line":null}],
+             "for":"build","session":"lets-go-chore-review-build","line":null,
+             "settled":false}],
    "disagreements":[],"pull-request":"OPEN"}
 
 Exit codes:
@@ -464,6 +494,95 @@ Exit codes:
      .openspec.yaml cannot be read; or a git read fails, such as git
      cat-file --batch-check. stderr names the command and its
      error, or the state and openspec's instruction.`;
+
+const GO_ASSIGNMENTS_HELP = `
+Keeps the assignment record of a goal: the file in which lets keeps every
+assignment of one lets-go run. <goal> is the run's issue or epic key, as
+lets backlog prints it, or an idea's shape name, as lets go shape-name
+prints it. It has one or more characters, none of them white space or /,
+and does not start with a dot.
+
+The record is .workspace/lets-go/assignments-<goal>.jsonl under the
+repository root where --start ran. Only lets writes it, one line for each
+event. It is not in the backlog or on GitHub, and it decides no step's
+done: the records in Git and GitHub decide that, as lets go records
+--help says.
+
+With no option, it prints the record and writes nothing.
+
+  --start   begins a run on the goal. When the record is missing or closed,
+            it writes a new, empty, open record in its place. When it is
+            open, an earlier run is unfinished: each assignment stays, and
+            each handed-back one, and each running one whose process is
+            gone, is recorded as lost. It also writes the pointer
+            .workspace/lets-go/goal.json, {"goal","record"}, in the
+            repository root, in place of a pointer to another goal, whose
+            record stays as it is. lets delegate step run, step start and
+            step read, lets go records and lets go epic settle find the
+            record through the pointer of the repository root they run in.
+  --wait    waits until no assignment of the goal is running, then prints
+            the record. Writes nothing.
+  --timeout-minutes <n>
+            with --wait only: wait at most <n> minutes, a positive number.
+            With none, it waits as long as it takes.
+  --end     records that the run has finished, so the record is closed,
+            and prints it. A closed record keeps its assignments until the
+            next --start. For a missing or closed record, it writes
+            nothing.
+
+Give at most one of --start, --wait and --end.
+
+stdout: one JSON line, an object with these keys, in this order:
+
+  goal          <goal>
+  record        the absolute path of the record
+  state         none: there is no record; open: a run on the goal is
+                unfinished; closed: --end has run
+  assignments   one object for each session the record holds, in the order
+                the sessions started. A later round of a step is a new
+                session, with an object of its own
+  running       the assignments whose state is running, in the same order
+  handed-back   the assignments whose state is handed-back, in the order
+                they were handed back
+
+Each assignment holds, in this order:
+
+  session       the session label, from --name
+  role          the --for value
+  models        the --model values, best first
+  resolver, model, handle
+                from the session's record line, each null until the
+                session ends, or when it gave none
+  checkout      the absolute repository root the session runs in
+  pid           the process of the lets command that runs the session
+  processStart  that process's start time, as lets read it when the
+                session started: a string to compare, not a time. null
+                when lets could not read it
+  state         running: started, no end, and its process is alive and is
+                the one that started it; handed-back: lets delegate step
+                run exited 3, so the coordinator has the session, and no
+                end is recorded; ended: an end is recorded; lost: no end,
+                and its process is gone, or it was handed back when a later
+                --start ran
+  outcome       the outcome of the session's step report, or null
+  exit          the exit code of lets delegate step run, or null
+  startedAt, endedAt
+                ISO 8601 times in UTC; endedAt is null until the session
+                ends
+
+A process is gone when its pid is not alive, or when processStart is not
+null and the live process with that pid has another start time. When
+processStart is null, or lets cannot read the live process's start time,
+as on Windows, the pid alone decides.
+
+Exit codes:
+  0  the record is on stdout
+  2  usage error: no goal, more than one, a goal that breaks the rule
+     above, two of --start, --wait and --end, or a --timeout-minutes that
+     is not allowed. stderr names it, and nothing is written.
+  4  not in a Git repository, or a file cannot be read or written. stderr
+     names it.
+  6  --wait passed its limit. stderr names each running session.`;
 
 const GO_REQUEST_HELP = `
 Reads where a lets-go run starts, before anything is claimed: the
@@ -1162,6 +1281,23 @@ go
   .addHelpText('after', GO_RECORDS_HELP)
   .action(async (name: string) => {
     process.exitCode = await records(name, realDeps());
+  });
+
+// Every argument and option is optional to commander: lets go assignments
+// checks them, so each usage error names it after lets go:.
+go
+  .command('assignments')
+  .usage('<goal> [--start | --wait [--timeout-minutes <n>] | --end]')
+  .argument('[words...]', 'the goal: the run\'s issue key or the idea\'s shape name')
+  .summary('start, print, wait on or end the assignment record of a lets-go run')
+  .description('Print the assignment record of a goal, the file in which lets keeps every assignment of one lets-go run, as one JSON line. --start begins a run on the goal, --wait waits until no assignment runs, and --end closes the record.')
+  .option('--start', 'begin or continue the run on the goal, and write the pointer')
+  .option('--wait', 'wait until no assignment of the goal runs')
+  .option('--timeout-minutes <n>', 'with --wait: how long to wait (default: no limit)')
+  .option('--end', 'close the record')
+  .addHelpText('after', GO_ASSIGNMENTS_HELP)
+  .action(async (words: string[], options: Omit<AssignmentsOptions, 'words'>) => {
+    process.exitCode = await assignments({ words, ...options }, realDeps());
   });
 
 // Every argument and flag is optional to commander: lets go request checks

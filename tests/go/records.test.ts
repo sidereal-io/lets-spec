@@ -9,6 +9,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { CONTRACTS_TRAILER_VALUE, ISSUE_KIND_KEY, STEP_TRAILER_KEY, TEST_TRAILER_VALUE } from '../../lets/src/go/records.ts';
+import { addEvents, CLOSED, confirmed, ended, eventsOf, recordText, started, writeRun } from './assignment-record.ts';
 import { git, type LetsResult, pinnedEnv, repo as repoRoot, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
 
 const NAME = 'lets-go-chore';
@@ -139,12 +140,12 @@ describe('a new change', () => {
     assert.equal(result.stdout, '{"plan":null,"review-plan":null,"build-contracts":null,"test":null,"build":null,"review-build":null,'
       + '"done":{"plan":false,"review-plan":false,"build-contracts":false,"test":false,"build":false,"review-build":false},'
       + '"steps":['
-      + '{"step":"plan","done":false,"skill":"lets-plan","for":"plan","session":"lets-go-chore-plan","line":null},'
-      + '{"step":"review-plan","done":false,"skill":"lets-review-plan","for":"plan","session":"lets-go-chore-review-plan","line":null},'
-      + '{"step":"build-contracts","done":false,"skill":"lets-build","for":"build","session":"lets-go-chore-build-contracts","line":null},'
-      + '{"step":"test","done":false,"skill":"lets-test","for":"test","session":"lets-go-chore-test","line":null},'
-      + '{"step":"build","done":false,"skill":"lets-build","for":"build","session":"lets-go-chore-build","line":null},'
-      + '{"step":"review-build","done":false,"skill":"lets-review-build","for":"build","session":"lets-go-chore-review-build","line":null}'
+      + '{"step":"plan","done":false,"skill":"lets-plan","for":"plan","session":"lets-go-chore-plan","line":null,"settled":false},'
+      + '{"step":"review-plan","done":false,"skill":"lets-review-plan","for":"plan","session":"lets-go-chore-review-plan","line":null,"settled":false},'
+      + '{"step":"build-contracts","done":false,"skill":"lets-build","for":"build","session":"lets-go-chore-build-contracts","line":null,"settled":false},'
+      + '{"step":"test","done":false,"skill":"lets-test","for":"test","session":"lets-go-chore-test","line":null,"settled":false},'
+      + '{"step":"build","done":false,"skill":"lets-build","for":"build","session":"lets-go-chore-build","line":null,"settled":false},'
+      + '{"step":"review-build","done":false,"skill":"lets-review-build","for":"build","session":"lets-go-chore-review-build","line":null,"settled":false}'
       + '],"disagreements":[],"pull-request":null}\n');
   });
 
@@ -1913,6 +1914,15 @@ describe('help', () => {
     assert.match(result.stdout, /"steps":\[\{"step":"plan"/, 'the example output shows the steps key');
   });
 
+  test('lets go records --help names settled, says it comes from the assignment record, and that the command writes only there', async (t) => {
+    const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
+    assert.equal(result.code, 0, result.output);
+    const text = result.stdout.replace(/\s+/g, ' ');
+    for (const name of ['settled', 'assignment record', '.workspace/lets-go/goal.json']) assert.ok(text.includes(name), `${name} in ${result.stdout}`);
+    assert.match(result.stdout, /"settled":false/, 'the example output shows settled');
+    assert.ok(text.includes('writes only to the assignment record'), result.stdout);
+  });
+
   test('lets go records --help says a change needs a test step exactly when it needs a contracts round', async (t) => {
     const result = await runLets(['go', 'records', '--help'], { cwd: tempDir(t) });
     assert.equal(result.code, 0, result.output);
@@ -1929,11 +1939,12 @@ interface StepEntry {
   for: string;
   session: string;
   line: string | null;
+  settled: boolean;
 }
 
 describe('steps key', () => {
   const ORDER = ['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'];
-  const ENTRY_KEYS = ['step', 'done', 'skill', 'for', 'session', 'line'];
+  const ENTRY_KEYS = ['step', 'done', 'skill', 'for', 'session', 'line', 'settled'];
 
   const entryOf = (records: Record<string, unknown>, step: string): StepEntry => {
     const list = records.steps as StepEntry[];
@@ -1943,17 +1954,17 @@ describe('steps key', () => {
     return found;
   };
 
-  test('the steps key for a new change lists all six steps in order with skill, for, session and null line', async (t) => {
+  test('the steps key for a new change lists all six steps in order with skill, for, session, null line and settled false', async (t) => {
     const r = repo(t, [noPr()]);
     const records = printed(await r.records());
     const list = records.steps as StepEntry[];
     assert.deepEqual(list, [
-      { step: 'plan', done: false, skill: 'lets-plan', for: 'plan', session: `${NAME}-plan`, line: null },
-      { step: 'review-plan', done: false, skill: 'lets-review-plan', for: 'plan', session: `${NAME}-review-plan`, line: null },
-      { step: 'build-contracts', done: false, skill: 'lets-build', for: 'build', session: `${NAME}-build-contracts`, line: null },
-      { step: 'test', done: false, skill: 'lets-test', for: 'test', session: `${NAME}-test`, line: null },
-      { step: 'build', done: false, skill: 'lets-build', for: 'build', session: `${NAME}-build`, line: null },
-      { step: 'review-build', done: false, skill: 'lets-review-build', for: 'build', session: `${NAME}-review-build`, line: null },
+      { step: 'plan', done: false, skill: 'lets-plan', for: 'plan', session: `${NAME}-plan`, line: null, settled: false },
+      { step: 'review-plan', done: false, skill: 'lets-review-plan', for: 'plan', session: `${NAME}-review-plan`, line: null, settled: false },
+      { step: 'build-contracts', done: false, skill: 'lets-build', for: 'build', session: `${NAME}-build-contracts`, line: null, settled: false },
+      { step: 'test', done: false, skill: 'lets-test', for: 'test', session: `${NAME}-test`, line: null, settled: false },
+      { step: 'build', done: false, skill: 'lets-build', for: 'build', session: `${NAME}-build`, line: null, settled: false },
+      { step: 'review-build', done: false, skill: 'lets-review-build', for: 'build', session: `${NAME}-review-build`, line: null, settled: false },
     ]);
     for (const entry of list) {
       assert.deepEqual(Object.keys(entry), ENTRY_KEYS);
@@ -2248,5 +2259,93 @@ describe('skipped lines', () => {
     assert.equal(entry.done, true);
     assert.equal(entry.line, null);
     assert.deepEqual(records.disagreements, [{ row: 'null-record', found: 'plan' }]);
+  });
+});
+
+describe('settled', () => {
+  const session = (step: string) => `${NAME}-${step}`;
+  /** Each step whose entry is settled. Checks that every entry says true or false. */
+  const settledSteps = (records: Record<string, unknown>) => {
+    const entries = records.steps as StepEntry[];
+    for (const entry of entries) assert.equal(typeof entry.settled, 'boolean', JSON.stringify(entry));
+    return entries.filter((entry) => entry.settled).map((entry) => entry.step);
+  };
+  const settled = async (r: Repo) => settledSteps(printed(await r.records()));
+  /** A repository whose change has a ready plan, no pull request and no other step done. */
+  function planned(t: TestContext): Repo {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', {
+      [`${CHANGE}/.openspec.yaml`]: 'schema: lets-standard\n',
+      [`${CHANGE}/specs/go-records/spec.md`]: '## ADDED Requirements\n\n### Requirement: A thing\nIt SHALL work.\n',
+      [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n',
+    }, '2026-11-03');
+    return r;
+  }
+
+  test('a step that an earlier run settled is settled though its done is now false, and settled changes no other key', async (t) => {
+    const r = planned(t);
+    const outside = printed(await r.records());
+    assert.deepEqual(settledSteps(outside), [], 'no step is settled with no pointer');
+    writeRun(r.root, '442', [started(session('review-plan'), 101), ended(session('review-plan'), 101), confirmed(session('review-plan'), 101, true)]);
+    const records = printed(await r.records());
+    assert.deepEqual(settledSteps(records), ['review-plan']);
+    assert.equal((records.done as Record<string, boolean>)['review-plan'], false);
+    const unsettled = (value: Record<string, unknown>) => ({ ...value, steps: (value.steps as StepEntry[]).map((entry) => ({ ...entry, settled: false })) });
+    assert.deepEqual(unsettled(records), outside);
+  });
+
+  test('a closed run settles no step', async (t) => {
+    const r = planned(t);
+    writeRun(r.root, '442', [started(session('plan'), 101), ended(session('plan'), 101), confirmed(session('plan'), 101, true)]);
+    assert.deepEqual(await settled(r), ['plan']);
+    addEvents(r.root, '442', CLOSED);
+    assert.deepEqual(await settled(r), []);
+  });
+
+  test('the first call after a done session confirms its end, and the next one prints it settled', async (t) => {
+    const r = planned(t);
+    writeRun(r.root, '442', [started(session('plan'), 101), ended(session('plan'), 101)]);
+    const before = eventsOf(r.root, '442');
+    assert.deepEqual(await settled(r), []);
+    const after = eventsOf(r.root, '442');
+    assert.deepEqual(after.slice(0, before.length), before);
+    assert.deepEqual(after.slice(before.length).map(({ at, ...event }) => event), [{ event: 'confirmed', session: session('plan'), pid: 101, done: true }]);
+    assert.deepEqual(await settled(r), ['plan']);
+    assert.deepEqual(eventsOf(r.root, '442'), after, 'a later call writes nothing');
+  });
+
+  test('an end that the first call finds not done never settles the step, even when its done becomes true', async (t) => {
+    const r = planned(t);
+    r.state([changeState('blocked')]);
+    writeRun(r.root, '442', [started(session('plan'), 101), ended(session('plan'), 101)]);
+    assert.deepEqual(await settled(r), []);
+    const text = recordText(r.root, '442');
+    r.state([changeState('ready')]);
+    for (const call of ['second', 'third']) {
+      const records = printed(await r.records());
+      assert.equal((records.done as Record<string, boolean>).plan, true, call);
+      assert.deepEqual(settledSteps(records), [], call);
+    }
+    assert.equal(recordText(r.root, '442'), text);
+  });
+
+  test('a session that ended needs-input or failed gets no confirmation, and unsettles the step an earlier round settled', async (t) => {
+    const r = planned(t);
+    writeRun(r.root, '442', [started(session('plan'), 101), ended(session('plan'), 101), confirmed(session('plan'), 101, true)]);
+    assert.deepEqual(await settled(r), ['plan']);
+    for (const [pid, outcome] of [[102, 'needs-input'], [103, 'failed']] as const) {
+      addEvents(r.root, '442', started(session('plan'), pid), ended(session('plan'), pid, { outcome }));
+      const text = recordText(r.root, '442');
+      assert.deepEqual(await settled(r), [], outcome);
+      assert.equal(recordText(r.root, '442'), text, outcome);
+    }
+  });
+
+  test('a call confirms nothing in a record that is closed', async (t) => {
+    const r = planned(t);
+    writeRun(r.root, '442', [started(session('plan'), 101), ended(session('plan'), 101), CLOSED]);
+    const text = recordText(r.root, '442');
+    assert.deepEqual(await settled(r), []);
+    assert.equal(recordText(r.root, '442'), text);
   });
 });

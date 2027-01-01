@@ -9,9 +9,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, test, type TestContext } from 'node:test';
+import { realIo } from '../../lets/src/io.ts';
+import { eventsOf, handedBack, only, pointerFile, pointerOf, readRun, readsStartTimes, recordFile, recordText, started as startOf, startRun, states, writeRun } from '../go/assignment-record.ts';
 import { claude, codex, agy, git, type LetsResult, pathWith, tempDir } from '../support/lets.ts';
 import { type DelegateRepo, delegateRepo, PROMPT } from './repo.ts';
-import { agyWrite, assertClockMs, authorSection, claudeRead, claudeWrite, cleanUpStep, codexWrite, ending, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
+import { agyWrite, assertClockMs, authorSection, claudeRead, claudeWrite, cleanUpStep, codexWrite, ending, stepRun, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
 
 const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
 const DONE = ending('outcome: done\nevidence:\n  - "commit 3f2a1c0"\n');
@@ -248,6 +250,82 @@ describe('step start', () => {
     assert.equal(result.code, 2, result.output);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /build-x/);
+  });
+});
+
+describe('step start in a lets-go run', () => {
+  const STORY = 'assignment-record-story';
+  const PLAN = 'assignment-record-plan';
+
+  test('step start records the background run and its start time, and that run records only its end', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = answersAndHangs(repo);
+    await startRun(repo.run, '442');
+    const { pid } = await started(t, repo, { for: 'plan', name: PLAN });
+    await untilGone(pid);
+    const line = await readRun(repo.run, '442');
+    const { role, state, outcome, exit, checkout, pid: recorded } = only(line, PLAN);
+    assert.deepEqual({ role, state, outcome, exit, checkout, pid: recorded }, { role: 'plan', state: 'ended', outcome: 'done', exit: 0, checkout: repo.cwd, pid });
+    assert.equal(eventsOf(repo.cwd, '442').filter(({ event }) => event === 'start').length, 1, 'one start');
+
+    const env = readsStartTimes(t, repo.standIns);
+    const slow = await repo.run(stepStart({ name: 'assignment-record-build', models: SLOW, reportFile: 'b.json', metaFile: 'b.txt' }), { env });
+    assert.equal(slow.code, 0, slow.output);
+    const child: number = JSON.parse(slow.stdout).pid;
+    cleanUpStep(t, child);
+    await untilCalled(stand, 2);
+    const [running] = (await readRun((args) => repo.run(args, { env }), '442')).running;
+    assert.deepEqual([running.session, running.pid, running.processStart], ['assignment-record-build', child, realIo().processStart(child)]);
+  });
+
+  test('a name that is running or handed back in the record is exit 2, naming its state, and starts nothing', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = answersAndHangs(repo);
+    writeRun(repo.cwd, '432', [startOf(STORY, process.pid, { role: 'story' }), startOf(PLAN, 101), handedBack(PLAN, 101)]);
+    const text = recordText(repo.cwd, '432');
+    for (const [over, state] of [[{ for: 'story', name: STORY }, 'running'], [{ for: 'plan', name: PLAN }, 'handed']] as const) {
+      const result = await repo.run(stepStart(over));
+      notStarted(repo, result, 2);
+      assert.ok(result.stderr.includes(over.name) && result.stderr.includes(state), result.stderr);
+      assert.equal(existsSync(runRecordFile(repo.cwd, over.name)), false);
+    }
+    assert.deepEqual(stand.calls(), []);
+    assert.equal(recordText(repo.cwd, '432'), text);
+  });
+
+  test('a background step that no resolver starts is handed back', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n' });
+    await startRun(repo.run, '432');
+    const { pid } = await started(t, repo, { for: 'story', name: STORY });
+    await untilGone(pid);
+    const line = await readRun(repo.run, '432');
+    assert.deepEqual(line['handed-back'].map(({ session, role, exit }) => [session, role, exit]), [[STORY, 'story', 3]]);
+    assert.equal(line.assignments.length, 1);
+  });
+
+  test('step start gives its --checkout the pointer, so the child\'s own steps go into the coordinator\'s record', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    answersAndHangs(repo);
+    const checkout = '.workspace/lets-go/worktrees/assignment-record';
+    const worktree = join(repo.cwd, checkout);
+    assert.equal(git(repo.cwd, 'worktree', 'add', '-q', '-b', 'assignment-record', worktree).code, 0);
+
+    // Outside a run, there is no pointer to pass on.
+    await untilGone((await started(t, repo, { for: 'story', name: STORY, checkout })).pid);
+    assert.equal(existsSync(pointerFile(worktree)), false);
+
+    await startRun(repo.run, '432');
+    await untilGone((await started(t, repo, { for: 'story', name: STORY, checkout })).pid);
+    const pointer = { goal: '432', record: recordFile(repo.cwd, '432') };
+    assert.deepEqual(pointerOf(worktree), pointer);
+    assert.deepEqual(pointerOf(repo.cwd), pointer);
+
+    const plan = await repo.run(stepRun({ for: 'plan', name: PLAN }), { cwd: worktree });
+    assert.equal(plan.code, 0, plan.output);
+    const line = await readRun(repo.run, '432');
+    assert.deepEqual(states(line), [[STORY, 'ended'], [PLAN, 'ended']]);
+    assert.deepEqual(line.assignments.map((entry) => entry.checkout), [worktree, worktree]);
+    assert.equal(existsSync(recordFile(worktree, '432')), false);
   });
 });
 

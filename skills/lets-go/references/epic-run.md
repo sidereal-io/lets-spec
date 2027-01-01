@@ -36,16 +36,10 @@ When a call exits 1, 2 or 4, act as
 run.
 
 1. **Start the epic run,** the first time the run reaches this part.
-   Write `.workspace/lets-go/epic-<parent>-children.txt` afresh, empty,
-   so that no child of an earlier epic run mixes into this one. It
-   lists each child this run waits for, as
-   [Wait for the wave](#wait-for-the-wave) says. Then start the
-   record, which settles each story an earlier run finished and sorts
-   the rest into waves:
+   Start the record, which settles each story an earlier run finished
+   and sorts the rest into waves:
 
    ```bash
-   mkdir -p .workspace/lets-go
-   : > .workspace/lets-go/epic-<parent>-children.txt
    lets go epic start <parent>
    ```
 
@@ -80,10 +74,8 @@ run.
    here when that walk ends.
 
    Print the call's `print`: the story's line, then the line of each
-   story that depends on it, when the story did not finish. Remove the
-   story's line from the children file, as
-   [Settle a story](#settle-a-story) says, and start no child session
-   again for it in this run. Then go back to
+   story that depends on it, when the story did not finish. Start no
+   child session again for the story in this run. Then go back to
    [Wait for the wave](#wait-for-the-wave).
 
    After a lost claim, the run comes back from
@@ -147,13 +139,7 @@ A story is settled once an epic call, such as `lets go epic settle`,
 has given it its line.
 The epic run writes no line itself: it prints the call's `print` as it
 is, when the call returns, so each line comes before the next `Picked`
-or `Resumed` line. When the children file lists a settled story, remove
-the story's line from it, so no wait names its child again:
-
-```bash
-grep -v '^<story> ' .workspace/lets-go/epic-<parent>-children.txt > .workspace/lets-go/epic-<parent>-children.new
-mv .workspace/lets-go/epic-<parent>-children.new .workspace/lets-go/epic-<parent>-children.txt
-```
+or `Resumed` line.
 
 ### Wait for the wave
 
@@ -161,16 +147,27 @@ mv .workspace/lets-go/epic-<parent>-children.new .workspace/lets-go/epic-<parent
 `then: wait`, and so has settled the stories of the wave that did not
 start. It waits for the
 children [Start the story run](#start-the-story-run) started for the
-current wave, and acts on each one as it ends, one at a time.
-`.workspace/lets-go/epic-<parent>-children.txt` lists them, one line
-each: `<i> <name> running` while the child runs, and `<i> <name> walk`
-for a story whose child could not start, which this session walks.
+current wave, and acts on each one as it ends, one at a time. The
+run's assignment record lists them. Read it before each action below:
 
-1. While the file lists a child as `running`, wait for the next one to
-   end: run
-   `lets delegate step wait --timeout-minutes 5 --name <name>-story`,
-   with one `--name <name>-story` for each child the file lists as
-   `running`, in the file's order, such as:
+```bash
+lets go assignments '<goal>'
+```
+
+A child to wait for is an object of its `assignments` list whose
+`role` is `story`, that is the last object with its `session`, whose
+`state` is `running`, `ended` or `lost`, and whose story has a `line`
+of `null` in the `stories` of the last epic call. So a child that ends
+while this session acts on another stays one to wait for until an epic
+call settles its story. Each object of its `handed-back` list whose
+`role` is `story` is a story whose child could not start, which this
+session walks. Its `session` is `<name>-story`.
+
+1. While there is a child to wait for, wait for the next one to end:
+   run `lets delegate step wait --timeout-minutes 5 --name <name>-story`,
+   with one `--name <name>-story` for each child to wait for, in the
+   order of `assignments`. It names a child that has ended at once.
+   For example:
 
    ```bash
    lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story --name epic-run-failures-story
@@ -192,16 +189,9 @@ for a story whose child could not start, which this session walks.
      [Relay a story run's questions](#relay-a-story-runs-questions).
      It starts the child again, and comes back here. The other children
      keep running meanwhile.
-   - **Exit 3:** no child session could start for the story. Keep it
-     for a walk in this session, and settle nothing: move its line to
-     the end of the file as `<i> <name> walk`, so the walks keep the
-     order the children ended in.
-
-     ```bash
-     grep -v '^<i> ' .workspace/lets-go/epic-<parent>-children.txt > .workspace/lets-go/epic-<parent>-children.new
-     echo '<i> <name> walk' >> .workspace/lets-go/epic-<parent>-children.new
-     mv .workspace/lets-go/epic-<parent>-children.new .workspace/lets-go/epic-<parent>-children.txt
-     ```
+   - **Exit 3:** no child session could start for the story. Settle
+     nothing: the record now lists the story in `handed-back`, in the
+     order the children ended in, and this session walks it.
 
    - **Any other:** go to *Settle the story whose run ended*, in
      [Run the epic](#run-the-epic), which settles the story from its
@@ -211,13 +201,14 @@ for a story whose child could not start, which this session walks.
    - **6:** run the same command again. No child ended in 5 minutes,
      and each still runs. Settle nothing.
    - **Any other:** the epic run cannot wait for its children. Say the
-     command's error, and name each child the file lists as `running`,
+     command's error, and name each child in `running`,
      with its worktree: the children go on running, and their reports
      stay in their report files. Run `lets go epic lines <parent>`, and
      print its `print`, as [End of the run](../SKILL.md#end-of-the-run)
      does. Then stop.
-2. Once no child runs, walk each story the file lists as `walk`, one at
-   a time, in the file's order. For each one, print:
+2. Once no child is left to wait for, walk each story in
+   `handed-back`, one at a
+   time, in the list's order. For each one, print:
 
    ```text
    No child session could start for #<i>, so this session walks its steps.
@@ -246,7 +237,8 @@ for a story whose child could not start, which this session walks.
    goes to *Settle the story whose run ended*, in
    [Run the epic](#run-the-epic), which settles the story and comes
    back here.
-3. Once no child runs and the file lists no `walk` story, the current
+3. Once no child is left to wait for and `handed-back` holds no
+   story, the current
    wave is settled. Go back to *Pick the next story*, in
    [Run the epic](#run-the-epic): `lets go epic next` picks from the
    next wave that holds a story not settled yet, or gives `then: end`.
@@ -380,11 +372,8 @@ answers, report and meta files, stay in this checkout.
    error in the meta file. If the command exits non-zero, show the user
    its stderr, and stop, as
    [A stop in an epic run](#a-stop-in-an-epic-run) says: the story's
-   reason is its stderr. Otherwise list the child as running:
-
-   ```bash
-   echo '<i> <name> running' >> .workspace/lets-go/epic-<parent>-children.txt
-   ```
+   reason is its stderr. Otherwise the record lists the child in
+   `running`.
 
    A story run may take up to 600 minutes. The epic run prints none of
    the child's `Skipped`, `Done`, `Failed` or `Assigning` lines: they
@@ -462,8 +451,8 @@ wait.
    child counts each step's rounds in its rounds files. If the command
    exits non-zero, show the user its stderr, and stop, as
    [A stop in an epic run](#a-stop-in-an-epic-run) says: the story's
-   reason is its stderr. Otherwise the story keeps its `running` line
-   in the children file. Then go back to
+   reason is its stderr. Otherwise the record lists the child in
+   `running` again. Then go back to
    [Wait for the wave](#wait-for-the-wave).
 
    When [Wait for the wave](#wait-for-the-wave) later names this child
