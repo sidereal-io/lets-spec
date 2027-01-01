@@ -1,13 +1,13 @@
 ---
 name: lets-review-build
-description: End a change. On the standard flow, a model from another family reviews the branch's commits first. On every flow, the pull request then reports test ownership, the later commits that changed the test writer's files, and the change is verified, archived and marked ready. Use for the author's finishing workflow when every task is done or the author requests branch code review. A full collaborator review of an existing PR uses lets-review-pr.
+description: End a change. On the standard flow, a model from another family reviews the branch's commits first, unless lets-go omitted that review. On every flow, the pull request then reports test ownership, the later commits that changed the test writer's files, and the change is verified, archived and marked ready. Use for the author's finishing workflow when every task is done or the author requests branch code review. A full collaborator review of an existing PR uses lets-review-pr.
 ---
 
 # Review build
 
 End a change. On `lets-standard`, a different model family reviews the
-branch's code first. A reviewer from the author's family shares its blind
-spots. On every flow, the pull request then reports test ownership: each
+branch's code first, unless the step prompt says that `lets-go` omitted
+the review. A reviewer from the author's family shares its blind spots. On every flow, the pull request then reports test ownership: each
 later commit that changed a file the test writer wrote.
 
 Include the writing criteria in the delegated prompt, as described below.
@@ -24,9 +24,14 @@ For a full collaborator review of an existing PR, use the `lets-review-pr`
 skill and stop here.
 
 Read the flow's schema: the `schema:` line of `openspec/config.yaml`.
-Only the flow's schema decides the code review. Neither the change's
+The flow's schema decides the code review. Neither the change's
 schema nor the route line in a `lets-go` step prompt does, so a
 `lets-minimal` change on a `lets-standard` flow is still reviewed.
+
+Only an `## Omitted review` section in the step prompt omits the review.
+With it, start no reviewer, leave any **Code review** section as it is,
+and go straight to [Finish the change](#finish-the-change). The **Check
+choices** section of the pull request omits nothing by itself.
 
 On `lets-standard`, read the pull request's body with `gh pr view --json body`. With no **Code review** section, [find the author](#find-the-author),
 then [run the review](#run-the-review).
@@ -407,12 +412,15 @@ Review again when any of these is true:
 2. The reviewed head is no longer in the branch's history: `git merge-base --is-ancestor <head-sha> HEAD` fails. The branch was rebased or squashed
    after the review.
 3. A commit after `<head-sha>` changes files outside `openspec/changes/`,
-   and `git show <sha>` shows it is neither of these:
+   and `git show <sha>` shows it is none of these:
    - a listed fix that touches nothing but what its finding names;
    - this change's archive commit, which moves the change folder into
      `openspec/changes/archive/` and whose only changes outside
      `openspec/changes/` are merges into `openspec/specs/` that match its
-     delta specs as the archive commit's parent holds them.
+     delta specs as the archive commit's parent holds them;
+   - this change's archive commit or its exact revert, when that revert
+     undoes it on every path. A revert that also changes something else is
+     not exact.
 
    `git log --oneline <head-sha>..HEAD -- . ':(exclude)openspec/changes/'`
    lists the commits to check.
@@ -440,7 +448,7 @@ the new review covers only this change's commits.
 ## Finish the change
 
 Finish once *Start* sends you here. On `lets-standard`, that means the
-**Code review** section covers the branch.
+**Code review** section covers the branch, or the review is omitted.
 
 1. Check test ownership, on every flow. Find `<base>` as
    [Find the author](#find-the-author) says, then run

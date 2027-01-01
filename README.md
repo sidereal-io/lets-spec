@@ -39,7 +39,7 @@ the planning rules drifts. Let's Spec keeps one copy for all. It aims to:
 
 - **Plan before code.** Every change starts with a brainstorm with you.
 - **Keep work small.** One story is one change, branch and pull request.
-- **Get a second opinion.** In `standard`, another family reviews the work.
+- **Get a second opinion.** In `standard`, another family can review the work.
 - **Share one backlog.** Sessions claim a story, so none builds it twice.
 - **Update every project at once.** One pin moves skills, schema and rules.
 
@@ -553,7 +553,14 @@ takes the next issue: the unassigned, unblocked Todo with the highest
 priority. It checks the issue's packet, assigns it to you, sets it In
 Progress and creates its branch. Then it runs plan, review plan, build
 and review build, each in a fresh session through
-`lets delegate step run`. Review plan runs on `lets-standard` only. For
+`lets delegate step run`. On the standard flow, `lets-go` chooses the
+plan review and the code review of each change from what the change
+touched, and can omit either one, as
+[Choose the checks](skills/lets-go/SKILL.md#choose-the-checks) says. So
+a change on `lets-minimal` can get both there. The run prints each choice
+with its reason, and the **Check choices** section of the pull request
+keeps it. The minimal flow has no reviews. When a later step edits the
+plan or adds a task, review plan and build can run again. For
 a change whose delta specs add, change or remove a requirement, the
 build runs in two build rounds, each in a fresh session: a contracts
 round that commits the shared contracts, then a code round that builds
@@ -589,7 +596,7 @@ set a default for every run, add `go.questions` to your `lets` config,
 as [Set up delegation](#set-up-delegation) shows. It replaces the
 Kind's question mode, and a mode you name still wins. A `go.questions`
 other than `ask` or `auto` stops the run before it claims anything. The run ends when
-the pull request is ready for review, with one line per step.
+the pull request is ready for review, with a line for each step.
 
 `lets-go` runs from a checkout at the default branch: a checkout on
 the default branch itself, or a checkout on a branch of its own, such
@@ -693,10 +700,10 @@ you can run it alone:
 | Skill | It does |
 |---|---|
 | `lets-plan` | Plans the change with OpenSpec, and stops when the plan is ready. |
-| `lets-review-plan` | Has another model family review the plan, in `standard`. |
+| `lets-review-plan` | Has another model family review the plan. In a run, only in `standard`, and only when `lets-go` chooses it. |
 | `lets-build` | Builds the tasks: contracts first, then failing tests, then the code. Stops when every task is ticked. |
 | `lets-test` | Writes a change's failing tests from its specs and contracts, before the code. Commits them in one test commit, and never writes the code. |
-| `lets-review-build` | Has the code reviewed, in `standard`. Then it verifies and archives the change, and marks the pull request ready for review. |
+| `lets-review-build` | Has the code reviewed, in `standard`, unless `lets-go` omits the review. Then it verifies and archives the change, and marks the pull request ready for review. |
 
 ### The Project fields
 
@@ -728,10 +735,14 @@ one, and also gets `lets-minimal` for chores and small stories.
 |---|---|---|
 | Use it for | Normal feature work | Small changes |
 | Planning stages | brainstorm → proposal → specs → design → ADR → tasks | brainstorm → specs → tasks |
-| Independent plan review | Yes | No |
+| Independent plan review | When `lets-go` chooses it | No |
 | Building | Contracts, then failing tests, then code. A test writer writes the failing tests between the contracts and the code | Contracts, then failing tests, then code. A test writer writes the failing tests between the contracts and the code |
-| Independent code review | Yes | No |
+| Independent code review | When `lets-go` chooses it | No |
 | Skills it adds | `lets-brainstorm`, `lets-write-specs`, `lets-write-adrs`, `lets-write-tasks`, `lets-verify-contracts`, `lets-test`, `lets-choose-model`, `lets-review-plan`, `lets-review-build`, `lets-review-pr` | `lets-brainstorm`, `lets-write-specs`, `lets-write-tasks`, `lets-verify-contracts`, `lets-test`, `lets-choose-model`, `lets-review-build`, `lets-review-pr` |
+
+In `standard`, `lets-go` chooses each review from what the change touched,
+also for a change on `lets-minimal`. The **Check choices** section of the
+pull request holds each choice and its reason.
 
 The `standard` flow, stage by stage:
 
@@ -743,9 +754,9 @@ The `standard` flow, stage by stage:
 | 4. | design | Explains how to build it, when the change needs that | `design.md` |
 | 5. | ADR | Writes an architecture decision record (ADR) in `docs/decisions/`, only for a choice that is costly to reverse | `adr.md`, plus any new ADRs |
 | 6. | tasks | Breaks the work into a checklist | `tasks.md` |
-| 7. | plan review | Before the build, a fresh session reviews the whole plan with `lets-review-plan` | A **Plan review** section in the pull request |
+| 7. | plan review, unless omitted | Before the build, a fresh session reviews the whole plan with `lets-review-plan` | A **Plan review** section in the pull request |
 | 8. | apply | Writes every task's contracts, then every task's failing tests, then the code task by task. A test writer writes the failing tests between the contracts and the code, in a fresh session. | One commit for the contracts, one for the tests, then one per task |
-| 9. | code review | `lets-review-build` has a fresh session review the branch | A **Code review** section in the pull request |
+| 9. | code review, unless omitted | `lets-review-build` has a fresh session review the branch | A **Code review** section in the pull request |
 | 10. | verify, archive | `lets-review-build` checks the code matches the plan, archives the change, and marks the pull request ready | An archive commit |
 
 A `minimal` change has no `proposal.md`, so `openspec show` fails on it.

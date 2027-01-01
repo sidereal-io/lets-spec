@@ -275,8 +275,8 @@ apply:
     Review glossary definitions when retiring a capability; spec deletion
     alone must not remove its glossary. Add no review stage to a flow.
 
-    The `lets-build` skill runs this step. Before it, `lets-go` has the plan
-    reviewed with the `lets-review-plan` skill.
+    The `lets-build` skill runs this step. Before it, `lets-go` chooses
+    whether the `lets-review-plan` skill reviews the plan.
 
     Read brainstorm.md, design.md, the specs and tasks.md. Then build the
     pending tasks with the `lets-verify-contracts` skill, one phase at a time

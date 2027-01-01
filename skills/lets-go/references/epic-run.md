@@ -451,7 +451,8 @@ wait.
    When [Wait for the wave](#wait-for-the-wave) later names this child
    with exit 3, no child gave these answers to the step that asked, so
    this session does, at the start of the story's walk. At the
-   first entry of the `steps` key whose `done` is `false`, check and append them as the
+   first entry of the `steps` key whose `done` is `false` and that the
+   walk does not pass over, check and append them as the
    first two actions of
    [Give the answers to the step](story-run.md#give-the-answers-to-the-step)
    say, with the pairs of `.workspace/lets-go/<name>-story-answers.yaml`
@@ -460,7 +461,8 @@ wait.
    `<path>`. When the check fails, the
    story's run stops with its reason, as
    [A stop in an epic run](#a-stop-in-an-epic-run) says. Otherwise the
-   walk runs that step with its answers file, as
+   walk goes on as the first of those actions says for the answer to a
+   flag, and for any other answer runs that step with its answers file, as
    [Run a step](../SKILL.md#run-a-step) says. The step's count of
    `needs-input` reports in
    [Relay the questions](../SKILL.md#relay-the-questions) starts from

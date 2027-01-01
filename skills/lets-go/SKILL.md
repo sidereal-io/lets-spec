@@ -10,7 +10,9 @@ run. Start from its issue number, from an idea in words, or from
 nothing, which takes the next ready issue. The run claims the issue in
 this session. Then each [step](references/terms.md#step) runs in a
 fresh session: shape when the issue needs it, then plan, review plan,
-build and review build. `lets-minimal` skips review plan. When the
+build and review build. On the standard flow, this session
+[chooses](#choose-the-checks) whether the plan review and the code
+review run. When the
 change's delta specs add, change or remove a requirement, build runs in
 two [build rounds](references/terms.md#build-round), each in a fresh
 session: build contracts, the contracts round, then build, the code
@@ -98,7 +100,7 @@ procedure ranks it.
 | [Route](#route) | Prints the route line, and keeps the change's schema | this session | [Enter the branch](#enter-the-branch) | Never |
 | [Enter the branch](#enter-the-branch) | Runs `lets go enter`, which claims the issue and creates the branch, or enters the branch and brings it up to date, and reads the schema. In an epic run, it enters the branch in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Glossary preflight](references/glossary-handoff.md#glossary-preflight) returns `unresolved` or `checkpoint-failed`; `lets go enter` fails, or stops with any reason but `taken`, or with `taken` for a named issue or for the third time outside an epic run; `lets go team` fails on a branch that existed; the import returns `import-failed`; or the epic-run map commit returns `commit-failed` or `restore-failed` |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
-| [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
+| [Give out the work](#give-out-the-work) | Reads the records, chooses the reviews, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, a dispute round fails, or a choice of a review is not recorded or does not stand |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run, and closes the assignment record | this session | Nothing: the run is over | Always |
 
 Any part also stops when a `lets backlog` command, `lets go request` or
@@ -735,7 +737,8 @@ It reads the tree, the pull request, the archive folder, the change
 state and the schema, and prints one JSON object. `done` maps each
 step's key to `true` or `false`. `steps` lists the steps in the order
 they run, each with its `step`, `done`, `skill`, `for`, `session`,
-`line` and `settled`. `disagreements` lists the records that disagree,
+`line` and `settled`. `checks` holds what the change touched after each
+review. `disagreements` lists the records that disagree,
 and `pull-request` holds the pull request's state. The command's `--help`
 says how it decides each one.
 
@@ -758,8 +761,9 @@ Act on the output in this order. These are the loop's three stops:
 Then go through the entries of the `steps` key, in their order.
 [Check the issue](#check-the-issue) has printed shape's line already.
 Read each entry from the latest output of `lets go records <name>`: the
-one from before the first assignment, or the one from after the last
-`done` or `needs-input` report. Run no other read to decide which step
+one from before the first assignment, the one from after the last
+`done` or `needs-input` report, or the one from after the last recorded
+choice. Run no other read to decide which step
 is due or what a line says. For review plan, the command applies
 *Check an earlier review* in the `lets-review-plan` skill, so do not
 apply that rule here. At each entry, the first of these that matches
@@ -768,9 +772,16 @@ wins:
 - **Its step has a line in this run,** a `Skipped` or a `Done` line,
   **or its `settled` is `true`:** pass over it, even when the output now
   says that it is not done. A settled step is one that an earlier run on
-  the goal finished: print no line for it.
+  the goal finished: print no line for it. Review plan and build are the
+  exceptions: while the `done` of one of them is `false`, do not pass
+  over it. A later step then edited the plan, or added an unticked task.
+  Before you choose or give out one of them again, judge if the work
+  converges, as [Raise a flag](#raise-a-flag) says.
 - **`done` is `true`:** print its `line` as it is, and run nothing.
   Fill no line yourself.
+- **`done` is `false`, the step is review plan or review build, and the
+  choice of its review is due:** [choose the checks](#choose-the-checks),
+  which then goes through the entries again.
 - **`done` is `false`:** give the step to a delegate, as
   [Run a step](#run-a-step) says, with the entry's `step` as `<step>`,
   its `for` as `<for>` and its `session` as `<session>`. Then
@@ -782,10 +793,10 @@ wins:
   output is the latest output, and the loop goes on only when the
   step's next round reports.
 
-The loop ends when every entry has a line in this run or is settled.
+The loop ends when every entry has a line in this run or is settled, and
+review plan and build are done.
 
-Next: [End of the run](#end-of-the-run), when every entry has a line or
-is settled;
+Next: [End of the run](#end-of-the-run), when the loop ends;
 in an epic run, [Run the epic](references/epic-run.md#run-the-epic)
 instead, which settles the story and picks the next one; in a story
 run's child, [End the story run](references/story-run.md#end-the-story-run),
@@ -950,7 +961,7 @@ return to the part that ran it, with the result.
 
 ## The step lines
 
-The run prints one line for each step, when it settles the step: `Done`
+The run prints one line each time it settles a step: `Done`
 after a `done` report, `Skipped` when the step was done before this run,
 and `Failed` after a `failed` report. A step can take an hour, so print
 each line as it comes. A line names a step with a space, never a
@@ -997,6 +1008,120 @@ whose packet [Check the issue](#check-the-issue) finds complete, and
 only when no
 shape step ran in this run. So a story that an epic run picks after
 its shape step prints neither, even after a lost claim.
+
+## Choose the checks
+
+In an epic run, each stop in this section ends only its story's run, as
+[A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+says.
+
+On the standard flow, this session chooses for each change whether its
+two reviews run: `plan-review`, which review plan runs, and
+`code-review`, which review build runs. In the output of
+`lets go records <name>`, `checks` holds an entry with the facts of
+each. When `checks` is `null`, or the entry's `due` is `false`, make no
+choice: a choice that stands applies. Otherwise choose `run` or `omit`,
+and ask the user nothing:
+
+1. Weigh the [check patterns](references/terms.md#check-pattern)
+   against the entry. `covered` is the commit that the review last
+   covered, and `planning` and `other` are the paths that the change
+   touched after `since`:
+
+   | Name | When it fits | Check |
+   |---|---|---|
+   | `requirement` | The plan changes a requirement, a design or a decision record | Plan review |
+   | `task-list` | The plan holds only a ledger and a task list, and changes no requirement | No plan review |
+   | `code` | The change touches code, tests, skill instructions, or configuration that changes behavior | Code review |
+   | `dependencies` | The change touches only dependency versions and lock files | No review |
+   | `reviewed` | The change touched nothing that the review covers after that review last ran | No second review |
+
+   When the paths do not settle a pattern, read their diff, with
+   `git diff <since> HEAD --` and the paths in question: a changed
+   `package.json` can hold a new version or a new script.
+
+   The patterns do not bind you. You can ignore one in either
+   direction, with a reason. Run the review when no pattern fits, or
+   when you are in doubt. `lets go records` applies `reviewed` itself,
+   through `due`: no choice is due for a review that still covers the
+   change.
+2. Record the choice:
+
+   ```bash
+   lets go choose-check <name> --check plan-review --choice omit \
+     --reason 'task-list: the plan holds only a ledger and a task list.'
+   ```
+
+   The reason names the pattern that decided, or says that none fits,
+   and says in one sentence what the change touched. When you ignore a
+   pattern, it says which one and why, such as
+   `I ignored requirement: the edit of design.md only corrects a path.`
+
+   Keep the reason in single quotes, and write a `'` in it as `'\''`:
+   inside double quotes, the shell changes a name in backticks. Put a
+   name that starts with `@`, such as `@types/node`, in backticks, so
+   that GitHub notifies nobody.
+3. When the command exits non-zero, show the user its stderr, and stop.
+   Otherwise print the `print` of its output, also for `omit`.
+4. Run `lets go records <name>` again. When the entry still says
+   `"due":true`, stop: name the review, and say that the recorded choice
+   does not stand. Do not choose a second time. Otherwise go through the
+   entries of `steps` in this output from the first one.
+
+An omitted plan review is then done. Review build runs also when the
+code review is omitted, because it finishes the change. When an earlier
+run recorded that omitted code review, print it before you give out
+review build, from the `choice` of `code-review`:
+`Code review: omitted, chosen at `, then its `commit`, a dot, a space
+and its `reason`.
+
+## Raise a flag
+
+No number limits how often review plan and build run. Each time before you
+choose or give out review plan again, and before you give out build again,
+judge if the work converges. These signs guide your judgement, and are not
+a limit:
+
+- Two delegates disagree, and neither has new evidence.
+- The same problem comes back after a fix.
+- The passes continue, but the open work does not get smaller.
+- A fix would change the scope, or an answer that the user confirmed.
+
+This session may not have seen the earlier passes, as in a new run or a
+new child of a story run. So read these sources first:
+
+- `git log -p <base>..HEAD -- openspec/changes/<name>/`, where `<base>` is
+  the base branch of the pull request, such as `origin/main`: the edits of
+  the plan and the tasks that each pass added.
+- The **Plan review** section of the pull request: the last findings, and
+  the verdict of the round before.
+- The pairs whose question starts `Flag: ` in
+  `.workspace/lets-go/<name>-review-plan-answers.yaml` and
+  `.workspace/lets-go/<name>-build-answers.yaml`: each flag that the user
+  answered.
+
+When the work converges, go on. When it does not, raise a flag before you
+give out more work. Raise no second flag for the same problem without new
+evidence.
+
+Tell the user what does not converge, the evidence and your
+recommendation, and wait for the answer, at `auto` and at `ask`: never take
+your own recommendation as the answer. A story run's child asks the user
+nothing: it [passes the flag up](references/story-run.md#pass-a-flag-up)
+instead. Then do what the answer says:
+
+- **To stop:** stop, and give out no step. In an epic run, this ends only
+  the story's run, as
+  [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+  says.
+- **Anything else:** append the flag and the answer to the answers file of
+  the step that the flag is about, review plan or build, and to no other.
+  Write the pair as action 6 of [Relay the questions](#relay-the-questions)
+  does, with no marker, and start its question with `Flag: `. Then go on as
+  the answer says. When you give out that step, pass the file as
+  `--answers-file`. When the answer settles a choice of the plan review,
+  [record that choice](#choose-the-checks) with a reason that names the
+  answer.
 
 ## Run a step
 
@@ -1052,6 +1177,10 @@ says.
      are the ones its `stack` key holds, or the ones the story prompt's
      section names. For
      a story that is not stacked, pass none of the three.
+   - **Review build, when the `choice` of `code-review` in the latest
+     output is `omit`:** add `--omit-code-review`.
+   - **A repeated build:** add the facts about the missed work, as
+     [Repeat the build](#repeat-the-build) says.
 
    The prompt is all the step gets: it has none of this session's
    conversation. If the command exits non-zero, remove
@@ -1117,9 +1246,10 @@ says.
    or when no session starts.
 
    Run the step with one `--model` per ranked option, best first. An
-   earlier run may have left answers for this step. When
+   earlier run may have left answers for this step, and so may an
+   earlier pass of review plan or build in this run. When
    `.workspace/lets-go/<session>-answers.yaml` exists before the
-   step's first round, and holds at least one pair, add
+   first round, and holds at least one pair, add
    `--answers-file` with that file to the first round, as in
    [Relay the questions](#relay-the-questions). An empty or unreadable
    file counts as absent.
@@ -1141,6 +1271,42 @@ says.
      stop.
    - **Anything else**: show the user the meta file, name the step, and
      stop. Do not run the step again.
+
+### Repeat the build
+
+A repeated build is a build that was done before and whose `done` is now
+`false`. Its session is new, so its prompt says what the earlier build
+missed. Before you write a build prompt, read
+`.workspace/lets-go/<name>-build-prompt.md`, when it exists. The build is
+a repeated one when any of these holds:
+
+- Build has a line in this run, or its `settled` is `true`.
+- An earlier output of `lets go records <name>` in this run said that
+  build was done.
+- That prompt file holds a `## Missed work` section: an earlier repeated
+  build stopped.
+
+Any other build gets none of the flags below, also when an earlier run
+stopped in the middle of it. For a repeated build, add one line for each
+fact to the `lets go step-prompt` command, quoted as its other values:
+
+```bash
+--missed-by 'review plan, round 3' \
+--missed-work 'task 2.4: exit 4 when the base branch is missing' \
+--missed-evidence 'finding 1 of the Plan review section of pull request #484, fixed in 1a2b3c4'
+```
+
+- `--missed-by` is the step or the delegate that found the missed work.
+- `--missed-work` is each unticked task: its number, and what it asks for.
+- `--missed-evidence` is where the proof is, such as the finding and the
+  commit that added the task.
+
+Take the facts from the report of the step that found the work, from
+`tasks.md`, from the commit that added the task, and from the **Plan
+review** section of the pull request. State no fact that you did not find
+there. When none of them says who found the work, `--missed-by` names the
+commit that added the task. A later round of this build keeps the prompt
+file.
 
 ## Read the report
 
@@ -1269,7 +1435,8 @@ file per step.
    again, name the step, show the user the report, and stop.
 2. Count the step's `needs-input` reports in this run, this one
    included. The count is per step and per run: a new run, or another
-   step, starts again at none.
+   step, starts again at none. A step that runs again in this run goes
+   on with its count.
 3. For the code round, the build step, before its sixth `needs-input`
    report in this run: when a question holds a `dispute` key, the build
    agent disputes a test writer's test. Before you relay anything,

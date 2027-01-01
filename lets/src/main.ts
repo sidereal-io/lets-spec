@@ -21,6 +21,8 @@ import type { EpicOptions } from './go/epic.ts';
 import { run as enter } from './go/enter.ts';
 import type { EnterOptions } from './go/enter.ts';
 import { run as assignments } from './go/assignments.ts';
+import { run as chooseCheck } from './go/choose-check.ts';
+import type { ChooseCheckOptions } from './go/choose-check.ts';
 import { run as changeName } from './go/change-name.ts';
 import type { ChangeNameOptions } from './go/change-name.ts';
 import type { AssignmentsOptions } from './go/assignments.ts';
@@ -441,7 +443,7 @@ with git, gh pr view and openspec instructions apply. It writes nothing to
 the repository, the branch or the pull request; it writes only to the
 assignment record, as settled below says.
 
-stdout: one JSON line, an object with ten keys, in this order.
+stdout: one JSON line, an object with eleven keys, in this order.
 
 The first six hold each step's record, or null when the step left none:
 
@@ -495,7 +497,11 @@ adds pr, which is null when the branch has no pull request.
                  openspec/changes/<name>/.openspec.yaml in HEAD holds the
                  line issue_kind: Bug, whatever its delta specs hold: a
                  bug gets a test step that reproduces it. Review plan
-                 is done on a lets-minimal change; otherwise its answer applies
+                 is done without a review on a lets-minimal change only
+                 when the flow's schema, the schema: line of
+                 openspec/config.yaml, is not lets-standard. It is done
+                 when the plan review is omitted: the choice of
+                 plan-review in checks is omit. Otherwise its answer applies
                  Check an earlier review in the lets-review-plan skill,
                  mechanically, without reading a fix's diff
   steps          a list of six entries, one for each step, in the order
@@ -531,6 +537,46 @@ adds pr, which is null when the branch has no pull request.
                             such as with no pointer, or a record that
                             is none or closed. settled does not change
                             done or line
+  checks         what the change touched after each review, and the choice
+                 of lets-go to run or omit that review. It names no check
+                 pattern and gives no verdict. null unless all of these
+                 hold: the flow's schema is lets-standard, the pull
+                 request is OPEN, the change folder exists with no archive
+                 folder, and the change state is ready or all_done.
+                 Otherwise it maps plan-review and code-review to
+                 {"covered","since","planning","other","choice","due"}:
+                   covered  the short hash of the commit that the review
+                            last covered, from the Reviewed: line of the
+                            pull request's Plan review or Code review
+                            section. null when there is none, or it is
+                            not an ancestor of HEAD
+                   since    the short hash that the two lists count from:
+                            covered, or the merge base of HEAD and the
+                            pull request's base branch. The base branch is
+                            origin/<base>, or the local <base>; nothing
+                            is fetched
+                   planning each path under openspec/changes/<name>/ or
+                            docs/decisions/ that a commit after since
+                            touched, without tasks.md once a task is
+                            ticked
+                   other    each other path that a commit after since
+                            touched. A fix that a review named is in
+                            neither list
+                   choice   {"choice","commit","reason"}: run or omit, the
+                            commit it was chosen at, and the reason, from
+                            the Check choices section of the pull request,
+                            which lets go choose-check writes. null when
+                            none is recorded, or when it no longer stands:
+                            its commit is not an ancestor of HEAD, a later
+                            commit touched a path that the review covers,
+                            or it omits a plan review that is not finished
+                   due      true when choice is null, except when the
+                            review still covers the change, or when the
+                            last plan review is not finished
+                 An archive commit of the change and its exact revert change
+                 no plan: they count for no list, no choice and no done, and
+                 they void neither build-contracts nor test. The plan record
+                 then names the revert, which adds tasks.md again
   disagreements  a list of {"row":<row>,"found":<what was found>}, one for
                  each row that matches, in this order, or []:
                    dirty-tree        git status lists a path outside .workspace/
@@ -540,16 +586,20 @@ adds pr, which is null when the branch has no pull request.
                    archive-not-ready an archive folder exists, and the pull
                                      request is missing, a draft, or, on a
                                      lets-standard flow, has no Code review
-                                     section
+                                     section. A code review that is recorded
+                                     as omitted is not missing
                    brainstorm-without-pull-request
                                      HEAD holds the change's brainstorm.md,
                                      and the branch has no pull request
                    archive-without-plan-review
                                      an archived change, not on lets-minimal,
-                                     has no Plan review section
+                                     has no Plan review section. A plan
+                                     review that is recorded as omitted is
+                                     not missing
                    null-record       a step is done and its record is
                                      null; build-contracts and test are
-                                     never named
+                                     never named, and neither is a plan
+                                     review that is recorded as omitted
   pull-request   the pull request's state, such as OPEN, MERGED or CLOSED,
                  or null when the branch has none
 
@@ -569,6 +619,13 @@ adds pr, which is null when the branch has no pull request.
             {"step":"review-build","done":false,"skill":"lets-review-build",
              "for":"build","session":"lets-go-chore-review-build","line":null,
              "settled":false}],
+   "checks":{"plan-review":{"covered":"7d16565","since":"7d16565","planning":[],
+                            "other":["lets/src/go/records.ts"],"choice":null,
+                            "due":false},
+             "code-review":{"covered":null,"since":"1a2b3c4",
+                            "planning":["openspec/changes/lets-go-chore/design.md"],
+                            "other":["lets/src/go/records.ts"],"choice":null,
+                            "due":true}},
    "disagreements":[],"pull-request":"OPEN"}
 
 Exit codes:
@@ -579,8 +636,51 @@ Exit codes:
      openspec instructions apply fails, or prints a change state other
      than blocked, ready or all_done; or openspec/config.yaml or a
      .openspec.yaml cannot be read; or a git read fails, such as git
-     cat-file --batch-check. stderr names the command and its
-     error, or the state and openspec's instruction.`;
+     cat-file --batch-check; or checks needs the pull request's base
+     branch, and neither origin/<base> nor <base> exists or it has no
+     merge base with HEAD. stderr names the command and its
+     error, the state and openspec's instruction, or the base branch.`;
+
+const GO_CHOOSE_CHECK_HELP = `
+Records, for lets-go, whether a review of the change <name> runs or is
+omitted. It writes one line to the Check choices section of the open pull
+request of the branch <name>, and adds the section at the end when there is
+none. A new choice replaces the earlier line of the same review. Nothing
+else changes: no other text of the description, no file and no commit.
+It reads and writes with git, gh pr view and gh pr edit.
+
+  --check    plan-review or code-review: the review
+  --choice   run or omit: whether the review runs
+  --reason   why, on one line. Put it in single quotes, because the shell
+             changes a name in backticks inside double quotes
+
+The section, with the commit that each choice was made for, which is HEAD:
+
+  ## Check choices
+
+  - **Plan review:** run, chosen at 7d16565. <reason>
+  - **Code review:** omitted, chosen at 9c0ffee. <reason>
+
+lets go records reads the section, and says in its checks key whether a
+choice still stands.
+
+stdout: one JSON line, an object with the keys check, choice, commit, reason
+and print, in this order. commit is the short hash of HEAD, and print is the
+line to show the user:
+
+  {"check":"code-review","choice":"omit","commit":"9c0ffee",
+   "reason":"dependencies: only package.json and the lock file changed.",
+   "print":"Code review: omitted, chosen at 9c0ffee. dependencies: only package.json and the lock file changed."}
+
+Exit codes:
+  0  the choice is recorded
+  2  nothing is recorded: the name or a flag is missing or has another
+     value; --reason is blank or holds a line break; the schema: line of
+     openspec/config.yaml is not lets-standard, so the flow has no review
+     to choose; the branch has no open pull request; or the choice omits a
+     plan review that is not finished, such as one with the verdict REVISE.
+     stderr names the cause
+  4  a read or the write failed. stderr names the command and its error`;
 
 const GO_ASSIGNMENTS_HELP = `
 Keeps the assignment record of a goal: the file in which lets keeps every
@@ -1253,6 +1353,15 @@ block. lets reads the file and writes none. Another step with
 --dispute-file, a file lets cannot read, or one of only white space is a
 usage error.
 
+Only build takes --missed-by, --missed-work and --missed-evidence, all
+three or none, for a repeated build: who found the work that an earlier
+build missed, what is missing, and where the proof is. The prompt then
+holds a ## Missed work section with the three facts, after ## Stack.
+
+Only review-build takes --omit-code-review, a flag with no value, for a
+change whose code review lets-go omitted. The prompt then holds a
+## Omitted review section, which tells the step to run no code review.
+
 Every prompt but story's names the installed writing reference,
 which is this file under the repository root:
   ${WRITING_STANDARD}
@@ -1260,7 +1369,8 @@ which is this file under the repository root:
 Exit codes:
   0  the prompt is on stdout
   2  usage error: a missing or unknown step, a flag the step needs or does
-     not take, a line break in any value but --idea, or the folder is not
+     not take, a line break in any value but --idea, one or two of the
+     three --missed- flags, a blank value in one, or the folder is not
      in a git repository, has no writing reference, or has no
      schema: line in openspec/config.yaml. stderr names the flag, the
      value or the path, and stdout is empty.`;
@@ -1451,6 +1561,21 @@ go
     process.exitCode = await records(name, realDeps());
   });
 
+// --check and --choice take any value here: lets go choose-check checks them,
+// so that error starts lets go:.
+go
+  .command('choose-check')
+  .argument('<name>', 'the change\'s name, which is also its branch')
+  .summary('record in the pull request whether a review runs or is omitted')
+  .description('Record in the pull request of a change whether its plan review or its code review runs or is omitted, with the reason, and print the choice as one JSON line.')
+  .requiredOption('--check <check>', 'the review: plan-review or code-review')
+  .requiredOption('--choice <choice>', 'run or omit')
+  .requiredOption('--reason <reason>', 'why, on one line')
+  .addHelpText('after', GO_CHOOSE_CHECK_HELP)
+  .action(async (name: string, options: ChooseCheckOptions) => {
+    process.exitCode = await chooseCheck(name, options, realDeps());
+  });
+
 // Every argument and option is optional to commander: lets go assignments
 // checks them, so each usage error names it after lets go:.
 go
@@ -1624,6 +1749,10 @@ go
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')
   .option('--blocker-pr <blocker-pr>', 'for a stacked story, the blocker\'s pull request number (every step but shape, and story)')
   .option('--dispute-file <path>', 'for a dispute round, the file that holds the build agent\'s question about the disputed test (test)')
+  .option('--missed-by <who>', 'for a repeated build, who found the missed work (build)')
+  .option('--missed-work <what>', 'for a repeated build, what is missing (build)')
+  .option('--missed-evidence <evidence>', 'for a repeated build, where the proof of the missed work is (build)')
+  .option('--omit-code-review', 'lets-go omitted the code review, so the step runs none (review-build)')
   .addHelpText('after', GO_STEP_PROMPT_HELP)
   .action(async (options: Record<string, string | boolean | undefined>) => {
     const flags: StepPromptOptions = { for: options.for as string | undefined };

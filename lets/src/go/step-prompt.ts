@@ -24,6 +24,7 @@ export const FLOW_CONFIG = join('openspec', 'config.yaml');
 export const STEP_PROMPT_FLAGS = [
   'name', 'issue', 'issue-url', 'branch', 'idea', 'searched', 'parent', 'checkout',
   'schema', 'route', 'questions', 'blocker', 'blocker-branch', 'blocker-pr', 'dispute-file',
+  'missed-by', 'missed-work', 'missed-evidence', 'omit-code-review',
 ] as const;
 export type StepPromptFlag = (typeof STEP_PROMPT_FLAGS)[number];
 export type StepPromptOptions = { for?: string } & Partial<Record<StepPromptFlag, string | boolean>>;
@@ -36,6 +37,8 @@ export const STEP_PROMPT_FOR = [...INTENTS.slice(0, INTENTS.indexOf('build')), '
 export type StepPromptFor = Intent | 'build-contracts';
 
 const STACK: StepPromptFlag[] = ['blocker', 'blocker-branch', 'blocker-pr'];
+// The three facts about the work an earlier build missed: all or none.
+const MISSED: StepPromptFlag[] = ['missed-by', 'missed-work', 'missed-evidence'];
 const WALK: StepPromptFlag[] = ['name', 'issue', 'issue-url', 'schema', 'route', 'questions'];
 
 // For each step, the flags it must have and the flags it may have. Shape's
@@ -45,10 +48,11 @@ export const STEP_FLAGS: Record<StepPromptFor, { required: StepPromptFlag[]; all
   plan: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-plan': { required: WALK, allowed: [...WALK, ...STACK] },
   'build-contracts': { required: WALK, allowed: [...WALK, ...STACK] },
-  build: { required: WALK, allowed: [...WALK, ...STACK] },
+  // A repeated build also gets the facts about the missed work.
+  build: { required: WALK, allowed: [...WALK, ...STACK, ...MISSED] },
   // A dispute round reruns the test step, with the build agent's question.
   test: { required: WALK, allowed: [...WALK, ...STACK, 'dispute-file'] },
-  'review-build': { required: WALK, allowed: [...WALK, ...STACK] },
+  'review-build': { required: WALK, allowed: [...WALK, ...STACK, 'omit-code-review'] },
   story: { required: [...WALK, 'parent', 'checkout'], allowed: [...WALK, 'parent', 'checkout', ...STACK] },
 };
 
@@ -63,6 +67,10 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
       ? stackSection(value('name'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
       : null;
     const dispute = options['dispute-file'] === undefined ? null : disputeSection(value('dispute-file'), deps);
+    const missed = MISSED.some((flag) => options[flag] !== undefined)
+      ? missedSection(value('missed-by'), value('missed-work'), value('missed-evidence'))
+      : null;
+    const omitted = options['omit-code-review'] === undefined ? null : omittedSection();
     const root = await repoRoot(deps);
     let prompt: string;
     if (step === 'story') {
@@ -73,7 +81,7 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
       const head = step === 'shape' ? shapeHead(value) : walkHead(step, value, flowSchema(root, deps));
       // Shape runs before the change has a branch, so it has no records to leave in agreement.
       const change = step === 'shape' ? null : value('name');
-      prompt = stepPrompt(head, [stack, dispute], writingStandardPath(root, deps), value('questions'), change);
+      prompt = stepPrompt(head, [stack, dispute, missed, omitted], writingStandardPath(root, deps), value('questions'), change);
     }
     deps.stdout(`${prompt}\n`);
     return EXIT.ok;
@@ -108,12 +116,19 @@ function checkedStep(options: StepPromptOptions): StepPromptFor {
       throw new UsageError(`--${flag} holds a line break: give it on one line.`);
     }
   }
-  const stack = STACK.filter((flag) => options[flag] !== undefined);
-  if (stack.length > 0 && stack.length < STACK.length) {
-    const absent = STACK.filter((flag) => options[flag] === undefined);
-    throw new UsageError(`${flags(stack, 'and')} also ${stack.length === 1 ? 'needs' : 'need'} ${flags(absent, 'and')}: give all three stack flags, or none.`);
-  }
+  allOrNone(options, STACK, 'stack');
+  allOrNone(options, MISSED, '--missed-');
+  const blank = MISSED.find((flag) => (options[flag] as string | undefined)?.trim() === '');
+  if (blank !== undefined) throw new UsageError(`--${blank} is blank: give the fact on one line.`);
   return step;
+}
+
+// Refuses one or two of three flags that only make sense together.
+function allOrNone(options: StepPromptOptions, three: StepPromptFlag[], kind: string): void {
+  const given = three.filter((flag) => options[flag] !== undefined);
+  if (given.length === 0 || given.length === three.length) return;
+  const absent = three.filter((flag) => options[flag] === undefined);
+  throw new UsageError(`${flags(given, 'and')} also ${given.length === 1 ? 'needs' : 'need'} ${flags(absent, 'and')}: give all three ${kind} flags, or none.`);
 }
 
 async function repoRoot(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string> {
@@ -268,6 +283,35 @@ is the dispute round for that test. The build agent's question follows.
 
 ${fence}
 ${body}${fence}`;
+}
+
+// ## Missed work, for a repeated build: an earlier build finished the
+// change, work was then found missing, and the unticked tasks of tasks.md
+// are the work to do. Then one line for each fact, its value unchanged:
+// - **Found by:** <by>, - **Missing:** <work> and - **Evidence:** <evidence>.
+// Pre: checkedStep has refused one or two of the three, and a blank one,
+// with a UsageError that names the flag.
+function missedSection(by: string, work: string, evidence: string): string {
+  return `## Missed work
+
+An earlier build finished this change. Work was then found missing. The
+unticked tasks of the change's tasks.md are the work to do. These facts
+say why they are open:
+
+- **Found by:** ${by}
+- **Missing:** ${work}
+- **Evidence:** ${evidence}`;
+}
+
+// ## Omitted review, for review build: the coordinator omitted the code
+// review, the Check choices section of the pull request holds the reason, and
+// the step runs no code review and finishes the change.
+function omittedSection(): string {
+  return `## Omitted review
+
+The coordinator, the lets-go session, omitted the code review of this
+change. The Check choices section of the pull request holds the reason.
+Run no code review, and finish the change.`;
 }
 
 function writing(writingStandard: string): string {

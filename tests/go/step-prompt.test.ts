@@ -739,3 +739,116 @@ describe('a dispute round\'s test prompt', () => {
     assert.equal(entry[1], 'test');
   });
 });
+
+/** Every step that `--for` takes, with arguments that print its prompt. */
+const everyStep = (): [string, string[]][] => [
+  ['shape', shapeIssue], ['story', story()],
+  ...['plan', 'review-plan', 'build-contracts', 'test', 'build', 'review-build'].map((step): [string, string[]] => [step, walk(step)]),
+];
+
+/** The steps that the help's entry of `flag` names, in parentheses at its end. */
+function helpSteps(help: string, flag: string): string | undefined {
+  return new RegExp(`${flag}(?: <[^>]+>)? [^(]*\\(([^)]*)\\)`).exec(help.slice(help.indexOf('Options:')).replace(/\s+/g, ' '))?.[1];
+}
+
+describe('an omitted code review', () => {
+  test('the review build prompt holds ## Omitted review, and only with the flag', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run([...walk('review-build'), '--omit-code-review']));
+    assert.deepEqual(headings(prompt), ['## What to run', '## Omitted review', '## Writing', '## Questions', '## The report']);
+    const omitted = section(prompt, '## Omitted review').replace(/\s+/g, ' ');
+    assert.ok(omitted.includes('Check choices'), omitted);
+    assert.match(omitted, /\bno code review\b/i);
+    assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-review-build` skill for the change `lets-go-chore`, for issue #149, and stop where it stops.');
+    assert.ok(!printed(await repo.run(walk('review-build'))).includes('## Omitted review'));
+  });
+
+  test('a stacked prompt: ## Omitted review after ## Stack and before ## Writing', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run([...walk('review-build'), ...stacked('140', 'base-change', '141'), '--omit-code-review']));
+    assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Omitted review', '## Writing', '## Questions', '## The report']);
+  });
+
+  test('only review-build takes --omit-code-review, as the help says', async (t) => {
+    const repo = promptRepo(t);
+    for (const [step, args] of everyStep()) {
+      const result = await repo.run([...args, '--omit-code-review']);
+      if (step === 'review-build') printed(result);
+      else rejected(result, '--omit-code-review');
+    }
+    assert.equal(helpSteps(printed(await repo.run(['go', 'step-prompt', '--help'])), '--omit-code-review'), 'review-build');
+  });
+
+  test('lets-review-build reads the section by the heading that the prompt writes', async (t) => {
+    const repo = promptRepo(t);
+    const before = headings(printed(await repo.run(walk('review-build'))));
+    const added = headings(printed(await repo.run([...walk('review-build'), '--omit-code-review']))).filter((heading) => !before.includes(heading));
+    assert.equal(added.length, 1);
+    const file = 'skills/lets-review-build/SKILL.md';
+    assert.ok(readFileSync(join(repoRoot, file), 'utf8').includes(`\`${added[0]}\``), `${file} does not name the section ${added[0]}`);
+  });
+});
+
+describe('a repeated build\'s prompt', () => {
+  const FACTS: [string, string][] = [
+    ['--missed-by', 'review plan, round 3'],
+    ['--missed-work', 'task 2.4: exit 4 when the base is missing'],
+    ['--missed-evidence', 'finding 1 of the Plan review section of pull request #484'],
+  ];
+
+  test('the three facts: one line each, unchanged and in order, in ## Missed work', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run([...walk('build'), ...FACTS.flat()]));
+    assert.deepEqual(headings(prompt), ['## What to run', '## Missed work', '## Writing', '## Questions', '## The report']);
+    const missed = section(prompt, '## Missed work');
+    assert.ok(missed.includes('tasks.md'), missed);
+    assert.deepEqual(missed.split('\n').filter((line) => line.startsWith('- **')), [
+      '- **Found by:** review plan, round 3',
+      '- **Missing:** task 2.4: exit 4 when the base is missing',
+      '- **Evidence:** finding 1 of the Plan review section of pull request #484',
+    ]);
+    assert.ok(!printed(await repo.run(walk('build'))).includes('## Missed work'));
+  });
+
+  test('a value keeps every character', async (t) => {
+    const repo = promptRepo(t);
+    const work = 'task 2.4: `$&` isn\'t "$1", ## or ```';
+    const prompt = printed(await repo.run([...walk('build'), '--missed-by', 'a', '--missed-work', work, '--missed-evidence', 'b']));
+    assert.ok(prompt.split('\n').includes(`- **Missing:** ${work}`), prompt);
+  });
+
+  test('a stacked prompt: ## Missed work after ## Stack and before ## Writing', async (t) => {
+    const repo = promptRepo(t);
+    const prompt = printed(await repo.run([...walk('build'), ...stacked('140', 'base-change', '141'), ...FACTS.flat()]));
+    assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Missed work', '## Writing', '## Questions', '## The report']);
+  });
+
+  test('one or two of the three facts exit 2, and name one that is missing', async (t) => {
+    const repo = promptRepo(t);
+    for (const given of [[0], [1], [2], [0, 1], [0, 2], [1, 2]]) {
+      const lacking = FACTS.filter((_, i) => !given.includes(i)).map(([flag]) => flag);
+      const stderr = rejected(await repo.run([...walk('build'), ...given.flatMap((i) => FACTS[i])]));
+      assert.ok(lacking.some((flag) => stderr.includes(flag)), `one of ${lacking.join(', ')} in ${stderr}`);
+    }
+  });
+
+  test('a fact that is blank or holds a line break exits 2, and is named', async (t) => {
+    const repo = promptRepo(t);
+    for (const [bad] of FACTS) {
+      for (const value of ['', ' ', '\t', 'two\nlines', 'two\rlines']) {
+        rejected(await repo.run([...walk('build'), ...FACTS.flatMap(([flag, fact]) => [flag, flag === bad ? value : fact])]), bad);
+      }
+    }
+  });
+
+  test('only build takes the three facts, as the help says', async (t) => {
+    const repo = promptRepo(t);
+    for (const [step, args] of everyStep()) {
+      const result = await repo.run([...args, ...FACTS.flat()]);
+      if (step === 'build') printed(result);
+      else rejected(result, '--missed-by');
+    }
+    const help = printed(await repo.run(['go', 'step-prompt', '--help']));
+    for (const [flag] of FACTS) assert.equal(helpSteps(help, flag), 'build');
+  });
+});

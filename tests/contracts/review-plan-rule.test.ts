@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { repo } from '../support/lets.ts';
+import { readText } from './texts.ts';
 
 const SKILL = 'skills/lets-review-plan/SKILL.md';
 
@@ -32,9 +33,11 @@ const RULE = [
 const BUILD_SKILL = 'skills/lets-review-build/SKILL.md';
 
 // The strings the code reads in the section lets-review-build writes: its
-// heading and the form of a code review fix item.
+// heading, the line with the commit that the review covers, and the form of
+// a code review fix item.
 const BUILD = [
   '## Code review',
+  'Reviewed: <base> <base-sha>..<head-sha>',
   'CONFIRMED. Fixed in <commit>:',
 ];
 
@@ -53,6 +56,17 @@ test(`${SKILL} holds each string of Check an earlier review that lets go records
 test(`${BUILD_SKILL} holds each string of the Code review section that lets go records depends on`, () => {
   const gone = missing(readFileSync(join(repo, BUILD_SKILL), 'utf8'), BUILD);
   assert.deepEqual(gone, [], `${BUILD_SKILL} no longer holds: ${gone.join(' | ')}. Change lets/src/go/plan-review.ts with the form, then this list.`);
+});
+
+test('Check an earlier review of both skills names the archive commit and its exact revert, which lets go records leaves out', () => {
+  for (const path of [SKILL, BUILD_SKILL]) {
+    const text = readText(repo, path);
+    const at = text.headings.findIndex((heading) => heading.text === 'Check an earlier review');
+    assert.notEqual(at, -1, `${path} has a section called Check an earlier review`);
+    const next = text.headings.find((heading, index) => index > at && heading.level <= text.headings[at].level);
+    const section = text.source.split('\n').slice(text.headings[at].line, next ? next.line - 1 : undefined).join('\n');
+    assert.deepEqual(missing(section, ['archive commit', 'exact revert']), [], path);
+  }
 });
 
 test('the check names each missing string, and reads a string wrapped across lines', () => {
