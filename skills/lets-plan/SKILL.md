@@ -69,8 +69,8 @@ Read the state:
 openspec instructions apply --change <name> --json
 ```
 
-- `ready`: say the plan is ready. On `lets-standard`, the plan review
-  comes next.
+- `ready`: say the plan is ready. On the standard flow, `lets-go` now
+  chooses whether the plan review runs.
 - Anything else: say that propose stopped early, for example to ask a
   question, and stop.
 

@@ -1,6 +1,6 @@
 ---
 name: lets-review-plan
-description: Use for explicit plan-only review, including a plan in a PR. Full collaborator PR review uses lets-review-pr. Use when someone asks for an independent review of a plan, design, spec, architecture decision record (ADR), or skill, or when `lets-go`'s review plan step reviews an OpenSpec change on `lets-standard`. Another model family reviews the work read-only, and the findings come back ranked.
+description: Use for explicit plan-only review, including a plan in a PR. Full collaborator PR review uses lets-review-pr. Use when someone asks for an independent review of a plan, design, spec, architecture decision record (ADR), or skill, or when `lets-go`'s review plan step reviews an OpenSpec change. Another model family reviews the work read-only, and the findings come back ranked.
 ---
 
 # Peer Plan Review
@@ -14,8 +14,9 @@ Include the writing criteria in the delegated prompt, as described below.
 
 ## When to apply
 
-- **Before build.** `lets-go`'s review plan step runs this skill before the
-  build step builds an OpenSpec change on `lets-standard`. The plan is
+- **In a `lets-go` run.** The review plan step runs this skill for an
+  OpenSpec change on `lets-standard` or `lets-minimal`. `lets-go` decides
+  whether the review is needed. The plan is
   finished, brainstorm.md through tasks.md. [Start](#start) says where to
   begin, and [For an OpenSpec change](#for-an-openspec-change) says what to
   review.
@@ -313,12 +314,15 @@ parts:
 
 ### For an OpenSpec change
 
-The plan is these files in `openspec/changes/<name>/`: brainstorm.md,
-proposal.md, specs/, design.md, adr.md and tasks.md. It also holds the
-records the change adds under `docs/decisions/`, which adr.md lists. Review
-them at one commit.
+The plan is the files that the change has among these in
+`openspec/changes/<name>/`: brainstorm.md, proposal.md, specs/, design.md,
+adr.md and tasks.md. It also holds the records the change adds under
+`docs/decisions/`. Review them at one commit, and name only them in the
+prompt. A file that the change's schema does not have, such as design.md on
+`lets-minimal`, is no finding.
 
-Add these checks to the prompt:
+Add these checks to the prompt, without the ones that read a file the
+change does not have:
 
 - **Assumption rows.** Read brainstorm.md first. An `Assumption` row the
   plan depends on, with nothing to support it, is a finding. Respect `User`
