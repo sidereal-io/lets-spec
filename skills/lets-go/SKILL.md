@@ -737,7 +737,8 @@ It reads the tree, the pull request, the archive folder, the change
 state and the schema, and prints one JSON object. `done` maps each
 step's key to `true` or `false`. `steps` lists the steps in the order
 they run, each with its `step`, `done`, `skill`, `for`, `session`,
-`line` and `settled`. `disagreements` lists the records that disagree,
+`line` and `settled`. `checks` holds what the change touched after each
+review. `disagreements` lists the records that disagree,
 and `pull-request` holds the pull request's state. The command's `--help`
 says how it decides each one.
 
