@@ -84,32 +84,40 @@ const lineRest = ({ choice, commit, reason }: Choice) => `${WORD[choice]}, chose
 
 // body with choice as the one line for check in its ## Check choices section,
 // the plan review's line first. The other review's line stays as it is, and so
-// does every character outside the section, line ends included. A body with no
-// section gets one at its end.
+// does every other line of the section, and every character outside it, line
+// ends included. A body with no section gets one at its end.
 //
 // Pre: choice.reason is one line, with no space around it, and is not empty.
 // Post: recordedChoice(withChoice(body, check, choice), check) equals choice,
 // and recordedChoice gives the same answer as before for the other review.
 export function withChoice(body: string, check: Check, choice: Choice): string {
   const end = body.includes('\r\n') ? '\r\n' : '\n';
-  // Each line with its own end, so the text around the section stays as it is.
+  // Each line with its own end, so the other text stays as it is.
   const lines = body.split(/(?<=\n)/);
   const start = lines.findIndex((line) => line.trimEnd() === CHECK_CHOICES_HEADING);
   const next = lines.findIndex((line, i) => i > start && line.startsWith('## '));
-  const own = (start === -1 ? [] : lines.slice(start + 1, next === -1 ? undefined : next)).map((line) => line.replace(/\r?\n$/, ''));
+  const own = start === -1 ? [] : lines.slice(start + 1, next === -1 ? undefined : next);
+  const names = (line: string, one: Check) => line.startsWith(linePrefix(one).trimEnd());
   const written = CHECKS.flatMap((one) => {
     if (one === check) return linePrefix(one) + lineRest(choice);
     // A line that a person broke stays too, when no line has the form.
-    return own.find((line) => lineChoice(line, one) !== null) ?? own.find((line) => line.startsWith(linePrefix(one).trimEnd())) ?? [];
-  });
-  const content = end + written.map((line) => line + end).join('');
+    const kept = own.find((line) => lineChoice(line.replace(/\r?\n$/, ''), one) !== null) ?? own.find((line) => names(line, one));
+    return kept === undefined ? [] : kept.replace(/\r?\n$/, '');
+  }).map((line) => line + end).join('');
   if (start === -1) {
     const gap = body === '' || body.endsWith(end + end) ? '' : body.endsWith('\n') ? end : end + end;
-    return body + gap + CHECK_CHOICES_HEADING + end + content;
+    return body + gap + CHECK_CHOICES_HEADING + end + end + written;
   }
   const heading = lines[start].endsWith('\n') ? lines[start] : lines[start] + end;
-  const after = next === -1 ? '' : end + lines.slice(next).join('');
-  return lines.slice(0, start).join('') + heading + content + after;
+  const isChoice = (line: string) => CHECKS.some((one) => names(line, one));
+  const first = own.findIndex(isChoice);
+  // With no line to replace, the new one goes before the text of the section.
+  const text = own.findIndex((line) => line.trim() !== '');
+  const content = first === -1
+    ? [end, written, ...(text === -1 ? [] : [end, ...own.slice(text)])]
+    : [...own.slice(0, first), written, ...own.slice(first).filter((line) => !isChoice(line))];
+  const after = next === -1 ? [] : [...(content.at(-1)?.trim() === '' ? [] : [end]), ...lines.slice(next)];
+  return [...lines.slice(0, start), heading, ...content, ...after].join('');
 }
 
 export type ReviewChecksInput = {

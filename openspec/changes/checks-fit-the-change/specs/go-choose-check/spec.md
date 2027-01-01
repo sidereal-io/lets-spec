@@ -30,7 +30,7 @@ The section SHALL hold at most one line for each review, the plan review first. 
 - **THEN** the `plan-review` entry of `checks` holds a `choice` with the `omit`, the commit and the reason that the command recorded, and `done` maps `review-plan` to `true`
 
 ### Requirement: lets go choose-check changes only its own section
-The command SHALL read the body of the pull request just before it writes it, with `gh`. The section runs from the line `## Check choices` to the next line that starts `## `, or to the end of the body. When there is no such section, the command SHALL add it at the end. It SHALL leave every character before and after the section as it was, except for line breaks that separate an added section from the text before it. It SHALL find the section also in a body whose lines end with a carriage return and a line feed. It SHALL write nothing else: no file, no commit, no label and no other field of the pull request.
+The command SHALL read the body of the pull request just before it writes it, with `gh`. The section runs from the line `## Check choices` to the next line that starts `## `, or to the end of the body. When there is no such section, the command SHALL add it at the end. It SHALL leave every character before and after the section as it was, except for line breaks that separate an added section from the text before it. Inside the section, it SHALL keep each line that does not start with the bold name of one of the two reviews. It SHALL find the section also in a body whose lines end with a carriage return and a line feed. It SHALL write nothing else: no file, no commit, no label and no other field of the pull request.
 
 #### Scenario: A section between two others
 - **WHEN** the body holds a **Plan review** section, then the **Check choices** section, then a **Code review** section, and the user records a choice
@@ -39,6 +39,10 @@ The command SHALL read the body of the pull request just before it writes it, wi
 #### Scenario: Line ends from a web form
 - **WHEN** each line of the body ends with a carriage return and a line feed, the body holds a **Check choices** section with a line for the plan review, then a **Code review** section, and the user records a new choice for the plan review
 - **THEN** the body holds one line `## Check choices` and one line for the plan review, and the **Code review** section is the same as before, its line ends included
+
+#### Scenario: Other text in the section
+- **WHEN** the **Check choices** section is the last one of the body, holds a line for the plan review and then the line `Closes #12`, and the user records a choice for the code review
+- **THEN** the body still holds the line `Closes #12` and the line for the plan review
 
 #### Scenario: The repository stays as it was
 - **WHEN** the command records a choice in a repository with a clean tree

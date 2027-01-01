@@ -141,6 +141,25 @@ describe('what the command leaves as it was', () => {
     });
   }
 
+  for (const [name, end] of [['a line feed', '\n'], ['a carriage return and a line feed', '\r\n']]) {
+    test(`other lines in the section stay, where lines end with ${name}`, async (t) => {
+      const plan = '- **Plan review:** run, chosen at 2bbc7d0. requirement: a reason.';
+      const note = ['', 'A note by a person.', '', '### More', '', 'Closes #12', ''].join(end);
+      const second = world(t, [HEADING, '', plan, note].join(end));
+      chosen(await second.choose(NAME, ...flags('code-review', 'omit', 'dependencies: a reason.')));
+      assert.equal(second.body(), [HEADING, '', plan, `- **Code review:** omitted, chosen at ${second.head}. dependencies: a reason.`, note].join(end));
+
+      const replaced = world(t, [HEADING, '', plan, note, '## Notes', ''].join(end));
+      chosen(await replaced.choose(NAME, ...flags('plan-review', 'omit', REASON)));
+      assert.ok(replaced.body().includes(note), JSON.stringify(replaced.body()));
+      assert.ok(!replaced.body().includes(plan), replaced.body());
+
+      const none = world(t, [HEADING, note].join(end));
+      chosen(await none.choose(NAME, ...flags('plan-review', 'omit', REASON)));
+      assert.equal(none.body(), [HEADING, '', `- **Plan review:** omitted, chosen at ${none.head}. ${REASON}`, note].join(end));
+    });
+  }
+
   test('the repository stays as it was, and gh changes only the body, just after it was read', async (t) => {
     const w = world(t, 'Closes #149\n');
     const head = git(w.r.root, 'rev-parse', 'HEAD').stdout;
