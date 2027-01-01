@@ -468,8 +468,9 @@ Exit codes:
 const GO_REQUEST_HELP = `
 Reads where a lets-go run starts, before anything is claimed: the
 checkout, what the request names, the run's issue with its open blockers,
-the change's branch and pull request, or the ready candidates, and why the
-run cannot continue. Give the rest of the request, with the question mode
+the change's branch and pull request, whether the issue's packet is
+complete and which route its change takes, or the ready candidates, and
+why the run cannot continue. Give the rest of the request, with the question mode
 word taken off, as one argument after --:
 
   lets go request -- '#149'
@@ -504,7 +505,7 @@ Outside the default branch, the run's issue must be one of the open issues
 whose title starts with "<branch> — ": for next, the one match. On a
 detached HEAD, a stop's message names the branch as HEAD.
 
-stdout: one JSON line, an object with twelve keys, in this order. A key
+stdout: one JSON line, an object with fourteen keys, in this order. A key
 the command did not reach before a stop is null.
 
   default        the default branch, as gh repo view names it
@@ -526,6 +527,11 @@ the command did not reach before a stop is null.
                  is null
   pull-request   {"number":<n>,"url":<url>,"state":<state>}, from
                  gh pr view <name>, or null
+  packet         whether the issue's packet is complete, whatever the stop,
+                 or null when issue is null; see The packet below
+  route          {"schema":<schema>,"line":<line>} for a complete packet
+                 when stop is null or blocked, else null; see The route
+                 below
   candidates     for next in a checkout at the default branch: the issues
                  lets backlog ready lists, in its order; else null
   stop           {"reason":<reason>,"message":<message>} when the run cannot
@@ -547,6 +553,43 @@ The stop reasons, in the order they are checked:
                              or on origin; an epic, or an issue whose name
                              is null, has none
 
+The packet: one object, by its result:
+  epic         {"result":"epic"}: the issue's Kind is Epic. No thread is
+               read
+  complete     {"result":"complete","line":<line>}: every required line of
+               the Kind is there and filled in, none holds a placeholder,
+               and no comment is unread. line is the Skipped shape line
+  needs-shape  {"result":"needs-shape","reasons":[...],"message":<text>}:
+               every reason, in this order, and the text to show the user
+Its reasons:
+  no-kind          {"reason":"no-kind"}: the issue is not on the Project,
+                   or has no Kind
+  missing-line     {"reason":"missing-line","line":<name>}: a required line
+                   is missing, or holds only white space
+  placeholder      {"reason":"placeholder","line":<name>}: a required line
+                   holds text in angle brackets outside a code span
+  unread-comments  {"reason":"unread-comments","comments":[...]}: one
+                   {"author":<login>,"date":<YYYY-MM-DD>} for each comment
+                   after the later of the body's last edit and the newest
+                   read marker, oldest first. A claim comment and a read
+                   marker never count. No text of a comment is printed
+The required lines, by Kind (Changed paths is never one):
+  Chore         one-line outcome
+  Bug           one-line outcome, Expected, Actual, How to reproduce,
+                Relevant code, Scope
+  Story, other  one-line outcome, Persona served, Journey segment, MoSCoW,
+  or no Kind    Why this story / why now, Depends on, Scope, Relevant code
+
+The route: the first row that matches gives the schema. The flow's schema
+is the first schema: line of openspec/config.yaml, read only for a row
+that uses it.
+  Kind Chore                                     lets-minimal
+  Size XS or S, and Relevant code is new         the flow's schema
+  a Story of Size XS or S whose parent has
+  Shared decisions                               the flow's schema
+  Size XS or S                                   lets-minimal
+  any other Size, or no Size                     the flow's schema
+
 Options:
   --start <commit>   the start that an earlier lets go request of the same
                      run printed, as a full commit hash of 40 hexadecimal
@@ -557,14 +600,17 @@ Options:
 Exit codes:
   0  where the run starts, a stop included
   1  the backlog cannot answer: stdout is the object lets backlog prints,
-     such as error: no-backlog, with every secret redacted
+     such as error: no-backlog, with every secret redacted. A failed
+     thread read for the packet check is one too
   2  usage error: more than one argument, a --start that is not a full
      commit hash, or --exclude with an issue or an idea. stdout is empty
   4  a read failed: git or gh cannot start; not in a Git repository;
      gh repo view, git fetch origin <default> or git ls-remote fails;
      gh pr view fails for a reason other than finding no pull request, or
      prints no number, url and state, or no closedAt for MERGED or
-     CLOSED. stdout is empty, and stderr names the command and its error`;
+     CLOSED; the route needs the flow's schema, and openspec/config.yaml
+     cannot be read or has no schema: line. stdout is empty, and stderr
+     names the command, or the file, and its error`;
 
 const GO_ENTER_HELP = `
 Claims a lets-go run's issue and enters the change's branch, or, with

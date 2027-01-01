@@ -95,7 +95,7 @@ procedure ranks it.
 | [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story) settles a story, or when a stop ends a story's run; otherwise [Route](#route) | `lets go request` prints a `stop`, except `blocked` for a story an epic run picked, or fails; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
 | [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children, or an epic call, such as `lets go epic next`, fails |
-| [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
+| [Route](#route) | Prints the route line, and keeps the change's schema | this session | [Enter the branch](#enter-the-branch) | Never |
 | [Enter the branch](#enter-the-branch) | Runs `lets go enter`, which claims the issue and creates the branch, or enters the branch and brings it up to date, and reads the schema. In an epic run, it enters the branch in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Glossary preflight](references/glossary-handoff.md#glossary-preflight) returns `unresolved` or `checkpoint-failed`; `lets go enter` fails, or stops with any reason but `taken`, or with `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; or the epic-run map commit returns `commit-failed` or `restore-failed` |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
 | [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
@@ -126,7 +126,7 @@ reads as it always has.
 | Placeholder | What it stands for | Where the run sets it |
 |---|---|---|
 | `<i>` | The run's issue, as its key: the key the user named, the issue `next` or [Run the epic](references/epic-run.md#run-the-epic) picked, or the issue or parent a shape step shaped. Or, inside `next`, the candidate it is checking | [Read the request](#read-the-request), the shape step's report, or `next`, for each candidate |
-| `<issue-url>` | The URL of `<i>` | [Confirm the packet](#confirm-the-packet), from the `url` field that `lets backlog item <i>` prints |
+| `<issue-url>` | The URL of `<i>` | [Check the issue](#check-the-issue), from the `url` field of the `issue` key of the blocker read |
 | `<parent>` | A parent issue, as its key: an epic that discovery filed, a discovery in progress, or the epic of an epic run | The shape report's `epic` line, [Find the input's discovery](references/shape.md#find-the-inputs-discovery), or, for an epic run, [Check the issue](#check-the-issue) before [Run the epic](references/epic-run.md#run-the-epic) |
 | `<story>` | One story, as its key: a story that a shape step's report names, or a story of an epic run | Each `story` line of the shape report, or [Run the epic](references/epic-run.md#run-the-epic), for the story it picks or settles |
 | `<blocker>` | An open issue that blocks a story, as its key. For a stacked story, the blocker it stacks on | The story's `blockedBy` field, from the blocker read in [Stack the story](references/epic-run.md#stack-the-story), or a pull request's base in [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) |
@@ -151,7 +151,7 @@ reads as it always has.
 | `<session>` | A session label, which names the session and its files | [Give out the work](#give-out-the-work), from the `session` of the entry it gives out; `<shape-name>-shape` for shape, in [Run the shape step](#run-the-shape-step); [Start the round](#start-the-round) for a dispute round; `<name>-story` in [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<mode>` | The question mode, `ask` or `auto` | [Set the question mode](#set-the-question-mode), or [Run the shape step](#run-the-shape-step), before shape. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<schema>` | The change's schema | [Enter the branch](#enter-the-branch), from the `schema` key that `lets go enter` prints. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
-| `<route line>` | The line [Route](#route) says, such as `Route: lets-minimal, because #<i> is a Chore.` | [Route](#route). In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
+| `<route line>` | The line [Route](#route) prints | [Route](#route), from the `line` of the `route` key. In a story run's child, [Take up the story run](references/story-run.md#take-up-the-story-run), from the story prompt |
 | `<title>` | The title of the issue the line names | The command or report line that names the issue |
 | `<test>` | The name of a test that the build agent disputes | [Run a dispute round](#run-a-dispute-round), from the `test` of the question's `dispute` |
 | `<file>` | The file of that test | [Run a dispute round](#run-a-dispute-round), from the `file` of the question's `dispute` |
@@ -176,8 +176,8 @@ object. When the object
 holds the `error` field, the backlog cannot answer. `lets go request`
 and `lets go enter` print the same object, and exit 1.
 
-When `lets go request` or `lets go enter` exits 4, a `git` or `gh` read
-failed. When it exits 2, the call was wrong. Either way, show its stderr, and stop,
+When `lets go request` or `lets go enter` exits 4, a read failed, and
+its stderr names it. When it exits 2, the call was wrong. Either way, show its stderr, and stop,
 claiming nothing and running no step.
 
 An epic call, such as `lets go epic next` or `lets go epic settle`,
@@ -190,13 +190,7 @@ start none: name each child that still runs, with its worktree, run
 stop. After any other failed call, stop as a stop between stories does,
 below.
 
-The one exception is `error: unsupported` from `lets backlog thread <i>`:
-the backlog keeps no comments. Do not stop. Read it as an issue with no
-comments, as
-[Issue comments](../lets-shape/references/issue-comments.md#fetch-the-thread)
-says, and go on.
-
-On any other error, stop: claim nothing more, and run no step. In an epic run, while the run is on a story, this
+On an error, stop: claim nothing more, and run no step. In an epic run, while the run is on a story, this
 stop ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says. A stop between stories, such as an error in a pick, still ends
@@ -288,7 +282,7 @@ first row that matches wins:
 | A `stop` | Show the stop's `message`, and stop, claiming nothing and running no step |
 | `request: issue`, or `request: next` with an issue in `issue` | The word you took off names the question mode: keep it for [Set the question mode](#set-the-question-mode). The `key` field of `issue` is `<i>`. Go to [Check the issue](#check-the-issue) |
 | `request: idea` | Ask about the word, below, when you took one off. Then name the shape step, below, and go to [Start from an idea](#start-from-an-idea) |
-| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, run `lets go request --start <start> -- '<i>'` for the picked key, and act on its result, an error included, as this part says. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
+| `request: next` with `candidates` | The word names the question mode, as for an issue. Run the `next` case of [Find the source of demand](#find-the-source-of-demand) over the `candidates`. On `picked`, print the `Picked` line below, and go to [Check the issue](#check-the-issue) with the result of the picked candidate's `lets go request`. On `nothing-ready`, say the backlog has nothing ready, suggest the `lets-shape` skill to shape more, and stop, claiming nothing |
 
 The `Picked` line:
 
@@ -351,11 +345,11 @@ says.
 1. Make the blocker read: the issue, its open blockers, and its
    `change-branch`, which says whether the change's branch exists. The
    `lets go request` that gave `<i>` in
-   [Read the request](#read-the-request) has made it, until a shape step
-   runs. Run it again: after a shape step, for the issue or the parent it
-   shaped, even when that is the same `<i>`; for an issue the user confirms in
-   [Start from an idea](#start-from-an-idea) as the same work; and for
-   each story an epic run picks. Leave out `--start <start>` when
+   [Read the request](#read-the-request), or the one that `next` ran for
+   the candidate it picked, has made it, until a shape step runs. Run it
+   again only after a shape step, for the issue or the parent it shaped,
+   even when that is the same `<i>`, and for an issue the user confirms in
+   [Start from an idea](#start-from-an-idea) as the same work. Leave out `--start <start>` when
    `<start>` is `null`. On an error, act as
    [Backlog errors](#backlog-errors) says.
 
@@ -370,8 +364,9 @@ says.
    blocker decision below. A `merged`, `reshaped` or `rejected` stop
    there ends only its story's run.
 
-   Keep the result. Its `issue` is what `lets backlog item <i>` prints:
-   [Confirm the packet](#confirm-the-packet) reads it. Its `name` is
+   Keep the result. Its `issue` is what `lets backlog item <i>` prints.
+   [Confirm the packet](#confirm-the-packet) reads its `packet`, and
+   [Route](#route) its `route`. Its `name` is
    `<name>`, the change's name, which `lets go enter` gives the branch.
    Its `blockers` are the open blockers. Its `change-branch` says
    whether the change's branch exists here and on `origin`:
@@ -467,9 +462,8 @@ says.
      - no shape step has run in this run.
 
      Otherwise, when the branch exists, first say that the change has
-     started on `<name>`. Say why the packet needs shaping, as the
-     result carries it, and show nothing of what a comment says. Say to
-     run the `lets-shape` skill on `#<i>`, and stop.
+     started on `<name>`. Show the `message` it carries, say to run the
+     `lets-shape` skill on `#<i>`, and stop.
    - **`epic`:** outside a checkout at the default branch, say that an
      epic run needs the default branch, and stop. In a checkout at the
      default branch, sort the epic by the sub-issues the result carries. The first of these that matches
@@ -547,22 +541,10 @@ the step shaped.
 
 ## Route
 
-Pick the schema for the change. Top down, first match wins:
-
-| The issue | Schema |
-|---|---|
-| Kind Chore | `lets-minimal` |
-| Size XS or S, and the packet's **Relevant code** says `new` | the flow's schema |
-| Size XS or S, and the parent epic's **Shared decisions** names one this story relies on or creates | the flow's schema |
-| Size XS or S | `lets-minimal` |
-| anything else, including Size unset | the flow's schema |
-
-The flow's schema is the `schema:` line of `openspec/config.yaml`. Say
-which schema and why in one line, such as
-`Route: lets-minimal, because #<i> is a Chore.` That line goes in the
-proposal commit message.
-
-Keep the route line: the plan step needs it.
+Print the `line` of the `route` key that the blocker read in
+[Check the issue](#check-the-issue) printed. Keep that line as
+`<route line>`: the plan step puts it in the proposal commit message.
+Keep its `schema` for [Enter the branch](#enter-the-branch).
 
 Next: [Enter the branch](#enter-the-branch).
 
@@ -690,16 +672,14 @@ Set `<mode>`, the question mode. Take the first of these that is set:
 2. The question mode `lets go questions` printed in
    [Read the settings](#read-the-settings), when it is not `null`.
 3. The Kind's: `auto` for a Chore or a Bug, and `ask` for any
-   other Kind, a Story included.
-   [Confirm the packet](#confirm-the-packet) reads any other Kind as a
-   Story. Before a shape step, the Kind does not count, even when the
-   Project has one, as for a Bug whose packet lacks a line. So before a
-   shape step, the third source is `ask`.
+   other Kind, a Story included. Before a shape step, the Kind does
+   not count, even when the Project has one, as for a Bug whose packet
+   lacks a line. So before a shape step, the third source is `ask`.
 
 Never ask the user which question mode to use. The question mode holds
 for this run only. Do not run `lets go questions` again. Print the line
-for the source you used. `<Kind>` is the issue's Kind on the Project,
-which [Confirm the packet](#confirm-the-packet) carries. The last line
+for the source you used. `<Kind>` is the `kind` field of the `issue` key of
+the blocker read in [Check the issue](#check-the-issue). The last line
 is for the third source, before a shape step:
 
 ```text
@@ -877,9 +857,13 @@ Take the first case that applies:
    Check each candidate in rank order, with its key as `<i>` while
    you check it. Run
    [Check the prerequisite](references/glossary-handoff.md#check-the-prerequisite),
-   then [Confirm the packet](#confirm-the-packet). Take the first
-   candidate for which they return `resolved` and `complete`: the result
-   is `picked`. Skip any other, and keep why: its prerequisite is
+   then `lets go request --start <start> -- '<i>'`, with no
+   `--start <start>` when `<start>` is `null`, then
+   [Confirm the packet](#confirm-the-packet) on that call's result. On
+   an error, act as [Backlog errors](#backlog-errors) says. Read only its
+   `packet` key: [Check the issue](#check-the-issue) acts on its `stop`
+   once the candidate is picked. Take the first candidate for which they
+   return `resolved` and `complete`: the result is `picked`. Skip any other, and keep why: its prerequisite is
    unresolved, or its packet is not complete. Fetching, the commit
    checks and the rehearsal wait for
    [Enter the branch](#enter-the-branch), and run only for the
@@ -897,7 +881,7 @@ It returns one of these results:
   each one's key, label and title, from the search's `issues` field.
 - `no-match`: the search found no issue.
 - `picked`: `next` took a candidate. It carries the candidate's key,
-  label and title.
+  label and title, and the result of its `lets go request`.
 - `nothing-ready`: `next` has no candidate left. It carries each
   candidate it left out, and why: its blocker, its assignee, an
   unresolved prerequisite, or a packet that is not complete.
@@ -906,70 +890,23 @@ Return to the part that ran it, with the result.
 
 ### Confirm the packet
 
-Read the issue, with its fields on the Project. When
-[Check the issue](#check-the-issue) has read `<i>` in this run, use
-the `issue` that its blocker read printed, and run nothing. On an error, act as
-[Backlog errors](#backlog-errors) says.
-
-```bash
-lets backlog item <i>
-```
-
-- If its `kind` field is `null`, the issue is not on the Project, or has no
-  Kind: it is not shaped. The result is `needs-shape`: return it now.
-- If its `kind` field is `Epic`, the result is `epic`: return it now.
-
-Read the whole body. Check that every required line for its Kind is
-there and filled in. These are the lines of the `lets-shape` skill's
-issue templates:
-
-| Kind | Required lines |
-|---|---|
-| Chore | the one-line outcome |
-| Bug | the one-line outcome, **Expected**, **Actual**, **How to reproduce**, **Relevant code**, **Scope** |
-| Story, and any Kind this table does not name | the one-line outcome, **Persona served**, **Journey segment**, **MoSCoW**, **Why this story / why now**, **Depends on**, **Scope**, **Relevant code** |
-
-If a line is missing, or still holds a placeholder in angle brackets,
-the result is `needs-shape`: return it now. Never write or fix the
-packet yourself.
-
-Then read the issue's thread as
-[Issue comments](../lets-shape/references/issue-comments.md) says, and
-keep the result: [The step lines](#the-step-lines) take shape's date
-from it. When the thread read returns `error: unsupported`, the backlog
-keeps no comments, so no comment is unread: skip the rest of this
-paragraph. A
-read marker is a comment that `lets-shape` posts when it has read the
-thread, as
-[The read marker](../lets-shape/references/issue-comments.md#the-read-marker)
-says. Read a comment's first line only, to find read markers. The
-watermark is the later of the body's last edit and the newest read
-marker. When neither exists, every comment is after it. A comment is
-unread when it was created or edited after both the body's last edit and
-the newest read marker: after the watermark. An unread comment makes the
-result `needs-shape`, whoever wrote it. A read marker or a valid claim
-comment never does. Recognize claim comments as
-[Claim comments](../lets-shape/references/issue-comments.md#claim-comments)
-says; they never advance the watermark.
-
-For a Story with a parent, read the **Shared decisions** section of the
-`body` in its `parent` field, when it has one. Run no other command for it.
-[Route](#route) needs it.
+Read the `packet` key of the `lets go request` that made the blocker
+read in [Check the issue](#check-the-issue), or, for a candidate of
+`next`, of that candidate's call. Run no command. Its `result` is the
+result. Never write or fix the packet yourself. Its `message` names the
+author and the date of each comment that shaping has not read, and
+nothing of what the comment says. Show nothing of what a comment says
+either, as
+[Issue comments](../lets-shape/references/issue-comments.md) says.
 
 It returns one of these results:
 
-- `complete`: the issue has a Kind other than Epic, every required line
-  is there and filled in, and no comment is past the watermark. It
-  carries the Kind, the Size, and the parent's **Shared decisions**.
-- `needs-shape`: the issue is not on the Project or has no Kind, a line
-  is missing or holds a placeholder, or comments are unread. It carries
-  which. For a line, it carries the line. For unread comments, it
-  carries how many there are, each one's author as
-  [Issue comments](../lets-shape/references/issue-comments.md) shows
-  it, and the date that put it past the watermark: its edit date, else
-  its creation date. It carries nothing of what a comment says.
+- `complete`: the packet is ready to plan. It carries the `packet`'s
+  `line`.
+- `needs-shape`: the packet needs shaping. It carries the `packet`'s
+  `message`, which names every reason.
 - `epic`: the Kind is Epic. It carries the open sub-issues in the
-  item's `subIssues` field and the closed ones in its
+  `subIssues` field of the `issue` key, and the closed ones in its
   `closedSubIssues` field.
 
 When [Find the source of demand](#find-the-source-of-demand) ran it, for
@@ -1000,25 +937,9 @@ Done review build: <date>. <evidence>
 
 A `Skipped` line of any step but shape is the `line` of the step's
 entry, which [Give out the work](#give-out-the-work) prints as it is.
-Shape's line is:
-
-```text
-Skipped shape: #<i>'s packet is complete, last edited <date>.
-```
-
-Here `<date>` is the day of the issue's `lastEditedAt` field, from the
-`lets backlog thread <i>` result that
-[Confirm the packet](#confirm-the-packet) read, as `YYYY-MM-DD`. When
-the `lastEditedAt` field is null, the body was never edited: use the day
-of the `createdAt` field of the same result. Run no other command for
-the date.
-
-When that thread read returned `error: unsupported`, the backlog gives
-neither date. Print this line instead:
-
-```text
-Skipped shape: #<i>'s packet is complete; the backlog gives no edit date.
-```
+Shape's `Skipped` line is the `line` of the `packet` key of
+`lets go request`, which [Confirm the packet](#confirm-the-packet)
+carries for a complete packet. Print it as it is.
 
 When every step was already done, all seven lines are `Skipped` lines:
 shape's line, then the `line` of each entry.

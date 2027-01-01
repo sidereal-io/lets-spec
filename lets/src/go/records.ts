@@ -101,7 +101,7 @@ async function changeState(openspec: Run, name: string): Promise<string> {
 // The value of the first schema: line of the file at path, or null when the
 // file does not exist or has no such line. Read as lets-go reads it by hand,
 // not as YAML, so a stray character elsewhere in the file fails nothing.
-function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, path: string): string | null {
+export function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, path: string): string | null {
   const full = `${root}/${path}`;
   if (!io.exists(full)) return null;
   let text: string | null;
@@ -111,7 +111,15 @@ function schemaLine(io: Pick<Io, 'exists' | 'readFile'>, root: string, path: str
     throw new SpawnError(`could not read ${path}: ${(error as Error).message}`);
   }
   if (text === null) throw new SpawnError(`could not read ${path}`);
-  return /^schema:\s*(\S+)/m.exec(text)?.[1] ?? null;
+  return schemaValue(text);
+}
+
+// The value of the first schema: line of a YAML text, without its quotes, or
+// null when the line is missing or empty. The value never runs past the end
+// of its line, so an empty schema: line never takes the next line's key.
+export function schemaValue(text: string): string | null {
+  const value = /^schema:[ \t]*([^\s#]\S*)/m.exec(text)?.[1]?.replace(/^(['"])(.*)\1$/, '$2');
+  return value === undefined || value === '' ? null : value;
 }
 
 export const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;

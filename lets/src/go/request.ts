@@ -4,7 +4,7 @@
 // run cannot continue. Its one write is the fetch of origin/<default> that
 // the checkout decision makes. No process access here; everything comes
 // through deps.
-import type { Adapter, Ref } from '../backlog/adapter.ts';
+import type { Adapter, Ref, Thread } from '../backlog/adapter.ts';
 import { BacklogError } from '../backlog/adapter.ts';
 import type { OpenBacklog } from '../backlog/commands.ts';
 import { openBacklog } from '../backlog/commands.ts';
@@ -16,8 +16,10 @@ import { PROVIDERS } from '../backlog/providers.ts';
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import type { Packet, Route } from './packet.ts';
+import { packetOf, routeOf } from './packet.ts';
 import { type Exec, exec, failed, oneLine, type Run, runner } from './read.ts';
-import { dirtyPaths, KEBAB } from './records.ts';
+import { dirtyPaths, KEBAB, schemaLine } from './records.ts';
 
 // What the rest of the request is: an issue key, an idea in words, or
 // nothing.
@@ -60,6 +62,8 @@ export const REQUEST_KEYS = [
   'blockers',
   'change-branch',
   'pull-request',
+  'packet',
+  'route',
   'candidates',
   'stop',
 ] as const;
@@ -77,6 +81,8 @@ export type RequestLine = {
   blockers: ItemView['blockedBy'] | null;
   'change-branch': ChangeBranch | null;
   'pull-request': PullRequestView | null;
+  packet: Packet | null;
+  route: Route | null;
   candidates: ReadyIssue[] | null;
   stop: Stop | null;
 };
@@ -139,7 +145,7 @@ function print(deps: Pick<Deps, 'stdout'>, line: RequestLine): number {
 // What lookup reads from: the repository, its current and default branches,
 // and the checked options.
 type Facts = {
-  io: Pick<Io, 'execFile'>;
+  io: Pick<Io, 'execFile' | 'exists' | 'readFile'>;
   root: string;
   read: Run;
   branch: string | null;
@@ -159,7 +165,7 @@ async function lookup(facts: Facts, backlog: OpenBacklog | null): Promise<Reques
   const { atDefault, start, matches } = await checkout(facts, adapter);
   const line: RequestLine = {
     default: defaultBranch, branch, 'at-default': atDefault, start, request,
-    issue: null, name: null, blockers: null, 'change-branch': null, 'pull-request': null, candidates: null, stop: null,
+    issue: null, name: null, blockers: null, 'change-branch': null, 'pull-request': null, packet: null, route: null, candidates: null, stop: null,
   };
   const stop = (reason: StopReason, message: string) => ({ ...line, stop: { reason, message } });
 
@@ -184,7 +190,11 @@ async function lookup(facts: Facts, backlog: OpenBacklog | null): Promise<Reques
   const issue = itemView(await (await adapter()).readItem(key.key));
   const name = atDefault ? changeName(issue.title) : branch;
   const blockers = issue.blockedBy.filter((b) => b.state === 'OPEN');
-  const found: RequestLine = { ...line, issue, name, blockers };
+  // One thread read serves the packet check and the reshaped check. An epic
+  // has no packet to check, and no pull request.
+  const thread = issue.kind === 'Epic' ? null : await threadOrNull(await adapter(), issue.key);
+  const packet = packetOf(issue, thread);
+  const found: RequestLine = { ...line, issue, name, blockers, packet };
   let changeBranch: ChangeBranch | null = null;
   let pr: PullRequest | null = null;
   if (issue.kind !== 'Epic' && name !== null) {
@@ -198,14 +208,25 @@ async function lookup(facts: Facts, backlog: OpenBacklog | null): Promise<Reques
   const halt = (reason: StopReason, message: string) => ({ ...reached, stop: { reason, message } });
   if (pr !== null && pr.state === 'MERGED') return halt('merged', `The change ${name} is merged, in ${pr.url}. The run is finished.`);
   if (pr !== null && pr.state === 'CLOSED') {
-    return await reshaped(await adapter(), issue.key, pr.closedAt!)
+    return editedAfter(thread, pr.closedAt!)
       ? halt('reshaped', `${issue.label} was shaped again after its pull request ${pr.url} closed. Give the issue a new change name with the lets-shape skill: change the part of its title before " — ". Then run lets-go again.`)
       : halt('rejected', `The change ${name} was rejected: its pull request ${pr.url} is closed. There is nothing to resume.`);
   }
+  // A blocked story still gets its route: an epic run stacks it.
+  const routed: RequestLine = { ...reached, route: packet.result === 'complete' ? routeOf(issue, () => flowSchema(facts)) : null };
   if (blockers.length > 0 && (changeBranch === null || (!changeBranch.here && !changeBranch.origin))) {
-    return halt('blocked', `Open issues block ${issue.label}: ${blockers.map((b) => b.label).join(', ')}. Stack its branch on a blocker's branch by hand.`);
+    return { ...routed, stop: { reason: 'blocked', message: `Open issues block ${issue.label}: ${blockers.map((b) => b.label).join(', ')}. Stack its branch on a blocker's branch by hand.` } };
   }
-  return reached;
+  return routed;
+}
+
+const CONFIG = 'openspec/config.yaml';
+
+// The flow's schema: the first schema: line of the config at the root.
+function flowSchema({ io, root }: Facts): string {
+  const schema = schemaLine(io, root, CONFIG);
+  if (schema === null) throw new SpawnError(`${CONFIG} does not exist or has no schema: line, so the route has no flow schema`);
+  return schema;
 }
 
 // Whether the checkout is at the default branch, and the open issues whose
@@ -264,16 +285,23 @@ async function pullRequest(run: Exec, name: string): Promise<PullRequest | null>
 // request closed, compared as points in time. A backlog provider that keeps
 // no thread cannot tell, so the change counts as rejected.
 export async function reshaped(adapter: Adapter, key: string, closedAt: string): Promise<boolean> {
-  if (adapter.readThread === undefined) return false;
-  let edited: string;
+  return editedAfter(await threadOrNull(adapter, key), closedAt);
+}
+
+function editedAfter(thread: Thread | null, closedAt: string): boolean {
+  return thread !== null && Date.parse(thread.lastEditedAt ?? thread.createdAt) > Date.parse(closedAt);
+}
+
+// The issue's thread, or null when the backlog provider keeps no comments.
+// Any other backlog error goes up, so the command exits 1 with it.
+async function threadOrNull(adapter: Adapter, key: string): Promise<Thread | null> {
+  if (adapter.readThread === undefined) return null;
   try {
-    const thread = await adapter.readThread(key);
-    edited = thread.lastEditedAt ?? thread.createdAt;
+    return await adapter.readThread(key);
   } catch (error) {
-    if (error instanceof BacklogError && error.code === 'unsupported') return false;
+    if (error instanceof BacklogError && error.code === 'unsupported') return null;
     throw error;
   }
-  return Date.parse(edited) > Date.parse(closedAt);
 }
 
 // A full commit hash, as --start takes it.

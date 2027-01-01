@@ -20,7 +20,7 @@ import type { Deps, ExecResult } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { run as sync } from '../sync/main.ts';
 import { exec, oneLine, runner, type Run } from './read.ts';
-import { KEBAB } from './records.ts';
+import { KEBAB, schemaValue } from './records.ts';
 
 // Why the run cannot go on. worktree-changed and taken happen before any
 // write; the others after one, so the undo runs before the line prints.
@@ -458,7 +458,7 @@ function schemaOf({ io }: Deps, dir: string, name: string, fallback: string): { 
     return { unreadable: `${file} cannot be read, so the change's schema is unknown: ${oneLine(messageOf(error))}` };
   }
   if (text === null) return { unreadable: `${file} cannot be read, so the change's schema is unknown.` };
-  const value = /^schema:[ \t]*([^\s#]\S*)/m.exec(text)?.[1]?.replace(/^(['"])(.*)\1$/, '$2');
-  if (value === undefined || value === '') return { unreadable: `${file} has no schema: line, so the change's schema is unknown. Add one, such as schema: ${fallback}.` };
+  const value = schemaValue(text);
+  if (value === null) return { unreadable: `${file} has no schema: line, so the change's schema is unknown. Add one, such as schema: ${fallback}.` };
   return { value };
 }

@@ -275,10 +275,10 @@ test('a lost claim on next retries with lets go request --exclude instead of let
   assert.ok(!sectionBody(GO, 'Find the source of demand').includes('lets backlog ready --exclude 149'));
 });
 
-test('lets-go reads and claims the backlog only through lets backlog, lets go request, lets go enter and lets go epic next, with no gh backlog commands or lets backlog claim', () => {
+test('lets-go reads and claims the backlog only through lets backlog, lets go request, lets go enter and lets go epic next, with no gh backlog commands, lets backlog claim or lets backlog thread', () => {
   const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
   const combined = files.map((file) => file.source).join('\n');
-  for (const gone of ['gh project', 'projectsV2', '--add-assignee', '--remove-assignee', 'gh issue', 'gh label', 'lets backlog key', 'lets backlog unmarked', 'lets backlog claim <i>']) {
+  for (const gone of ['gh project', 'projectsV2', '--add-assignee', '--remove-assignee', 'gh issue', 'gh label', 'lets backlog key', 'lets backlog unmarked', 'lets backlog claim <i>', 'lets backlog thread', 'lets-shape read this thread.']) {
     for (const file of files) {
       assert.ok(!file.source.includes(gone), `${file.path} still holds ${gone}`);
     }
@@ -417,4 +417,65 @@ test('lets-go delegates the checkout decision to lets go request and passes --st
   assert.ok(!skill.includes('git fetch origin <default>'), 'SKILL.md holds no git fetch origin <default>');
   assert.ok(!settings.includes('git status --porcelain'), 'Read the settings holds no git status --porcelain');
   assert.ok(skill.includes('--start <start>'), 'SKILL.md passes --start <start> on later lets go request calls');
+});
+
+/** How often `needle` is in `text`. */
+const count = (text: string, needle: string) => text.split(needle).length - 1;
+
+test('Confirm the packet and Route act on the packet and route keys, and read no item, thread or parent', () => {
+  for (const [title, key] of [['Confirm the packet', '`packet`'], ['Route', '`route`']]) {
+    const body = fold(sectionBody(GO, title));
+    assert.ok(body.includes(key), `${title} names the ${key} key`);
+    for (const gone of ['lets backlog item', 'lets backlog thread', 'Shared decisions', '| --- |', '|---|']) assert.ok(!body.includes(gone), `${title} still holds ${gone}`);
+  }
+});
+
+test('the route table is gone: no file of lets-go holds a row of it or a route line for lets-minimal', () => {
+  assert.ok(readText(repo, GO).headings.some((h) => h.level === 2 && h.text === 'Route'), `${GO} has ## Route`);
+  assert.ok(fold(sectionBody(GO, 'Route')).includes('`route`'), 'Route names the route key');
+  for (const path of skillFiles(repo, 'skills/lets-go')) {
+    const text = fold(readText(repo, path).source);
+    for (const gone of ['| Kind Chore |', 'Route: lets-minimal, because', 'relies on or creates']) assert.ok(!text.includes(gone), `${path} still holds ${gone}`);
+  }
+});
+
+test('the packet check is in none of lets-go\'s files: no required line of a Story, and no watermark', () => {
+  const confirm = fold(sectionBody(GO, 'Confirm the packet'));
+  for (const result of ['`complete`', '`needs-shape`', '`epic`']) assert.ok(confirm.includes(result), `Confirm the packet names ${result}`);
+  for (const path of skillFiles(repo, 'skills/lets-go')) {
+    const text = readText(repo, path).source;
+    for (const gone of ['**Persona served**', '**How to reproduce**', 'watermark']) assert.ok(!text.includes(gone), `${path} still holds ${gone}`);
+  }
+});
+
+test('lets-go writes Done shape once, and links the issue comments reference once', () => {
+  const all = skillFiles(repo, 'skills/lets-go').map((path) => fold(readText(repo, path).source)).join('\n');
+  assert.equal(count(all, 'Done shape: <date>. <evidence>'), 1);
+  const skill = readText(repo, GO).source;
+  assert.equal(count(skill, '../lets-shape/references/issue-comments.md'), 1);
+  assert.equal(count(skill, '](../lets-shape/references/issue-comments.md)'), 1);
+});
+
+test('next runs lets go request for each candidate between its prerequisite and its packet, and not again for the pick', () => {
+  const demand = sectionBody(GO, 'Find the source of demand');
+  const next = fold(demand.slice(demand.search(/^3\. /m)));
+  const prerequisite = next.indexOf('#check-the-prerequisite)');
+  const request = next.indexOf('lets go request', prerequisite);
+  const packet = next.indexOf('#confirm-the-packet)', prerequisite);
+  assert.ok(prerequisite !== -1 && packet !== -1, next);
+  assert.ok(request !== -1 && request < packet, 'the next case runs lets go request before Confirm the packet');
+
+  const pick = tableRows(sectionBody(GO, 'Read the request')).find((row) => row[0].includes('`candidates`'));
+  assert.ok(pick !== undefined, 'Read the request has a row for candidates');
+  assert.ok(!pick[1].includes("-- '<i>'"), `the candidates row runs a second lets go request: ${pick[1]}`);
+  assert.ok(!fold(sectionBody(GO, 'Check the issue')).includes('and for each story an epic run picks'), 'Check the issue reads a picked story again');
+});
+
+test('the candidates row of Read the request goes on to Check the issue with the picked candidate\'s result', () => {
+  const pick = tableRows(sectionBody(GO, 'Read the request')).find((row) => row[0].includes('`candidates`'));
+  assert.ok(pick !== undefined, 'Read the request has a row for candidates');
+  const action = fold(pick[1]);
+  assert.ok(action.includes('[Check the issue](#check-the-issue)'), `the candidates row goes to Check the issue: ${action}`);
+  assert.ok(action.includes('lets go request'), `the candidates row names the candidate's lets go request: ${action}`);
+  assert.ok(!action.includes('act on its result, an error included'), `the candidates row acts on a second result: ${action}`);
 });
