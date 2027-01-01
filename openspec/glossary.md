@@ -336,3 +336,10 @@ work. `lets` puts it in the prompt of the delegate.
 The file in which `lets` keeps every assignment of one goal, with its
 delegate, role, models and state. Only `lets` writes it. It is not a
 step record, and it does not decide which work is done.
+
+## Check pattern
+
+A rule that connects a check to what a change touched. A check is a
+review of the change that the coordinator can run or omit, such as the
+plan review or the code review. The coordinator weighs the patterns. It
+can ignore one, and then it gives the reason.
