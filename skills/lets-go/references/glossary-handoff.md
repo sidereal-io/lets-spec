@@ -8,7 +8,8 @@ A story whose shaping added glossary terms carries a
 **Glossary handoff** record. These steps check it. `next` and
 [Find the source of demand](../SKILL.md#find-the-source-of-demand) run
 [Check the prerequisite](#check-the-prerequisite).
-[Claim](../SKILL.md#claim) runs the rest of the preflight: read the
+[Enter the branch](../SKILL.md#enter-the-branch) runs the rest of the
+preflight, before `lets go enter` claims the issue: read the
 story's **Glossary handoff**. When it has none, or another issue owns
 the edits, the result is `no-owned-edits`. Otherwise run
 [Check the checkpoint](#check-the-checkpoint).
@@ -54,10 +55,10 @@ glossary edits. The owned paths are the glossary files those commits may
 change.
 
 Run these steps only when this story owns the glossary edits. Run them
-once, when [Claim](../SKILL.md#claim) runs
+once, when [Enter the branch](../SKILL.md#enter-the-branch) runs
 [Glossary preflight](#glossary-preflight). Each `checkpoint-failed`
-below comes before [Claim](../SKILL.md#claim) assigns the issue, so
-nothing is claimed and no branch exists. Returning `checkpoint-failed`
+below comes before `lets go enter` assigns the issue, so nothing is
+claimed and no branch exists. Returning `checkpoint-failed`
 repairs nothing, and leaves user edits as they are.
 
 1. Read the starting base, the owned paths, the remote URL and branch,
@@ -96,7 +97,7 @@ repairs nothing, and leaves user edits as they are.
    [Find the source of demand](../SKILL.md#find-the-source-of-demand)
    ran [Check the prerequisite](#check-the-prerequisite), run
    [Check the prerequisite](#check-the-prerequisite) again, before
-   [Claim](../SKILL.md#claim) assigns the issue. When that run returns
+   `lets go enter` assigns the issue. When that run returns
    `unresolved`, return `unresolved`, claiming nothing, even for an
    issue that `next` picked. Nothing is claimed yet, so the result
    leaves the backlog as it was.
@@ -132,18 +133,22 @@ It returns one of these results:
   edits, and [Check the checkpoint](#check-the-checkpoint) returned it,
   as that section's list says.
 
-Return to [Claim](../SKILL.md#claim), with the result.
+Return to [Enter the branch](../SKILL.md#enter-the-branch), with the
+result.
 
 ## Import the glossary checkpoint
 
-Run this section only when [Claim](../SKILL.md#claim) returned
-`claimed`, carrying the `verified` result of
-[Glossary preflight](#glossary-preflight). It imports the commits
-`verified` carries. Run it after [Claim](../SKILL.md#claim) created the
-branch, and before
+Run this section only when
+[Glossary preflight](#glossary-preflight) returned `verified`, and
+`lets go enter` then created the branch: it printed `"created":true`.
+It imports the commits `verified` carries. Run it before
 [Give out the work](../SKILL.md#give-out-the-work) reads the tree. A
 resumed change has its glossary edits committed already, and needs no
 transfer and no new claim.
+
+In an epic run, run the import and its recovery in the story's
+worktree, `<path>`, the `path` key that `lets go enter` printed: each
+Git command with `git -C <path>`.
 
 ### Import the commits
 
@@ -170,9 +175,10 @@ If the import fails:
    it, and note how to recover. Never delete an existing change branch,
    and never reset unrelated commits.
 4. Release with `lets backlog release <i> --claim <claim>`, using the
-   token kept by [Claim](../SKILL.md#claim). It releases only this
-   session's claim. Do this even if the Git cleanup failed. Handle
-   `result: not-found` as [Claim](../SKILL.md#claim) does.
+   token in the `claim` key that `lets go enter` printed. It releases
+   only this session's claim. Do this even if the Git cleanup failed.
+   On `result: not-found`, ask the user to inspect the issue before a
+   retry.
 5. The result is `import-failed`.
 
 ### What the import returns

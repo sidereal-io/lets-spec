@@ -182,15 +182,15 @@ test('each glossary term in SKILL.md links to references/terms.md on its first m
   }
 });
 
-test('Backlog errors and claim-failed/branch-failed results say assignee, not your assignment or assignment of yours', () => {
+test('Backlog errors and Enter the branch say assignee, not your assignment or assignment of yours, and Enter the branch holds no failed-claim copy', () => {
   const backlogErrors = fold(sectionBody(GO, 'Backlog errors'));
   assert.ok(!/\byour assignment\b/i.test(backlogErrors) && !/\bassignment of yours\b/i.test(backlogErrors), backlogErrors);
   assert.ok(/\bassignee\b/i.test(backlogErrors), `Backlog errors says assignee: ${backlogErrors}`);
 
   const enterBranch = fold(sectionBody(GO, 'Enter the branch'));
   assert.ok(!/\byour assignment\b/i.test(enterBranch) && !/\bassignment of yours\b/i.test(enterBranch), enterBranch);
-  assert.ok(enterBranch.includes('`claim-failed`') && enterBranch.includes('`branch-failed`'), enterBranch);
-  assert.ok(/\bassignee\b/i.test(enterBranch), `Enter the branch says assignee: ${enterBranch}`);
+  assert.ok(enterBranch.includes('lets go enter'), `Enter the branch runs lets go enter: ${enterBranch}`);
+  assert.ok(!enterBranch.includes('may still list you as an assignee'), `Enter the branch holds no copy of failed-claim wording: ${enterBranch}`);
 });
 
 test('the opening paragraphs of SKILL.md link build round and do not repeat its definition', () => {

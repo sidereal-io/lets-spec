@@ -14,6 +14,8 @@ import { read as stepRead } from './delegate/read.ts';
 import type { ReadOptions } from './delegate/read.ts';
 import { REVIEW_TIMEOUT_MINUTES, run as step, STEP_TIMEOUT_MINUTES, STORY_TIMEOUT_MINUTES } from './delegate/step.ts';
 import type { StepOptions } from './delegate/step.ts';
+import { run as enter } from './go/enter.ts';
+import type { EnterOptions } from './go/enter.ts';
 import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
 import { run as request } from './go/request.ts';
@@ -562,6 +564,127 @@ Exit codes:
      prints no number, url and state, or no closedAt for MERGED or
      CLOSED. stdout is empty, and stderr names the command and its error`;
 
+const GO_ENTER_HELP = `
+Claims a lets-go run's issue and enters the change's branch, or, with
+--worktree, an epic run story's worktree, in one call:
+
+  lets go enter 149 --name lets-go-chore --schema lets-minimal
+  lets go enter 280 --name epic-run-stacks --schema lets-standard \\
+    --base origin/epic-run-skeleton --worktree
+
+It looks for the branch <name> itself, with git branch --list <name> and
+git ls-remote --heads origin refs/heads/<name>, before it writes anything,
+and takes no branch fact from its caller.
+
+With no branch here or on origin, it claims the issue as
+lets backlog claim <i> does. An assigned issue gives taken before any
+write. When two sessions claim at once, the claim normally picks one
+winner and gives the other taken. The claim comment reference in the
+lets-shape skill's issue comments reference gives the comment's format
+and its read-lag risk. On a claim, it creates the branch with no upstream
+from the first of --base, --start and the default branch, which
+gh repo view names, read before the claim and only when neither option is
+given:
+  - without --worktree: git switch --no-track -c <name> <base>. The
+    checkout is then on <name>, and the branch it was on keeps its commit
+  - with --worktree: git worktree add --no-track -b <name> <path> <base>,
+    where <path> is .workspace/lets-go/worktrees/<name> under the
+    repository's top folder. The checkout stays where it is
+
+With a branch here or on origin, it claims nothing and enters it:
+  - without --worktree: git fetch origin <name> when origin has the
+    branch, then git switch <name>, unless the checkout is on it already
+  - with --worktree: it reuses a worktree that has refs/heads/<name>
+    checked out when git status lists nothing in it outside .workspace/,
+    and stops with worktree-changed, before any write, when it lists a
+    path. With no such worktree, it fetches the branch when origin has it,
+    then runs git worktree add <path> <name>
+Then, when origin has the branch, a branch behind origin/<name> is
+fast-forwarded, one ahead of it or equal to it stays as it is, and a
+diverged one stops with diverged.
+
+With --worktree, after the worktree is added or reused, it runs lets sync
+in the worktree when git check-ignore -q .agents/skills/lets-go exits 0 in
+the checkout it started in. lets sync's output does not reach stdout.
+
+Last, schema is the schema: line of openspec/changes/<name>/.openspec.yaml,
+else of openspec/changes/archive/<YYYY-MM-DD>-<name>/.openspec.yaml, read
+in the checkout or the worktree, else --schema.
+
+stdout: one JSON line, an object with seven keys, in this order.
+
+  created    true when this call created the branch and it remains, false
+             when the branch existed before the call, null when the
+             command stopped before it entered a branch or its undo
+             deleted the branch it created
+  claim      the claim token, while this call's claim remains, else null
+  path       with --worktree, the absolute path of the story's worktree
+             when one that has <name> checked out exists as the command
+             ends, else null
+  schema     the change's schema, or null on a stop
+  assignees  for taken, the logins that have the issue, else null
+  remains    what this call made and could not undo, as a list of
+             {"what":<what>,"cleanup":<command>}, in the order the undo
+             ran; [] when nothing remains
+  stop       {"reason":<reason>,"message":<message>} when the run cannot
+             go on, else null. message is the text to show the user, with
+             every secret setting of the backlog redacted
+
+The stop reasons:
+  worktree-changed   the story's worktree has changes that are not
+                     committed, outside .workspace/; nothing is written
+  taken              another session has the issue; assignees names it,
+                     and nothing is written
+  claim-failed       a write of the claim failed; claim is its token, when
+                     it has one. No branch is created and nothing is
+                     released. The message names the write, its error,
+                     what the issue may hold, and the release command
+  branch-failed      creating the branch, or the branch and its worktree,
+                     failed; the message starts with Git's error
+  git-failed         a fetch, a switch, a git worktree add of an existing
+                     branch, or a fast-forward failed for a reason other
+                     than a divergence; the message is Git's error
+  diverged           the branch and origin/<name> have diverged
+  sync-failed        lets sync failed, or threw, in the worktree
+  schema-unreadable  the first .openspec.yaml that exists cannot be read,
+                     or has no schema: line; the message names the file
+
+After a failure that follows a write, the command undoes what this call
+made, in reverse order, then stops: a worktree it added, with
+git worktree remove --force <path>; a branch it created, with
+git branch -D <name>, after a switch back to the branch it started on, or
+to the commit it started on from a detached HEAD; and its claim, as
+lets backlog release <i> --claim <claim> does. It never removes a worktree
+it reused, or deletes a branch that existed before the call or exists on
+origin. An undo that fails adds its entry to remains, the next undo still
+runs, and the message ends with one sentence for each entry.
+
+Options:
+  --name <name>      the change's name, which is also its branch, in
+                     lower-case kebab-case (required)
+  --schema <schema>  the schema the run's route picked (required)
+  --start <commit>   the start that lets go request printed, as a full
+                     commit hash of 40 hexadecimal digits
+  --base <ref>       for a stacked story, the ref to create the branch
+                     from, such as origin/epic-run-skeleton
+  --worktree         enter the branch in the story's own worktree, for an
+                     epic run
+
+Exit codes:
+  0  the command says how the run entered the branch, a stop included
+  1  the backlog cannot answer the claim, or before it: stdout is the
+     object lets backlog claim <i> prints, such as error: no-backlog, with
+     its claim field when the claim wrote something and every secret
+     redacted. No branch or worktree is created
+  2  usage error: no key, an empty key or more than one argument; a missing
+     or bad --name; a missing or empty --schema; a --start that is not a
+     full commit hash; a --base that is empty or starts with -. stdout is
+     empty, and nothing is written
+  4  a read before any write failed: git or gh cannot start; not in a Git
+     repository; gh repo view, git branch --list, git ls-remote,
+     git worktree list or git status fails. stdout is empty, stderr names
+     the command and its error, and nothing is written`;
+
 const GO_SHAPE_NAME_HELP = `
 Names lets-go's shape step for one input, so the skill builds no name of
 its own. Give exactly one of --issue and --idea.
@@ -785,8 +908,8 @@ stepCommand
 
 const go = program
   .command('go')
-  .summary('settings, records, names and prompts for the lets-go skill')
-  .description('Read the settings and records the lets-go skill uses. Name its steps, and print the prompts it gives them.');
+  .summary('settings, records, names, prompts and branch entry for the lets-go skill')
+  .description('Read the settings and records the lets-go skill uses. Name its steps, print the prompts it gives them, and enter a run\'s branch.');
 
 go
   .command('questions')
@@ -820,6 +943,24 @@ go
   .addHelpText('after', GO_REQUEST_HELP)
   .action(async (words: string[], options: { start?: string; exclude?: string }) => {
     process.exitCode = await request({ words, ...options }, realDeps());
+  });
+
+// Every argument and flag is optional to commander: lets go enter checks
+// them, so each usage error names the flag or the arguments after lets go:.
+go
+  .command('enter')
+  .usage('<i> --name <name> --schema <schema> [--start <commit>] [--base <ref>] [--worktree]')
+  .argument('[keys...]', 'the issue\'s key, as lets backlog prints it')
+  .summary('claim the run\'s issue and enter the change\'s branch or worktree')
+  .description('Claim a lets-go run\'s issue when its branch does not exist, and enter the change\'s branch, or an epic run story\'s worktree, as one JSON line. A failure after a write undoes only what this call made.')
+  .option('--name <name>', 'the change\'s name, which is also its branch (required)')
+  .option('--schema <schema>', 'the schema the run\'s route picked (required)')
+  .option('--start <commit>', 'the start that lets go request printed')
+  .option('--base <ref>', 'for a stacked story, the ref to create the branch from')
+  .option('--worktree', 'enter the branch in the story\'s own worktree, for an epic run')
+  .addHelpText('after', GO_ENTER_HELP)
+  .action(async (keys: string[], options: Omit<EnterOptions, 'keys'>) => {
+    process.exitCode = await enter({ keys, ...options }, realDeps());
   });
 
 // --base is optional to commander, so a missing flag exits 2 from run.

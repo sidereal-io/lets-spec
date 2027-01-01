@@ -3,40 +3,17 @@
 // wrapper that logs calls and can simulate fetch or ls-remote failures
 // without touching the network.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { REQUEST_KEYS } from '../../lets/src/go/request.ts';
 import { fail, itemList, itemRead, json, lookup, LOOKUP_ONE, PROJECT, REPO, selectFields, thread, threadPages } from '../backlog/github.ts';
 import { candidate, item as pluginItem, type PluginRepo, withPlugin, write } from '../backlog/plugin.ts';
-import { type EnvChanges, git, type LetsResult, pinnedEnv, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
+import { type EnvChanges, type LetsResult, runLets, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
+import { type GitWrapper, pushToOrigin, repoView, runRealGit, wrapGit } from './git-repo.ts';
 
 const ISSUE_URL = (n: number, repo = REPO) => `https://github.com/${repo}/issues/${n}`;
 const PR_URL = (n: number, repo = REPO) => `https://github.com/${repo}/pull/${n}`;
-
-function findRealGit(): string {
-  for (const folder of (process.env.PATH ?? '').split(delimiter).filter((f) => f !== '')) {
-    const candidate = join(folder, 'git');
-    try {
-      accessSync(candidate, constants.X_OK);
-      if (statSync(candidate).isFile()) return resolve(candidate);
-    } catch {}
-  }
-  throw new Error('git is not on PATH');
-}
-
-const REAL_GIT = findRealGit();
-
-/** Stand-in rows for `gh repo view` reporting `branch` as the default branch. */
-function repoView(branch = 'main'): StandInRow[] {
-  return [
-    { args: ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], stdout: `${branch}\n` },
-    { args: ['repo', 'view', '--jq', '.defaultBranchRef.name', '--json', 'defaultBranchRef'], stdout: `${branch}\n` },
-    { args: ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'], stdout: `${branch}\n` },
-    { args: ['repo', 'view', '--json', 'defaultBranchRef'], prefix: true, stdout: `${JSON.stringify({ defaultBranchRef: { name: branch } })}\n` },
-  ];
-}
 
 /** Stand-in row for `gh pr view <name>` when no pull request exists. */
 const noPr = (name: string): StandInRow => ({
@@ -101,49 +78,6 @@ function readyRows(items: { number: number; title?: string; priority?: string; k
   ];
 }
 
-interface GitWrapper {
-  calls(): string[][];
-  fail(subcommand: string, stderr: string, code?: number): void;
-}
-
-/** Writes a transparent `git` wrapper in `bin` that logs args and delegates to the real `git`. */
-function wrapGit(bin: string): GitWrapper {
-  const logFile = join(bin, '.git.log');
-  const failFile = join(bin, '.git.fail.json');
-  const script = join(bin, 'git');
-  writeFileSync(failFile, '{}');
-  writeFileSync(script, `#!${process.execPath}
-const fs = process.getBuiltinModule('node:fs');
-const { spawnSync } = process.getBuiltinModule('node:child_process');
-const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify(args) + '\\n');
-const fails = JSON.parse(fs.readFileSync(${JSON.stringify(failFile)}, 'utf8'));
-const sub = args.find((a) => !a.startsWith('-'));
-if (sub && Object.hasOwn(fails, sub)) {
-  const f = fails[sub];
-  if (f.stderr) process.stderr.write(f.stderr);
-  process.exit(f.code ?? 128);
-}
-const res = spawnSync(${JSON.stringify(REAL_GIT)}, args, { stdio: 'inherit' });
-if (res.error) {
-  process.stderr.write(res.error.message + '\\n');
-  process.exit(127);
-}
-process.exit(res.status ?? 1);
-`);
-  chmodSync(script, 0o755);
-  return {
-    calls: () => existsSync(logFile)
-      ? readFileSync(logFile, 'utf8').split('\n').filter((l) => l !== '').map((l) => JSON.parse(l))
-      : [],
-    fail(subcommand, stderr, code = 128) {
-      const current = JSON.parse(readFileSync(failFile, 'utf8'));
-      current[subcommand] = { stderr, code };
-      writeFileSync(failFile, JSON.stringify(current));
-    },
-  };
-}
-
 interface RequestRepo {
   root: string;
   origin: string;
@@ -171,19 +105,13 @@ function setupRepo(t: TestContext, rows: StandInRow[], { defaultBranch = 'main',
   const xdg = join(tmp, 'xdg');
   for (const dir of [origin, root, bin, xdg]) mkdirSync(dir);
 
-  const runGit = (cwd: string, ...args: string[]) => {
-    const res = spawnSync(REAL_GIT, args, { cwd, env: pinnedEnv(), encoding: 'utf8' });
-    assert.equal(res.status, 0, `git ${args.join(' ')} in ${cwd}: ${res.stderr}`);
-    return res.stdout.trim();
-  };
-
-  runGit(origin, 'init', '--quiet', '--bare', '--initial-branch', defaultBranch);
-  runGit(root, 'init', '--quiet', '--initial-branch', defaultBranch);
-  runGit(root, 'remote', 'add', 'origin', origin);
+  runRealGit(origin, 'init', '--quiet', '--bare', '--initial-branch', defaultBranch);
+  runRealGit(root, 'init', '--quiet', '--initial-branch', defaultBranch);
+  runRealGit(root, 'remote', 'add', 'origin', origin);
   writeFileSync(join(root, 'README.md'), 'app\n');
-  runGit(root, 'add', '.');
-  runGit(root, 'commit', '--quiet', '-m', 'chore: start');
-  runGit(root, 'push', '--quiet', '-u', 'origin', defaultBranch);
+  runRealGit(root, 'add', '.');
+  runRealGit(root, 'commit', '--quiet', '-m', 'chore: start');
+  runRealGit(root, 'push', '--quiet', '-u', 'origin', defaultBranch);
 
   if (repoConfig !== undefined) write(join(root, '.lets', 'config.yaml'), repoConfig);
   if (userConfig !== undefined) write(join(xdg, 'lets', 'config.yaml'), userConfig);
@@ -199,21 +127,9 @@ function setupRepo(t: TestContext, rows: StandInRow[], { defaultBranch = 'main',
     get gh() { return gh; },
     gitWrap,
     answer(next) { gh = standIn(bin, 'gh', [...repoView(defaultBranch), ...next]); },
-    g: (...args) => runGit(root, ...args),
+    g: (...args) => runRealGit(root, ...args),
     pushToOrigin(branch, files = { 'remote.txt': `${branch}-${Date.now()}\n` }, message = `chore: update ${branch}`) {
-      const clone = tempDir(t);
-      runGit(clone, 'clone', '--quiet', origin, '.');
-      const exists = spawnSync(REAL_GIT, ['show-ref', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd: clone, env: pinnedEnv() }).status === 0;
-      if (exists) runGit(clone, 'switch', '--quiet', branch);
-      else runGit(clone, 'switch', '--quiet', '-c', branch);
-      for (const [path, content] of Object.entries(files)) {
-        mkdirSync(dirname(join(clone, path)), { recursive: true });
-        writeFileSync(join(clone, path), content);
-      }
-      runGit(clone, 'add', '.');
-      runGit(clone, 'commit', '--quiet', '-m', message);
-      runGit(clone, 'push', '--quiet', 'origin', branch);
-      return runGit(clone, 'rev-parse', 'HEAD');
+      return pushToOrigin(t, origin, branch, files, message);
     },
     request: (args = [], env = {}) => runLets(['go', 'request', ...args], { cwd: root, standIns: bin, env: { XDG_CONFIG_HOME: xdg, ...env } }),
     lets: (args, env = {}) => runLets(args, { cwd: root, standIns: bin, env: { XDG_CONFIG_HOME: xdg, ...env } }),
@@ -243,17 +159,13 @@ function setupPluginRepo(t: TestContext, p: PluginRepo, rows: StandInRow[] = [])
   const origin = tempDir(t);
   const bin = tempDir(t);
   const xdg = dirname(dirname(p.configFile));
-  const runGit = (cwd: string, ...args: string[]) => {
-    const res = spawnSync(REAL_GIT, args, { cwd, env: pinnedEnv(), encoding: 'utf8' });
-    assert.equal(res.status, 0, `git ${args.join(' ')} in ${cwd}: ${res.stderr}`);
-  };
-  runGit(origin, 'init', '--quiet', '--bare', '--initial-branch', 'main');
-  runGit(p.repo, 'symbolic-ref', 'HEAD', 'refs/heads/main');
-  runGit(p.repo, 'remote', 'add', 'origin', origin);
+  runRealGit(origin, 'init', '--quiet', '--bare', '--initial-branch', 'main');
+  runRealGit(p.repo, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+  runRealGit(p.repo, 'remote', 'add', 'origin', origin);
   writeFileSync(join(p.repo, 'README.md'), 'app\n');
-  runGit(p.repo, 'add', '.');
-  runGit(p.repo, 'commit', '--quiet', '-m', 'chore: start');
-  runGit(p.repo, 'push', '--quiet', '-u', 'origin', 'main');
+  runRealGit(p.repo, 'add', '.');
+  runRealGit(p.repo, 'commit', '--quiet', '-m', 'chore: start');
+  runRealGit(p.repo, 'push', '--quiet', '-u', 'origin', 'main');
   const gh = standIn(bin, 'gh', [...repoView('main'), ...rows]);
   const gitWrap = wrapGit(bin);
   return {

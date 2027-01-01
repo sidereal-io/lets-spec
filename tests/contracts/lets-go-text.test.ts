@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { repo } from '../support/lets.ts';
+import { repo, runLets } from '../support/lets.ts';
 import { readText, skillFiles } from './texts.ts';
+import { STOP_REASONS } from '../../lets/src/go/enter.ts';
 
 const GO = 'skills/lets-go/SKILL.md';
 const REFERENCES = 'skills/lets-go/references';
@@ -159,15 +160,32 @@ test('removed requirement: An entry table says where the run goes after the requ
   assert.ok(!rows.some((row) => /A checkout at the default branch/i.test(row[0]) || /Another branch/i.test(row[0])), 'Read the request no longer has checkout rows');
 });
 
-test('Start finds, confirms, routes and claims the issue: SKILL.md names the sections, lets go request and no gh repo view or git ls-remote', () => {
+test('Enter the branch acts on the result of lets go enter, and runs no Git command or lets sync of its own', () => {
+  const body = sectionBody(GO, 'Enter the branch');
+  assert.ok(body.includes('lets go enter'), 'Enter the branch runs lets go enter');
+  for (const flag of ['--name', '--schema', '--start', '--base', '--worktree']) {
+    assert.ok(body.includes(flag), `Enter the branch names ${flag}`);
+  }
+  for (const gone of ['git switch', 'git worktree add', 'git merge --ff-only', 'git check-ignore', 'lets sync']) {
+    assert.ok(!body.includes(gone), `Enter the branch still holds ${gone}`);
+  }
+});
+
+test('Start finds, confirms, routes and claims the issue: SKILL.md names the sections, lets go request and lets go enter, and no Claim or backlog claim', () => {
   const skill = readText(repo, GO);
   const headings = new Set(skill.headings.map((heading) => heading.text));
-  for (const name of ['Find the source of demand', 'Confirm the packet', 'Route', 'Glossary preflight', 'Claim', 'Import the glossary checkpoint']) {
+  for (const name of ['Find the source of demand', 'Confirm the packet', 'Route', 'Glossary preflight', 'Import the glossary checkpoint']) {
     assert.ok(headings.has(name) || skill.source.includes(name), `${GO} names ${name}`);
   }
+  assert.ok(!headings.has('Claim'), `${GO} has no Claim heading`);
+  for (const path of skillFiles(repo, 'skills/lets-go')) {
+    const fileHeadings = readText(repo, path).headings.map((h) => h.text);
+    assert.ok(!fileHeadings.includes('Claim'), `${path} has no Claim heading`);
+    assert.ok(!fileHeadings.includes("The story's worktree"), `${path} has no The story's worktree heading`);
+  }
   assert.ok(skill.source.includes('lets go request'), `${GO} names lets go request`);
-  assert.ok(skill.source.includes('lets backlog claim <i>'), `${GO} names lets backlog claim <i>`);
-  for (const gone of ['gh repo view', 'git ls-remote --heads origin refs/heads/<name>', 'gh issue view <i> --json createdAt', 'gh project', 'gh api graphql', 'lets-build']) {
+  assert.ok(skill.source.includes('lets go enter'), `${GO} names lets go enter`);
+  for (const gone of ['lets backlog claim <i>', 'gh repo view', 'git ls-remote --heads origin refs/heads/<name>', 'gh issue view <i> --json createdAt', 'gh project', 'gh api graphql', 'lets-build']) {
     assert.ok(!skill.source.includes(gone), `${GO} still holds ${gone}`);
   }
   const check = sectionBody(GO, 'Check the issue');
@@ -175,6 +193,61 @@ test('Start finds, confirms, routes and claims the issue: SKILL.md names the sec
   const demandIdx = check.indexOf('#find-the-source-of-demand');
   assert.ok(reqIdx !== -1 && demandIdx !== -1 && reqIdx < demandIdx, 'Check the issue names lets go request before #find-the-source-of-demand');
   assert.ok(!sectionBody(GO, 'Find the source of demand').includes('If an open issue blocks it, say so and stop'));
+});
+
+test('Each lets-go procedure returns a result: no Claim section in SKILL.md, and Glossary preflight returns to Enter the branch', async () => {
+  const skill = readText(repo, GO);
+  assert.ok(!skill.headings.some((h) => h.text === 'Claim'), `${GO} has no Claim section`);
+  const help = await runLets(['go', 'enter', '--help'], { cwd: repo });
+  assert.equal(help.code, 0, help.output);
+  for (const reason of STOP_REASONS) assert.ok(help.stdout.includes(reason), `lets go enter --help names ${reason}`);
+
+  const preflight = sectionBody(`${REFERENCES}/glossary-handoff.md`, 'Glossary preflight');
+  assert.ok(preflight.includes('#enter-the-branch'), 'Glossary preflight returns to Enter the branch');
+  assert.ok(!preflight.includes('#claim'), 'Glossary preflight does not return to Claim');
+  assert.ok(!/^Next:/m.test(preflight), 'Glossary preflight has no Next: line');
+  const preflightProse = readText(repo, `${REFERENCES}/glossary-handoff.md`).prose
+    .filter((p) => {
+      const text = readText(repo, `${REFERENCES}/glossary-handoff.md`);
+      const at = text.headings.findIndex((h) => h.text === 'Glossary preflight');
+      const next = text.headings.find((h, i) => i > at && h.level <= text.headings[at].level);
+      return p.line > text.headings[at].line && (next === undefined || p.line < next.line);
+    })
+    .map((p) => p.text)
+    .join('\n');
+  assert.doesNotMatch(preflightProse, /\bstops?\b/i, 'Glossary preflight holds no stop/stops outside code');
+});
+
+test('Each part names the action for each result: Enter the branch names unresolved, checkpoint-failed and all eight lets go enter stops, with no claimed or branch-exists', () => {
+  const body = sectionBody(GO, 'Enter the branch');
+  for (const result of ['unresolved', 'checkpoint-failed', ...STOP_REASONS]) {
+    assert.ok(body.includes(`\`${result}\``), `Enter the branch names \`${result}\``);
+  }
+  assert.ok(!body.includes('`claimed`'), 'Enter the branch holds no `claimed`');
+  assert.ok(!body.includes('`branch-exists`'), 'Enter the branch holds no `branch-exists`');
+});
+
+test('Each lets-go rule is written once: Enter the branch has no branch lookup, Find the source of demand has no return to Enter the branch, and no Claim or The story\'s worktree exists', () => {
+  const enter = sectionBody(GO, 'Enter the branch');
+  for (const gone of ['branch-exists', 'git branch --list', 'git ls-remote']) {
+    assert.ok(!enter.includes(gone), `Enter the branch still holds ${gone}`);
+  }
+  const demand = fold(sectionBody(GO, 'Find the source of demand'));
+  assert.ok(!demand.includes('return to *Enter the branch*') && !demand.includes('return to [Enter the branch]'), demand);
+  assert.ok(!readText(repo, GO).headings.some((h) => h.text === 'Claim'), `${GO} still has Claim heading`);
+  assert.ok(!readText(repo, `${REFERENCES}/epic-run.md`).headings.some((h) => h.text === "The story's worktree"), 'epic-run.md still has The story\'s worktree heading');
+});
+
+test('lets-go reads the glossary file only for a story with a glossary handoff: Find the source of demand and Enter the branch name Glossary handoff, resolved and no-owned-edits', () => {
+  const demand = sectionBody(GO, 'Find the source of demand');
+  assert.ok(demand.includes('**Glossary handoff**'), 'Find the source of demand names **Glossary handoff**');
+  assert.ok(demand.includes('references/glossary-handoff.md'), 'Find the source of demand links references/glossary-handoff.md');
+  assert.ok(demand.includes('`resolved`'), 'Find the source of demand names `resolved`');
+
+  const enter = sectionBody(GO, 'Enter the branch');
+  assert.ok(enter.includes('**Glossary handoff**'), 'Enter the branch names **Glossary handoff**');
+  assert.ok(enter.includes('references/glossary-handoff.md'), 'Enter the branch links references/glossary-handoff.md');
+  assert.ok(enter.includes('`no-owned-edits`'), 'Enter the branch names `no-owned-edits`');
 });
 
 test('lets-go passes the rest of the request to lets go request after -- with single-quote escaping and runs no lets backlog key', () => {
@@ -202,17 +275,58 @@ test('a lost claim on next retries with lets go request --exclude instead of let
   assert.ok(!sectionBody(GO, 'Find the source of demand').includes('lets backlog ready --exclude 149'));
 });
 
-test('lets-go reads and claims the backlog only through lets backlog and lets go request, with no gh backlog commands or lets backlog key', () => {
+test('lets-go reads and claims the backlog only through lets backlog, lets go request and lets go enter, with no gh backlog commands or lets backlog claim', () => {
   const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
   const combined = files.map((file) => file.source).join('\n');
-  for (const gone of ['gh project', 'projectsV2', '--add-assignee', '--remove-assignee', 'gh issue', 'gh label', 'lets backlog key', 'lets backlog unmarked']) {
+  for (const gone of ['gh project', 'projectsV2', '--add-assignee', '--remove-assignee', 'gh issue', 'gh label', 'lets backlog key', 'lets backlog unmarked', 'lets backlog claim <i>']) {
     for (const file of files) {
       assert.ok(!file.source.includes(gone), `${file.path} still holds ${gone}`);
     }
   }
-  for (const present of ['lets go request', 'lets backlog ready', 'lets backlog item <i>', 'lets backlog find', 'lets backlog claim <i>', 'lets backlog release <i>', 'lets backlog parents']) {
+  for (const present of ['lets go request', 'lets backlog ready', 'lets backlog item <i>', 'lets backlog find', 'lets go enter <i>', 'lets backlog release <i>', 'lets backlog parents']) {
     assert.ok(combined.includes(present), `skills/lets-go names ${present}`);
   }
+});
+
+test('An epic run gives each story run a worktree of its own through lets go enter --worktree, with no git worktree add, git check-ignore or lets sync', () => {
+  const skill = readText(repo, GO).source;
+  const epic = readText(repo, `${REFERENCES}/epic-run.md`).source;
+  assert.ok(skill.includes('lets go enter') && skill.includes('--worktree'), 'SKILL.md runs lets go enter with --worktree');
+  assert.ok(epic.includes('git worktree remove'), 'epic-run.md still removes built worktrees');
+  assert.ok(!readText(repo, `${REFERENCES}/epic-run.md`).headings.some((h) => h.text === "The story's worktree"), 'epic-run.md has no The story\'s worktree heading');
+  for (const gone of ['git worktree add', 'git check-ignore', 'lets sync']) {
+    assert.ok(!skill.includes(gone), `${GO} still holds ${gone}`);
+    assert.ok(!epic.includes(gone), `epic-run.md still holds ${gone}`);
+  }
+});
+
+test('removed requirement: Claim instructions describe session arbitration', async () => {
+  // Replacement boundary: lets go enter --help describes session arbitration and links the issue comments reference.
+  const help = await runLets(['go', 'enter', '--help'], { cwd: repo });
+  assert.equal(help.code, 0, help.output);
+  const flat = fold(help.stdout);
+  assert.match(flat, /assigned issue gives taken before any write/i);
+  assert.match(flat, /two sessions.*claim at once.*one winner.*taken/i);
+  assert.match(flat, /issue comments reference/i);
+  assert.match(flat, /read-lag/i);
+  // Removed behavior: Claim and lets backlog claim leave lets-go.
+  const skill = readText(repo, GO);
+  assert.ok(!skill.headings.some((h) => h.text === 'Claim'), `${GO} still has a Claim heading`);
+  assert.ok(!skill.source.includes('lets backlog claim'), `${GO} still holds lets backlog claim`);
+});
+
+test('removed requirement: Claim recovery names the next action', async () => {
+  // Replacement/surviving boundary: Recover from a failed import keeps result: not-found, and lets go enter --help describes claim-failed and undo.
+  const recover = fold(sectionBody(`${REFERENCES}/glossary-handoff.md`, 'Recover from a failed import'));
+  assert.ok(recover.includes('result: not-found'), 'Recover from a failed import keeps result: not-found');
+  assert.match(recover, /inspect/i, 'Recover from a failed import asks to inspect the issue');
+  const help = await runLets(['go', 'enter', '--help'], { cwd: repo });
+  assert.equal(help.code, 0, help.output);
+  assert.ok(help.stdout.includes('claim-failed'), 'lets go enter --help names claim-failed');
+  // Removed behavior: Claim and its own result: not-found recovery leave SKILL.md.
+  const skill = readText(repo, GO);
+  assert.ok(!skill.headings.some((h) => h.text === 'Claim'), `${GO} still has a Claim heading`);
+  assert.ok(!skill.source.includes('result: not-found'), `${GO} still holds result: not-found`);
 });
 
 test('Backlog errors covers lets go request errors and SKILL.md handles exit 4', () => {
