@@ -275,7 +275,7 @@ test('a lost claim on next retries with lets go request --exclude instead of let
   assert.ok(!sectionBody(GO, 'Find the source of demand').includes('lets backlog ready --exclude 149'));
 });
 
-test('lets-go reads and claims the backlog only through lets backlog, lets go request and lets go enter, with no gh backlog commands or lets backlog claim', () => {
+test('lets-go reads and claims the backlog only through lets backlog, lets go request, lets go enter and lets go epic next, with no gh backlog commands or lets backlog claim', () => {
   const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
   const combined = files.map((file) => file.source).join('\n');
   for (const gone of ['gh project', 'projectsV2', '--add-assignee', '--remove-assignee', 'gh issue', 'gh label', 'lets backlog key', 'lets backlog unmarked', 'lets backlog claim <i>']) {
@@ -283,21 +283,95 @@ test('lets-go reads and claims the backlog only through lets backlog, lets go re
       assert.ok(!file.source.includes(gone), `${file.path} still holds ${gone}`);
     }
   }
-  for (const present of ['lets go request', 'lets backlog ready', 'lets backlog item <i>', 'lets backlog find', 'lets go enter <i>', 'lets backlog release <i>', 'lets backlog parents']) {
+  for (const present of ['lets go request', 'lets go epic next', 'lets backlog item <i>', 'lets backlog find', 'lets go enter <i>', 'lets backlog release <i>', 'lets backlog parents']) {
     assert.ok(combined.includes(present), `skills/lets-go names ${present}`);
   }
 });
 
-test('An epic run gives each story run a worktree of its own through lets go enter --worktree, with no git worktree add, git check-ignore or lets sync', () => {
+test('An epic run gives each story run a worktree of its own through lets go enter --worktree, with no git worktree add, git worktree remove, git check-ignore or lets sync', () => {
   const skill = readText(repo, GO).source;
   const epic = readText(repo, `${REFERENCES}/epic-run.md`).source;
   assert.ok(skill.includes('lets go enter') && skill.includes('--worktree'), 'SKILL.md runs lets go enter with --worktree');
-  assert.ok(epic.includes('git worktree remove'), 'epic-run.md still removes built worktrees');
+  assert.ok(!epic.includes('git worktree remove'), 'epic-run.md runs no git worktree remove itself');
   assert.ok(!readText(repo, `${REFERENCES}/epic-run.md`).headings.some((h) => h.text === "The story's worktree"), 'epic-run.md has no The story\'s worktree heading');
   for (const gone of ['git worktree add', 'git check-ignore', 'lets sync']) {
     assert.ok(!skill.includes(gone), `${GO} still holds ${gone}`);
     assert.ok(!epic.includes(gone), `epic-run.md still holds ${gone}`);
   }
+});
+
+test('An epic run keeps its record through lets go epic: all six calls appear in lets-go, with no lines file, waves file, lets backlog waves or bare lets go epic', () => {
+  const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
+  const combined = files.map((file) => file.source).join('\n');
+  for (const call of ['lets go epic start', 'lets go epic next', 'lets go epic picked', 'lets go epic skipped', 'lets go epic settle', 'lets go epic lines']) {
+    assert.ok(combined.includes(call), `skills/lets-go names ${call}`);
+  }
+  for (const gone of ['epic-<parent>-lines.txt', 'epic-<parent>-waves.json', 'lets backlog waves']) {
+    for (const file of files) {
+      assert.ok(!file.source.includes(gone), `${file.path} still holds ${gone}`);
+    }
+  }
+  for (const file of files) {
+    for (const span of file.spans) {
+      if (span.text === 'lets go epic') {
+        assert.fail(`${file.path} names bare \`lets go epic\` without a call`);
+      }
+    }
+  }
+});
+
+test('An epic run keeps its record through lets go epic: the skill holds no line format', () => {
+  const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
+  const goneFormats = [
+    'Waves for #<parent>:',
+    '#<story> waits for #<other>: <reason>.',
+    'the next ready story under #<parent>.',
+    'started in an earlier run, under #<parent>.',
+    '#<story> <story-name>: merged, <pr-url>',
+    'it depends on #<failed>, which did not finish',
+  ];
+  for (const file of files) {
+    const folded = fold(file.source);
+    for (const format of goneFormats) {
+      assert.ok(!folded.includes(format), `${file.path} still holds line format ${format}`);
+    }
+  }
+});
+
+test('A failure or a stop skips only the stories that depend on it: lets go epic settle <parent> <story> --failed appears once under A stop in an epic run, and no the epic run stopped at', () => {
+  const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
+  const needle = 'lets go epic settle <parent> <story> --failed';
+  let count = 0;
+  for (const file of files) {
+    const folded = fold(file.source);
+    let idx = folded.indexOf(needle);
+    while (idx !== -1) {
+      count++;
+      idx = folded.indexOf(needle, idx + needle.length);
+    }
+    assert.ok(!folded.includes('the epic run stopped at'), `${file.path} still holds "the epic run stopped at"`);
+  }
+  assert.equal(count, 1, `expected "${needle}" once across skills/lets-go, found ${count}`);
+  const stopSection = fold(sectionBody(`${REFERENCES}/epic-run.md`, 'A stop in an epic run'));
+  assert.ok(stopSection.includes(needle), `A stop in an epic run holds "${needle}"`);
+});
+
+test('An epic run prints its waves before the first pick: lets go epic start appears once across lets-go, under Run the epic, before the first lets go epic next', () => {
+  const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
+  let count = 0;
+  for (const file of files) {
+    const folded = fold(file.source);
+    let idx = folded.indexOf('lets go epic start');
+    while (idx !== -1) {
+      count++;
+      idx = folded.indexOf('lets go epic start', idx + 'lets go epic start'.length);
+    }
+  }
+  assert.equal(count, 1, `expected "lets go epic start" once across skills/lets-go, found ${count}`);
+  const runEpic = fold(sectionBody(`${REFERENCES}/epic-run.md`, 'Run the epic'));
+  const startIdx = runEpic.indexOf('lets go epic start');
+  const nextIdx = runEpic.indexOf('lets go epic next');
+  assert.ok(startIdx !== -1 && nextIdx !== -1 && startIdx < nextIdx, 'Run the epic names lets go epic start before the first lets go epic next');
 });
 
 test('removed requirement: Claim instructions describe session arbitration', async () => {

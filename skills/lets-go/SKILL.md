@@ -94,15 +94,15 @@ procedure ranks it.
 | [Start from an idea](#start-from-an-idea) | Resumes a discovery of the idea, or searches for an issue that is the same work | this session | [Check the issue](#check-the-issue) for the same work; otherwise [Run the shape step](#run-the-shape-step) | Never |
 | [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story) settles a story, or when a stop ends a story's run; otherwise [Route](#route) | `lets go request` prints a `stop`, except `blocked` for a story an epic run picked, or fails; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
-| [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children |
+| [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children, or an epic call, such as `lets go epic next`, fails |
 | [Route](#route) | Picks the change's schema, and says the route line | this session | [Enter the branch](#enter-the-branch) | Never |
 | [Enter the branch](#enter-the-branch) | Runs `lets go enter`, which claims the issue and creates the branch, or enters the branch and brings it up to date, and reads the schema. In an epic run, it enters the branch in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Glossary preflight](references/glossary-handoff.md#glossary-preflight) returns `unresolved` or `checkpoint-failed`; `lets go enter` fails, or stops with any reason but `taken`, or with `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; or the epic-run map commit returns `commit-failed` or `restore-failed` |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
 | [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run | this session | Nothing: the run is over | Always |
 
-Any part also stops when a `lets backlog` command or `lets go request`
-returns an error, as
+Any part also stops when a `lets backlog` command, `lets go request` or
+an epic call, such as `lets go epic next`, returns an error, as
 [Backlog errors](#backlog-errors) says. In an epic run, a stop while
 the run is on a story ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
@@ -117,8 +117,7 @@ sets it.
 
 `lets backlog` names each item by its `key` field, and shows it by
 its `label` field: `149` and `#149` on GitHub. In anything shown to a person,
-`#<i>`, `#<parent>`, `#<story>`, `#<blocker>`, `#<failed>`,
-`#<other>`, `#<a>`, `#<b>` and `#<c>` stand for the item's
+`#<i>`, `#<parent>`, `#<story>` and `#<blocker>` stand for the item's
 `label` field: a printed line, a question, or text written in an issue. In a
 command, `<i>`, `<parent>` and `<story>` stand for its `key` field. With the
 GitHub backlog provider, the label is `#` and the number, so each line
@@ -130,19 +129,13 @@ reads as it always has.
 | `<issue-url>` | The URL of `<i>` | [Confirm the packet](#confirm-the-packet), from the `url` field that `lets backlog item <i>` prints |
 | `<parent>` | A parent issue, as its key: an epic that discovery filed, a discovery in progress, or the epic of an epic run | The shape report's `epic` line, [Find the input's discovery](references/shape.md#find-the-inputs-discovery), or, for an epic run, [Check the issue](#check-the-issue) before [Run the epic](references/epic-run.md#run-the-epic) |
 | `<story>` | One story, as its key: a story that a shape step's report names, or a story of an epic run | Each `story` line of the shape report, or [Run the epic](references/epic-run.md#run-the-epic), for the story it picks or settles |
-| `<blocker>` | An open issue that blocks a story, as its key. For a stacked story, the blocker it stacks on | The story's `blockedBy` field, from `lets backlog item <story>` in [Run the epic](references/epic-run.md#run-the-epic), the blocker read in [Stack the story](references/epic-run.md#stack-the-story), or a pull request's base in [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) |
+| `<blocker>` | An open issue that blocks a story, as its key. For a stacked story, the blocker it stacks on | The story's `blockedBy` field, from the blocker read in [Stack the story](references/epic-run.md#stack-the-story), or a pull request's base in [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) |
 | `<blocker-branch>` | A met blocker's branch, the `headRefName` of its pull request. For a stacked story, the branch it stacks on | [Stack the story](references/epic-run.md#stack-the-story), from the `gh pr list` read, or [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base), from `<pr-base>` |
 | `<blocker-pr>` | The number of a stacked story's blocker's pull request | [Stack the story](references/epic-run.md#stack-the-story) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from the `gh pr list` read |
-| `<a>` | The first open blocker of a story whose blockers' branches no one branch contains, as its key. The line that names them all shows it | [Stack the story](references/epic-run.md#stack-the-story) |
-| `<b>` | The second such open blocker, as its key, in the same line | [Stack the story](references/epic-run.md#stack-the-story) |
-| `<login>` | The login of a person assigned to a story | The story's `assignees` field, from `lets backlog item <story>` in [Run the epic](references/epic-run.md#run-the-epic), or the `assignees` key that `lets go enter` prints in [Enter the branch](#enter-the-branch) |
-| `<failed>` | The story whose run failed or stopped, as its key, in the line of a story that depends on it | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run) |
 | `<step name>` | A step's name in plain words, as its `Failed` line names it, such as `review build` | [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from the failed step, or, in a story run's child, [Story run](references/story-run.md), from the step the loop is on |
-| `<story-name>` | The part of a story's title before ` — `, or the whole title when it has none | [Run the epic](references/epic-run.md#run-the-epic), when it settles the story |
 | `<paths>` | The changed discovery maps, one path each | [Commit the discovery map](references/shape.md#commit-the-discovery-map), from its `git status` command |
-| `<pr-base>` | The base branch of a story's pull request, its `baseRefName` | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
-| `<story-pr>` | The number of a story's pull request, which [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) edits by | [Run the epic](references/epic-run.md#run-the-epic) or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
-| `<pr-url>` | The URL of a story's pull request, in an epic run | [Run the epic](references/epic-run.md#run-the-epic), when it settles a built story, or [End the story run](references/story-run.md#end-the-story-run), in a story run's child |
+| `<pr-base>` | The base branch of a story's pull request, its `baseRefName` | [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
+| `<story-pr>` | The number of a story's pull request, which [Read a pull request's base](references/epic-run.md#read-a-pull-requests-base) edits by | [Run the epic](references/epic-run.md#run-the-epic), from the `pull-request` key of a `base-moves` entry, or [Take up a started story](references/epic-run.md#take-up-a-started-story), from its `gh pr list` read |
 | `<name>` | The change's name: the part of `<i>`'s title before ` — `. On a change's branch, it is `<branch>` | [Check the issue](#check-the-issue), from the `name` key of `lets go request`. After a shape step, [Check the issue](#check-the-issue) sets it again from the shaped issue's title |
 | `<branch>` | The branch the run started on, when the checkout is not at the default branch. In a story run's child, the branch it started on, whatever it is | [Read the request](#read-the-request), from the `branch` key of `lets go request`; in a story run's child, [Read the settings](#read-the-settings), from `git branch --show-current` |
 | `<default>` | The repository's default branch | [Read the request](#read-the-request), from the `default` key of `lets go request` |
@@ -163,7 +156,7 @@ reads as it always has.
 | `<test>` | The name of a test that the build agent disputes | [Run a dispute round](#run-a-dispute-round), from the `test` of the question's `dispute` |
 | `<file>` | The file of that test | [Run a dispute round](#run-a-dispute-round), from the `file` of the question's `dispute` |
 | `<question>` | The build agent's question about that test, word for word | [Run a dispute round](#run-a-dispute-round), from the question's `question` |
-| `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in a story's line in an epic run, why the story was not built or its walk stopped, or, in a wave's line, why a story waits for `#<other>` | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In a story's line, [Run the epic](references/epic-run.md#run-the-epic). In a wave's line, the story's `reason` field in the waves file, from [Run the epic](references/epic-run.md#run-the-epic) |
+| `<reason>` | Why a step failed, or why a dispute round failed, or the test writer's reason for keeping a disputed test, or, in an epic run, why a story's walk stopped, as its settle passes it | [The step lines](#the-step-lines), from a `failed` report's `reason`, or from [Read the report](#read-the-report) when a `done` or `needs-input` report fails its check. For a dispute round, [Run a dispute round](#run-a-dispute-round), from the round's report. In an epic run, [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run), from what the stop said, or [Run the epic](references/epic-run.md#run-the-epic), from gh's error |
 | `<first>` | The first model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<second>` | The second model of the ranked options | The `lets-choose-model` skill's result, in [Run a step](#run-a-step) or [Start the story run](references/epic-run.md#start-the-story-run) |
 | `<assignment>` | The work that one [assignment](references/terms.md#assignment) line names: a step or build round in plain words, as its `Done` line names it, `dispute round`, or `story #<i>` | [Run a step](#run-a-step), [Run a dispute round](#run-a-dispute-round), or [Start the story run](references/epic-run.md#start-the-story-run) and [Relay a story run's questions](references/epic-run.md#relay-a-story-runs-questions) |
@@ -186,6 +179,16 @@ and `lets go enter` print the same object, and exit 1.
 When `lets go request` or `lets go enter` exits 4, a `git` or `gh` read
 failed. When it exits 2, the call was wrong. Either way, show its stderr, and stop,
 claiming nothing and running no step.
+
+An epic call, such as `lets go epic next` or `lets go epic settle`,
+that exits 1, 2 or 4 ends the epic run, wherever it is: it is a stop
+between stories, never only a story's run. On exit
+1, act on the error it prints, as below. On exit 2 or 4, show its
+stderr. After a failed `lets go epic settle`, settle no other story and
+start none: name each child that still runs, with its worktree, run
+`lets go epic lines <parent>`, print its `print` when it exits 0, and
+stop. After any other failed call, stop as a stop between stories does,
+below.
 
 The one exception is `error: unsupported` from `lets backlog thread <i>`:
 the backlog keeps no comments. Do not stop. Read it as an issue with no
@@ -643,11 +646,10 @@ Act on what `lets go enter` prints:
 
   A run with no shape step has no map to commit, and reads no part of
   `references/shape.md`.
-- **`taken`:** another session has the issue. In an epic run, settle
-  the story with `not built, taken by <login>`, naming each login in
-  `assignees`, as
-  [Settle a story](references/epic-run.md#settle-a-story) says. Count
-  no lost claim, and go back to
+- **`taken`:** another session has the issue. In an epic run, run
+  `lets go epic settle <parent> <story> --taken <logins>`, where
+  `<logins>` is each login in `assignees`, joined by commas, and print
+  its `print`. Count no lost claim, and go back to
   [Run the epic](references/epic-run.md#run-the-epic), which picks
   again. Otherwise, when the user named `<i>` or confirmed it, say who
   has it, and stop. Otherwise `next` picked it: count the lost claim.
@@ -803,9 +805,8 @@ request: say that the branch has no pull request yet.
 gh pr view <name> --json url --jq .url
 ```
 
-In an epic run, print every line of
-`.workspace/lets-go/epic-<parent>-lines.txt`, in order, instead of a
-pull request's URL:
+In an epic run, run `lets go epic lines <parent>`, and print its
+`print`, instead of a pull request's URL:
 [Run the epic](references/epic-run.md#run-the-epic) has settled every
 story, and each built story's line holds its pull request's URL.
 
@@ -863,10 +864,9 @@ Take the first case that applies:
    found none.
 3. **Otherwise, take `next`.** Outside an epic run, the candidates are
    the `candidates` that `lets go request` printed, in their order: it
-   lists them as `lets backlog ready` does. An epic run lists the
-   current wave's candidates with `lets backlog ready --only`, as *Pick
-   the next story* in [Run the epic](references/epic-run.md#run-the-epic)
-   says.
+   lists them as `lets backlog ready` does. In an epic run, they are the
+   `candidates` that `lets go epic next` printed, as
+   [Run the epic](references/epic-run.md#run-the-epic) says.
 
    A ready issue is one of this repository's issues on the Project. Its
    Status is Todo, its Kind is not Epic, and its priority is Must,

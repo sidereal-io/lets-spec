@@ -58,6 +58,8 @@ export function fakeIo({ results = [], files = {}, ...overrides }: Options = {})
     stat: notInFake('stat'),
     chmod: notInFake('chmod'),
     copyFile: notInFake('copyFile'),
+    rename: notInFake('rename'),
+    realpath: notInFake('realpath'),
     listDirs: () => [],
     listNames: () => [],
     listFiles: () => [],

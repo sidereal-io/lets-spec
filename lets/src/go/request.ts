@@ -227,7 +227,7 @@ async function checkout(facts: Facts, adapter: () => Promise<Adapter>): Promise<
 }
 
 // The part of the title before " — ", when it is lower-case kebab-case.
-function changeName(title: string): string | null {
+export function changeName(title: string): string | null {
   const at = title.indexOf(' — ');
   if (at < 0) return null;
   const name = title.slice(0, at);
@@ -263,7 +263,7 @@ async function pullRequest(run: Exec, name: string): Promise<PullRequest | null>
 // Whether the issue's body was last edited, or else created, after the pull
 // request closed, compared as points in time. A backlog provider that keeps
 // no thread cannot tell, so the change counts as rejected.
-async function reshaped(adapter: Adapter, key: string, closedAt: string): Promise<boolean> {
+export async function reshaped(adapter: Adapter, key: string, closedAt: string): Promise<boolean> {
   if (adapter.readThread === undefined) return false;
   let edited: string;
   try {
