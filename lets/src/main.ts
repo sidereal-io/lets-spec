@@ -19,6 +19,8 @@ import type { EpicOptions } from './go/epic.ts';
 import { run as enter } from './go/enter.ts';
 import type { EnterOptions } from './go/enter.ts';
 import { run as assignments } from './go/assignments.ts';
+import { run as changeName } from './go/change-name.ts';
+import type { ChangeNameOptions } from './go/change-name.ts';
 import type { AssignmentsOptions } from './go/assignments.ts';
 import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
@@ -1064,10 +1066,58 @@ Exit codes:
   2  not exactly one of --issue and --idea, an option given twice, or an
      idea with no letter or digit in any script`;
 
+const GO_CHANGE_NAME_HELP = `
+Tells whether an issue's change name can still be built, or whether a
+proposed change name is free, so that lets-shape gives an issue shaped
+again after its pull request closed or merged a new change name. Give
+exactly one of --issue and --name. It checks the options before it reads
+anything, and changes no file, branch, backlog item or pull request.
+
+For --issue <i>, it reads the issue. Its change name is the part of its
+title before " — ", when that part is lower-case kebab-case, as lets go
+request takes it; else null. For a change name, it reads the pull request
+of that head branch, as gh pr view <name> finds it.
+
+stdout: one JSON line, an object with four keys, in this order:
+  issue         the issue's key, as lets backlog prints it
+  name          the change name, or null
+  pull-request  {"number":<n>,"url":<url>,"state":<state>}, with gh's
+                state, or null when gh finds no pull request or name is
+                null. gh is not asked when name is null
+  rename        true when the pull request's state is CLOSED or MERGED,
+                else false
+
+For --name <name>, it checks four places: the pull request of that head
+branch, in any state, as gh pr view <name> finds it; a branch <name> here,
+with git branch --list; a branch <name> on origin, with git ls-remote
+--heads origin; and the open issues whose title starts with "<name> — ",
+from the backlog's title search, as lets backlog find searches.
+
+stdout: one JSON line, an object with five keys, in this order:
+  name           the name, as given
+  pull-request   as for --issue, or null
+  change-branch  {"here":<bool>,"origin":<bool>}: whether the branch <name>
+                 exists here and on origin
+  issues         each such open issue as {"key","label","title"}, or []
+  usable         true only when pull-request is null, both change-branch
+                 values are false, and issues is empty
+
+Exit codes:
+  0  ok; stderr is empty
+  1  the backlog cannot answer: stdout is the object lets backlog prints,
+     such as error: no-backlog
+  2  usage error: neither or both of --issue and --name, an option given
+     twice, or a name that is not lower-case kebab-case. stdout is empty
+  4  a read failed: git or gh cannot start; not in a Git repository;
+     git branch, git ls-remote or gh pr view fails for a reason other
+     than finding no pull request, or gh pr view prints no number, url and
+     state. stdout is empty, and stderr names the command and its error
+Exit 2 and exit 4 print one line on stderr that starts lets go:.`;
+
 // An option that takes one value, so a second use is a usage error rather
 // than a silent override.
-const once = (flag: string) => (value: string, previous: string | undefined) => {
-  if (previous !== undefined) throw new InvalidArgumentError(`Give ${flag} only once.`);
+const once = (flag: string, message = `Give ${flag} only once.`) => (value: string, previous: string | undefined) => {
+  if (previous !== undefined) throw new InvalidArgumentError(message);
   return value;
 };
 
@@ -1414,6 +1464,24 @@ go
   .addHelpText('after', GO_SHAPE_NAME_HELP)
   .action(async (options: ShapeNameOptions) => {
     process.exitCode = await shapeName(options, realDeps());
+  });
+
+// Both options are optional to commander: lets go change-name checks that
+// exactly one is given. Commander's own errors, such as an option given
+// twice, start lets go: too, and name both options. They print no
+// "Did you mean" line, because the help promises one line on stderr.
+go
+  .command('change-name')
+  .usage('--issue <i> | --name <name>')
+  .summary('print whether a change name can still be built, or is free')
+  .description('Print whether an issue\'s change name can still be built, or whether a proposed change name is free, as one JSON line.')
+  .option('--issue <i>', 'the issue\'s key, as lets backlog prints it', once('--issue', 'Give one of --issue and --name, once.'))
+  .option('--name <name>', 'a proposed change name, in lower-case kebab-case', once('--name', 'Give one of --issue and --name, once.'))
+  .showSuggestionAfterError(false)
+  .configureOutput({ outputError: (text, write) => write(text.replace(/^error: /, 'lets go: ')) })
+  .addHelpText('after', GO_CHANGE_NAME_HELP)
+  .action(async (options: ChangeNameOptions) => {
+    process.exitCode = await changeName(options, realDeps());
   });
 
 // Every flag is optional to commander: lets go step-prompt checks them
