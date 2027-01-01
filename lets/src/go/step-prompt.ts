@@ -292,7 +292,11 @@ function missedSection(_by: string, _work: string, _evidence: string): string {
 // review, the Check choices section of the pull request holds the reason, and
 // the step runs no code review and finishes the change.
 function omittedSection(): string {
-  throw new Error('not implemented');
+  return `## Omitted review
+
+The coordinator, the lets-go session, omitted the code review of this
+change. The Check choices section of the pull request holds the reason.
+Run no code review, and finish the change.`;
 }
 
 function writing(writingStandard: string): string {
