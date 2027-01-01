@@ -741,6 +741,7 @@ text that lets-go prints as it is. Run one call for each event of the run:
   lets go epic next 278
   lets go epic picked 278 280
   lets go epic skipped 278 281 --why packet
+  lets go epic stack 278 280
   lets go epic settle 278 280 --child 0 --worktree <path>
   lets go epic lines 278
 
@@ -757,6 +758,10 @@ The calls:
   skipped <parent> <story> --why <why>
                     the epic run skipped the candidate <story>; <why> is
                     packet or glossary. It prints nothing
+  stack <parent> <story>
+                    decides whether <story>, which the epic run just
+                    picked, stacks on the branch of one of its blockers,
+                    and settles it when it cannot stack. See The stack key
   settle <parent> <story> <option>
                     gives <story> its line, with exactly one settle option,
                     and settles the stories that depend on a story that
@@ -768,7 +773,21 @@ The record is .workspace/lets-go/epic-<parent>.json under the root of the
 Git checkout the call runs in. Only lets writes it, through
 epic-<parent>.json.new, which moves into place. The command writes no
 other file, but for settle it removes a built or stacked story's
-worktree. It changes nothing on the backlog or on a pull request.
+worktree, and for stack its git fetch updates remote-tracking branches.
+It changes nothing on the backlog. On a pull request it changes only the
+base, and only in one case: start or stack finds a story's open pull
+request whose base is the head branch of a pull request of this
+repository that merged into the default branch. Then it runs
+gh pr edit <story-pr> --base <default>, rebases nothing, and prints
+this line, shown here on two lines:
+
+  Moved the base of pull request #<story-pr> from <base> to <default>:
+  pull request #<merged-pr> merged <base> into <default>.
+
+When the edit fails, it prints
+"The base of pull request #<story-pr> could not be moved from <base> to
+<default>." and settles the story with "stopped: <gh error>". In start,
+that stop settles no dependent: the pull request stays ready.
 
 stdout: one JSON line, an object with seven keys, in this order.
 
@@ -778,9 +797,8 @@ stdout: one JSON line, an object with seven keys, in this order.
                when the run has no current wave
   candidates   for next with then: pick, the ranked candidates, each with
                the keys lets backlog ready prints for an issue; else null
-  base-moves   for start, one {"key","pull-request","base"} entry for each
-               story whose pull request's base must move to the default
-               branch; else []
+  stack        for stack, the object that The stack key describes; for
+               every other call null
   print        the lines of text to show now, as they are, in order
   then         for start and next, what the epic run does next; else null
 
@@ -794,16 +812,15 @@ Each entry of stories has nine keys, in this order:
   url           the story's url
   state         one of the states below
   pull-request  {"number","url","state","isDraft","base"}, as the last
-                start or settle read of the story's pull request gave it,
-                or null
+                start, stack or settle read of the story's pull request
+                gave it, with the base a base move set, or null
   reason        the part of a not built line after "not built, "; for a
                 blocked or not-ready story not settled yet, why it cannot
                 start; else null
   line          the story's line once it is settled, else null
 
 The states:
-  built               a pull request open and ready for review, or a story
-                      of base-moves
+  built               a pull request open and ready for review
   stacked             a ready pull request whose base is another story's
                       change name
   merged              its pull request merged
@@ -817,9 +834,40 @@ The states:
   not-ready           not built for another reason, such as an assignee,
                       its Status, Kind or Priority, or a skipped packet
 
+The stack key, for stack: an object with four keys, in this order.
+
+  result          stacked, not-stacked or settled
+  blocker         for stacked, the key of the story it stacks on; else null
+  blocker-branch  for stacked, that story's branch: its change name; else
+                  null
+  blocker-pr      for stacked, the number of that story's open pull
+                  request; else null
+
+The results of stack:
+  stacked      build the story on blocker-branch, and open its pull
+               request with blocker-pr as its base's pull request. print
+               holds "Stacks on #<blocker>: <blocker-branch>, pull request
+               #<blocker-pr>.", or nothing when the story's open pull
+               request already has blocker-branch as its base
+  not-stacked  build the story on the default branch, or on the base its
+               open pull request has. print holds the move line when its
+               base moved, else nothing
+  settled      the story cannot stack, and has its line: a blocker that is
+               not met; blockers on different branches; or a git or gh
+               command that failed, with a stopped: line that also
+               settles the stories that depend on it. Pick again
+
+stack reads the story's branch with git branch --list and
+git ls-remote --heads origin, and its pull requests. When its open pull
+request has a base other than the default branch, it reads the pull
+requests merged from that base, and the open pull requests when that
+base is another story's branch. When the story has no pull request, it
+reads its item, and the open pull requests when the item has an open
+blocker. It runs git fetch origin <blocker-branch> for each open
+blocker, and picks the base with git merge-base --is-ancestor, first in
+the epic's order.
+
 The values of then:
-  move-bases  from start: move each base that base-moves names, settle
-              each such story, then run next
   next        from start: run next
   pick        from next: check the candidates, in order
   wait        from next: wait for the wave's running stories, then run next
@@ -858,14 +906,15 @@ Exit codes:
      --worktree with a settle option that does not take it; no record, or
      a record for another epic; a story the record does not hold, or holds
      in another repository; a story settled already, or, for picked and
-     skipped, one whose run has started; next while a story of base-moves
-     has no line; a child exit, or a needs-input report, that settles
-     nothing; for start, an item that is not an epic or has no open
-     sub-issue. stdout is empty
-  4  a git or gh read failed; a read gave something the call cannot use,
-     such as an item with no open blocker for --blocked; or the record
-     cannot be read, holds another version, or cannot be written. stdout
-     is empty
+     skipped, one whose run has started; for stack, a story whose run has
+     not started in this epic run; a child exit, or a needs-input report,
+     that settles nothing; for start, an item that is not an epic or has
+     no open sub-issue. stdout is empty
+  4  a git or gh read failed, except in stack, which settles the story
+     with a stopped: line and exits 0; a read gave something the call
+     cannot use, such as an item with no open blocker for --blocked; or
+     the record cannot be read, holds another version, or cannot be
+     written. stdout is empty
 Exit 2 and exit 4 print one line on stderr that starts lets go:. On any
 exit but 0, the record is as it was before the call.`;
 
@@ -1189,6 +1238,9 @@ epicCall('picked', '<parent> <story>', 'record that the epic run picked a story'
 epicCall('skipped', '<parent> <story> --why <why>', 'record that the epic run skipped a candidate')
   .option('--why <why>', 'packet or glossary', each)
   .action(epicAction('skipped'));
+
+epicCall('stack', '<parent> <story>', 'decide whether the story the epic run just picked stacks on a blocker\'s branch')
+  .action(epicAction('stack'));
 
 epicCall('settle', '<parent> <story> <option> [--worktree <path>]', 'give a story its line')
   .option('--done', 'the story\'s run reported done', each)

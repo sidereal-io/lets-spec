@@ -1,6 +1,6 @@
-// Stand-in GitHub answerer for tests/go/epic.test.ts: answers the read-only
-// gh calls that lets go epic and the GitHub backlog provider make from one
-// shared EpicWorld state. Imported by the stand-in script for each call, so
+// Stand-in GitHub answerer for tests/go/epic.test.ts: answers the gh calls
+// that lets go epic and the GitHub backlog provider make from one shared
+// EpicWorld state. The one write it answers is gh pr edit <number> --base. Imported by the stand-in script for each call, so
 // it has no runtime imports. Not named *.test.ts, so node --test skips it.
 import type { StandInAnswer, StandInReply } from '../support/lets.ts';
 
@@ -50,6 +50,17 @@ export interface MockProject {
   owner: string;
 }
 
+/** Makes each `gh pr list` or `gh pr edit` call it matches fail with `stderr`. */
+export interface PrFailure {
+  sub: 'list' | 'edit';
+  /** For `list`, the `--head` value; `null` matches only a call with no `--head`. */
+  head?: string | null;
+  /** For `list`, the `--state` value; absent matches every state. */
+  state?: string;
+  stderr: string;
+  code?: number;
+}
+
 export interface EpicWorld {
   repo: string;
   defaultBranch: string;
@@ -57,6 +68,7 @@ export interface EpicWorld {
   projects: MockProject[];
   issues: Record<string, MockIssue>;
   prs: MockPr[];
+  failures?: PrFailure[];
 }
 
 const json = (value: unknown): StandInReply => ({ stdout: `${JSON.stringify(value)}\n` });
@@ -276,6 +288,19 @@ export const answerEpicGh: StandInAnswer = ({ args, state }) => {
           })),
       );
     }
+  }
+
+  const failure = group === 'pr' && world.failures?.find((f) => f.sub === sub
+    && (f.head === undefined || (flagValue(args, '--head') ?? null) === f.head)
+    && (f.state === undefined || (flagValue(args, '--state') ?? 'open') === f.state));
+  if (failure) return { stderr: failure.stderr, code: failure.code ?? 1 };
+
+  if (group === 'pr' && sub === 'edit') {
+    const pr = world.prs.find((p) => String(p.number) === args[2]);
+    const base = flagValue(args, '--base');
+    if (!pr || base === undefined || args.length !== 5) return { stderr: `epic-gh stand-in has no answer for ${JSON.stringify(args)}\n`, code: 127 };
+    pr.baseRefName = base;
+    return { stdout: `${pr.url ?? `https://github.com/${world.repo}/pull/${pr.number}`}\n` };
   }
 
   if (group === 'pr' && sub === 'list') {

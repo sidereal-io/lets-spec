@@ -473,7 +473,7 @@ When the records disagree, `lets-go` SHALL print `Records disagree:` and what it
 - the local branch and `origin/<name>` have diverged, which `lets go enter` finds and stops on with `diverged`;
 - `lets go records <name>` prints an entry under its `disagreements` key, for one of the rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`, as *go-records* says.
 
-For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand that `references/records.md` gives for the entry's `row`. `references/records.md` SHALL give one fix for each of the six rows, under the row's name, and one for the diverged branch. `lets-go` SHALL not restate when a row matches. The fix for `brainstorm-without-pull-request` SHALL say to push the branch and open the draft pull request with the `reference` field of `lets backlog item <i>` on its own line in the description. For a stacked story it SHALL also say to open the pull request on the blocker's branch as its base, and to put the line `Stacked on #<blocker-pr>; merge that first.` on its own line after the reference, and that the base and that line come from the blocker's pull request. It SHALL name no `Closes #`.
+For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand that `references/records.md` gives for the entry's `row`. `references/records.md` SHALL give one fix for each of the six rows, under the row's name, and one for the diverged branch. `lets-go` SHALL not restate when a row matches. The fix for `brainstorm-without-pull-request` SHALL say to push the branch and open the draft pull request with the `reference` field of `lets backlog item <i>` on its own line in the description. For a stacked story it SHALL also say to open the pull request on the blocker's branch as its base, and to put the line `Stacked on #<blocker-pr>; merge that first.` on its own line after the reference, and that the base and that line come from the blocker's pull request. It SHALL say where to find that blocker's branch and pull request: in an epic run, the `Stacks on #<blocker>: <blocker-branch>, pull request #<blocker-pr>.` line that the epic run printed for the story; in a story run's child, the `## Stack` section of the story prompt. It SHALL say that outside an epic run the base is the default branch, unless the user stacked the branch by hand on a blocker's branch; then the base is that branch, and the `Stacked on` line names the open pull request of that branch. It SHALL name no `Closes #`.
 
 #### Scenario: A dirty tree
 - **WHEN** `lets go records lets-go-chore` prints the entry `{"row":"dirty-tree","found":"skills/lets-go/SKILL.md"}`
@@ -530,6 +530,10 @@ For each entry, `lets-go` SHALL print the entry's `found`, and the fix by hand t
 #### Scenario: The fix for a brainstorm with no pull request
 - **WHEN** a reader reads the `brainstorm-without-pull-request` row of `references/records.md`
 - **THEN** its fix names `lets backlog item` and the `reference` field, holds `Stacked on #<blocker-pr>; merge that first.` and names the blocker's pull request, and it names no `Closes #`
+
+#### Scenario: Where a stacked story's base comes from
+- **WHEN** a reader reads the `brainstorm-without-pull-request` row of `references/records.md`
+- **THEN** its fix names the `Stacks on` line, the `## Stack` section of the story prompt, the default branch outside an epic run, and a branch the user stacked by hand
 
 ### Requirement: A closed pull request ends the run
 `lets go request` SHALL stop the run before `lets go enter` on a merged or closed pull request for the change's name, as the `go-request` capability says, whether the change's branch still exists or not. `lets-go` SHALL show the stop's `message` and stop, claiming nothing and running no step: for `merged`, that the change is merged and the run is finished; for `rejected`, that the change was rejected and there is nothing to resume; for `reshaped`, that the story was shaped again after its pull request closed, and that it needs a new change name. Later in the run, when the `pull-request` key of `lets go records <name>` is `MERGED`, `lets-go` SHALL say the change is merged and the run is finished, and stop. When it is `CLOSED`, `lets-go` SHALL say the change was rejected and there is nothing to resume, and stop. Neither SHALL count as a disagreement, and neither SHALL run a step. `lets-go` SHALL check the `pull-request` key before the `disagreements` key, so a merged or closed change that also has a disagreement ends with this stop. The skill SHALL say when the `lets go records` stops run: when a pull request merges or closes while the run gives out the work, after `lets go request` has read it.
@@ -927,11 +931,11 @@ Neither `SKILL.md` nor any reference file SHALL hold `<n>`, `<p>`, `<url>`, `<is
 - **THEN** the rows are those of `<request>`, `<kebab-name>`, `<one-line outcome>`, `<skill>`, `<plain-language-path>` and `<the sentence above>`, and no other
 
 #### Scenario: A placeholder with no row
-- **WHEN** an edit adds `<base>` to *Enter the branch* in `SKILL.md` and to *Stack the story* in `skills/lets-go/references/epic-run.md`, and adds no row for it
+- **WHEN** an edit adds `<base>` to *Enter the branch* in `SKILL.md` and to *Wait for the wave* in `skills/lets-go/references/epic-run.md`, and adds no row for it
 - **THEN** the edit breaks this requirement, because two sections use `<base>` and it has no row under `## Placeholders`
 
 #### Scenario: A placeholder with no row, in a reference file
-- **WHEN** an edit adds `<base>` to *Stack the story* in `skills/lets-go/references/epic-run.md` only, adds no row for it, and does not say there what it stands for
+- **WHEN** an edit adds `<base>` to *Wait for the wave* in `skills/lets-go/references/epic-run.md` only, adds no row for it, and does not say there what it stands for
 - **THEN** the edit breaks this requirement, because the one section that uses `<base>` does not explain it
 
 #### Scenario: A one-section placeholder with a row
@@ -1091,7 +1095,7 @@ This holds for `skills/lets-go/SKILL.md` and for each file in `skills/lets-go/re
 - **THEN** every link in each installed file of `lets-go` resolves to a file and a heading inside the installed skills
 
 ### Requirement: Each lets-go procedure returns a result
-Each procedure of `lets-go` SHALL end by returning to the part that ran it, with a result. A procedure is a section under `## Procedures` in `SKILL.md`, or one of *Glossary preflight*, *Import the glossary checkpoint*, *Commit the discovery map*, *Find the input's discovery*, *Read a pull request's base*, *Take up a started story* and *Stack the story* in a reference file. *Glossary preflight*, which only *Enter the branch* runs, SHALL return to *Enter the branch*. A procedure SHALL not tell the agent to stop, and SHALL not name the part that runs next: the part that ran it decides. Outside code, a procedure's text, its subsections included, SHALL not hold the word `stop` or `stops`, in any case. A procedure that can end more than one way SHALL list its results in one closing list, after its steps. Each result in the list is a name in backticks, with when it is returned and what it carries, such as the issue, who has it, or what to tell the user. Within the procedure, the closing list SHALL be the only place that says what a result carries. A step of the procedure that returns a result SHALL name the result and the condition that selects it, and SHALL not say what it carries. A procedure that passes on a result of another procedure SHALL name it in its own list and link the list of the procedure that returns it, and SHALL not describe it again. The results SHALL be these:
+Each procedure of `lets-go` SHALL end by returning to the part that ran it, with a result. A procedure is a section under `## Procedures` in `SKILL.md`, or one of *Glossary preflight*, *Import the glossary checkpoint*, *Commit the discovery map*, and *Find the input's discovery* in a reference file. *Glossary preflight*, which only *Enter the branch* runs, SHALL return to *Enter the branch*. A procedure SHALL not tell the agent to stop, and SHALL not name the part that runs next: the part that ran it decides. Outside code, a procedure's text, its subsections included, SHALL not hold the word `stop` or `stops`, in any case. A procedure that can end more than one way SHALL list its results in one closing list, after its steps. Each result in the list is a name in backticks, with when it is returned and what it carries, such as the issue, who has it, or what to tell the user. Within the procedure, the closing list SHALL be the only place that says what a result carries. A step of the procedure that returns a result SHALL name the result and the condition that selects it, and SHALL not say what it carries. A procedure that passes on a result of another procedure SHALL name it in its own list and link the list of the procedure that returns it, and SHALL not describe it again. The results SHALL be these:
 
 | Procedure | Results |
 |---|---|
@@ -1102,9 +1106,6 @@ Each procedure of `lets-go` SHALL end by returning to the part that ran it, with
 | *Glossary preflight* | `no-owned-edits`, `verified`, `unresolved`, `checkpoint-failed` |
 | *Import the glossary checkpoint* | `imported`, `import-failed` |
 | *Commit the map in an epic run* | `committed`, `commit-failed`, `restore-failed` |
-| *Read a pull request's base* | `on-story`, `not-stacked`, `edit-failed` |
-| *Take up a started story* | `stacked`, `not-stacked`, `settled`, `fetch-failed`, `edit-failed`, `read-failed` |
-| *Stack the story* | `stacked`, `settled`, `fetch-failed` |
 
 *Glossary preflight* returns `no-owned-edits` when the story owns no glossary edits, and otherwise passes on what *Check the checkpoint* returns. `verified` carries the checkpoint commits to import. *Enter the branch* runs *Import the glossary checkpoint* only after *Glossary preflight* returned `verified` and `lets go enter` created the branch. *Commit the discovery map* ends one way only, so it names no result. Its epic-run form, *Commit the map in an epic run*, can fail after its commit, so it names its results: `committed` when the story's branch holds the maps' edits or no map changed, `commit-failed` with Git's error when the edits are still only in the epic run's checkout, and `restore-failed` with Git's error when the story's commit holds the edits but the checkout could not be restored. *Find the input's discovery* ends one way too: it returns each discovery it found, or none, and names no result.
 
@@ -1133,12 +1134,16 @@ Each procedure of `lets-go` SHALL end by returning to the part that ran it, with
 - **THEN** the reader finds one closing list that holds `imported` and `import-failed`, each with when it is returned and what it carries
 
 #### Scenario: A step names the result it returns
-- **WHEN** a reader reads step 3 of *Stack the story*, where a blocker's branch cannot be fetched
-- **THEN** the step says to return `fetch-failed`, and only *Stack the story*'s closing list says that `fetch-failed` carries `<blocker-branch>` and Git's error
+- **WHEN** a reader reads step 5 of *Recover from a failed import*, in `skills/lets-go/references/glossary-handoff.md`
+- **THEN** the step says the result is `import-failed`, and only the closing list of *Import the glossary checkpoint* says what `import-failed` carries
 
 #### Scenario: A step says again what a result carries
-- **WHEN** an edit makes step 3 of *Stack the story* say ``When a fetch fails, return `fetch-failed`, with `<blocker-branch>` and Git's error.``
-- **THEN** the edit breaks this requirement, because the closing list already says what `fetch-failed` carries
+- **WHEN** an edit makes step 5 of *Recover from a failed import* say ``The result is `import-failed`, with every cleanup failure.``
+- **THEN** the edit breaks this requirement, because the closing list already says what `import-failed` carries
+
+#### Scenario: No stack procedure
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and each file in `skills/lets-go/references/`
+- **THEN** the reader finds no heading *Stack the story*, *Take up a started story* or *Read a pull request's base*
 
 #### Scenario: A passed-on result links its list
 - **WHEN** a reader reads the results of *Glossary preflight*
@@ -1699,7 +1704,7 @@ When every candidate is skipped, `lets-go` SHALL run `lets go epic next` again. 
 
 #### Scenario: A blocked candidate with a complete packet
 - **WHEN** `lets go epic next 278` gives #284 as its one candidate, its prerequisite passes, and `lets go request -- '284'` prints the `stop` `blocked` and a `packet` whose `result` is `complete`
-- **THEN** `lets-go` runs `lets go epic picked 278 284`, and *Check the issue* runs *Stack the story* for #284, and the epic run does not end
+- **THEN** `lets-go` runs `lets go epic picked 278 284`, and *Check the issue* runs `lets go epic stack 278 284`, and the epic run does not end
 
 #### Scenario: A wave with nothing ready
 - **WHEN** `lets go epic next 278` prints `then: wait` with the line `#283 <story-name>: not built, blocked by #263` in `print`
@@ -1761,7 +1766,7 @@ A line SHALL end with what *An epic run removes a built story's worktree* says o
 - **THEN** the new run prints `#279 epic-run-skeleton: <pr-url>` first, then `Resumed #280: <title>, started in an earlier run, under #278.`, and #280's walk goes on from build
 
 ### Requirement: A failure or a stop skips only the stories that depend on it
-While an epic run is on a story, from its pick to its line, a stop SHALL end that story's run, and not the epic run. This holds the same way for every stop of the parts and procedures the story runs through: a failed step, records that disagree, a pull request that is merged or closed, a stop of *Check the prerequisite*, a failed claim write, a `lets backlog` error, a `fetch-failed` from *Stack the story*, a worktree that cannot be created or that has changes that are not committed, and every other stop. The lost claim of *A lost claim drops the issue, and three lost claims stop the run* is unchanged: it settles the story with `not built, taken by <login>` and picks again. A stop between stories, such as a `lets go epic next` error, SHALL still end the epic run, as *A backlog error stops the run* says. When children of the wave still run at that stop, the epic run SHALL first wait for each of them and settle its story, as *An epic run waits for the children of a wave* says, and start no other story.
+While an epic run is on a story, from its pick to its line, a stop SHALL end that story's run, and not the epic run. This holds the same way for every stop of the parts and procedures the story runs through: a failed step, records that disagree, a pull request that is merged or closed, a stop of *Check the prerequisite*, a failed claim write, a `lets backlog` error, a worktree that cannot be created or that has changes that are not committed, and every other stop. The lost claim of *A lost claim drops the issue, and three lost claims stop the run* is unchanged: it settles the story with `not built, taken by <login>` and picks again. A stop between stories, such as a `lets go epic next` error, SHALL still end the epic run, as *A backlog error stops the run* says. When children of the wave still run at that stop, the epic run SHALL first wait for each of them and settle its story, as *An epic run waits for the children of a wave* says, and start no other story.
 
 On a stop in a story run, `lets-go` SHALL act in this order:
 
@@ -1824,7 +1829,7 @@ In an epic run, an open blocker SHALL count as met only when all of these hold:
 - its change's pull request is open and not a draft: it is ready for review;
 - that pull request's head branch is in this repository, not a fork: its branch is on `origin`.
 
-It SHALL not matter whether this epic run or an earlier one built the blocker. The blocker's change's name is the part of its title before ` — `, or the whole title when it has none. A blocker whose pull request is a draft, a blocker whose only pull request with that head branch comes from a fork, a blocker with no open pull request, and a blocker that is not one of the epic's stories SHALL not count as met. `lets go epic next` SHALL find the met stories for each pick, as the `go-epic` capability says. *Stack the story* and *Take up a started story* SHALL find them with the same rule, from `gh pr list --state open --limit 1000 --json number,url,isDraft,headRefName,isCrossRepository`, and SHALL take a met story's branch and pull request from that read.
+It SHALL not matter whether this epic run or an earlier one built the blocker. The blocker's change's name is the part of its title before ` — `, or the whole title when it has none. A blocker whose pull request is a draft, a blocker whose only pull request with that head branch comes from a fork, a blocker with no open pull request, and a blocker that is not one of the epic's stories SHALL not count as met. `lets go epic next` SHALL find the met stories for each pick, and `lets go epic stack` SHALL find them with the same rule for the story the epic run picked, as the `go-epic` capability says. `lets-go` SHALL read no pull request to find them.
 
 #### Scenario: A blocker built in this run
 - **WHEN** an epic run on #278 whose waves are `Wave 1: #279` and `Wave 2: #280, #281` has built #279, whose pull request #290 from the branch `epic-run-skeleton` is open and ready for review, and #280's only open blocker is #279
@@ -1847,45 +1852,52 @@ It SHALL not matter whether this epic run or an earlier one built the blocker. T
 - **THEN** `lets go epic next 278` gives no #283, and #283's line is `#283 <story-name>: not built, blocked by #263`
 
 ### Requirement: An epic run stacks a story on its met blocker
-In an epic run, when *Check the issue* finds that the story the epic run picked has an open blocker, and either no change's branch here or on `origin`, or a change's branch and no pull request, `lets-go` SHALL decide as follows, in this order, before it runs *Find the source of demand* for the story:
+In an epic run, for the story the epic run picked, *Check the issue* SHALL run `lets go epic stack <parent> <story>` once the story's `lets go request` has given no `stop`, or the `stop` `blocked`, and before it runs *Find the source of demand* for the story. `lets-go` SHALL print the lines of its `print`, and act on the `result` key of its `stack` key:
 
-1. When an open blocker is not met, as *An epic run counts a blocker as met when its story's pull request is ready* says, `lets-go` SHALL run `lets go epic settle <parent> <story> --blocked`, print the line it gives, and pick again. The command names each open blocker that is not met, as the `go-epic` capability says.
-2. Otherwise `lets-go` SHALL fetch each open blocker's branch with `git fetch origin <blocker-branch>`. The base is the open blocker whose branch contains every other open blocker's branch: for each other open blocker, `git merge-base --is-ancestor origin/<other-branch> origin/<blocker-branch>` succeeds. With one open blocker, that blocker is the base. When two blockers' branches point at the same commit, the base is the first of them in the epic's order.
-3. When no open blocker's branch contains all the others, `lets-go` SHALL run `lets go epic settle <parent> <story> --on-different-branches`, print the line it gives, and pick again. The line is `not built, blocked by #<a> and #<b>, on different branches`, naming every open blocker, three or more as `#<a>, #<b> and #<c>`.
-4. With a base, `lets-go` SHALL print `Stacks on #<blocker>: <blocker-branch>, pull request #<blocker-pr>.`, before `lets go enter` runs, and go on with the story. The story is stacked on `#<blocker>` until it is settled.
+- `stacked`: the story is stacked on `#<blocker>` until it is settled. `<blocker>`, `<blocker-branch>` and `<blocker-pr>` SHALL be the `blocker`, `blocker-branch` and `blocker-pr` keys of `stack`. `lets-go` SHALL go on with the story.
+- `not-stacked`: `lets-go` SHALL go on with the story, not stacked.
+- `settled`: the call has given the story its line. `lets-go` SHALL go back to the pick, claim nothing, count no lost claim, and not end the epic run.
 
-A settle in steps 1 and 3 SHALL claim nothing, count no lost claim and not end the epic run. For a stacked story, `lets-go` SHALL pass `--base origin/<blocker-branch>` to `lets go enter`, so that a story with no branch gets its branch off `origin/<blocker-branch>`, with no upstream, instead of off the default branch. *Glossary preflight*'s proposed base SHALL be `origin/<blocker-branch>`. A stacked story whose branch exists is not claimed again: its step prompts hold the `## Stack` section, so the plan step opens its pull request on `<blocker-branch>`. A started story with a pull request takes its stack from that pull request, as *A resumed story's pull request sets its stack* says. A run that is not an epic run SHALL not stack: an open blocker with no change's branch still stops it.
+The `go-epic` capability says when a story stacks, which blocker is its base, and which line the call gives. `lets-go` SHALL itself read no pull request, fetch no branch, compare no branches and edit no pull request to decide a story's stack. For a stacked story, `lets-go` SHALL pass `--base origin/<blocker-branch>` to `lets go enter`, so that a story with no branch gets its branch off `origin/<blocker-branch>`, with no upstream, instead of off the default branch. *Glossary preflight*'s proposed base SHALL be `origin/<blocker-branch>`. A stacked story whose branch exists is not claimed again: its step prompts hold the `## Stack` section, so the plan step opens its pull request on `<blocker-branch>`. A run that is not an epic run SHALL not stack: an open blocker with no change's branch still stops it.
 
 #### Scenario: One met blocker
-- **WHEN** an epic run picks #280, whose only open blocker is #279, and #279's pull request #290 from `epic-run-skeleton` is open and ready for review
+- **WHEN** an epic run picks #280, and `lets go epic stack 278 280` prints `print` `["Stacks on #279: epic-run-skeleton, pull request #290."]` and `stack` `{"result":"stacked","blocker":"279","blocker-branch":"epic-run-skeleton","blocker-pr":290}`
 - **THEN** `lets-go` prints `Stacks on #279: epic-run-skeleton, pull request #290.`, and `lets go enter` creates the branch `epic-run-stacks` off `origin/epic-run-skeleton`
 
 #### Scenario: Two blockers on one stack
-- **WHEN** an epic run picks #281, whose open blockers are #279 and #280, both met, and `origin/epic-run-stacks` contains `origin/epic-run-skeleton`
-- **THEN** `lets-go` prints `Stacks on #280: epic-run-stacks, pull request #<pr>.`, and creates #281's branch off `origin/epic-run-stacks`
+- **WHEN** an epic run picks #281, whose open blockers are #279 and #280, and `lets go epic stack 278 281` gives `stacked` on #280, with `epic-run-stacks`
+- **THEN** `lets-go` creates #281's branch off `origin/epic-run-stacks`
 
 #### Scenario: Two blockers on the same commit
-- **WHEN** an epic run picks #287, whose open blockers #284 and #285 are both met, the epic lists #284 before #285, and `origin/<#284's branch>` and `origin/<#285's branch>` point at the same commit
-- **THEN** `lets-go` stacks #287 on #284, and prints `Stacks on #284: <#284's branch>, pull request #<pr>.`
+- **WHEN** an epic run picks #287, and `lets go epic stack 278 287` prints `Stacks on #284: <#284's branch>, pull request #<pr>.` and gives `stacked` on #284
+- **THEN** `lets-go` prints that line, and creates #287's branch off `origin/<#284's branch>`
 
 #### Scenario: Two blockers on different branches
-- **WHEN** an epic run picks #286, whose open blockers #284 and #285 are both met, and neither one's branch contains the other's
-- **THEN** `lets-go` runs `lets go epic settle 278 286 --on-different-branches`, prints `#286 <story-name>: not built, blocked by #284 and #285, on different branches`, claims nothing, and picks again
+- **WHEN** an epic run picks #286, and `lets go epic stack 278 286` prints `#286 <story-name>: not built, blocked by #284 and #285, on different branches` and gives `settled`
+- **THEN** `lets-go` prints that line, runs no `lets go epic settle` for #286, claims nothing, and picks again
 
 #### Scenario: A blocker that stopped being met
-- **WHEN** `lets go epic next 278` gave #280 while #279 was met, and #279's pull request was marked as a draft before *Check the issue* read #280
-- **THEN** `lets-go` runs `lets go epic settle 278 280 --blocked`, prints `#280 epic-run-stacks: not built, blocked by #279`, claims nothing, and picks again
+- **WHEN** `lets go epic next 278` gave #280 while #279 was met, #279's pull request was marked as a draft before *Check the issue* read #280, and `lets go epic stack 278 280` prints `#280 epic-run-stacks: not built, blocked by #279` and gives `settled`
+- **THEN** `lets-go` prints that line, claims nothing, and picks again
+
+#### Scenario: A story that is not stacked
+- **WHEN** an epic run picks #279, and `lets go epic stack 278 279` gives the result `not-stacked`
+- **THEN** `lets-go` runs `lets go enter` for #279 with no `--base`, and no step prompt of #279 holds a `## Stack` section
 
 #### Scenario: A resumed story with a branch and no pull request
-- **WHEN** the epic run resumes #282, whose branch `epic-run-resume` exists and has no pull request, and whose only open blocker #281 has the pull request #292 from `epic-run-failures`, open and ready for review
+- **WHEN** the epic run resumes #282, and `lets go epic stack 278 282` gives `stacked` on #281, with `epic-run-failures` and #292
 - **THEN** `lets-go` prints `Stacks on #281: epic-run-failures, pull request #292.`, `lets go enter` claims nothing, and the plan step's prompt holds a `## Stack` section with `--base epic-run-failures`
+
+#### Scenario: The skill holds no stack sequence
+- **WHEN** a reader reads `skills/lets-go/SKILL.md` and `skills/lets-go/references/epic-run.md`
+- **THEN** neither holds `git merge-base`, `git fetch origin <blocker-branch>`, `gh pr edit` or `lets go epic settle <parent> <story> --on-different-branches`
 
 #### Scenario: Outside an epic run
 - **WHEN** the user runs `lets-go 280` on the default branch, #279 is open and its pull request is ready for review, and no branch `epic-run-stacks` exists
-- **THEN** `lets-go` says #279 blocks #280, creates no branch, and claims nothing
+- **THEN** `lets-go` says #279 blocks #280, runs no `lets go epic stack`, creates no branch, and claims nothing
 
 ### Requirement: A stacked story's pull request targets its blocker's branch
-When `lets-go` writes the prompt for a step of a stacked story, it SHALL pass `--blocker <blocker> --blocker-branch <blocker-branch> --blocker-pr <blocker-pr>` to `lets go step-prompt`, so that the prompt holds the `## Stack` section that *A stacked story's prompt holds a Stack section* in the `go-step-prompt` capability describes. It SHALL pass them for every step of the story, so that a step resumed after `needs-input` still sees them. A story is stacked when *Stack the story* or *Take up a started story* returned `stacked` for it, or, in a story run's child, when the story prompt holds a `## Stack` section, whose blocker, branch and pull request the child passes on. For a story that is not stacked, `lets-go` SHALL pass none of the three flags. The brainstorm instruction of the `lets-standard` and `lets-minimal` schemas SHALL say to follow the prompt's `## Stack` section, when it has one, where it opens the draft pull request.
+When `lets-go` writes the prompt for a step of a stacked story, it SHALL pass `--blocker <blocker> --blocker-branch <blocker-branch> --blocker-pr <blocker-pr>` to `lets go step-prompt`, so that the prompt holds the `## Stack` section that *A stacked story's prompt holds a Stack section* in the `go-step-prompt` capability describes. It SHALL pass them for every step of the story, so that a step resumed after `needs-input` still sees them. A story is stacked when `lets go epic stack` gave the result `stacked` for it, or, in a story run's child, when the story prompt holds a `## Stack` section, whose blocker, branch and pull request the child passes on. For a story that is not stacked, `lets-go` SHALL pass none of the three flags. The brainstorm instruction of the `lets-standard` and `lets-minimal` schemas SHALL say to follow the prompt's `## Stack` section, when it has one, where it opens the draft pull request.
 
 #### Scenario: The plan step of a stacked story
 - **WHEN** an epic run writes the prompt for the plan step of #280, stacked on #279, whose pull request #290 is from `epic-run-skeleton`
@@ -1906,7 +1918,7 @@ When `lets-go` writes the prompt for a step of a stacked story, it SHALL pass `-
 ### Requirement: An epic run settles the stories already ready, merged or closed
 When an epic run starts, before its first pick, `lets-go` SHALL run `lets go epic start <parent>`, which settles each story whose pull request is ready for review, merged or closed, as the `go-epic` capability says, and print the lines it gives. `lets-go` SHALL run none of the steps of a story settled there. A story whose pull request is an open draft, or that has no pull request, SHALL not be settled there. A story whose pull request merged or was closed SHALL not be resumed. A closed sub-issue is not one of the epic's stories, and SHALL get no line.
 
-For each entry of `base-moves`, the story's pull request targets the branch of a blocker that has merged into the default branch. `lets-go` SHALL run `gh pr edit <story-pr> --base <default>`, with the pull request's number and the base that the entry names, and rebase nothing. When the edit succeeds, it SHALL run `lets go epic settle <parent> <story> --done`. When it fails, it SHALL say which pull request's base could not be moved, with gh's error, and run `lets go epic settle <parent> <story> --stopped` with gh's error. `lets-go` SHALL do this for each entry, in order, before its first `lets go epic next`.
+A ready pull request whose base is the branch of a blocker that has merged into the default branch moves to the default branch in `lets go epic start`, as the `go-epic` capability says. `lets-go` SHALL print the move's line and the story's line from `print`, and SHALL itself run no `gh pr edit` and no `lets go epic settle` for that story.
 
 #### Scenario: A story ready for review from an earlier run
 - **WHEN** an epic run on #278 starts, and #279's pull request #290, from `epic-run-skeleton` into the default branch, is open and ready for review
@@ -1917,12 +1929,12 @@ For each entry of `base-moves`, the story's pull request targets the branch of a
 - **THEN** #280's line is `#280 epic-run-stacks: <#291's url>, stacked on #279`
 
 #### Scenario: A ready story whose blocker has merged
-- **WHEN** `lets go epic start 278` gives the entry `{"key":"280","pull-request":291,"base":"main"}` in `base-moves`
-- **THEN** `lets-go` runs `gh pr edit 291 --base main`, rebases nothing, then runs `lets go epic settle 278 280 --done`, and #280's line is `#280 epic-run-stacks: <#291's url>`, with no `, stacked on`
+- **WHEN** `lets go epic start 278` prints `Moved the base of pull request #291 from epic-run-skeleton to main: pull request #290 merged epic-run-skeleton into main.` and `#280 epic-run-stacks: <#291's url>` in `print`
+- **THEN** `lets-go` prints both lines, in that order, runs no `gh pr edit` and no `lets go epic settle 278 280`, and goes on to `lets go epic next 278`
 
 #### Scenario: A base that cannot move
-- **WHEN** `gh pr edit 291 --base main` fails with `GraphQL: Resource not accessible`
-- **THEN** `lets-go` says that #291's base could not be moved, and runs `lets go epic settle 278 280 --stopped 'GraphQL: Resource not accessible'`
+- **WHEN** `lets go epic start 278` prints `The base of pull request #291 could not be moved from epic-run-skeleton to main.` and `#280 epic-run-stacks: stopped: GraphQL: Resource not accessible` in `print`
+- **THEN** `lets-go` prints both lines, in that order, runs no `lets go epic settle 278 280`, and goes on to `lets go epic next 278`
 
 #### Scenario: A merged story
 - **WHEN** an epic run starts, #279 is open, and its pull request #290 has merged into the branch `epic-run-base`
@@ -1974,33 +1986,29 @@ When the pick is a started story, `lets go epic picked` SHALL give `Resumed #<i>
 - **THEN** no `lets go epic next 278` gives #285, and #285's line is `#285 <story-name>: not built, assigned to hubot`
 
 ### Requirement: A resumed story's pull request sets its stack
-When the story the epic run picked is a started story with an open pull request, *Check the issue* SHALL decide its stack from that pull request's base, before the walk, and SHALL not run *Stack the story*. The story's pull request SHALL be chosen as at the start of the epic run, from `gh pr list --head <name> --state all`, with every pull request from a fork dropped:
+When the story the epic run picked is a started story, `lets go epic stack` SHALL decide its stack, as *An epic run stacks a story on its met blocker* says, even when all its blockers have closed. The call reads the story's pull request: a base on a met story's branch keeps the story stacked on that story, a base whose pull request merged into the default branch moves to the default branch, and any other base stays as it is, as the `go-epic` capability says. A stacked resumed story's step prompts SHALL hold the `## Stack` section, as *A stacked story's pull request targets its blocker's branch* says, and its line SHALL end `, stacked on #<blocker>`. A resumed story that is not stacked SHALL get no `## Stack` section, and its line SHALL have no `, stacked on`.
 
-- The base is not the default branch, and it is the head branch of a pull request of this repository that merged into the default branch: `lets-go` SHALL run `gh pr edit <story-pr> --base <default>`, by the pull request's number, rebase nothing, and the story SHALL not be stacked. Its line SHALL have no `, stacked on`. This holds even when the merged pull request's story is still one of the epic's stories, because it merged during the epic run.
-- Otherwise, the base is the branch of a met story, as *An epic run counts a blocker as met when its story's pull request is ready* says: the story SHALL stay stacked on that story, as `<blocker>`, with that story's branch and pull request. Its step prompts SHALL hold the `## Stack` section, as *A stacked story's pull request targets its blocker's branch* says, and its line SHALL end `, stacked on #<blocker>`.
-- Any other base SHALL be left as it is, and the story SHALL not be stacked.
-
-When the started story has no pull request and an open blocker, *An epic run stacks a story on its met blocker* SHALL decide its stack. When its pull request merged or was closed during the epic run, the `lets go request` that *Check the issue* runs for the story SHALL stop it with `merged`, `reshaped` or `rejected`, before *Take up a started story*, and the stop SHALL end only that story's run, as *A stop in an epic run* says. Restacking a story after a lower pull request changes in review is out of scope.
+When its pull request merged or was closed during the epic run, the `lets go request` that *Check the issue* runs for the story SHALL stop it with `merged`, `reshaped` or `rejected`, before `lets go epic stack`, and the stop SHALL end only that story's run, as *A stop in an epic run* says. Restacking a story after a lower pull request changes in review is out of scope.
 
 #### Scenario: A resumed story stacked on an open story
-- **WHEN** the epic run resumes #281, whose draft pull request #292 has the base `epic-run-stacks`, and #280's pull request #291 from `epic-run-stacks` is open and ready for review
+- **WHEN** the epic run resumes #281, and `lets go epic stack 278 281` gives `stacked` on #280, with `epic-run-stacks` and #291
 - **THEN** each step prompt of #281 holds a `## Stack` section naming #280, `epic-run-stacks` and #291, and #281's line ends `, stacked on #280`
 
 #### Scenario: A resumed story whose blocker has merged
-- **WHEN** the epic run resumes #281, whose draft pull request #292 has the base `epic-run-stacks`, #280 is closed, and #291 from `epic-run-stacks` has merged into the default branch
-- **THEN** `lets-go` runs `gh pr edit 292 --base <default>` before the walk, rebases nothing, no step prompt of #281 holds a `## Stack` section, and #281's line has no `, stacked on`
+- **WHEN** the epic run resumes #281, and `lets go epic stack 278 281` prints `Moved the base of pull request #292 from epic-run-stacks to main: pull request #291 merged epic-run-stacks into main.` and gives `not-stacked`
+- **THEN** `lets-go` prints that line, runs no `gh pr edit`, no step prompt of #281 holds a `## Stack` section, and #281's line has no `, stacked on`
 
 #### Scenario: A resumed story whose blocker merged during the epic run
 - **WHEN** the epic run started with #280 open and its pull request #291 from `epic-run-stacks` ready for review, #291 then merged into the default branch while the run built another story, and the run resumes #281, whose draft pull request #292 has the base `epic-run-stacks`
-- **THEN** `lets-go` runs `gh pr edit 292 --base <default>` before the walk, and no step prompt of #281 holds a `## Stack` section
+- **THEN** `lets go epic stack 278 281` moves #292's base to the default branch and gives `not-stacked`, and no step prompt of #281 holds a `## Stack` section
 
 #### Scenario: A resumed story whose own pull request merged during the epic run
 - **WHEN** the epic run started with #281's pull request #292 open, #292 then merged while the run built another story, and the epic run picks #281
-- **THEN** the `lets go request` of *Check the issue* for #281 stops with `merged`, `lets-go` runs no *Take up a started story* for #281, and the stop ends only #281's run
+- **THEN** the `lets go request` of *Check the issue* for #281 stops with `merged`, `lets-go` runs no `lets go epic stack` for #281, and the stop ends only #281's run
 
 #### Scenario: A resumed story on the default branch
-- **WHEN** the epic run resumes #282, whose draft pull request has the default branch as its base
-- **THEN** `lets-go` edits no base, and no step prompt of #282 holds a `## Stack` section
+- **WHEN** the epic run resumes #282, and `lets go epic stack 278 282` gives `not-stacked` and an empty `print`
+- **THEN** no step prompt of #282 holds a `## Stack` section
 
 ### Requirement: An epic run runs each story in a child session
 After *Set the question mode* has set `<mode>` for the story the epic run picked, with the story's branch `<name>` checked out in its worktree `<path>`, `lets-go` SHALL start the story's run in a child `lets-go` session, in the background, in this order:
@@ -2010,7 +2018,7 @@ After *Set the question mode* has set `<mode>` for the story the epic run picked
 3. Get the story run's models from the `lets-choose-model` skill, for `--for story`, naming no author family, as *Run a step* gets a step's. When the skill returns `none-listed`, pass its own family as the one model. When it returns `none-allowed`, act as *lets-go asks which model to allow when the guidance allows none* says for the epic run. When it returns `failed`, stop the story's run, with the stderr as the story's reason.
 4. Run `lets delegate step start --for story --name <name>-story --checkout <path> --prompt-file .workspace/lets-go/<name>-story-prompt.md --report-file .workspace/lets-go/<name>-story-report.json --meta-file .workspace/lets-go/<name>-story-meta.txt --effort high`, with one `--model` per ranked option, best first. Before it, print the story run's assignment line, as *lets-go prints an assignment line before each session* says. The command returns once the child has started, and the epic run goes on without waiting for it.
 
-While children run, the epic run SHALL print only its own lines: the `Picked` or `Resumed` lines, the `Stacks on` lines, the `Questions` lines, the questions it relays and their answers, the `Assigning` line of each story run it starts, and the stories' lines. It SHALL NOT print a child's `Skipped`, `Done`, `Failed` or `Assigning` lines.
+While children run, the epic run SHALL print only its own lines: the `Picked` or `Resumed` lines, the `Stacks on` lines, the lines of a base move that `lets go epic stack` gives, the `Questions` lines, the questions it relays and their answers, the `Assigning` line of each story run it starts, and the stories' lines. It SHALL NOT print a child's `Skipped`, `Done`, `Failed` or `Assigning` lines.
 
 #### Scenario: The story prompt
 - **WHEN** an epic run on #278 has created the worktree `.workspace/lets-go/worktrees/story-run-child-sessions` for #284, on `lets-standard`, at the question mode `auto`, stacked on #282, whose pull request #293 is from `epic-run-resume`
@@ -2035,6 +2043,10 @@ While children run, the epic run SHALL print only its own lines: the `Picked` or
 #### Scenario: The child's step lines stay in the child
 - **WHEN** the child skips plan and runs build, which reports `done`
 - **THEN** the epic run prints none of `Skipped plan:`, `Done build:` and `Assigning build to story-run-child-sessions-build:`
+
+#### Scenario: A base move while a child runs
+- **WHEN** #280's child runs, and `lets go epic stack 278 281` prints `Moved the base of pull request #292 from epic-run-stacks to main: pull request #291 merged epic-run-stacks into main.`
+- **THEN** the epic run prints that line
 
 ### Requirement: A story run's child ends with one step report
 A story run's child SHALL end its session with one step report, as the story prompt says, and SHALL print no pull request URL and no epic line in place of it:

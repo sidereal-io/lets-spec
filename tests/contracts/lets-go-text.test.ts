@@ -109,9 +109,53 @@ test('lets-go gives each whole printed line in a text block', () => {
   assert.ok(textBlockLines(sectionBody(GO, 'Run a step')).includes('Assigning <assignment> to <session>: role <for>; models <models>.'));
 });
 
-test('a resumed story reads its pull request and moves a merged base to the default branch', () => {
-  const text = fold(readText(repo, `${REFERENCES}/epic-run.md`).source);
-  for (const command of ['gh pr list --head <name> --state all', 'gh pr edit <story-pr> --base <default>']) assert.ok(text.includes(command), command);
+test('the skill holds no stack sequence: it reads no pull request, fetches and compares no branch, and moves no base', () => {
+  const check = fold(sectionBody(GO, 'Check the issue'));
+  assert.ok(check.includes('lets go epic stack'), 'Check the issue runs lets go epic stack');
+  for (const path of [GO, `${REFERENCES}/epic-run.md`]) {
+    const text = fold(readText(repo, path).source);
+    for (const gone of ['git merge-base', 'git fetch origin <blocker-branch>', 'gh pr edit', 'gh pr list', 'lets go epic settle <parent> <story> --on-different-branches']) {
+      assert.ok(!text.includes(gone), `${path} still holds ${gone}`);
+    }
+  }
+});
+
+test('Check the issue runs lets go epic stack after lets go request and before the source of demand, and acts on its three results', () => {
+  const check = sectionBody(GO, 'Check the issue');
+  const request = check.indexOf('lets go request');
+  const stack = check.indexOf('lets go epic stack');
+  const demand = check.indexOf('](#find-the-source-of-demand)');
+  assert.ok(stack !== -1, 'Check the issue names lets go epic stack');
+  assert.ok(request !== -1 && request < stack && stack < demand, 'lets go request, then lets go epic stack, then Find the source of demand');
+  for (const result of ['stacked', 'not-stacked', 'settled']) assert.ok(check.includes(`\`${result}\``), `Check the issue names \`${result}\``);
+  for (const gone of ['`fetch-failed`', '`edit-failed`', '`read-failed`']) assert.ok(!check.includes(gone), `Check the issue still holds ${gone}`);
+});
+
+test('no file of lets-go has a stack procedure, and no text links one', () => {
+  for (const path of skillFiles(repo, 'skills/lets-go')) {
+    const text = readText(repo, path);
+    for (const gone of ['Stack the story', 'Take up a started story', "Read a pull request's base"]) {
+      assert.ok(!text.headings.some((heading) => heading.text === gone), `${path} still has the heading ${gone}`);
+    }
+    for (const gone of ['#stack-the-story', '#take-up-a-started-story', '#read-a-pull-requests-base']) {
+      assert.ok(!text.source.includes(gone), `${path} still links ${gone}`);
+    }
+  }
+});
+
+test('Run the epic prints what lets go epic start gives, and moves no base and settles no moved story itself', () => {
+  // The first of the numbered actions starts the epic run.
+  const start = fold(sectionBody(`${REFERENCES}/epic-run.md`, 'Run the epic').split(/^2\. /m)[0]);
+  assert.ok(start.includes('lets go epic start <parent>'), start);
+  assert.ok(start.includes('`print`'), start);
+  for (const gone of ['base-moves', 'gh pr edit', 'lets go epic settle']) assert.ok(!start.includes(gone), `the start of the epic run still holds ${gone}`);
+});
+
+test('the lines an epic run prints while children run include the lines of a base move', () => {
+  const paragraphs = sectionBody(`${REFERENCES}/epic-run.md`, 'Start the story run').split(/\n\s*\n/).map(fold);
+  const listed = paragraphs.filter((paragraph) => paragraph.includes('`Stacks on` lines'));
+  assert.equal(listed.length, 1, 'one paragraph lists the lines the epic run prints');
+  assert.match(listed[0], /\bbase\b/, listed[0]);
 });
 
 test('with no child session, the epic run prints its line and gives out the story\'s work itself', () => {
@@ -300,10 +344,10 @@ test('An epic run gives each story run a worktree of its own through lets go ent
   }
 });
 
-test('An epic run keeps its record through lets go epic: all six calls appear in lets-go, with no lines file, waves file, lets backlog waves or bare lets go epic', () => {
+test('An epic run keeps its record through lets go epic: all seven calls appear in lets-go, with no lines file, waves file, lets backlog waves or bare lets go epic', () => {
   const files = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path));
   const combined = files.map((file) => file.source).join('\n');
-  for (const call of ['lets go epic start', 'lets go epic next', 'lets go epic picked', 'lets go epic skipped', 'lets go epic settle', 'lets go epic lines']) {
+  for (const call of ['lets go epic start', 'lets go epic next', 'lets go epic picked', 'lets go epic skipped', 'lets go epic stack', 'lets go epic settle', 'lets go epic lines']) {
     assert.ok(combined.includes(call), `skills/lets-go names ${call}`);
   }
   for (const gone of ['epic-<parent>-lines.txt', 'epic-<parent>-waves.json', 'lets backlog waves']) {

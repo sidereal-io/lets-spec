@@ -136,13 +136,25 @@ test('Only lets-shape names Closes', () => {
   assert.deepEqual(holding, ['skills/lets-shape/SKILL.md']);
 });
 
-test('The fix for a brainstorm with no pull request', () => {
+/** The one row of `references/records.md` for a brainstorm with no pull request. */
+function brainstormRow(): string {
   const rows = readText(repo, 'skills/lets-go/references/records.md').source.split('\n')
     .filter((line) => line.startsWith('| `brainstorm-without-pull-request` |'));
   assert.equal(rows.length, 1, 'one table row for brainstorm-without-pull-request');
-  const [row] = rows;
+  return rows[0];
+}
+
+test('The fix for a brainstorm with no pull request', () => {
+  const row = brainstormRow();
   for (const needle of ['`lets backlog item', '`reference` field', '`Stacked on #<blocker-pr>; merge that first.`', 'blocker\'s pull request']) {
     assert.ok(row.includes(needle), `${needle} in ${row}`);
   }
   assert.ok(!row.includes('Closes #'), row);
+});
+
+test('The fix for a brainstorm with no pull request says where a stacked story\'s base comes from', () => {
+  const row = brainstormRow();
+  for (const needle of ['Stacks on', '## Stack', 'default branch', 'by hand']) {
+    assert.ok(row.includes(needle), `${needle} in ${row}`);
+  }
 });

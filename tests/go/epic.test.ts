@@ -6,12 +6,12 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ENTRY_KEYS, EPIC_KEYS, type EpicLine, run as epicRun } from '../../lets/src/go/epic.ts';
+import { ENTRY_KEYS, EPIC_KEYS, type EpicLine, run as epicRun, type StackLine } from '../../lets/src/go/epic.ts';
 import { realIo } from '../../lets/src/io.ts';
 import { PROJECT, REPO } from '../backlog/github.ts';
 import { item as pluginItem, type PluginRepo, withPlugin } from '../backlog/plugin.ts';
 import { type EnvChanges, type LetsResult, runLets, sharedState, type StandIn, type StandInRow, standIn, tempDir, unstartable } from '../support/lets.ts';
-import type { EpicWorld, MockIssue, MockPr } from './epic-gh.ts';
+import type { EpicWorld, MockIssue, MockPr, PrFailure } from './epic-gh.ts';
 import { type GitWrapper, pushToOrigin, runRealGit, wrapGit } from './git-repo.ts';
 
 const EPIC_GH_MODULE = fileURLToPath(new URL('./epic-gh.ts', import.meta.url));
@@ -227,20 +227,66 @@ const byKey = (line: EpicLine, key: string) => {
   return found;
 };
 
+const KEYS_OF_LINE = ['parent', 'stories', 'wave', 'candidates', 'stack', 'print', 'then'];
+const NOT_STACKED: StackLine = { result: 'not-stacked', blocker: null, 'blocker-branch': null, 'blocker-pr': null };
+const SETTLED: StackLine = { ...NOT_STACKED, result: 'settled' };
+const stackedOn = (blocker: string, branch: string, pr: number): StackLine =>
+  ({ result: 'stacked', blocker, 'blocker-branch': branch, 'blocker-pr': pr });
+
+/** Parses the line of an exit-0 `stack` call, and checks what holds for every one: the key order, and no candidates or then. */
+function stackLine(result: LetsResult): EpicLine {
+  const line = printed(result);
+  assert.ok(line.stack !== null, result.stdout);
+  assert.deepEqual(Object.keys(line.stack), ['result', 'blocker', 'blocker-branch', 'blocker-pr'], result.stdout);
+  assert.equal(line.candidates, null);
+  assert.equal(line.then, null);
+  return line;
+}
+
+const prEdits = (r: EpicRepo) => r.gh.calls().filter((call) => call[0] === 'pr' && call[1] === 'edit');
+/** The arguments of each `git <sub>` call, from the subcommand on. */
+const gitCalls = (r: EpicRepo, sub: string) => r.gitWrap.calls().filter((call) => call.includes(sub)).map((call) => call.slice(call.indexOf(sub)));
+/** Entries for `blockedBy` that name each story with its own title. */
+const blockedBy = (...stories: MockIssue[]) => stories.map(({ number, title }) => ({ number, title }));
+const failGh = (r: EpicRepo, ...failures: PrFailure[]) => r.updateWorld((w) => { w.failures = failures; });
+
+/** Checks that no gh call wrote to GitHub, other than a `gh pr edit`, which the caller checks with `prEdits`. */
+function noOtherMutation(r: EpicRepo): void {
+  for (const call of r.gh.calls()) {
+    assert.notEqual(call.slice(0, 2).join(' '), 'issue edit', JSON.stringify(call));
+    assert.notEqual(call.slice(0, 2).join(' '), 'project item-edit', JSON.stringify(call));
+    if (call[0] === 'api') {
+      assert.ok(!call.includes('POST') && !call.includes('PATCH') && !call.includes('DELETE'), JSON.stringify(call));
+      const query = call.find((arg) => arg.startsWith('query=')) ?? '';
+      assert.doesNotMatch(query, /\bmutation\b/, JSON.stringify(call));
+    }
+  }
+}
+
 describe('output shape and read-only invariant', () => {
-  test('the keys of the line are printed in order, with stories in the epic order', async (t) => {
+  test('the keys of the line are printed in order, with stories in the epic order and stack null for each call but stack', async (t) => {
     const s279 = story(279, 'epic-run-skeleton — first story');
     const s280 = story(280, 'epic-run-stacks — second story');
     const r = setupRepo(t, { issues: [epicIssue(278, [s279, s280]), s279, s280] });
 
     const out = printed(await r.epic(['start', '278']));
+    assert.deepEqual(Object.keys(out), KEYS_OF_LINE);
     assert.equal(out.parent, '278');
     assert.deepEqual(out.stories.map((s) => s.key), ['279', '280']);
     assert.equal(out.wave, 1);
     assert.equal(out.candidates, null);
-    assert.deepEqual(out['base-moves'], []);
+    assert.equal(out.stack, null);
     assert.deepEqual(out.print, []);
     assert.equal(out.then, 'next');
+
+    assert.equal(printed(await r.epic(['next', '278'])).stack, null);
+    assert.equal(printed(await r.epic(['picked', '278', '279'])).stack, null);
+    const stacked = stackLine(await r.epic(['stack', '278', '279']));
+    assert.deepEqual(Object.keys(stacked), KEYS_OF_LINE);
+    assert.deepEqual(stacked.stack, NOT_STACKED);
+    assert.equal(printed(await r.epic(['skipped', '278', '280', '--why', 'packet'])).stack, null);
+    assert.equal(printed(await r.epic(['settle', '278', '279', '--stopped', 'x'])).stack, null);
+    assert.equal(printed(await r.epic(['lines', '278'])).stack, null);
   });
 
   test('start and next make no GitHub mutation and write no file except the record', async (t) => {
@@ -253,16 +299,23 @@ describe('output shape and read-only invariant', () => {
 
     assert.ok(existsSync(r.recordPath('278')), 'record written');
     assert.equal(r.g('status', '--porcelain', '--', ':!.workspace'), '');
-    for (const call of r.gh.calls()) {
-      assert.notEqual(call.slice(0, 2).join(' '), 'issue edit', JSON.stringify(call));
-      assert.notEqual(call.slice(0, 2).join(' '), 'pr edit', JSON.stringify(call));
-      assert.notEqual(call.slice(0, 2).join(' '), 'project item-edit', JSON.stringify(call));
-      if (call[0] === 'api') {
-        assert.ok(!call.includes('POST') && !call.includes('PATCH') && !call.includes('DELETE'), JSON.stringify(call));
-        const query = call.find((arg) => arg.startsWith('query=')) ?? '';
-        assert.doesNotMatch(query, /\bmutation\b/, JSON.stringify(call));
-      }
-    }
+    assert.deepEqual(prEdits(r), []);
+    noOtherMutation(r);
+  });
+
+  test('a base move is the only change start makes on GitHub, and it rebases and pushes nothing', async (t) => {
+    const s280 = story(280, 'epic-run-stacks — stacks');
+    const r = setupRepo(t, {
+      issues: [epicIssue(278, [s280]), s280],
+      prs: [
+        { number: 290, state: 'MERGED', headRefName: 'epic-run-skeleton', baseRefName: 'main' },
+        { number: 291, state: 'OPEN', isDraft: false, headRefName: 'epic-run-stacks', baseRefName: 'epic-run-skeleton' },
+      ],
+    });
+    printed(await r.epic(['start', '278']));
+    assert.deepEqual(prEdits(r), [['pr', 'edit', '291', '--base', 'main']]);
+    noOtherMutation(r);
+    for (const sub of ['rebase', 'push', 'merge']) assert.deepEqual(gitCalls(r, sub), [], sub);
   });
 });
 
@@ -453,7 +506,7 @@ describe('start settles stories an earlier run finished', () => {
     assert.equal(out.wave, null);
   });
 
-  test('a ready story whose base merged into default branch goes into base-moves and no wave', async (t) => {
+  test('start moves the base of a ready story whose blocker merged, prints the move line then the built line, and next puts it in no wave', async (t) => {
     const s279 = story(279, 'epic-run-skeleton — skeleton');
     const s280 = story(280, 'epic-run-stacks — stacks');
     const s283 = story(283, 'epic-run-waves — waves');
@@ -466,28 +519,75 @@ describe('start settles stories an earlier run finished', () => {
     });
 
     const startOut = printed(await r.epic(['start', '278']));
-    assert.deepEqual(startOut.print, [`#279 epic-run-skeleton: merged, ${PR_URL(290)}`]);
-    assert.deepEqual(startOut['base-moves'], [{ key: '280', 'pull-request': 291, base: 'main' }]);
-    assert.equal(startOut.then, 'move-bases');
-    assert.equal(byKey(startOut, '280').state, 'built');
-    assert.equal(byKey(startOut, '280').line, null);
-
-    // next before settle exits 2 and keeps the record unchanged
-    const rawBefore = r.recordRaw('278');
-    failedWith(await r.epic(['next', '278']), 2);
-    assert.equal(r.recordRaw('278'), rawBefore);
-
-    // After gh pr edit moved the base to main, settle --done gives built line and next omits #280 from waves
-    r.updateWorld((w) => {
-      w.prs.find((p) => p.number === 291)!.baseRefName = 'main';
-    });
-    const settled = printed(await r.epic(['settle', '278', '280', '--done']));
-    assert.deepEqual(settled.print, [`#280 epic-run-stacks: ${PR_URL(291)}`]);
-    assert.deepEqual(settled['base-moves'], []);
+    assert.deepEqual(startOut.print, [
+      `#279 epic-run-skeleton: merged, ${PR_URL(290)}`,
+      'Moved the base of pull request #291 from epic-run-skeleton to main: pull request #290 merged epic-run-skeleton into main.',
+      `#280 epic-run-stacks: ${PR_URL(291)}`,
+    ]);
+    assert.deepEqual(prEdits(r), [['pr', 'edit', '291', '--base', 'main']]);
+    assert.equal(startOut.then, 'next');
+    const moved = byKey(startOut, '280');
+    assert.equal(moved.state, 'built');
+    assert.equal(moved.line, `#280 epic-run-stacks: ${PR_URL(291)}`);
+    assert.deepEqual(moved['pull-request'], { number: 291, url: PR_URL(291), state: 'OPEN', isDraft: false, base: 'main' });
 
     const nextOut = printed(await r.epic(['next', '278']));
     assert.ok(nextOut.print.includes('Wave 1: #283'), JSON.stringify(nextOut.print));
     assert.ok(!nextOut.print.some((l) => l.includes('#280')), JSON.stringify(nextOut.print));
+    assert.equal(nextOut.then, 'pick');
+  });
+
+  test('start prints each base move line right before the line of its story, in the epic order', async (t) => {
+    const s280 = story(280, 'epic-run-stacks — stacks');
+    const s281 = story(281, 'epic-run-failures — failures');
+    const s282 = story(282, 'epic-run-resume — resume');
+    const r = setupRepo(t, {
+      issues: [epicIssue(278, [s280, s281, s282]), s280, s281, s282],
+      prs: [
+        { number: 290, state: 'MERGED', headRefName: 'epic-run-skeleton', baseRefName: 'main' },
+        { number: 291, state: 'OPEN', headRefName: 'epic-run-stacks', baseRefName: 'epic-run-skeleton' },
+        { number: 292, state: 'OPEN', headRefName: 'epic-run-failures', baseRefName: 'main' },
+        { number: 293, state: 'OPEN', headRefName: 'epic-run-resume', baseRefName: 'epic-run-skeleton' },
+      ],
+    });
+    const out = printed(await r.epic(['start', '278']));
+    assert.deepEqual(out.print, [
+      'Moved the base of pull request #291 from epic-run-skeleton to main: pull request #290 merged epic-run-skeleton into main.',
+      `#280 epic-run-stacks: ${PR_URL(291)}`,
+      `#281 epic-run-failures: ${PR_URL(292)}`,
+      'Moved the base of pull request #293 from epic-run-skeleton to main: pull request #290 merged epic-run-skeleton into main.',
+      `#282 epic-run-resume: ${PR_URL(293)}`,
+    ]);
+    assert.equal(out.then, 'end');
+  });
+
+  test('a failed read of the backlog or of gh stops start before any base move and writes no record, and a later start moves the base', async (t) => {
+    const s280 = story(280, 'epic-run-stacks — stacks');
+    const s281 = story(281, 'epic-run-failures — failures');
+    const s283 = story(283, 'epic-run-waves — waves');
+    const prs: MockPr[] = [
+      { number: 290, state: 'MERGED', headRefName: 'epic-run-skeleton', baseRefName: 'main' },
+      { number: 291, state: 'OPEN', headRefName: 'epic-run-stacks', baseRefName: 'epic-run-skeleton' },
+    ];
+    // The epic lists #283, but the backlog has no such item to read.
+    const backlog = setupRepo(t, { issues: [epicIssue(278, [s280, s283]), s280], prs });
+    const res = await backlog.epic(['start', '278']);
+    assert.equal(res.code, 1, res.output);
+    assert.match(JSON.parse(res.stdout).message, /\b283\b/, 'the error is the read of #283');
+    assert.deepEqual(prEdits(backlog), []);
+    assert.equal(backlog.recordRaw('278'), null);
+    backlog.updateWorld((w) => { w.issues['283'] = s283; });
+    printed(await backlog.epic(['start', '278']));
+    assert.deepEqual(prEdits(backlog), [['pr', 'edit', '291', '--base', 'main']]);
+
+    const gh = setupRepo(t, {
+      issues: [epicIssue(278, [s280, s281]), s280, s281],
+      prs: [...prs, { number: 292, state: 'OPEN', headRefName: 'epic-run-failures', baseRefName: 'other-base' }],
+    });
+    failGh(gh, { sub: 'list', head: 'other-base', state: 'merged', stderr: 'HTTP 502\n' });
+    failedWith(await gh.epic(['start', '278']), 4, 'HTTP 502');
+    assert.deepEqual(prEdits(gh), []);
+    assert.equal(gh.recordRaw('278'), null);
   });
 
   test('an open PR targeting an arbitrary non-epic branch gets the built line', async (t) => {
@@ -853,7 +953,7 @@ describe('next, waves, picked and skipped', () => {
     assert.equal(r.recordRaw('278'), rawBefore);
   });
 
-  test('when only base-moves stories were left, next after settle gives then end, wave null, and empty print', async (t) => {
+  test('when start settled every story and moved a base, start gives then end, and next gives then end, wave null and empty print', async (t) => {
     const s279 = story(279, 'epic-run-skeleton — skeleton');
     const s280 = story(280, 'epic-run-stacks — stacks');
     const r = setupRepo(t, {
@@ -864,11 +964,8 @@ describe('next, waves, picked and skipped', () => {
       ],
     });
 
-    printed(await r.epic(['start', '278']));
-    r.updateWorld((w) => {
-      w.prs.find((p) => p.number === 291)!.baseRefName = 'main';
-    });
-    printed(await r.epic(['settle', '278', '280', '--done']));
+    assert.equal(printed(await r.epic(['start', '278'])).then, 'end');
+    assert.deepEqual(prEdits(r), [['pr', 'edit', '291', '--base', 'main']]);
 
     const nextOut = printed(await r.epic(['next', '278']));
     assert.equal(nextOut.then, 'end');
@@ -1028,7 +1125,7 @@ describe('settle options, child files, dependents and worktrees', () => {
     assert.equal(r.recordRaw('278'), rawBefore);
   });
 
-  test('a base move that stops settles no dependent, and its dependent can still be picked', async (t) => {
+  test('a base move that fails in start stops its story, settles no dependent, and next gives its dependent', async (t) => {
     const s279 = story(279, 'epic-run-skeleton — skeleton');
     const s280 = story(280, 'epic-run-stacks — stacks');
     const s281 = story(281, 'epic-run-after — after stacks', { blockedBy: [{ number: 280 }] });
@@ -1039,11 +1136,19 @@ describe('settle options, child files, dependents and worktrees', () => {
         { number: 291, state: 'OPEN', isDraft: false, headRefName: 'epic-run-stacks', baseRefName: 'epic-run-skeleton' },
       ],
     });
-    assert.deepEqual(printed(await r.epic(['start', '278']))['base-moves'], [{ key: '280', 'pull-request': 291, base: 'main' }]);
+    failGh(r, { sub: 'edit', stderr: 'GraphQL: Resource not accessible\n' });
 
-    const settled = printed(await r.epic(['settle', '278', '280', '--stopped', 'GraphQL: Resource not accessible']));
-    assert.deepEqual(settled.print, ['#280 epic-run-stacks: stopped: GraphQL: Resource not accessible']);
-    assert.equal(byKey(settled, '281').line, null);
+    const out = printed(await r.epic(['start', '278']));
+    assert.deepEqual(prEdits(r), [['pr', 'edit', '291', '--base', 'main']]);
+    assert.deepEqual(out.print, [
+      `#279 epic-run-skeleton: merged, ${PR_URL(290)}`,
+      'The base of pull request #291 could not be moved from epic-run-skeleton to main.',
+      '#280 epic-run-stacks: stopped: GraphQL: Resource not accessible',
+    ]);
+    assert.equal(byKey(out, '280').state, 'started');
+    assert.equal(byKey(out, '280')['pull-request']?.base, 'epic-run-skeleton');
+    assert.equal(byKey(out, '281').line, null);
+    assert.equal(out.then, 'next');
 
     const nextOut = printed(await r.epic(['next', '278']));
     assert.equal(nextOut.then, 'pick');
@@ -1208,6 +1313,399 @@ describe('settle options, child files, dependents and worktrees', () => {
   });
 });
 
+describe('stack', () => {
+  const s279 = story(279, 'epic-run-skeleton — skeleton');
+  const s280 = story(280, 'epic-run-stacks — stacks', { blockedBy: blockedBy(s279) });
+  const PR290: MockPr = { number: 290, state: 'OPEN', isDraft: false, headRefName: 'epic-run-skeleton', baseRefName: 'main' };
+  const PR291: MockPr = { number: 291, state: 'OPEN', isDraft: false, headRefName: 'epic-run-stacks', baseRefName: 'main' };
+  const PR292: MockPr = { number: 292, state: 'OPEN', isDraft: true, headRefName: 'epic-run-failures', baseRefName: 'epic-run-stacks' };
+  const MOVED_292 = 'Moved the base of pull request #292 from epic-run-stacks to main: pull request #291 merged epic-run-stacks into main.';
+
+  /** A repository whose epic #278 holds `stories`, with each of `branches` on origin, after `start` and `picked` of `pick`. */
+  async function pickedRun(
+    t: TestContext,
+    { stories, pick, prs = [], branches = [] }: { stories: MockIssue[]; pick: string; prs?: MockPr[]; branches?: string[] },
+  ): Promise<EpicRepo> {
+    const r = setupRepo(t, { issues: [epicIssue(278, stories), ...stories], prs });
+    for (const branch of branches) r.pushToOrigin(branch, { [`${branch}.txt`]: `${branch}\n` });
+    printed(await r.epic(['start', '278']));
+    printed(await r.epic(['picked', '278', pick]));
+    return r;
+  }
+
+  /** Puts `branch` on origin with one commit on top of `below`, or at the same commit when `commit` is false. */
+  function branchOn(r: EpicRepo, branch: string, below: string, commit = true): void {
+    runRealGit(r.origin, 'branch', branch, below);
+    if (commit) r.pushToOrigin(branch, { [`${branch}.txt`]: `${branch}\n` });
+  }
+
+  /** #281, a resumed story with a branch and its draft pull request #292 on epic-run-stacks. */
+  const resumed281 = (t: TestContext, { stories = [], blockers = [], prs }: { stories?: MockIssue[]; blockers?: MockIssue['blockedBy']; prs: MockPr[] }) => {
+    const s281 = story(281, 'epic-run-failures — failures', { assignees: ['octocat'], status: 'In Progress', blockedBy: blockers });
+    const [before, after] = [stories.filter((s) => s.number < 281), stories.filter((s) => s.number > 281)];
+    return pickedRun(t, { stories: [...before, s281, ...after], pick: '281', prs, branches: ['epic-run-failures'] });
+  };
+
+  describe('a story with no open pull request', () => {
+    test('one met blocker: fetches its branch, prints the Stacks on line, and leaves the story started', async (t) => {
+      const r = await pickedRun(t, { stories: [s279, s280], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      const out = stackLine(await r.epic(['stack', '278', '280']));
+      assert.deepEqual(out.stack, stackedOn('279', 'epic-run-skeleton', 290));
+      assert.deepEqual(out.print, ['Stacks on #279: epic-run-skeleton, pull request #290.']);
+      assert.deepEqual(gitCalls(r, 'fetch'), [['fetch', 'origin', 'epic-run-skeleton']]);
+      assert.equal(byKey(out, '280').state, 'started');
+      assert.equal(byKey(out, '280').line, null);
+      assert.deepEqual(prEdits(r), []);
+      noOtherMutation(r);
+    });
+
+    test('a story with no blocker and no branch is not stacked, and fetches nothing', async (t) => {
+      const r = await pickedRun(t, { stories: [s279], pick: '279' });
+      const out = stackLine(await r.epic(['stack', '278', '279']));
+      assert.deepEqual(out.stack, NOT_STACKED);
+      assert.deepEqual(out.print, []);
+      assert.deepEqual(gitCalls(r, 'fetch'), []);
+      assert.equal(byKey(out, '279').line, null);
+    });
+
+    test('the blockers come from an item read in this call, so a blocker closed since the start stacks nothing', async (t) => {
+      const r = await pickedRun(t, { stories: [s279, s280], pick: '280' });
+      r.updateWorld((w) => {
+        w.issues['280'].blockedBy = [{ number: 279, title: s279.title, state: 'CLOSED' }];
+      });
+      const out = stackLine(await r.epic(['stack', '278', '280']));
+      assert.deepEqual(out.stack, NOT_STACKED);
+      assert.deepEqual(out.print, []);
+    });
+
+    test('a resumed story with a branch and no pull request stacks on its met blocker', async (t) => {
+      const s281 = story(281, 'epic-run-failures — failures');
+      const s282 = story(282, 'epic-run-resume — resume', { assignees: ['octocat'], status: 'In Progress', blockedBy: blockedBy(s281) });
+      const r = await pickedRun(t, {
+        stories: [s281, s282],
+        pick: '282',
+        prs: [{ ...PR292, isDraft: false, baseRefName: 'main' }],
+        branches: ['epic-run-failures', 'epic-run-resume'],
+      });
+      const out = stackLine(await r.epic(['stack', '278', '282']));
+      assert.deepEqual(out.stack, stackedOn('281', 'epic-run-failures', 292));
+      assert.deepEqual(out.print, ['Stacks on #281: epic-run-failures, pull request #292.']);
+    });
+
+    test('a pull request from a fork with the story\'s branch name is dropped, so the stack rule decides', async (t) => {
+      const r = await pickedRun(t, {
+        stories: [s279, s280],
+        pick: '280',
+        prs: [PR290, { ...PR291, isCrossRepository: true }],
+        branches: ['epic-run-skeleton', 'epic-run-stacks'],
+      });
+      const out = stackLine(await r.epic(['stack', '278', '280']));
+      assert.deepEqual(out.stack, stackedOn('279', 'epic-run-skeleton', 290));
+      assert.equal(byKey(out, '280')['pull-request'], null);
+    });
+  });
+
+  describe('the base among several blockers', () => {
+    const s281 = story(281, 'epic-run-failures — failures', { blockedBy: blockedBy(s279, s280) });
+
+    test('two blockers on one stack: the base is the one whose branch contains the other', async (t) => {
+      const r = await pickedRun(t, {
+        stories: [s279, s280, s281],
+        pick: '281',
+        prs: [PR290, { ...PR291, baseRefName: 'epic-run-skeleton' }],
+        branches: ['epic-run-skeleton'],
+      });
+      branchOn(r, 'epic-run-stacks', 'epic-run-skeleton');
+      const out = stackLine(await r.epic(['stack', '278', '281']));
+      assert.deepEqual(out.stack, stackedOn('280', 'epic-run-stacks', 291));
+      assert.deepEqual(out.print, ['Stacks on #280: epic-run-stacks, pull request #291.']);
+      assert.deepEqual(gitCalls(r, 'fetch').sort(), [['fetch', 'origin', 'epic-run-skeleton'], ['fetch', 'origin', 'epic-run-stacks']]);
+    });
+
+    test('two blockers on the same commit: the base is the first in the epic order, whatever the item\'s order', async (t) => {
+      const s284 = story(284, 'blocker-a — a');
+      const s285 = story(285, 'blocker-b — b');
+      const s287 = story(287, 'same-commit — both', { blockedBy: blockedBy(s285, s284) });
+      const r = await pickedRun(t, {
+        stories: [s284, s285, s287],
+        pick: '287',
+        prs: [{ number: 294, state: 'OPEN', headRefName: 'blocker-a' }, { number: 295, state: 'OPEN', headRefName: 'blocker-b' }],
+        branches: ['blocker-a'],
+      });
+      branchOn(r, 'blocker-b', 'blocker-a', false);
+      const out = stackLine(await r.epic(['stack', '278', '287']));
+      assert.deepEqual(out.stack, stackedOn('284', 'blocker-a', 294));
+      assert.deepEqual(out.print, ['Stacks on #284: blocker-a, pull request #294.']);
+    });
+
+    test('two blockers on different branches settle the story and none of its dependents', async (t) => {
+      const s284 = story(284, 'blocker-a — a');
+      const s285 = story(285, 'blocker-b — b');
+      const s286 = story(286, 'diff-branches — diff', { blockedBy: blockedBy(s284, s285) });
+      const s288 = story(288, 'after-diff — after', { blockedBy: blockedBy(s286) });
+      const r = await pickedRun(t, {
+        stories: [s284, s285, s286, s288],
+        pick: '286',
+        prs: [{ number: 294, state: 'OPEN', headRefName: 'blocker-a' }, { number: 295, state: 'OPEN', headRefName: 'blocker-b' }],
+        branches: ['blocker-a', 'blocker-b'],
+      });
+      const out = stackLine(await r.epic(['stack', '278', '286']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.deepEqual(out.print, ['#286 diff-branches: not built, blocked by #284 and #285, on different branches']);
+      assert.equal(byKey(out, '286').state, 'blocked');
+      assert.equal(byKey(out, '286').reason, 'blocked by #284 and #285, on different branches');
+      assert.equal(byKey(out, '288').line, null);
+    });
+
+    test('three blockers: a base must contain both others, and every blocker is named when none does', async (t) => {
+      const s284 = story(284, 'blocker-a — a');
+      const s285 = story(285, 'blocker-b — b');
+      const s286 = story(286, 'blocker-c — c');
+      const s287 = story(287, 'three-blockers — three', { blockedBy: blockedBy(s284, s285, s286) });
+      const setup = {
+        stories: [s284, s285, s286, s287],
+        pick: '287',
+        prs: [294, 295, 296].map((number, i): MockPr => ({ number, state: 'OPEN', headRefName: ['blocker-a', 'blocker-b', 'blocker-c'][i] })),
+        branches: ['blocker-a'],
+      };
+      const chain = await pickedRun(t, setup);
+      branchOn(chain, 'blocker-c', 'blocker-a');
+      branchOn(chain, 'blocker-b', 'blocker-c');
+      assert.deepEqual(stackLine(await chain.epic(['stack', '278', '287'])).stack, stackedOn('285', 'blocker-b', 295));
+
+      // blocker-b contains blocker-a, and nothing contains blocker-c.
+      const fork = await pickedRun(t, setup);
+      branchOn(fork, 'blocker-b', 'blocker-a');
+      branchOn(fork, 'blocker-c', 'main');
+      const out = stackLine(await fork.epic(['stack', '278', '287']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.deepEqual(out.print, ['#287 three-blockers: not built, blocked by #284, #285 and #286, on different branches']);
+    });
+  });
+
+  describe('a blocker that is not met', () => {
+    test('a blocker whose pull request became a draft after the pick settles the story, and fetches nothing', async (t) => {
+      const r = await pickedRun(t, { stories: [s279, s280], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      r.updateWorld((w) => {
+        w.prs[0].isDraft = true;
+      });
+      const out = stackLine(await r.epic(['stack', '278', '280']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.deepEqual(out.print, ['#280 epic-run-stacks: not built, blocked by #279']);
+      assert.deepEqual(gitCalls(r, 'fetch'), []);
+      assert.equal(byKey(out, '280').state, 'blocked');
+      assert.equal(byKey(out, '280').reason, 'blocked by #279');
+    });
+
+    test('the line names each blocker that is not met, such as one with only a fork\'s pull request or one outside the epic, and no met one', async (t) => {
+      const s281 = story(281, 'epic-run-failures — failures', { blockedBy: [...blockedBy(s279, s280), { number: 263 }] });
+      const r = await pickedRun(t, {
+        stories: [s279, s280, s281],
+        pick: '281',
+        prs: [PR290, { ...PR291, isCrossRepository: true }, { number: 264, state: 'OPEN', headRefName: 'story-263' }],
+        branches: ['epic-run-skeleton'],
+      });
+      const out = stackLine(await r.epic(['stack', '278', '281']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.deepEqual(out.print, ['#281 epic-run-failures: not built, blocked by #280 and #263']);
+      assert.deepEqual(gitCalls(r, 'fetch'), []);
+    });
+  });
+
+  describe('a resumed story with a pull request', () => {
+    test('a draft on a met story\'s branch stays stacked on it, with an empty print, no fetch and no edit', async (t) => {
+      const r = await resumed281(t, { stories: [s279, s280], blockers: blockedBy(s280), prs: [PR291, PR292] });
+      const out = stackLine(await r.epic(['stack', '278', '281']));
+      assert.deepEqual(out.stack, stackedOn('280', 'epic-run-stacks', 291));
+      assert.deepEqual(out.print, []);
+      assert.deepEqual(gitCalls(r, 'fetch'), []);
+      assert.deepEqual(prEdits(r), []);
+      assert.deepEqual(byKey(out, '281')['pull-request'], { number: 292, url: PR_URL(292), state: 'OPEN', isDraft: true, base: 'epic-run-stacks' });
+    });
+
+    test('a base whose pull request merged moves to the default branch, and the story is not stacked', async (t) => {
+      const r = await resumed281(t, { prs: [{ ...PR291, state: 'MERGED' }, PR292] });
+      const out = stackLine(await r.epic(['stack', '278', '281']));
+      assert.deepEqual(prEdits(r), [['pr', 'edit', '292', '--base', 'main']]);
+      assert.deepEqual(out.stack, NOT_STACKED);
+      assert.deepEqual(out.print, [MOVED_292]);
+      assert.equal(byKey(out, '281')['pull-request']?.base, 'main');
+      assert.equal(byKey(out, '281').state, 'started');
+      assert.equal(byKey(out, '281').line, null);
+      for (const sub of ['rebase', 'push', 'fetch']) assert.deepEqual(gitCalls(r, sub), [], sub);
+      noOtherMutation(r);
+    });
+
+    test('a blocker that merged during the epic run moves the base, though it is still one of the stories', async (t) => {
+      const r = await resumed281(t, { stories: [s280], blockers: blockedBy(s280), prs: [PR291, PR292] });
+      r.updateWorld((w) => {
+        w.prs.find((pr) => pr.number === 291)!.state = 'MERGED';
+      });
+      const out = stackLine(await r.epic(['stack', '278', '281']));
+      assert.deepEqual(prEdits(r), [['pr', 'edit', '292', '--base', 'main']]);
+      assert.deepEqual(out.stack, NOT_STACKED);
+      assert.deepEqual(out.print, [MOVED_292]);
+    });
+
+    test('a base that cannot move prints the failed move, the stopped line and each dependent\'s line', async (t) => {
+      const s281 = story(281, 'epic-run-failures — failures');
+      const s282 = story(282, 'epic-run-resume — resume', { blockedBy: blockedBy(s281) });
+      const r = await resumed281(t, { stories: [s282], prs: [{ ...PR291, state: 'MERGED' }, PR292] });
+      failGh(r, { sub: 'edit', stderr: 'GraphQL: Resource not accessible\n' });
+      const out = stackLine(await r.epic(['stack', '278', '281']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.deepEqual(out.print, [
+        'The base of pull request #292 could not be moved from epic-run-stacks to main.',
+        '#281 epic-run-failures: stopped: GraphQL: Resource not accessible',
+        '#282 epic-run-resume: not built, it depends on #281, which did not finish',
+      ]);
+      assert.equal(byKey(out, '281')['pull-request']?.base, 'epic-run-stacks');
+    });
+
+    test('a pull request on the default branch is not stacked, even with an open blocker that is not met', async (t) => {
+      for (const blockers of [[], [{ number: 263 }]]) {
+        const r = await resumed281(t, { blockers, prs: [{ ...PR292, baseRefName: 'main' }] });
+        const out = stackLine(await r.epic(['stack', '278', '281']));
+        assert.deepEqual(out.stack, NOT_STACKED);
+        assert.deepEqual(out.print, []);
+        assert.deepEqual(prEdits(r), []);
+        assert.equal(byKey(out, '281').line, null);
+      }
+    });
+
+    test('any other base stays as it is: a branch of no story, an unmet story\'s, one merged elsewhere, one merged from a fork', async (t) => {
+      const cases: [string, MockPr[]][] = [
+        ['a branch of no story', [{ ...PR292, baseRefName: 'release-v2' }]],
+        ['a story whose pull request is a draft', [{ ...PR291, isDraft: true }, PR292]],
+        ['a story whose pull request merged into another branch', [{ ...PR291, state: 'MERGED', baseRefName: 'epic-run-skeleton' }, PR292]],
+        ['a pull request that merged from a fork', [{ ...PR291, state: 'MERGED', isCrossRepository: true }, PR292]],
+      ];
+      for (const [label, prs] of cases) {
+        const r = await resumed281(t, { stories: [s280], blockers: blockedBy(s280), prs });
+        const out = stackLine(await r.epic(['stack', '278', '281']));
+        assert.deepEqual(out.stack, NOT_STACKED, label);
+        assert.deepEqual(out.print, [], label);
+        assert.deepEqual(prEdits(r), [], label);
+        assert.equal(byKey(out, '281')['pull-request']?.base, prs.at(-1)!.baseRefName, label);
+      }
+    });
+
+    test('a pull request that merged or was closed after the start is not stacked, and settles nothing', async (t) => {
+      for (const state of ['MERGED', 'CLOSED'] as const) {
+        const r = await resumed281(t, { blockers: [{ number: 263 }], prs: [PR292] });
+        r.updateWorld((w) => {
+          w.prs[0].state = state;
+        });
+        const out = stackLine(await r.epic(['stack', '278', '281']));
+        assert.deepEqual(out.stack, NOT_STACKED, state);
+        assert.deepEqual(out.print, [], state);
+        assert.equal(byKey(out, '281').line, null, state);
+        assert.equal(byKey(out, '281')['pull-request']?.state, state);
+      }
+    });
+  });
+
+  describe('a read or a command that fails settles the story', () => {
+    test('a branch that cannot be fetched stops the story and settles its dependents', async (t) => {
+      const s281 = story(281, 'epic-run-failures — failures', { blockedBy: blockedBy(s280) });
+      const r = await pickedRun(t, { stories: [s279, s280, s281], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      r.gitWrap.rule({ sub: 'fetch', includes: ['epic-run-skeleton'], stderr: "fatal: couldn't find remote ref epic-run-skeleton\n" });
+      const out = stackLine(await r.epic(['stack', '278', '280']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.deepEqual(out.print, [
+        "#280 epic-run-stacks: stopped: the branch epic-run-skeleton could not be fetched: fatal: couldn't find remote ref epic-run-skeleton",
+        '#281 epic-run-failures: not built, it depends on #280, which did not finish',
+      ]);
+      assert.equal(byKey(out, '280').state, 'started');
+      assert.equal(byKey(out, '281').state, 'blocked');
+    });
+
+    test('an error is put on one line, and an empty stderr gives the exit code', async (t) => {
+      const lines = await pickedRun(t, { stories: [s279, s280], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      lines.gitWrap.rule({ sub: 'fetch', stderr: 'fatal: no route\n  hint: check the network\n' });
+      assert.deepEqual(stackLine(await lines.epic(['stack', '278', '280'])).print, [
+        '#280 epic-run-stacks: stopped: the branch epic-run-skeleton could not be fetched: fatal: no route hint: check the network',
+      ]);
+
+      const silent = await pickedRun(t, { stories: [s279, s280], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      silent.gitWrap.rule({ sub: 'fetch', code: 7 });
+      const out = stackLine(await silent.epic(['stack', '278', '280']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.equal(out.print.length, 1);
+      assert.match(out.print[0], /^#280 epic-run-stacks: stopped: the branch epic-run-skeleton could not be fetched: .*\bexited\b.*\b7\b/);
+    });
+
+    test('a merge-base that exits other than 0 or 1 names the two branches', async (t) => {
+      const s281 = story(281, 'epic-run-failures — failures', { blockedBy: blockedBy(s279, s280) });
+      const r = await pickedRun(t, { stories: [s279, s280, s281], pick: '281', prs: [PR290, PR291], branches: ['epic-run-skeleton', 'epic-run-stacks'] });
+      r.gitWrap.rule({ sub: 'merge-base', stderr: 'fatal: Not a valid commit name\n' });
+      const out = stackLine(await r.epic(['stack', '278', '281']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.equal(out.print.length, 1);
+      // The spec does not say which blocker is tried first.
+      const pairs = ['epic-run-skeleton and epic-run-stacks', 'epic-run-stacks and epic-run-skeleton'];
+      assert.ok(pairs.some((pair) => out.print[0] === `#281 epic-run-failures: stopped: the branches ${pair} could not be compared: fatal: Not a valid commit name`), out.print[0]);
+    });
+
+    test('a read of the story\'s branch that fails, here or on origin', async (t) => {
+      const origin = await pickedRun(t, { stories: [s279, s280], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      origin.gitWrap.rule({ sub: 'ls-remote', includes: ['refs/heads/epic-run-stacks'], stderr: "fatal: unable to access 'origin'\n" });
+      const here = await pickedRun(t, { stories: [s279, s280], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      here.gitWrap.rule({ sub: 'branch', includes: ['--list'], stderr: 'fatal: bad refs\n' });
+      for (const [r, error] of [[origin, "fatal: unable to access 'origin'"], [here, 'fatal: bad refs']] as const) {
+        const out = stackLine(await r.epic(['stack', '278', '280']));
+        assert.deepEqual(out.stack, SETTLED);
+        assert.deepEqual(out.print, [`#280 epic-run-stacks: stopped: the story's branch could not be read: ${error}`]);
+      }
+    });
+
+    test('a read of the story\'s pull requests, or of the pull requests merged from its base, that fails', async (t) => {
+      const cases: [PrFailure, string][] = [
+        [{ sub: 'list', head: 'epic-run-failures', stderr: 'HTTP 502\n' }, "the story's pull request could not be read: HTTP 502"],
+        [{ sub: 'list', head: 'epic-run-stacks', state: 'merged', stderr: 'HTTP 502\n' }, 'the merged pull requests of epic-run-stacks could not be read: HTTP 502'],
+      ];
+      for (const [failure, text] of cases) {
+        const r = await resumed281(t, { prs: [{ ...PR291, state: 'MERGED' }, PR292] });
+        failGh(r, failure);
+        const out = stackLine(await r.epic(['stack', '278', '281']));
+        assert.deepEqual(out.stack, SETTLED);
+        assert.deepEqual(out.print, [`#281 epic-run-failures: stopped: ${text}`]);
+        assert.deepEqual(prEdits(r), []);
+      }
+    });
+
+    test('a read of the open pull requests that fails', async (t) => {
+      const r = await pickedRun(t, { stories: [s279, s280], pick: '280', prs: [PR290], branches: ['epic-run-skeleton'] });
+      failGh(r, { sub: 'list', head: null, state: 'open', stderr: 'HTTP 502\n' });
+      const out = stackLine(await r.epic(['stack', '278', '280']));
+      assert.deepEqual(out.stack, SETTLED);
+      assert.deepEqual(out.print, ['#280 epic-run-stacks: stopped: the open pull requests could not be read: HTTP 502']);
+      assert.deepEqual(gitCalls(r, 'fetch'), []);
+    });
+  });
+
+  test('a run with no record, a story not picked, and one settled already exit 2, and a backlog error exits 1, with the record unchanged', async (t) => {
+    const r = setupRepo(t, { issues: [epicIssue(278, [s279, s280]), s279, s280], prs: [PR290] });
+    r.pushToOrigin('epic-run-skeleton');
+    failedWith(await r.epic(['stack', '278', '280']), 2, 'lets go epic start 278');
+    printed(await r.epic(['start', '278']));
+    const started = r.recordRaw('278');
+    failedWith(await r.epic(['stack', '278', '280']), 2);
+    failedWith(await r.epic(['stack', '278', '279']), 2);
+    assert.equal(r.recordRaw('278'), started);
+
+    printed(await r.epic(['picked', '278', '280']));
+    const picked = r.recordRaw('278');
+    r.updateWorld((w) => {
+      delete w.issues['280'];
+    });
+    const res = await r.epic(['stack', '278', '280']);
+    assert.equal(res.code, 1, res.output);
+    assert.equal(typeof JSON.parse(res.stdout).error, 'string', res.output);
+    assert.equal(r.recordRaw('278'), picked);
+  });
+});
+
 describe('lines', () => {
   test('lines prints every settled line in settled order, with no waves or Picked lines, even when gh fails', async (t) => {
     const s279 = story(279, 'epic-run-skeleton — skeleton');
@@ -1222,6 +1720,7 @@ describe('lines', () => {
     printed(await r.epic(['start', '278']));
     printed(await r.epic(['next', '278']));
     printed(await r.epic(['picked', '278', '391']));
+    assert.deepEqual(stackLine(await r.epic(['stack', '278', '391'])).print, []);
     printed(await r.epic(['settle', '278', '391', '--failed', 'build', '--reason', 'tests fail on main']));
     r.updateWorld((w) => {
       w.prs.push({ number: 395, state: 'OPEN', isDraft: false, headRefName: 'story-394', baseRefName: 'main' });
@@ -1234,7 +1733,7 @@ describe('lines', () => {
     assert.equal(r.gh.calls().length, 0);
     assert.equal(out.then, null);
     assert.equal(out.candidates, null);
-    assert.deepEqual(out['base-moves'], []);
+    assert.equal(out.stack, null);
     assert.deepEqual(out.print, [
       `#279 epic-run-skeleton: ${PR_URL(290)}`,
       '#391 story-391: failed at build: tests fail on main',
@@ -1345,6 +1844,11 @@ describe('errors and exit codes', () => {
       [['picked', '278', '279', '280'], 'picked extra arg'],
       [['picked', '278', '999'], 'picked unknown story'],
       [['picked', '278', '5'], 'picked another-repository story'],
+      [['stack', '278'], 'stack missing story'],
+      [['stack', '278', '279', '280'], 'stack extra arg'],
+      [['stack', '278', '999'], 'stack unknown story'],
+      [['stack', '278', '5'], 'stack another-repository story'],
+      [['stack', '278', '279'], 'stack story not picked'],
       [['skipped', '278', '279'], 'skipped missing --why'],
       [['skipped', '278', '279', '--why', 'other'], 'skipped invalid --why'],
       [['skipped', '278', '279', '--why', 'packet', '--why', 'glossary'], 'skipped doubled --why'],

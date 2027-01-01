@@ -16,16 +16,16 @@ import { placeWaves, wavePaths } from '../backlog/waves.ts';
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { type Exec, exec, failed, oneLine, type Run, runner } from './read.ts';
+import { type Exec, exec, failed, failure, oneLine, type Run, runner } from './read.ts';
 import { changeName, reshaped } from './request.ts';
 
 // The calls, one for each event of an epic run, in the order a run meets
 // them.
-export const EPIC_CALLS = ['start', 'next', 'picked', 'skipped', 'settle', 'lines'] as const;
+export const EPIC_CALLS = ['start', 'next', 'picked', 'skipped', 'stack', 'settle', 'lines'] as const;
 export type EpicCall = (typeof EPIC_CALLS)[number];
 
 // The keys of the line every call prints, in the order it prints them.
-export const EPIC_KEYS = ['parent', 'stories', 'wave', 'candidates', 'base-moves', 'print', 'then'] as const;
+export const EPIC_KEYS = ['parent', 'stories', 'wave', 'candidates', 'stack', 'print', 'then'] as const;
 
 // The keys of each entry of stories, in the order it prints them.
 export const ENTRY_KEYS = ['key', 'label', 'title', 'name', 'url', 'state', 'pull-request', 'reason', 'line'] as const;
@@ -37,8 +37,18 @@ export const STATES = ['built', 'stacked', 'merged', 'closed', 'another-reposito
 export type State = (typeof STATES)[number];
 
 // What the epic run does next, for start and next only.
-export const THEN_VALUES = ['move-bases', 'next', 'pick', 'wait', 'end'] as const;
+export const THEN_VALUES = ['next', 'pick', 'wait', 'end'] as const;
 export type Then = (typeof THEN_VALUES)[number];
+
+// The keys of the stack key's object, in the order stack prints them. The
+// three blocker keys have the names of the lets go step-prompt flags, so
+// the skill copies each value to its flag.
+export const STACK_KEYS = ['result', 'blocker', 'blocker-branch', 'blocker-pr'] as const;
+
+// What stack decided: stacked on a blocker's branch, not stacked, or the
+// story settled, because it cannot stack or a read or command failed.
+export const STACK_RESULTS = ['stacked', 'not-stacked', 'settled'] as const;
+export type StackResult = (typeof STACK_RESULTS)[number];
 
 // The settle options: settle takes exactly one of them.
 export const SETTLE_OPTIONS = ['done', 'child', 'failed', 'stopped', 'taken', 'blocked', 'on-different-branches'] as const;
@@ -52,11 +62,13 @@ export const SKIP_REASONS = ['packet', 'glossary'] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
 // The version of the record. A record that holds another version counts as
-// one that cannot be read, so a call exits 4 and names the file.
-export const RECORD_VERSION = 1;
+// one that cannot be read, so a call exits 4 and names the file. Version 2
+// drops the base moves that version 1 left for the skill to make.
+export const RECORD_VERSION = 2;
 
-// A story's pull request, as the last start or settle read of it gave it.
-// state is gh's, such as OPEN, MERGED or CLOSED; base is its base branch.
+// A story's pull request, as the last start, stack or settle read of it
+// gave it, with the base that a base move set. state is gh's, such as
+// OPEN, MERGED or CLOSED; base is its base branch.
 export type PullRequestEntry = { number: number; url: string; state: string; isDraft: boolean; base: string };
 
 // One entry of stories. name is the change name, or null when the title
@@ -75,9 +87,16 @@ export type StoryEntry = {
   line: string | null;
 };
 
-// A story whose pull request's base must move to the default branch,
-// before its settle --done.
-export type BaseMove = { key: string; 'pull-request': number; base: string };
+// The stack key, for stack only. For stacked, the blocker keys name the
+// story it stacks on: its key, its change name, which is its branch, and
+// the number of its open pull request. For not-stacked and settled, each
+// is null.
+export type StackLine = {
+  result: StackResult;
+  blocker: string | null;
+  'blocker-branch': string | null;
+  'blocker-pr': number | null;
+};
 
 // The line every call prints on exit 0.
 export type EpicLine = {
@@ -87,8 +106,8 @@ export type EpicLine = {
   wave: number | null;
   // For next with then: pick, the ranked candidates; else null.
   candidates: ReadyIssue[] | null;
-  // For start, the stories whose base must move; else [].
-  'base-moves': BaseMove[];
+  // For stack, what it decided; else null.
+  stack: StackLine | null;
   // The lines of text lets-go shows now, as they are, in order.
   print: string[];
   // For start and next, what the epic run does next; else null.
@@ -144,7 +163,6 @@ export type EpicRecord = {
   lines: { label: string; line: string }[];
   started: string[];
   skipped: { label: string; why: SkipReason }[];
-  baseMoves: BaseMove[];
 };
 
 // What commander parses, for run to check. call is the call name as typed,
@@ -176,10 +194,13 @@ export type EpicOptions = {
 // Pre: none; run checks the options before any read. Post: on exit 0,
 // stdout is one EpicLine as JSON and a newline. On any other exit, the
 // record is as it was before the call. The command writes no file but the
-// record, through epic-<parent>.json.new that Io.rename moves into place,
-// and for settle the git worktree remove of a built or stacked story's
-// worktree inside .workspace/lets-go/worktrees/. It changes nothing on the
-// backlog or on a pull request.
+// record, through epic-<parent>.json.new that Io.rename moves into place;
+// for settle the git worktree remove of a built or stacked story's
+// worktree inside .workspace/lets-go/worktrees/; and for stack the
+// remote-tracking branches that its git fetch updates. It changes nothing
+// on the backlog. On a pull request it changes only the base, and only
+// with moveBase: from the head branch of a pull request of this repository
+// that merged into the default branch, to the default branch.
 export function run(
   options: EpicOptions,
   deps: Pick<Deps, 'env' | 'io' | 'cwd' | 'stdout' | 'stderr'>,
@@ -226,6 +247,7 @@ type Call =
   | { name: 'start' | 'next' | 'lines'; parent: string }
   | { name: 'picked'; parent: string; story: string }
   | { name: 'skipped'; parent: string; story: string; why: SkipReason }
+  | { name: 'stack'; parent: string; story: string }
   | { name: 'settle'; parent: string; story: string; settle: Settle; worktree: string | null };
 
 // The exit codes of lets delegate step wait that settle a child: 0 its run
@@ -246,7 +268,7 @@ function checked(options: EpicOptions): Call {
   if (!/^[^\s/\\]+$/.test(parent) || parent.startsWith('.')) throw new UsageError(`the epic's key must be one word with no / and no leading dot: ${oneLine(parent).slice(0, 100)}`);
   if (story !== undefined && story.trim() === '') throw new UsageError('give the story\'s key');
   if (name === 'start' || name === 'next' || name === 'lines') return { name, parent };
-  if (name === 'picked') return { name, parent, story };
+  if (name === 'picked' || name === 'stack') return { name, parent, story };
   if (name === 'skipped') {
     const why = once('--why', options.why);
     if (why === undefined) throw new UsageError('skipped needs --why packet or --why glossary');
@@ -338,6 +360,9 @@ async function perform(ctx: Context, call: Call): Promise<EpicLine> {
     case 'skipped':
       line = skipped(record, call.story, call.why);
       break;
+    case 'stack':
+      line = await stack(ctx, record, call.story);
+      break;
     case 'settle':
       line = await settle(ctx, record, call.story, call.settle, call.worktree);
       break;
@@ -417,7 +442,7 @@ function writeRecord(io: Pick<Io, 'mkdirp' | 'writeFile' | 'rename'>, path: stri
 }
 
 // The line a call prints, from the record after the call.
-function output(record: EpicRecord, { print, candidates = null, baseMoves = [], then = null }: { print: string[]; candidates?: ReadyIssue[] | null; baseMoves?: BaseMove[]; then?: Then | null }): EpicLine {
+function output(record: EpicRecord, { print, candidates = null, stack = null, then = null }: { print: string[]; candidates?: ReadyIssue[] | null; stack?: StackLine | null; then?: Then | null }): EpicLine {
   const wave = currentWave(record);
   return {
     parent: record.parent,
@@ -434,7 +459,7 @@ function output(record: EpicRecord, { print, candidates = null, baseMoves = [], 
     })),
     wave: wave === null ? null : wave + 1,
     candidates,
-    'base-moves': baseMoves,
+    stack,
     print,
     then,
   };
@@ -446,7 +471,7 @@ const isSettled = (record: EpicRecord, story: Named) => lineOf(record, story) !=
 const isStarted = (record: EpicRecord, { label }: Named) => record.started.includes(label);
 const isRunning = (record: EpicRecord, story: Named) => isStarted(record, story) && !isSettled(record, story);
 const skipOf = (record: EpicRecord, { label }: Named) => record.skipped.find((entry) => entry.label === label)?.why;
-// The story a wave or a base move names: always one in this repository.
+// The story a wave names: always one in this repository.
 const storyOf = (record: EpicRecord, key: string) => record.stories.find((s) => s.here && s.key === key)!;
 
 // The index of the first wave that holds a story not settled, or null.
@@ -565,10 +590,12 @@ const entryOf = (pr: GhPr): PullRequestEntry => ({ number: pr.number, url: pr.ur
 
 // The open pull requests of this repository, not from a fork.
 async function openPullRequests(ctx: Context): Promise<GhPr[]> {
-  const fields: (keyof GhPr)[] = ['number', 'url', 'isDraft', 'headRefName', 'isCrossRepository'];
-  const stdout = await ctx.read('gh', ['pr', 'list', '--state', 'open', '--limit', '1000', '--json', fields.join(',')]);
-  return prList('gh pr list', stdout, fields).filter((pr) => !pr.isCrossRepository);
+  return openOf(await ctx.read('gh', OPEN_PR_ARGS));
 }
+
+const OPEN_PR_FIELDS: (keyof GhPr)[] = ['number', 'url', 'isDraft', 'headRefName', 'isCrossRepository'];
+const OPEN_PR_ARGS = ['pr', 'list', '--state', 'open', '--limit', '1000', '--json', OPEN_PR_FIELDS.join(',')];
+const openOf = (stdout: string) => prList('gh pr list', stdout, OPEN_PR_FIELDS).filter((pr) => !pr.isCrossRepository);
 
 // The stories met now: an open pull request from this repository, not a
 // draft, has the story's change name as its head branch.
@@ -605,22 +632,21 @@ async function start(ctx: Context, parentText: string): Promise<EpicLine> {
       lines: [],
       started: [],
       skipped: [],
-      baseMoves: [],
     };
     return { record, print: await settleFinished(ctx, record, adapter, here) };
   });
   writeRecord(ctx.deps.io, recordPath(ctx.root, record.parent), record);
-  const then: Then = record.baseMoves.length > 0 ? 'move-bases' : record.stories.every((s) => isSettled(record, s)) ? 'end' : 'next';
-  return output(record, { print, baseMoves: record.baseMoves, then });
+  const then: Then = record.stories.every((s) => isSettled(record, s)) ? 'end' : 'next';
+  return output(record, { print, then });
 }
 
 // Settles the stories an earlier run finished, sorts the rest into waves,
 // and gives the lines it settled, in the epic's order.
 async function settleFinished(ctx: Context, record: EpicRecord, adapter: Adapter, here: (key: string, label: string) => boolean): Promise<string[]> {
   const { defaultBranch } = record;
-  // Each story's line, or base when its base must move, before any is
-  // settled, so the lines keep the epic's order.
-  const outcomes = new Map<string, { text: string; state: State } | 'base-move'>();
+  // Each story's line, or the merged pull request when its base must move,
+  // before any is settled, so the lines keep the epic's order.
+  const outcomes = new Map<string, Outcome>();
   const chosen = new Map<string, GhPr>();
   for (const story of record.stories) {
     if (!story.here) {
@@ -630,12 +656,7 @@ async function settleFinished(ctx: Context, record: EpicRecord, adapter: Adapter
     if (story.name === null) continue;
     story.branched = (await ctx.read('git', ['branch', '--list', story.name])).trim() !== ''
       || (await ctx.read('git', ['ls-remote', '--heads', 'origin', `refs/heads/${story.name}`])).trim() !== '';
-    const fields: (keyof GhPr)[] = ['number', 'url', 'state', 'isDraft', 'baseRefName', 'headRefName', 'isCrossRepository', 'createdAt', 'closedAt'];
-    const stdout = await ctx.read('gh', ['pr', 'list', '--head', story.name, '--state', 'all', '--limit', '100', '--json', fields.join(',')]);
-    const prs = prList('gh pr list', stdout, fields).filter((pr) => !pr.isCrossRepository && pr.headRefName === story.name);
-    const pr = prs.find((p) => p.state === 'OPEN')
-      ?? prs.find((p) => p.state === 'MERGED')
-      ?? prs.filter((p) => p.state === 'CLOSED').sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+    const pr = chosenOf(story.name, await ctx.read('gh', storyPrArgs(story.name)));
     if (pr === undefined) continue;
     chosen.set(story.label, pr);
     story.pullRequest = entryOf(pr);
@@ -654,17 +675,6 @@ async function settleFinished(ctx: Context, record: EpicRecord, adapter: Adapter
         : { text: `not built, its pull request was closed: ${pr.url}`, state: 'closed' });
     }
   }
-  const print: string[] = [];
-  for (const story of record.stories) {
-    const outcome = outcomes.get(story.label);
-    if (outcome === 'base-move') {
-      record.baseMoves.push({ key: story.key, 'pull-request': chosen.get(story.label)!.number, base: defaultBranch });
-      story.state = 'built';
-    } else if (outcome !== undefined) {
-      print.push(settleWith(record, story, outcome.text, outcome.state));
-    }
-  }
-
   const left = record.stories.filter((story) => !outcomes.has(story.label));
   const bodies = new Map<string, string>();
   for (const story of left) {
@@ -689,16 +699,60 @@ async function settleFinished(ctx: Context, record: EpicRecord, adapter: Adapter
     paths: wavePaths(bodies.get(story.label)!),
     blockers: story.item!.blockers.filter(isLeft).map((b) => b.key),
   })));
+
+  // Every read is done, so no base moves before a read that could fail.
+  const print: string[] = [];
+  for (const story of record.stories) {
+    const outcome = outcomes.get(story.label);
+    if (outcome === undefined) continue;
+    if (!('merged' in outcome)) {
+      print.push(settleWith(record, story, outcome.text, outcome.state));
+      continue;
+    }
+    const moved = await moveBase(ctx, record, story, story.pullRequest!, outcome.merged);
+    print.push(moved.line);
+    // A failed move settles no dependent: the pull request stays ready, so
+    // a dependent can still stack on it.
+    print.push(moved.moved
+      ? settleWith(record, story, story.pullRequest!.url, 'built')
+      : settleWith(record, story, `stopped: ${moved.error}`, 'started'));
+  }
   return print;
 }
 
+// A story's line, or the number of the pull request that merged its base
+// into the default branch, when its base must move.
+type Outcome = { text: string; state: State } | { merged: number };
+
+const STORY_PR_FIELDS: (keyof GhPr)[] = ['number', 'url', 'state', 'isDraft', 'baseRefName', 'headRefName', 'isCrossRepository', 'createdAt', 'closedAt'];
+const storyPrArgs = (name: string) => ['pr', 'list', '--head', name, '--state', 'all', '--limit', '100', '--json', STORY_PR_FIELDS.join(',')];
+
+// The story's pull request, from gh pr list of its change name: the open one,
+// else the merged one, else the closed one created last. One from a fork
+// never counts.
+function chosenOf(name: string, stdout: string): GhPr | undefined {
+  const prs = prList('gh pr list', stdout, STORY_PR_FIELDS).filter((pr) => !pr.isCrossRepository && pr.headRefName === name);
+  return prs.find((p) => p.state === 'OPEN')
+    ?? prs.find((p) => p.state === 'MERGED')
+    ?? prs.filter((p) => p.state === 'CLOSED').sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+}
+
+const MERGED_FIELDS: (keyof GhPr)[] = ['number', 'isCrossRepository', 'baseRefName'];
+const mergedArgs = (base: string) => ['pr', 'list', '--head', base, '--state', 'merged', '--limit', '100', '--json', MERGED_FIELDS.join(',')];
+
+// The pull request of this repository that merged base into the default
+// branch, from gh pr list of the pull requests merged from base.
+function mergedInto(stdout: string, defaultBranch: string): number | undefined {
+  return prList('gh pr list', stdout, MERGED_FIELDS).find((merged) => !merged.isCrossRepository && merged.baseRefName === defaultBranch)?.number;
+}
+
 // The line of a story whose pull request is open and not a draft, by the
-// first rule its base matches, or base-move when its base must move.
-async function openOutcome(ctx: Context, record: EpicRecord, story: StoryRecord, pr: GhPr, defaultBranch: string): Promise<{ text: string; state: State } | 'base-move'> {
+// first rule its base matches, or the merged pull request when its base
+// must move.
+async function openOutcome(ctx: Context, record: EpicRecord, story: StoryRecord, pr: GhPr, defaultBranch: string): Promise<Outcome> {
   if (pr.baseRefName === defaultBranch) return { text: pr.url, state: 'built' };
-  const fields: (keyof GhPr)[] = ['number', 'isCrossRepository', 'baseRefName'];
-  const stdout = await ctx.read('gh', ['pr', 'list', '--head', pr.baseRefName, '--state', 'merged', '--limit', '100', '--json', fields.join(',')]);
-  if (prList('gh pr list', stdout, fields).some((merged) => !merged.isCrossRepository && merged.baseRefName === defaultBranch)) return 'base-move';
+  const merged = mergedInto(await ctx.read('gh', mergedArgs(pr.baseRefName)), defaultBranch);
+  if (merged !== undefined) return { merged };
   return builtOrStacked(record, story, pr.url, pr.baseRefName);
 }
 
@@ -712,11 +766,6 @@ function builtOrStacked(record: EpicRecord, story: StoryRecord, url: string, bas
 // next
 
 async function next(ctx: Context, record: EpicRecord): Promise<EpicLine> {
-  const waiting = record.baseMoves.map(({ key }) => storyOf(record, key)).filter((story) => !isSettled(record, story));
-  if (waiting.length > 0) {
-    const labels = waiting.map(({ label }) => label);
-    throw new UsageError(`move the base of each pull request in base-moves, then settle its story, before next: ${joined(labels)}`);
-  }
   const met = metStories(record, await openPullRequests(ctx));
   const metKeys = met.map(({ key }) => key);
   const startedKeys = record.stories.filter(({ branched }) => branched).map(({ key }) => key);
@@ -831,6 +880,155 @@ function skipped(record: EpicRecord, typed: string, why: SkipReason): EpicLine {
   return output(record, { print: [] });
 }
 
+// stack
+
+// Decides the stack of story, which picked started in this epic run and
+// which is not settled, by the first rule that matches, from the reads
+// this call makes: the story's branch, here or on origin; its pull
+// requests; for an open pull request on a base other than the default
+// branch, the pull requests merged from that base, and the open pull
+// requests when the base is another story's branch; and, only when it has
+// no pull request, its item, and the open pull requests when the item has
+// an open blocker.
+//
+// Pre: story is one of the epic's stories in this repository, its run
+// started, and it is not settled; else a UsageError, exit 2, before any
+// read. Post: the line's stack key is a StackLine. stacked names the
+// blocker whose branch the story stacks on, and print holds its Stacks on
+// line, or nothing for a resumed story whose pull request is already on a
+// met story's branch. not-stacked prints the move line when the story's
+// pull request's base moved, else nothing. settled gives the story its
+// line, and a stopped: line settles its dependents too; the blocker keys
+// are null. A failed git or gh command settles the story with a stopped:
+// line and exits 0. A backlog error exits 1. story.pullRequest holds the
+// read of its pull request, with the moved base.
+async function stack(ctx: Context, record: EpicRecord, typed: string): Promise<EpicLine> {
+  const story = storyFor(record, typed);
+  if (!isStarted(record, story)) throw new UsageError(`${story.label}'s run has not started in this epic run: run lets go epic picked ${record.parent} ${story.key} first`);
+  const notStacked = () => output(record, { print: [], stack: NO_STACK });
+  const stopped = async (why: string, before: string[] = []) => {
+    const print = [...before, settleWith(record, story, `stopped: ${why}`, 'started')];
+    print.push(...await settleDependents(ctx, record, story));
+    return output(record, { print, stack: { ...NO_STACK, result: 'settled' } });
+  };
+  const stacked = (blocker: StoryRecord, pr: number, print: string[]) =>
+    output(record, { print, stack: { result: 'stacked', blocker: blocker.key, 'blocker-branch': blocker.name, 'blocker-pr': pr } });
+  // The open pull requests, read at most once, or the stopped line's text.
+  let open: GhPr[] | undefined;
+  const readOpen = async (): Promise<GhPr[] | string> => {
+    if (open !== undefined) return open;
+    const result = await tried(ctx, 'gh', OPEN_PR_ARGS);
+    if (!result.ok) return `the open pull requests could not be read: ${result.error}`;
+    return (open = openOf(result.stdout));
+  };
+
+  const { name } = story;
+  if (name !== null) {
+    const here = await tried(ctx, 'git', ['branch', '--list', name]);
+    const there = here.ok && here.stdout.trim() === '' ? await tried(ctx, 'git', ['ls-remote', '--heads', 'origin', `refs/heads/${name}`]) : here;
+    if (!there.ok) return stopped(`the story's branch could not be read: ${there.error}`);
+    if (there.stdout.trim() !== '') {
+      const read = await tried(ctx, 'gh', storyPrArgs(name));
+      if (!read.ok) return stopped(`the story's pull request could not be read: ${read.error}`);
+      const pr = chosenOf(name, read.stdout);
+      if (pr !== undefined) {
+        story.pullRequest = entryOf(pr);
+        if (pr.state !== 'OPEN') return notStacked();
+        if (pr.baseRefName === record.defaultBranch) return notStacked();
+        const mergedRead = await tried(ctx, 'gh', mergedArgs(pr.baseRefName));
+        if (!mergedRead.ok) return stopped(`the merged pull requests of ${pr.baseRefName} could not be read: ${mergedRead.error}`);
+        const merged = mergedInto(mergedRead.stdout, record.defaultBranch);
+        if (merged !== undefined) {
+          const moved = await moveBase(ctx, record, story, story.pullRequest, merged);
+          return moved.moved ? output(record, { print: [moved.line], stack: NO_STACK }) : stopped(moved.error, [moved.line]);
+        }
+        const under = record.stories.find((other) => other.here && other.key !== story.key && other.name === pr.baseRefName);
+        if (under === undefined) return notStacked();
+        const prs = await readOpen();
+        if (typeof prs === 'string') return stopped(prs);
+        const underPr = metPr(under, prs);
+        return underPr === undefined ? notStacked() : stacked(under, underPr.number, []);
+      }
+    }
+  }
+
+  const item = await withBacklog(ctx, async (backlog) => factsOf(await (await backlog.adapter()).readItem(story.key), hereIn(backlog)));
+  story.item = item;
+  if (item.blockers.length === 0) return notStacked();
+  const prs = await readOpen();
+  if (typeof prs === 'string') return stopped(prs);
+  const met = metStories(record, prs);
+  const notMet = unmet(item, met);
+  if (notMet.length > 0) {
+    const line = settleWith(record, story, `not built, blocked by ${joined(notMet.map(blockerName))}`, 'blocked');
+    return output(record, { print: [line], stack: { ...NO_STACK, result: 'settled' } });
+  }
+  // Every open blocker is a met story; the base is looked for in the
+  // epic's order.
+  const blockers = met.filter((s) => item.blockers.some((b) => b.here && b.key === s.key && b.label === s.label));
+  for (const blocker of blockers) {
+    const fetched = await tried(ctx, 'git', ['fetch', 'origin', blocker.name!]);
+    if (!fetched.ok) return stopped(`the branch ${blocker.name} could not be fetched: ${fetched.error}`);
+  }
+  for (const base of blockers) {
+    let holdsAll = true;
+    for (const other of blockers) {
+      if (other === base) continue;
+      const compared = await tried(ctx, 'git', ['merge-base', '--is-ancestor', `origin/${other.name}`, `origin/${base.name}`], [0, 1]);
+      if (!compared.ok) return stopped(`the branches ${other.name} and ${base.name} could not be compared: ${compared.error}`);
+      if (compared.code !== 0) {
+        holdsAll = false;
+        break;
+      }
+    }
+    if (holdsAll) {
+      const pr = metPr(base, prs)!.number;
+      return stacked(base, pr, [`Stacks on ${base.label}: ${base.name}, pull request #${pr}.`]);
+    }
+  }
+  const line = settleWith(record, story, `not built, blocked by ${joined(item.blockers.map(blockerName))}, on different branches`, 'blocked');
+  return output(record, { print: [line], stack: { ...NO_STACK, result: 'settled' } });
+}
+
+const NO_STACK: StackLine = { result: 'not-stacked', blocker: null, 'blocker-branch': null, 'blocker-pr': null };
+
+// The open pull request, not a draft, that makes story met.
+const metPr = (story: StoryRecord, prs: GhPr[]) => prs.find((pr) => pr.headRefName === story.name && !pr.isDraft);
+
+// What one git or gh command gave: its stdout, or its error on one line,
+// as failed() words it but with no command before it. stack turns an
+// error into a stopped: line instead of exit 4.
+type Tried = { ok: true; code: number; stdout: string } | { ok: false; error: string };
+
+// Runs cmd with ctx.exec. ok for an exit code in codes, 0 when none is
+// given; git merge-base --is-ancestor gives 0 and 1.
+async function tried(ctx: Context, cmd: string, args: string[], codes: number[] = [0]): Promise<Tried> {
+  const result = await ctx.exec(cmd, args);
+  if (result.code !== null && codes.includes(result.code) && !result.timedOut) return { ok: true, code: result.code, stdout: result.stdout };
+  return { ok: false, error: failure(result, cmd) };
+}
+
+// What a base move gave. moved: print line, and the story's pullRequest
+// has the default branch as its base. failed: print line, then the story
+// settles with stopped: <error>, where error is gh's on one line.
+type BaseMoved = { moved: true; line: string } | { moved: false; line: string; error: string };
+
+// The one pull request edit of the command: gh pr edit <pr> --base
+// <default>, by number, with no rebase. merged is the number of the pull
+// request that merged pr's base into the default branch, which the move
+// line names: Moved the base of pull request #<pr> from <base> to
+// <default>: pull request #<merged> merged <base> into <default>. A
+// failed edit gives The base of pull request #<pr> could not be moved
+// from <base> to <default>. start calls it only after every read; stack
+// calls it for a resumed story's open pull request.
+async function moveBase(ctx: Context, record: EpicRecord, story: StoryRecord, pr: PullRequestEntry, merged: number): Promise<BaseMoved> {
+  const { defaultBranch } = record;
+  const edit = await tried(ctx, 'gh', ['pr', 'edit', String(pr.number), '--base', defaultBranch]);
+  if (!edit.ok) return { moved: false, line: `The base of pull request #${pr.number} could not be moved from ${pr.base} to ${defaultBranch}.`, error: edit.error };
+  story.pullRequest = { ...pr, base: defaultBranch };
+  return { moved: true, line: `Moved the base of pull request #${pr.number} from ${pr.base} to ${defaultBranch}: pull request #${merged} merged ${pr.base} into ${defaultBranch}.` };
+}
+
 // settle
 
 async function settle(ctx: Context, record: EpicRecord, typed: string, how: Settle, worktree: string | null): Promise<EpicLine> {
@@ -842,9 +1040,8 @@ async function settle(ctx: Context, record: EpicRecord, typed: string, how: Sett
   }
   const print = [settleWith(record, story, `${text}${ending}`, state)];
   // Only a failed or stopped line stops a story whose dependents cannot
-  // build; a not built line does not. A base move that stopped leaves its
-  // pull request ready, so its dependents can still stack on it.
-  if (state === 'started' && !record.baseMoves.some(({ key }) => key === story.key)) print.push(...await settleDependents(ctx, record, story));
+  // build; a not built line does not.
+  if (state === 'started') print.push(...await settleDependents(ctx, record, story));
   return output(record, { print });
 }
 
