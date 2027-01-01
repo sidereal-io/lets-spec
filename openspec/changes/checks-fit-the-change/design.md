@@ -102,7 +102,7 @@ The verdict and the count of the fix items come from the section alone. So a `RE
 
 ### D-7: An exact revert is found by its content
 
-`lets` lists the archive commits of the change: each commit that deletes the change's `tasks.md` and adds it in the change's archive folder. For each one, it compares the raw output of `git diff-tree -r --no-renames` with that of each later commit. The revert is exact when both hold the same paths with the old and the new blob and mode swapped. The comparison uses the paths of the plan for the plan, and all paths for the rest. Most changes have no archive commit in the range, and then there is one more `git log` call and no comparison.
+`lets` lists the archive commits of the change: each commit that deletes the change's `tasks.md` and adds it in the change's archive folder. For each one, it compares the raw output of `git diff-tree -r -z --no-renames` with that of each later commit. `-z` is there for the reason that D-2 gives: a quoted path does not start with the folder of the plan, so the comparison for the plan would miss it. The revert is exact when both hold the same paths with the old and the new blob and mode swapped. The comparison uses the paths of the plan for the plan, and all paths for the rest. Most changes have no archive commit in the range, and then there is one more `git log` call and no comparison.
 
 `planCommits` leaves the pairs out, so all its callers get the same answer.
 
@@ -140,7 +140,7 @@ The alternatives were to stop with a named reason, which makes the user carry ea
 
 With them, the prompt holds a `## Missed work` section. `lets` refuses one or two of the three, and a blank one, so a test can prove that a repeated build gets all three facts. The section also says that the unticked tasks are the work, so `lets-build` needs no new rule: the plan says what to build, and the facts say why it is open. Each value is one line, as for each other flag. The evidence names where the proof is and does not copy it.
 
-Only `lets-go` knows if a build is a repeated one, so the skill says when to give the flags. `lets go step-prompt` reads no record, and this stays so.
+Only `lets-go` knows if a build is a repeated one, so the skill says when to give the flags. `settled` reads only the last session of the step, so it is `false` after a repeated build that stopped. The prompt file of that build still holds its `## Missed work` section, and that is the sign for a new run. `lets go step-prompt` reads no record, and this stays so.
 
 The alternatives:
 
@@ -150,11 +150,15 @@ The alternatives:
 
 **A flag is a judgement, and the skill holds its signs.** The section *Raise a flag* in `skills/lets-go/SKILL.md` holds the four signs of ledger row D20. `lets-go` weighs them before it gives out review plan or build again. `lets` counts no passes, because a count would be the limit that the user does not want.
 
-In a story run, the child ends with a `needs-input` report that holds one question, which starts `Flag: `. The recommendation is in the text of the question and not in `recommendation`. The epic run sends each question without that key to the user, in both question modes, so it needs no new rule. The alternative, `ask: true` with a `recommendation`, also reaches the user, but the epic run then prints that the step asked for input five times, which is false.
+A new run or a new child did not see the earlier passes. So the section names three sources that stay: the commits on the change's folder, the **Plan review** section, and the `Flag: ` pairs in the answers files. `lets go assignments` is not one of them: it reads the record under its own repository root, and a child works in a worktree.
 
-The answer comes back to a child whose step asked nothing. So *Give the answers to the step* in `story-run.md` gets one exception: a pair whose question starts `Flag: ` belongs to the child, which does not look for it in the report of a step.
+In a story run, the child ends with a `needs-input` report that holds one question, which starts `Flag: `. The recommendation is in the text of the question and not in `recommendation`. The epic run sends each question without that key to the user, in both question modes, so the relay needs no new rule. The alternative, `ask: true` with a `recommendation`, also reaches the user, but the epic run then prints that the step asked for input five times, which is false.
 
-The answer of the user reaches the next delegate through the answers file of its step. That is how each answer travels today, so the delegate reads it as settled and as the user's.
+The answer comes back to a child whose step asked nothing. So *Give the answers to the step* in `story-run.md` gets one exception: a pair whose question starts `Flag: ` belongs to the session that walks the story, which does not look for it in the report of a step. That is the child, or the epic run when no child can start: `epic-run.md` sends it to the same actions. Both take the first entry that the loop does not pass over, because a second plan review can leave build contracts settled and not done.
+
+The answer of the user reaches the delegate through the answers file of the step that the flag is about. That is how each answer travels today, so the delegate reads it as settled and as the user's. No other step gets it.
+
+**A step that runs again keeps its answers and its count of questions.** The alternative, to clear both for each pass, asks the user again for an answer that holds for the whole run, such as the model that reviews the plan, and loses the flags that the user answered. A new run already gives an earlier run's answers to a step today.
 
 ### D-10: The flow's schema decides if there is a choice
 
@@ -175,8 +179,9 @@ The answer of the user reaches the next delegate through the answers file of its
 - [A plan review after the build adds a task, and the same builder writes its code and its tests] → The code review still reads the branch, unless `lets-go` omits it with a reason that the user sees.
 - [The second build changes a test of the test writer and asks nobody, because the `test` record is void] → **Test ownership** lists the commit, and the user sees it before the merge. D-9 says why this change accepts it.
 - [A build edits the plan each time, so reviews and builds repeat with no limit] → The user decided on no limit (D20). `lets-go` raises a flag when it sees that the work does not converge. Each new choice is printed with its reason, and `lets-go` can omit the review. Each `run` costs a review session, and a new task costs a build session. In an epic run, the story keeps its place under the limit on delegates for that time.
-- [`lets-go` does not see that the work does not converge, or raises a flag too soon] → No test can prove this judgement. The `Done` line for each pass shows the user how often a step ran. A flag that comes too soon costs the user one answer.
-- [Review build asks a question after it committed code, and its next round still omits the code review] → With the flag, that step only finishes the change, and its fixes come from a review that did not run. A commit of code is then not expected, and the user sees each commit before the merge.
+- [`lets-go` does not see that the work does not converge, or raises a flag too soon] → No test can prove this judgement. Outside an epic run, the `Done` line for each pass shows the user how often a step ran. In an epic run, the lines of a child stay in its session, so the user sees the passes only in the commits and in the pull request. A flag that comes too soon costs the user one answer.
+- [A step that runs again gets an old answer that no longer fits, or asks a settled question again and stops the run] → The user sees the question and the answer in the run. An old answer on two `REVISE` verdicts in a row also holds for a later plan review, and then the signs of *Raise a flag* catch a review that does not converge. After five reports with questions in all passes, each question of the step goes to the user and no dispute round runs.
+- [Review build asks a question after it committed code, and its next round still omits the code review] → With `--omit-code-review`, that step only finishes the change, and its fixes come from a review that did not run. A commit of code is then not expected, and the user sees each commit before the merge.
 - [A merge of the default branch brings in a decision record, and review plan is no longer done] → This happens today. Now `lets-go` can omit the second review, with its reason.
 - [The help, the skill and the code of `lets go records` name the same keys] → `tests/go/records.test.ts` checks the help, and the contract test reads the strings that the code needs in *Check an earlier review*.
 

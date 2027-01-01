@@ -157,6 +157,10 @@ A revert that also changes a file of the plan is not exact for the plan, so both
 - **WHEN** the revert commit of the scenario above also changes `openspec/changes/lets-go-chore/design.md`
 - **THEN** `done` maps `review-plan` to `false`, and `planning` holds `openspec/changes/lets-go-chore/design.md`
 
+#### Scenario: A revert that also changes a plan file with a non-ASCII name
+- **WHEN** the change holds `openspec/changes/lets-go-chore/specs/café/spec.md`, and the revert commit of the archive also changes that file and no other file of the plan
+- **THEN** `done` maps `review-plan` to `false`, and `planning` holds `openspec/changes/lets-go-chore/specs/café/spec.md`
+
 #### Scenario: A revert that also changes code
 - **WHEN** the revert commit restores each plan file as it was, and also changes `lets/src/go/records.ts`
 - **THEN** `done` maps `review-plan` to `true`, and the `other` list of `code-review` holds `lets/src/go/records.ts`
