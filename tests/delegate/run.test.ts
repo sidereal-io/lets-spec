@@ -12,8 +12,8 @@ import { agy, claude, codex, git, type LetsResult, snapshot, unstartable } from 
 import { delegateRepo, PROMPT } from './repo.ts';
 import { authorSection, stepRun } from './steps.ts';
 
-const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
-const CLI_THEN_SUBAGENT = 'version: 4\ndelegate: { resolvers: [cli, subagent] }\n';
+const CLI = 'version: 5\ndelegate: { resolvers: [cli] }\n';
+const CLI_THEN_SUBAGENT = 'version: 5\ndelegate: { resolvers: [cli, subagent] }\n';
 const FINDINGS = 'FINDINGS\n';
 // The session name lets makes of the review's --name.
 const SESSION = 'x-plan-review';
@@ -198,32 +198,41 @@ describe('step run for a reviewer', () => {
   });
 
   test('subagent runs no program but git, even with every family CLI on PATH', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [subagent] }\n' });
     const clis = everyCli(repo.standIns);
     failed(await repo.run(review()), 3);
     for (const [name, stand] of Object.entries(clis)) assert.deepEqual(stand.calls(), [], name);
   });
 
   test('a handoff key from an earlier lets is ignored, with no message about it', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate:\n  resolvers: [cli]\n  handoff:\n    apply:\n      guidance: Prefer claude.\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate:\n  resolvers: [cli]\n  handoff:\n    apply:\n      guidance: Prefer claude.\n' });
     codex(repo.standIns, [], { rows: [codexAnswers(repo.cwd)] });
     const result = await repo.run(review());
     assert.equal(metadata(result).resolver, 'cli');
     assert.doesNotMatch(result.stderr, /handoff/);
   });
 
-  test('a review ignores an old guidance key', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate:\n  resolvers: [cli]\n  review:\n    code:\n      guidance: Prefer gpt.\n  step:\n    build:\n      guidance: Prefer claude.\n' });
+  test('a review ignores a guidance key of an earlier format, with no message about it', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate:\n  resolvers: [cli]\n  review:\n    code:\n      guidance: Prefer gpt.\n  step:\n    build:\n      guidance: Prefer claude.\n' });
     codex(repo.standIns, [], { rows: [codexAnswers(repo.cwd)] });
-    assert.equal(metadata(await repo.run(review())).resolver, 'cli');
+    const result = await repo.run(review());
+    assert.equal(metadata(result).resolver, 'cli');
+    assert.doesNotMatch(result.stderr, /guidance|delegate\.(review|step)/);
   });
 
-  test('a review ignores the guidance, even one that is not a string', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate:\n  resolvers: [cli]\n  review-build:\n    guidance: 42\n' });
+  test('a review ignores any key under delegate but resolvers, whatever it holds, and any key lets does not know', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 5\nsync: true\ndelegate:\n  resolvers: [cli]\n  telemetry: true\n  review-build:\n    guidance: 42\n' });
     const stand = codex(repo.standIns, [], { rows: [codexAnswers(repo.cwd)] });
     const result = await repo.run(review());
     assert.equal(metadata(result).resolver, 'cli');
     assert.equal(findingsOf(result), FINDINGS);
+    assert.deepEqual(stand.inputs(), [PROMPT]);
+  });
+
+  test('a review takes no selection into its prompt', async (t) => {
+    const repo = delegateRepo(t, { user: `${CLI}team: { roles: { review-build: { selection: Prefer claude. } } }\n` });
+    const stand = codex(repo.standIns, [], { rows: [codexAnswers(repo.cwd)] });
+    assert.equal(metadata(await repo.run(review())).resolver, 'cli');
     assert.deepEqual(stand.inputs(), [PROMPT]);
   });
 
@@ -240,7 +249,7 @@ describe('step run for a reviewer', () => {
 
   test('a resolver lets does not know is exit 2, naming the file, the entry and the three names', async (t) => {
     for (const entry of ['/opt/r/old-resolver', 'bin/old-resolver']) {
-      const repo = delegateRepo(t, { user: `version: 4\ndelegate:\n  resolvers:\n    - ${entry}\n` });
+      const repo = delegateRepo(t, { user: `version: 5\ndelegate:\n  resolvers:\n    - ${entry}\n` });
       const clis = everyCli(repo.standIns);
       const result = await repo.run(review());
       failed(result, 2);
@@ -269,7 +278,7 @@ describe('step run for a reviewer', () => {
 
   test('the repository\'s chain replaces the user\'s whole', async (t) => {
     // Merged, the user's subagent would answer with exit 3.
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n', repo: CLI });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [subagent] }\n', repo: CLI });
     const result = await repo.run(review());
     failed(result, 2);
     assert.match(result.stderr, /every resolver declined/);
@@ -277,19 +286,19 @@ describe('step run for a reviewer', () => {
   });
 
   test('a null chain in the repository\'s lets config keeps the user\'s chain', async (t) => {
-    const repo = delegateRepo(t, { user: CLI, repo: 'version: 4\ndelegate: { resolvers: null }\n' });
+    const repo = delegateRepo(t, { user: CLI, repo: 'version: 5\ndelegate: { resolvers: null }\n' });
     codex(repo.standIns, [], { rows: [codexAnswers(repo.cwd)] });
     assert.equal(metadata(await repo.run(review())).resolver, 'cli');
   });
 
   test('a bad user\'s chain that the repository replaces does not stop a review', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [codex] }\n', repo: CLI });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [codex] }\n', repo: CLI });
     codex(repo.standIns, [], { rows: [codexAnswers(repo.cwd)] });
     assert.equal(metadata(await repo.run(review())).resolver, 'cli');
   });
 
   test('a bad resolver in the repository\'s lets config is exit 2, naming that file and not the user\'s', async (t) => {
-    const repo = delegateRepo(t, { user: CLI, repo: 'version: 4\ndelegate: { resolvers: [codex] }\n' });
+    const repo = delegateRepo(t, { user: CLI, repo: 'version: 5\ndelegate: { resolvers: [codex] }\n' });
     const result = await repo.run(review());
     failed(result, 2);
     assert.ok(result.stderr.includes(repo.repoConfig), result.stderr);
@@ -298,29 +307,29 @@ describe('step run for a reviewer', () => {
   });
 
   test('a repository\'s lets config with the old version is exit 2, naming it', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\n', repo: 'version: 2\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\n', repo: 'version: 2\n' });
     const result = await repo.run(review());
     failed(result, 2);
     assert.ok(result.stderr.includes(`${repo.repoConfig}: `), result.stderr);
-    assert.match(result.stderr, /version must be 4/);
+    assert.match(result.stderr, /version must be 5/);
   });
 
-  test('a version 3 file is exit 2 before any resolver, naming each old guidance key and its new key', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 3\ndelegate:\n  resolvers: [cli]\n  review:\n    code:\n      guidance: Prefer gpt.\n' });
+  test('a version 4 file is exit 2 before any resolver, with one plain line about its version', async (t) => {
+    const repo = delegateRepo(t, { user: 'version: 4\ndelegate:\n  resolvers: [cli]\n  build:\n    guidance: Prefer gpt.\n' });
     const stand = codex(repo.standIns, []);
     const result = await repo.run(review());
     failed(result, 2);
-    assert.ok(result.stderr.includes(`${repo.userConfig}: `), result.stderr);
-    assert.match(result.stderr, /version must be 4, got 3\. Rename delegate\.review\.code to delegate\.review-build\./);
+    assert.equal(result.stderr, `lets delegate: ${repo.userConfig}: version must be 5, got 4.\n`);
     assert.deepEqual(stand.calls(), []);
   });
 
-  test('a version 3 file with no guidance names only the version', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 3\ndelegate: { resolvers: [cli] }\n' });
-    const result = await repo.run(review());
-    failed(result, 2);
-    assert.ok(result.stderr.includes(`${repo.userConfig}: version must be 4, got 3. Then set version: 4.`), result.stderr);
-    assert.doesNotMatch(result.stderr, /delegate\.review/);
+  test('a version 3 file gets the same plain line, with or without an old guidance key', async (t) => {
+    for (const rest of ['', '  review:\n    code:\n      guidance: Prefer gpt.\n']) {
+      const repo = delegateRepo(t, { user: `version: 3\ndelegate:\n  resolvers: [cli]\n${rest}` });
+      const result = await repo.run(review());
+      failed(result, 2);
+      assert.equal(result.stderr, `lets delegate: ${repo.userConfig}: version must be 5, got 3.\n`);
+    }
   });
 
   test('a repository\'s lets config that is a folder is exit 2, naming it', async (t) => {
@@ -433,7 +442,7 @@ describe('the default', () => {
   };
 
   test('with no chain in the config, subagent answers', async (t) => {
-    for (const user of [undefined, 'version: 4\n', 'version: 4\ndelegate:\n  review-build:\n    guidance: Prefer claude.\n']) {
+    for (const user of [undefined, 'version: 5\n', 'version: 5\ndelegate: {}\n', 'version: 5\nteam:\n  roles:\n    review-build:\n      selection: Prefer claude.\n']) {
       const repo = delegateRepo(t, { user });
       assert.equal(resolverOf(await repo.run(instructions)), 'subagent', String(user));
     }
@@ -476,7 +485,7 @@ describe('the default', () => {
   });
 
   test('with no node on PATH, subagent saves a step\'s prompt and is exit 3, naming itself', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent] }\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [subagent] }\n' });
     const result = await repo.run(stepRun({ for: 'shape' }));
     failed(result, 3);
     assert.match(result.stderr, /subagent/);
@@ -484,7 +493,7 @@ describe('the default', () => {
   });
 
   test('an empty chain declines a step: exit 2, naming the config', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [] }\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [] }\n' });
     const result = await repo.run(stepRun());
     failed(result, 2);
     assert.match(result.stderr, /every resolver declined/);
@@ -492,7 +501,7 @@ describe('the default', () => {
   });
 
   test('a bad entry after subagent stops a step with exit 2, and saves no prompt', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [subagent, /opt/r/old-resolver] }\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [subagent, /opt/r/old-resolver] }\n' });
     const result = await repo.run(stepRun());
     failed(result, 2);
     assert.ok(result.stderr.includes('/opt/r/old-resolver'), result.stderr);
@@ -500,7 +509,7 @@ describe('the default', () => {
   });
 
   test('a chain that declines names the user\'s lets config when the repository\'s sets no delegate', async (t) => {
-    const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [] }\n', repo: 'version: 4\n' });
+    const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [] }\n', repo: 'version: 5\n' });
     const result = await repo.run(stepRun());
     failed(result, 2);
     assert.match(result.stderr, /every resolver declined/);

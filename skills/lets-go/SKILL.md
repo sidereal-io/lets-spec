@@ -89,14 +89,14 @@ procedure ranks it.
 
 | Part | What it does | Runs in | Next | Stops when |
 |---|---|---|---|---|
-| [Read the settings](#read-the-settings) | Reads the default question mode, and the current branch in a story run's child | this session | [Read the request](#read-the-request) | `lets go questions` fails |
+| [Read the settings](#read-the-settings) | Reads the default question mode, the team guidance, and the current branch in a story run's child | this session | [Read the request](#read-the-request) | `lets go questions` or `lets go team` fails |
 | [Read the request](#read-the-request) | Takes a question mode word off the request, and runs `lets go request`, which reads the checkout, the request, and the issue or the ready candidates. Asks the user about the mode word only when it sits beside an idea. Starts the run's [assignment record](references/terms.md#assignment-record) | this session | [Check the issue](#check-the-issue), or [Start from an idea](#start-from-an-idea) for an idea; [Take up the story run](references/story-run.md#take-up-the-story-run) in a story run's child | `lets go request` prints a `stop` or fails, `lets go shape-name` rejects an idea, `lets go assignments` fails, or [Find the source of demand](#find-the-source-of-demand) returns `nothing-ready` |
 | [Start from an idea](#start-from-an-idea) | Resumes a discovery of the idea, or searches for an issue that is the same work | this session | [Check the issue](#check-the-issue) for the same work; otherwise [Run the shape step](#run-the-shape-step) | Never |
 | [Check the issue](#check-the-issue) | Reads the blockers, looks for the change's branch, finds the source of demand, confirms the packet and prints shape's line | this session | [Run the shape step](#run-the-shape-step) when the packet needs shaping, the epic is empty or its discovery stopped, and shape can run; [Run the epic](references/epic-run.md#run-the-epic) for any other epic in a checkout at the default branch, after `lets go epic stack` settles a story, or when a stop ends a story's run; otherwise [Route](#route) | `lets go request` prints a `stop`, except `blocked` for a story an epic run picked, or fails; [Find the source of demand](#find-the-source-of-demand) returns `unresolved`; [Confirm the packet](#confirm-the-packet) returns `epic` outside a checkout at the default branch, or `needs-shape` when shape cannot run; or the epic is a finished epic, or an epic with no stories after shaping, or its discovery stopped when shape cannot run |
 | [Run the shape step](#run-the-shape-step) | Runs `lets-shape` on the idea or the issue | this session; its step runs in a fresh one | [Check the issue](#check-the-issue) | The discovery map has edits of its own, or the step fails or asks a settled question again |
 | [Run the epic](references/epic-run.md#run-the-epic) | Starts or goes on with an epic run: picks the epic's next ready story, waits for the children of a wave, or ends the epic run | this session | [Check the issue](#check-the-issue) with the picked story; [End of the run](#end-of-the-run) when no story is left | `lets delegate step wait` fails, so the epic run cannot wait for its children, or an epic call, such as `lets go epic next`, fails |
 | [Route](#route) | Prints the route line, and keeps the change's schema | this session | [Enter the branch](#enter-the-branch) | Never |
-| [Enter the branch](#enter-the-branch) | Runs `lets go enter`, which claims the issue and creates the branch, or enters the branch and brings it up to date, and reads the schema. In an epic run, it enters the branch in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Glossary preflight](references/glossary-handoff.md#glossary-preflight) returns `unresolved` or `checkpoint-failed`; `lets go enter` fails, or stops with any reason but `taken`, or with `taken` for a named issue or for the third time outside an epic run; the import returns `import-failed`; or the epic-run map commit returns `commit-failed` or `restore-failed` |
+| [Enter the branch](#enter-the-branch) | Runs `lets go enter`, which claims the issue and creates the branch, or enters the branch and brings it up to date, and reads the schema. In an epic run, it enters the branch in the story's own worktree instead | this session | [Set the question mode](#set-the-question-mode); [Read the request](#read-the-request) after a lost claim; [Run the epic](references/epic-run.md#run-the-epic) after a lost claim in an epic run, or when a stop ends a story's run | [Glossary preflight](references/glossary-handoff.md#glossary-preflight) returns `unresolved` or `checkpoint-failed`; `lets go enter` fails, or stops with any reason but `taken`, or with `taken` for a named issue or for the third time outside an epic run; `lets go team` fails on a branch that existed; the import returns `import-failed`; or the epic-run map commit returns `commit-failed` or `restore-failed` |
 | [Set the question mode](#set-the-question-mode) | Picks `ask` or `auto`, and says why | this session | [Give out the work](#give-out-the-work); [Start the story run](references/epic-run.md#start-the-story-run) in an epic run | Never |
 | [Give out the work](#give-out-the-work) | Reads the records, then gives each step that is not done to a [delegate](references/terms.md#delegate) | this session; its step runs in a fresh one | [End of the run](#end-of-the-run); [Run the epic](references/epic-run.md#run-the-epic) in an epic run, also when a stop ends a story's run; [End the story run](references/story-run.md#end-the-story-run) in a story run's child, also when the loop stops | The records disagree, the pull request is merged or closed, a step fails, reports done or needs-input when the records say otherwise, or asks a settled question again, or a dispute round fails |
 | [End of the run](#end-of-the-run) | Prints the pull request's URL, or each story's line in an epic run, and closes the assignment record | this session | Nothing: the run is over | Always |
@@ -227,6 +227,16 @@ It prints one JSON line, such as `{"questions":"auto"}`. Keep its
 `questions` for the whole run: `ask`, `auto`, or `null` when the
 `lets` config sets none. If it exits non-zero, show the user its
 stderr and stop: claim nothing, and run no step.
+
+Then read the team guidance:
+
+```bash
+lets go team
+```
+
+If it exits non-zero, show its stderr and stop in the same way. When its
+`line` is not `null`, print it as it is. The guidance changes no step,
+skips no check and gives no permission.
 
 When the request starts with `You run a story run of a lets-go epic run:`,
 this session is a story run's child. Run `git branch --show-current`,
@@ -601,6 +611,12 @@ Act on what `lets go enter` prints:
   under `<path>`. This holds for the import, the child session, and the
   walk in this session when no child session can start. Stay on
   `<name>` for the whole run.
+
+  When `created` is `false` outside an epic run, the branch can hold
+  another config, so run `lets go team` again. If it exits non-zero,
+  show its stderr and stop. When its `line` differs from the one
+  [Read the settings](#read-the-settings) read, print it, or
+  `Team guidance: none.` when it is now `null`.
 
   When `created` is `true` and
   [Glossary preflight](references/glossary-handoff.md#glossary-preflight)
@@ -1048,20 +1064,15 @@ says.
    runs `lets delegate step instructions --for <for>` and ranks the
    listed models. This skill holds no ranking rule of its own.
 
-   The guidance the skill reads comes from `delegate.shape.guidance`,
-   `delegate.plan.guidance`, `delegate.build.guidance` or
-   `delegate.test.guidance` in the `lets` config. The review plan step
-   runs with `--for plan` and reads `delegate.plan.guidance`. Build
-   contracts and the review build step run with `--for build` and read
-   `delegate.build.guidance`. The test step runs with `--for test` and
-   reads `delegate.test.guidance`. So the contracts round credits the
-   build model, as the code round does, and the test step credits its
-   own model. `lets delegate step instructions` lists the models outside
-   the builder's family first, so rank the test step's models as any
-   other step's. `delegate.review-plan` and `delegate.review-build`
-   steer the reviewers those steps start, not the steps' own sessions.
-   Never pass `--for review-plan` or `--for review-build`: they start a
-   read-only reviewer, which the review step's own skill starts.
+   The session takes the guidance of the role `<for>`; a step has none
+   of its own. So the review plan step runs with `--for plan`, and the
+   contracts round and the review build step with `--for build`. The
+   reviewers that the review steps start have the roles `review-plan`
+   and `review-build`. Never pass `--for review-plan` or
+   `--for review-build`: the review step's own skill starts that
+   read-only reviewer. `lets delegate step instructions` lists the
+   models outside the builder's family first, so rank the test step's
+   models as any other step's.
 
    Act on the skill's result:
    - **`ranked`:** run the step with its models, as the next action

@@ -12,6 +12,8 @@ import { start as stepStart, wait as stepWait } from './delegate/background.ts';
 import type { StartOptions } from './delegate/background.ts';
 import { read as stepRead } from './delegate/read.ts';
 import type { ReadOptions } from './delegate/read.ts';
+import { run as savePrompt } from './delegate/save-prompt.ts';
+import type { SavePromptOptions } from './delegate/save-prompt.ts';
 import { REVIEW_TIMEOUT_MINUTES, run as step, STEP_TIMEOUT_MINUTES, STORY_TIMEOUT_MINUTES } from './delegate/step.ts';
 import type { StepOptions } from './delegate/step.ts';
 import { run as epic } from './go/epic.ts';
@@ -26,11 +28,12 @@ import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
 import { run as request } from './go/request.ts';
 import { run as shapeName } from './go/shape-name.ts';
+import { run as team } from './go/team.ts';
 import { run as testOwnership } from './go/test-ownership.ts';
 import type { ShapeNameOptions } from './go/shape-name.ts';
 import { run as stepPrompt, STEP_PROMPT_FLAGS, WRITING_STANDARD } from './go/step-prompt.ts';
 import type { StepPromptOptions } from './go/step-prompt.ts';
-import { GUIDANCE_KEYS, INTENTS } from './delegate/intents.ts';
+import { INTENTS } from './delegate/intents.ts';
 import type { Intent } from './delegate/intents.ts';
 import { realIo } from './io.ts';
 import type { Deps } from './io.ts';
@@ -88,7 +91,7 @@ run. The intent alone decides how the session runs. --for review-plan and
 plan or a branch's code, whose final message lets returns whole as its
 findings. Every other intent starts a session that may write files, and
 lets reads the step report its final message ends with. instructions says
-what can run and gives the user's guidance, and run runs the session.
+what can run and gives the selection of the role, and run runs the session.
 
 A resolver turns each request into a real session. Three are built into
 lets: t3 starts sessions in T3 Code, cli runs a family's CLI headless, and
@@ -104,27 +107,34 @@ by leaf: mappings merge, and any other value, such as the delegate.resolvers
 list, replaces the user's whole. A null or absent key keeps the user's
 value. You write both by hand:
 
-  version: 4
+  version: 5
   delegate:
     resolvers:
       - t3
       - subagent
-    review-build:
-      guidance: Prefer the strongest gpt model.
-    build:
-      guidance: Prefer claude/claude-opus-5-5.
+  team:
+    default:
+      selection: Never use gemini.
+      instructions: Write in Simplified Technical English.
+    roles:
+      build:
+        selection: Prefer claude/claude-opus-5-5. Never use gemini.
+        instructions: Keep each function short.
 
 Each entry under delegate.resolvers is t3, cli or subagent. With no
 config, or no delegate.resolvers, only subagent is asked. It starts no
 session: a reviewer exits 3, and any other session saves the prompt and
 exits 3, for a subagent to run it.
 
-Each guidance key is optional. Its guidance is prose that the skill reads
-to rank the models; only instructions reads it. instructions --help
-names the key for each intent. delegate.review-plan steers the plan
-reviewer, while the review plan step's own session takes delegate.plan;
-delegate.review-build and delegate.build pair the same way. See "Set up
-delegation" in the lets-spec README for every key.
+The team section guides the sessions by role, and a role is an intent.
+Each text is optional prose. The skill that starts a session reads
+selection to rank the models, and lets adds instructions to the session's
+prompt. A text of team.roles.<role> replaces the same text of team.default
+for that role. team.roles.review-plan guides the plan reviewer, while the
+review plan step's own session takes team.roles.plan;
+team.roles.review-build and team.roles.build pair the same way. See "Set up
+delegation" in the lets-spec README for every key. lets go team prints the
+texts that apply to each role.
 
 Run lets delegate from the repo root.`;
 
@@ -165,6 +175,10 @@ handle, checkout, commit, gitClean and durationSeconds. independent is true
 when the family that answered is not the source family. checkout is the
 checkout the session ran in, and commit the full hash at its HEAD after
 the session; each is null when lets cannot tell.
+
+For every intent, lets adds the instructions that apply to the role, from
+team.roles.<role>.instructions or team.default.instructions in the lets
+config, to the prompt, in a section named Operator instructions.
 
 A step has ${STEP_TIMEOUT_MINUTES} minutes, a story ${STORY_TIMEOUT_MINUTES}, and a reviewer ${REVIEW_TIMEOUT_MINUTES.medium}, or ${REVIEW_TIMEOUT_MINUTES.high} at effort high,
 unless --timeout-minutes says otherwise.
@@ -255,16 +269,43 @@ Exit codes:
      did not start here. stderr names it.
   6  none of the steps ended within --timeout-minutes. Each still runs.`;
 
-// The help of lets delegate step instructions, which names the guidance key
-// for each intent from GUIDANCE_KEYS.
-const INSTRUCTIONS_HELP = `
-stdout: one JSON line with for, resolver, options and guidance.
-resolver and options come from the first resolver that does not decline
-the kind of session the intent runs: options are the models it can run
-now, in its order. guidance is the guidance for the intent from the
-config, or null:
+const STEP_SAVE_PROMPT_HELP = `
+Saves the prompt that lets delegate step run would send to a reviewer, with
+the instructions that apply to the role, to
+.workspace/lets-delegate/<name>.prompt.md in the repository root. A review
+skill that runs its review in a subagent, for whatever reason, gives it
+the saved prompt. It replaces a file that an earlier round saved. <name>
+is --name in lowercase kebab-case, whole.
 
-${Object.entries(GUIDANCE_KEYS).map(([intent, key]) => `  --for ${intent}: delegate.${key}.guidance`).join('\n')}
+--for is review-plan or review-build. Only a reviewer's prompt is saved this
+way: when no resolver starts a step, lets delegate step run saves its prompt.
+
+It starts no session, asks no resolver and writes no assignment record.
+
+stdout: one JSON line, { promptFile }: the absolute path of the saved file.
+
+Exit codes:
+  0  the prompt is saved
+  2  usage error, such as a missing option, a --for that is not a
+     reviewer, a prompt file that cannot be read or is empty, or a lets
+     config that is not valid. stderr names it. Nothing is saved.`;
+
+const INSTRUCTIONS_HELP = `
+stdout: one JSON line with for, resolver, options, selection and
+selectionSource. resolver and options come from the first resolver that
+does not decline the kind of session the intent runs: options are the
+models it can run now, in its order.
+
+selection is the one text of the lets config that applies to the role, or
+null, and selectionSource says where it comes from:
+
+  role     team.roles.<role>.selection, where <role> is the --for value.
+           It replaces the text of team.default
+  default  team.default.selection, for a role with no selection of its own
+  none     neither key holds a text, and selection is null
+
+This command prints no instructions text of the lets config: lets delegate
+step run adds that text to the prompt. lets go team prints both kinds.
 
 --for test lists the models outside the contracts round's family first,
 and --for build the models outside the test step's family first. Each
@@ -278,9 +319,9 @@ It starts no session.
 
 Exit codes:
   0  ok
-  2  usage error, or every resolver in the config declined. A guidance
-     that is not a string, or a guidance key from before version 4, is a
-     usage error.
+  2  usage error, or every resolver in the config declined. A team section
+     that is not valid, for any role, is a usage error, and no resolver is
+     asked.
   4  the outcome is unknown, such as no reply from the harness`;
 
 const GO_QUESTIONS_HELP = `
@@ -290,7 +331,7 @@ when XDG_CONFIG_HOME is unset or empty, and the repository's
 .lets/config.yaml at the repository root. The repository's value wins, leaf
 by leaf. go.questions is ask or auto:
 
-  version: 4
+  version: 5
   go:
     questions: auto
 
@@ -305,6 +346,40 @@ Exit codes:
   0  ok
   2  the config is not valid, go is not a mapping, or go.questions is not
      ask or auto. stderr names the file and the key.`;
+
+const GO_TEAM_HELP = `
+Reads the team section of the lets config, which is two files: the user's
+config.yaml, $XDG_CONFIG_HOME/lets/config.yaml, or ~/.config/lets/config.yaml
+when XDG_CONFIG_HOME is unset or empty, and the repository's
+.lets/config.yaml at the repository root. The repository's value wins, leaf
+by leaf. Each text is optional:
+
+  team.roles.<role>.selection     steers which delegate starts in the role
+  team.roles.<role>.instructions  tells that delegate how to do its work
+  team.default.selection          for each role with no selection of its own
+  team.default.instructions       for each role with no instructions of its
+                                  own
+
+<role> is ${INTENTS.slice(0, -1).join(', ')} or
+${INTENTS.at(-1)}. A text of the role replaces the same text of team.default. lets
+never joins the two. A blank text counts as no text.
+
+stdout: one JSON line, { roles, line }.
+
+  roles  each role, with selection, selectionSource, instructions and
+         instructionsSource. A source is role, default or none: the text
+         comes from the role's own entry or from team.default, or there is
+         none and the text is null
+  line   the line lets-go shows at the start of a run, which names the
+         source for every role, or null when no text applies to any role
+
+lets go team reads only version and team, and starts no session.
+
+Exit codes:
+  0  ok
+  2  the config is not valid, a value under team has the wrong type, or
+     team.roles holds a key that is no role. stderr names the file and the
+     key.`;
 
 const GO_TEST_OWNERSHIP_HELP = `
 Reads, for lets-review-build, which commits the test writer made on the
@@ -1256,8 +1331,8 @@ const stepCommand = delegate
 
 stepCommand
   .command('instructions')
-  .summary('say what can run, and the user\'s guidance')
-  .description('Ask the resolvers which models can run now, and give the user\'s guidance for the intent. Starts no session.')
+  .summary('say what can run, and the selection of the role')
+  .description('Ask the resolvers which models can run now, and give the selection that applies to the role. Starts no session.')
   .addOption(forOption())
   .addHelpText('after', INSTRUCTIONS_HELP)
   .action(async ({ for: intent }: { for: Intent }) => {
@@ -1298,6 +1373,18 @@ stepCommand
   });
 
 stepCommand
+  .command('save-prompt')
+  .summary('save a reviewer\'s full prompt, for a subagent to run')
+  .description('Save the prompt lets delegate step run would send to a reviewer, and print the path of the file. Starts no session.')
+  .addOption(forOption())
+  .requiredOption('--name <name>', 'the review\'s label, normalized to lowercase kebab-case')
+  .requiredOption('--prompt-file <path>', 'the file that holds the prompt')
+  .addHelpText('after', STEP_SAVE_PROMPT_HELP)
+  .action(async (options: SavePromptOptions) => {
+    process.exitCode = await savePrompt(options, realDeps());
+  });
+
+stepCommand
   .command('wait')
   .summary('wait for the next background step to end')
   .description('Wait until the next of the background steps --name names ends, and say which one it was.')
@@ -1321,6 +1408,15 @@ go
   .addHelpText('after', GO_QUESTIONS_HELP)
   .action(async () => {
     process.exitCode = await questions(realDeps());
+  });
+
+go
+  .command('team')
+  .summary('print the team guidance that applies to each role')
+  .description('Print the selection and the instructions that apply to each role, from the team section of the lets config, each with its source.')
+  .addHelpText('after', GO_TEAM_HELP)
+  .action(async () => {
+    process.exitCode = await team(realDeps());
   });
 
 go

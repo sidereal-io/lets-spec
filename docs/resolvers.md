@@ -16,7 +16,7 @@ Each one declines where it cannot work, and the next in your config is
 asked. List them in this order, and leave out any you do not use:
 
 ```yaml
-version: 4
+version: 5
 delegate:
   resolvers:
     - t3
@@ -397,11 +397,13 @@ root where `step start` ran, so run them from the same root.
 
 ### The step's guidance
 
-`lets delegate step instructions --for <intent>` gives the guidance at
-`delegate.<key>.guidance` in your `lets` config. The key is the `--for`
-value's own name, such as `delegate.build.guidance` for `--for build`,
-and `delegate.review-plan.guidance` for `--for review-plan`, the
-read-only plan reviewer. `lets-go` runs the review plan step's own
-session with `--for plan`, so it takes `delegate.plan`;
-`delegate.review-build` and `delegate.build` pair the same way. [Set up delegation](../README.md#set-up-delegation) lists
-every key.
+The `--for` value of a session is its role, and the `team` section of
+your `lets` config guides each role.
+`lets delegate step instructions --for <role>` prints the selection that
+applies to the role, which the calling skill ranks the models by.
+`lets delegate step run` adds the instructions that apply to the role to
+the prompt, so a resolver gets them with it. `team.roles.review-plan`
+guides the read-only plan reviewer, while the review plan step's own
+session takes `team.roles.plan`; `team.roles.review-build` and
+`team.roles.build` pair the same way.
+[Set up delegation](../README.md#set-up-delegation) lists every key.

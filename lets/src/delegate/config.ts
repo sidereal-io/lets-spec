@@ -1,7 +1,7 @@
 // The lets config: the user's lets config, merged with the repository's
 // lets config, .lets/config.yaml at the repository root, whose values win.
-// It holds the chain, the resolvers lets asks, in order, the guidance for
-// each step's sessions, and the settings of lets go and lets backlog.
+// It holds the chain, the resolvers lets asks, in order, the guidance of
+// the team by role, and the settings of lets go and lets backlog.
 // People write both files by hand, and lets is the only reader. Keys this
 // lets does not know are ignored, so a later lets can add one beside them.
 import { join } from 'node:path';
@@ -10,10 +10,10 @@ import { configDir } from '../config-dir.ts';
 import type { Deps, Io } from '../io.ts';
 import { findRepoRoot } from './git.ts';
 import { UsageError } from '../resolvers/kit/errors.ts';
-import { GUIDANCE_KEY_NAMES, GUIDANCE_KEYS } from './intents.ts';
+import { INTENTS } from './intents.ts';
 import type { Intent } from './intents.ts';
 
-export const CONFIG_VERSION = 4;
+export const CONFIG_VERSION = 5;
 // The resolvers built into lets, by the names the chain lists them under.
 export const RESOLVER_NAMES = ['t3', 'cli', 'subagent'] as const;
 export type ResolverName = (typeof RESOLVER_NAMES)[number];
@@ -21,14 +21,11 @@ export type ResolverName = (typeof RESOLVER_NAMES)[number];
 export const QUESTION_MODES = ['ask', 'auto'] as const;
 export type QuestionMode = (typeof QUESTION_MODES)[number];
 
-// The file's shape, with the keys this lets does not know dropped. delegate
-// is {} when the file has none. Each resolver is one of RESOLVER_NAMES. The
-// guidance keys, and the review and step entries of an earlier lets, are as
-// the user wrote them: only lets delegate step instructions reads them, so
-// a bad entry never stops a run.
+// The delegate section, with the keys this lets does not know dropped.
+// delegate is {} when the file has none.
 export type Config = {
   version: typeof CONFIG_VERSION;
-  delegate: { resolvers?: ResolverName[] } & Record<string, unknown>;
+  delegate: { resolvers?: ResolverName[] };
 };
 
 export type ConfigDeps = { env: Deps['env']; io: Io };
@@ -68,18 +65,17 @@ export async function readLetsConfig(deps: ConfigDeps & { cwd: string }): Promis
 }
 
 // The delegate config in effect where cwd is, or null when there is
-// neither file, and the file each value came from. Throws a UsageError that
-// names the file and the bad value when either file, or the delegate
-// section in effect, is not valid.
-export async function readConfig(deps: ConfigDeps & { cwd: string }): Promise<{ config: Config | null; fileOf: FileOf }> {
-  const { document, fileOf } = await readLetsConfig(deps);
-  return { config: document === null ? null : checkConfig(document, fileOf), fileOf };
+// neither file, the guidance of every role, and the file each value came
+// from. Throws a UsageError that names the file and the bad value when
+// either file, or the delegate or team section in effect, is not valid.
+export async function readConfig(deps: ConfigDeps & { cwd: string }): Promise<{ config: Config | null; team: Team; fileOf: FileOf }> {
+  const { document, fileOf, fileAt } = await readLetsConfig(deps);
+  return { config: document === null ? null : checkConfig(document, fileOf), team: teamOf(document, fileAt), fileOf };
 }
 
 // The document in text, read from path, with every key as written. Throws a
 // UsageError that names the file when it is not YAML, not a mapping, or not
-// version 4. A version 3 file's message also says which keys to rename.
-// Each command group checks only its own section of it.
+// version 5. Each command group checks only its own section of it.
 export function parseDocument(text: string, path: string): Record<string, unknown> {
   const fail = (message: string) => new UsageError(`${path}: ${message}.`);
   let value: unknown;
@@ -89,49 +85,8 @@ export function parseDocument(text: string, path: string): Record<string, unknow
     throw fail(`is not YAML: ${(error as Error).message.split('\n')[0].replace(/:$/, '')}`);
   }
   if (!isObject(value)) throw fail(`must be a mapping with version, got ${show(value)}`);
-  if (value.version === 3) throw new UsageError(`${path}: ${version3Message(value.delegate)}`);
   if (value.version !== CONFIG_VERSION) throw fail(`version must be ${CONFIG_VERSION}, got ${show(value.version)}`);
   return value;
-}
-
-// What a version 3 file must change: each old guidance key it holds, with
-// its new key, then the version.
-function version3Message(delegate: unknown): string {
-  const renames = oldGuidanceKeys(delegate).map(({ from, to, sharedWith }) =>
-    `${from} to ${to}${sharedWith === undefined ? '' : `, which the ${sharedWith} step shares`}`);
-  const rename = renames.length === 0 ? '' : ` Rename ${renames.length === 1 ? renames[0] : `${renames.slice(0, -1).join(', ')}, and ${renames.at(-1)}`}.`;
-  return `version must be ${CONFIG_VERSION}, got 3.${rename} Then set version: ${CONFIG_VERSION}. See "Set up delegation" in the lets-spec README.`;
-}
-
-// Each guidance key before version 4, in the order the message lists them,
-// with the key that took its place, and, when that key is the plan or build
-// step's own, that step. Written out, not derived from GUIDANCE_KEYS: a
-// review step's own session read delegate.step.review-plan, which became
-// delegate.plan, while --for review-plan now reads delegate.review-plan.
-const OLD_GUIDANCE_KEYS: readonly OldGuidanceKey[] = [
-  { from: 'delegate.review.plan', to: 'delegate.review-plan' },
-  { from: 'delegate.review.code', to: 'delegate.review-build' },
-  { from: 'delegate.step.shape', to: 'delegate.shape' },
-  { from: 'delegate.step.plan', to: 'delegate.plan' },
-  { from: 'delegate.step.review-plan', to: 'delegate.plan', sharedWith: 'plan' },
-  { from: 'delegate.step.build', to: 'delegate.build' },
-  { from: 'delegate.step.review-build', to: 'delegate.build', sharedWith: 'build' },
-  { from: 'delegate.step.story', to: 'delegate.story' },
-];
-
-// An old guidance key: where it sat before version 4, the key that took
-// its place, and, when that key is the plan or build step's own, that step.
-export type OldGuidanceKey = { from: string; to: string; sharedWith?: string };
-
-// Each old guidance key a delegate mapping holds, present and not null:
-// the reviewers' first, then the steps' in the order the steps run.
-export function oldGuidanceKeys(delegate: unknown): OldGuidanceKey[] {
-  if (!isObject(delegate)) return [];
-  return OLD_GUIDANCE_KEYS.filter(({ from }) => {
-    const [, entry, key] = from.split('.');
-    const held = delegate[entry];
-    return isObject(held) && held[key] !== undefined && held[key] !== null;
-  });
 }
 
 // The delegate section of a document parseDocument checked, or of the two
@@ -150,46 +105,77 @@ export function checkConfig(value: Record<string, unknown>, fileOf: FileOf): Con
     });
     config.delegate.resolvers = resolvers;
   }
-  for (const key of [...GUIDANCE_KEY_NAMES, 'review', 'step']) {
-    if (delegate[key] !== undefined) config.delegate[key] = delegate[key];
-  }
   return config;
 }
 
-// The guidance for an intent, from delegate.<key>.guidance, where
-// GUIDANCE_KEYS gives the key for the intent, or null when there
-// is no config or any level is missing. Throws a UsageError that names the
-// file fileOf gives for the dotted key, and the key, when a level has the
-// wrong type. Other keys' entries are not checked.
-export function guidanceFor(config: Config | null, intent: Intent, fileOf: FileOf): string | null {
-  const fail = (key: string, expected: string, value: unknown) =>
-    new UsageError(`${fileOf(key)}: ${key} must be ${expected}, got ${JSON.stringify(value) ?? String(value)}.`);
-  const key = GUIDANCE_KEYS[intent];
-  const entry = config?.delegate[key];
-  if (entry === undefined || entry === null) return null;
-  if (!isObject(entry)) throw fail(`delegate.${key}`, 'a mapping', entry);
-  const { guidance } = entry;
-  if (guidance === undefined || guidance === null) return null;
-  if (typeof guidance !== 'string') throw fail(`delegate.${key}.guidance`, 'a string', guidance);
-  return guidance;
-}
+// Where the text that applies to a role comes from: the role's own entry,
+// team.roles.<role>, or team.default, or nowhere.
+export const TEXT_SOURCES = ['role', 'default', 'none'] as const;
+export type TextSource = (typeof TEXT_SOURCES)[number];
 
-// Throws a UsageError, with one line per old guidance key the config in
-// effect holds, each naming the file fileOf gives for it, the key and its
-// new key. A review or step entry that holds no old key gets one line that
-// names the entry. Does nothing when there is no config, or neither entry.
-export function checkNoOldGuidance(config: Config | null, fileOf: FileOf): void {
-  if (config === null) return;
-  const found = oldGuidanceKeys(config.delegate);
-  const lines = found.map(({ from, to, sharedWith }) =>
-    `${fileOf(from)}: ${from} is no longer read; rename it to ${to}${sharedWith === undefined ? '' : `, which the ${sharedWith} step shares`}.`);
-  for (const entry of ['review', 'step'] as const) {
-    const held = config.delegate[entry] !== undefined && config.delegate[entry] !== null;
-    if (held && !found.some(({ from }) => from.startsWith(`delegate.${entry}.`))) {
-      lines.push(`${fileOf(`delegate.${entry}`)}: delegate.${entry} is no longer read; see "Set up delegation" in the lets-spec README.`);
-    }
+// The guidance that applies to one role, in the order lets go team prints
+// it. A text is null exactly when its source is none. A text that is not
+// null is as the operator wrote it.
+export type RoleGuidance = {
+  selection: string | null;
+  selectionSource: TextSource;
+  instructions: string | null;
+  instructionsSource: TextSource;
+};
+
+// The guidance of every role, in the order of INTENTS.
+export type Team = Record<Intent, RoleGuidance>;
+
+// The guidance that applies to each role, from the team section of the
+// merged document, or of null when there is neither file.
+//
+// Post: each of the two texts is found on its own: the role's text, else
+// the text of team.default, else none. Two texts are never joined. A null
+// key, and a text of only white space, count as no text. Keys lets does not
+// know are ignored, but for a key of team.roles. Errors: a UsageError that
+// names the file fileAt gives for the key, the key and the bad value, when
+// team, team.default, team.roles or any role's entry is not a mapping, when
+// a selection or instructions is not a string, or when a key of team.roles
+// is no role; that last message also names the seven roles. The whole
+// section is checked, whichever role the caller needs.
+export function teamOf(document: Record<string, unknown> | null, fileAt: FileAt): Team {
+  const fail = (path: string[], message: string) => new UsageError(`${fileAt(path)}: ${path.join('.')} ${message}.`);
+  // The mapping value at path, or {} when it is absent or null.
+  const mappingAt = (path: string[], value: unknown): Record<string, unknown> => {
+    if (value === undefined || value === null) return {};
+    if (!isMapping(value)) throw fail(path, `must be a mapping, got ${show(value)}`);
+    return value;
+  };
+  // The two texts of the entry at path, each null when nobody wrote it.
+  const textsAt = (path: string[], value: unknown) => {
+    const entry = mappingAt(path, value);
+    const text = (kind: 'selection' | 'instructions'): string | null => {
+      const held = entry[kind] ?? null;
+      if (held !== null && typeof held !== 'string') throw fail([...path, kind], `must be a string, got ${show(held)}`);
+      return held === null || held.trim() === '' ? null : held;
+    };
+    return { selection: text('selection'), instructions: text('instructions') };
+  };
+
+  const team = mappingAt(['team'], document?.team);
+  const base = textsAt(['team', 'default'], team.default);
+  const roles = mappingAt(['team', 'roles'], team.roles);
+  for (const key of Object.keys(roles)) {
+    if (!(INTENTS as readonly string[]).includes(key)) throw fail(['team', 'roles', key], `is not a role: the roles are ${INTENTS.join(', ')}`);
   }
-  if (lines.length > 0) throw new UsageError(lines.join('\n'));
+  const sourceOf = (own: string | null, shared: string | null): TextSource => {
+    if (own !== null) return 'role';
+    return shared === null ? 'none' : 'default';
+  };
+  return Object.fromEntries(INTENTS.map((role): [Intent, RoleGuidance] => {
+    const own = textsAt(['team', 'roles', role], roles[role]);
+    return [role, {
+      selection: own.selection ?? base.selection,
+      selectionSource: sourceOf(own.selection, base.selection),
+      instructions: own.instructions ?? base.instructions,
+      instructionsSource: sourceOf(own.instructions, base.instructions),
+    }];
+  })) as Team;
 }
 
 // The default question mode, from go.questions in a document parseDocument

@@ -14,7 +14,7 @@ import { findRepoRoot, headCommit, isTreeClean, repoRoot, treeStatus } from './g
 import { guarded } from './guarded.ts';
 import { checkModels, finishSession, pick, withModels } from './lookup.ts';
 import { readPromptFile } from './prompt-file.ts';
-import { printedReport, readAnswers, readReport, withAnswers, withAuthor } from './report.ts';
+import { printedReport, readAnswers, readReport, withAnswers, withAuthor, withTeam } from './report.ts';
 import type { Report } from './report.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Adapter, Handle, RunInput } from '../resolvers/kit/adapter.ts';
@@ -144,8 +144,8 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
   const started = io.now();
   checkIntentOptions(options);
   checkModels(models);
-  const { config, fileOf } = await readConfig(deps);
-  const written = readPromptFile(promptFile, deps);
+  const { config, team, fileOf } = await readConfig(deps);
+  const written = withTeam(readPromptFile(promptFile, deps), intent, team);
   const answers = answersFile === undefined ? undefined : readAnswersFile(answersFile, deps);
   // Built for each model, so a prompt sent after a refusal never names the
   // refused one.

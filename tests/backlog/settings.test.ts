@@ -137,8 +137,8 @@ test('Empty settings need no name', async (t) => {
 
 // The repository's lets config that names the plugin, with yaml added
 // under backlog.
-const repoConfig = (p: PluginRepo, yaml = '') => write(p.repoConfigFile, `version: 4\nbacklog:\n  provider: ${p.value}\n${yaml}`);
-const userConfig = (p: PluginRepo, yaml: string) => write(p.configFile, `version: 4\n${yaml}`);
+const repoConfig = (p: PluginRepo, yaml = '') => write(p.repoConfigFile, `version: 5\nbacklog:\n  provider: ${p.value}\n${yaml}`);
+const userConfig = (p: PluginRepo, yaml: string) => write(p.configFile, `version: 5\n${yaml}`);
 
 const JIRA = { name: 'jira', settings: { project: { type: 'string', default: 'ACME' }, page_size: { type: 'integer', default: 50 } } };
 
@@ -392,7 +392,7 @@ test('A plugin\'s unmarked does not fail for a bad setting', async (t) => {
 
 test('A key under backlog.github, or a backlog.github that is not a mapping, stops no GitHub command', async (t) => {
   for (const yaml of ['  github:\n    project: Roadmap\n', '  github: disabled\n']) {
-    const b = backlog(t, LOOKUP_ONE, { repoConfig: `version: 4\nbacklog:\n${yaml}` });
+    const b = backlog(t, LOOKUP_ONE, { repoConfig: `version: 5\nbacklog:\n${yaml}` });
     const result = await b.lets('where');
     assert.equal(result.code, 0, result.output);
     assert.equal(b.json(result).title, PROJECT.title);
@@ -655,7 +655,7 @@ test('A plugin with no settings field shows no settings', async (t) => {
 });
 
 test('GitHub: settings prints {"provider":"github","settings":[]} and runs no gh command, with no linked Project', async (t) => {
-  for (const config of [undefined, 'version: 4\nbacklog:\n  github:\n    project: Roadmap\n']) {
+  for (const config of [undefined, 'version: 5\nbacklog:\n  github:\n    project: Roadmap\n']) {
     const b = backlog(t, [], { repoConfig: config });
     const result = await b.lets('settings');
     assert.equal(result.code, 0, result.output);
@@ -665,7 +665,7 @@ test('GitHub: settings prints {"provider":"github","settings":[]} and runs no gh
 });
 
 test('A provider lets cannot use: settings returns unknown-backlog-provider', async (t) => {
-  const b = backlog(t, [], { repoConfig: 'version: 4\nbacklog:\n  provider: ./missing.mjs\n' });
+  const b = backlog(t, [], { repoConfig: 'version: 5\nbacklog:\n  provider: ./missing.mjs\n' });
   const result = await b.lets('settings');
   assert.equal(result.code, 1, result.output);
   assert.equal(b.json(result).error, 'unknown-backlog-provider');
@@ -674,8 +674,8 @@ test('A provider lets cannot use: settings returns unknown-backlog-provider', as
 const PROJECT_ONLY = { name: 'jira', settings: { project: { type: 'string', default: 'ACME' } } };
 
 test('A null section in the repository\'s lets config: settings --check prints {"provider":"github","settings":[]}, with or without a backlog mapping in the user\'s', async (t) => {
-  for (const user of [undefined, 'version: 4\nbacklog: {}\n']) {
-    const b = backlog(t, [], { config: user, repoConfig: 'version: 4\nbacklog:\n  github: null\n' });
+  for (const user of [undefined, 'version: 5\nbacklog: {}\n']) {
+    const b = backlog(t, [], { config: user, repoConfig: 'version: 5\nbacklog:\n  github: null\n' });
     const result = await b.lets('settings', '--check');
     assert.equal(result.code, 0, result.output);
     assert.equal(result.stdout, '{"provider":"github","settings":[]}\n');
@@ -694,7 +694,7 @@ test('A null unknown key in the repository\'s lets config: settings --check repo
 });
 
 test('Another provider\'s settings are ignored by settings --check, and GitHub still reads its Project', async (t) => {
-  const b = backlog(t, LOOKUP_ONE, { config: 'version: 4\nbacklog:\n  jira:\n    project: 7\n' });
+  const b = backlog(t, LOOKUP_ONE, { config: 'version: 5\nbacklog:\n  jira:\n    project: 7\n' });
   const check = await b.lets('settings', '--check');
   assert.equal(check.code, 0, check.output);
   assert.equal(check.stdout, '{"provider":"github","settings":[]}\n');
@@ -745,7 +745,7 @@ test('No fault: settings --check prints the same object settings prints', async 
 });
 
 test('The GitHub check reports a key under backlog.github as its one fault', async (t) => {
-  const b = backlog(t, [], { repoConfig: 'version: 4\nbacklog:\n  github:\n    project: Roadmap\n' });
+  const b = backlog(t, [], { repoConfig: 'version: 5\nbacklog:\n  github:\n    project: Roadmap\n' });
   const result = await b.lets('settings', '--check');
   assert.equal(result.code, 1, result.output);
   const out = b.json(result);
@@ -755,7 +755,7 @@ test('The GitHub check reports a key under backlog.github as its one fault', asy
 });
 
 test('The GitHub check reports a backlog.github that is not a mapping as one fault, for backlog.github', async (t) => {
-  const b = backlog(t, [], { repoConfig: 'version: 4\nbacklog:\n  github: disabled\n' });
+  const b = backlog(t, [], { repoConfig: 'version: 5\nbacklog:\n  github: disabled\n' });
   const result = await b.lets('settings', '--check');
   assert.equal(result.code, 1, result.output);
   const out = b.json(result);
@@ -787,6 +787,6 @@ test('A maintainer looks up a plugin\'s settings: the README\'s lets config sect
   assert.ok(start !== -1 && end > start, 'the lets config section is missing');
   const section = readme.slice(start, end);
   holds(section, '`backlog.<name>`', '`lets backlog settings --check`');
-  assert.match(section, /```yaml\nversion: 4\nbacklog:\n(?: {2}provider: [^\n]+\n)? {2}jira:\n {4}[a-z_]+: [^\n]+\n/);
+  assert.match(section, /```yaml\nversion: 5\nbacklog:\n(?: {2}provider: [^\n]+\n)? {2}jira:\n {4}[a-z_]+: [^\n]+\n/);
   assert.match(section.replace(/\s+/g, ' '), /A secret setting, such as `token_env`, holds the name of an environment variable, never the secret\./);
 });

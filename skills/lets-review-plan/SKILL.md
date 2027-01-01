@@ -106,8 +106,7 @@ In a `lets-go` step, return `needs-input` whenever this skill asks the user.
 2. Get the reviewer's models from the `lets-choose-model` skill
    ([its file](../lets-choose-model/SKILL.md)), for `--for review-plan`.
    Name every author family that [Find the author](#find-the-author)
-   found, and no test writer's or builder's family. The skill reads
-   `delegate.review-plan.guidance` from the `lets` config, and ranks the
+   found, and no test writer's or builder's family. The skill ranks the
    models the guidance allows: the guidance first, then families outside
    every author family, then the order `options` lists them. This skill
    holds no ranking rule of its own.
@@ -226,7 +225,18 @@ When everything matches, go on to [Check the findings](#check-the-findings).
 Take this step only when `lets delegate step run` exits 3, when the
 `lets-choose-model` skill returns `none-listed`, or when the user
 explicitly chooses it after `none-allowed`. A fallback must respect the guidance exclusions. If no
-permitted subagent can run, stop and ask the user. Run the prompt at the selected effort in a
+permitted subagent can run, stop and ask the user.
+
+First save the full prompt, which adds the operator's instructions:
+
+```bash
+lets delegate step save-prompt --for review-plan --name <change>-plan-review \
+  --prompt-file .workspace/<change>-review-prompt.md
+```
+
+When it exits non-zero, show the user its stderr and stop: run no subagent,
+and record no review. Otherwise run the prompt in the file that its
+`promptFile` names, not your own prompt file, at the selected effort in a
 read-only subagent: one that starts with no context from this session and
 cannot write files.
 

@@ -330,10 +330,8 @@ answers, report and meta files, stay in this checkout.
 3. **Get the story run's models** from the `lets-choose-model` skill
    ([its file](../../lets-choose-model/SKILL.md)), for `--for story`,
    naming no author family, as [Run a step](../SKILL.md#run-a-step)
-   gets a step's. The guidance it reads comes from
-   `delegate.story.guidance` in the `lets` config. Give it the model the
-   user allowed for this story's run, when the user allowed one in this
-   session. Act on its result:
+   gets a step's. Give it the model the user allowed for this story's
+   run, when the user allowed one in this session. Act on its result:
    - **`ranked`:** start the child with its models, as the next action
      says.
    - **`none-listed`:** pass your own family as the one model.

@@ -179,12 +179,11 @@ verify, which review build runs before it archives a change.
 ## Test writer
 
 The session that runs the test step, or a dispute round for one of
-its tests. Its model is picked by the test step's guidance,
-`delegate.test.guidance`. Where the guidance leaves a choice, a model
-from a family other than the builder's comes first. It writes tests
-only, never the code they test. The builder never changes its tests on
-its own judgment, only as the user's answer to the
-builder's question says.
+its tests. The selection of the role `test` picks its model. Where the
+selection leaves a choice, a model from a family other than the
+builder's comes first. It writes tests only, never the code they test.
+The builder never changes its tests on its own judgment, only as the
+user's answer to the builder's question says.
 
 ## Dispute round
 
@@ -297,6 +296,39 @@ alone, is not a delegate.
 Every delegate for one goal, over the whole run, including the
 delegates that are finished. The team holds every delegate of the run,
 not only the delegates that the coordinator starts itself.
+
+## Operator
+
+The person who writes the lets config that guides the team: the user's
+lets config, the repository's lets config, or both. In a repository of
+one person, the operator and the user are the same person.
+
+## Role
+
+A kind of work that `lets` knows, such as `plan`, `test` or
+`review-build`. Each assignment has one role. The role decides which
+team guidance the delegate gets, and if its session can change files. A
+role is not a member of the team. The roles of `lets-review-pr`, such as
+its examiner and its challenger, are something else.
+
+## Team guidance
+
+Everything the operator writes in the lets config to guide the team:
+the selection text and the instructions text, for each role and in
+`team.default`, and the limit on how many delegates run at the same
+time.
+
+## Selection
+
+The operator's text that steers which delegates are started, such as the
+model family for a role. The session that starts the delegate reads it
+before the start. That session is most often the coordinator. For a
+reviewer, it is the review step.
+
+## Instructions
+
+The operator's text that tells the delegate of a role how to do its
+work. `lets` puts it in the prompt of the delegate.
 
 ## Assignment record
 

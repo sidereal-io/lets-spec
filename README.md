@@ -305,7 +305,7 @@ export default provider;
 Name it in `.lets/config.yaml`:
 
 ```yaml
-version: 4
+version: 5
 backlog:
   provider: ./jira-backlog.ts
 ```
@@ -864,20 +864,22 @@ sessions, write `~/.config/lets/config.yaml` (or
 `$XDG_CONFIG_HOME/lets/config.yaml`) by hand, once on each machine:
 
 ```yaml
-version: 4
+version: 5
 delegate:
   resolvers:
     - t3
     - cli
     - subagent
-  review-plan:
-    guidance: Prefer the strongest gpt model. Never use gemini.
-  review-build:
-    guidance: Prefer a gpt model.
-  build:
-    guidance: Prefer claude/claude-opus-5-5.
-  story:
-    guidance: Prefer claude.
+team:
+  default:
+    selection: Never use gemini.
+    instructions: Write in Simplified Technical English.
+  roles:
+    build:
+      selection: Prefer claude/claude-opus-5-5. Never use gemini.
+      instructions: Keep each function short.
+    review-build:
+      selection: Prefer a gpt model. Never use gemini.
 go:
   questions: auto
 backlog:
@@ -891,45 +893,82 @@ review every resolver declines fails. Each entry is `t3`, `cli` or
 `lets delegate` exit 2. With no `delegate.resolvers`, only `subagent`
 answers.
 
-Each guidance key is optional, and steers one kind of session. Its
-`guidance` is your advice, in plain words, on which models to use, such
-as `delegate.build.guidance: Prefer claude.` Guidance only ranks and
-filters the models a resolver lists; it never changes a skill's steps. A
-value that is not a string makes `instructions` exit 2.
+`team` guides your team of agents by role. A role is a kind of work that
+`lets` knows, such as `build`, and the table below lists all seven. Each
+text is optional, and a role with no guidance is normal. There are two
+kinds of text:
 
-| Key | Session it steers | Read by | Run by | A sensible value |
-|---|---|---|---|---|
-| `delegate.shape` | The shape step's session | `lets delegate step instructions --for shape` | `lets-go` | The model you want shaping. |
-| `delegate.plan` | The plan step's session, and the review plan step's own session | `lets delegate step instructions --for plan`, which `lets-go` runs for both | `lets-go` | The model you want planning. It also runs the review plan step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
-| `delegate.review-plan` | The read-only plan reviewer | `lets delegate step instructions --for review-plan` | `lets-review-plan`, and `lets-review-pr` for decisions | A family other than the one that writes the change. Guidance ranks first; after it, the `lets-choose-model` skill ranks a family outside every author family first. |
-| `delegate.build` | The build step's session, and the review build step's own session | `lets delegate step instructions --for build`, which `lets-go` runs for both | `lets-go` | The model you want building. It also runs the review build step, which fixes or rebuts the reviewer's findings, so a strong model, often the author's family. |
-| `delegate.test` | The test writer's session, which writes a change's tests before its code | `lets delegate step instructions --for test` | `lets-go` | Usually none: `lets` already lists another family's models first. Guidance ranks before that order, so name a family here only when you want that family. |
-| `delegate.review-build` | The read-only code reviewer | `lets delegate step instructions --for review-build` | `lets-review-build`, and `lets-review-pr` for implementation | A family other than the one that writes the change. Guidance ranks first; after it, code review prefers a family that wrote neither the code nor the tests. |
-| `delegate.story` | The child `lets-go` session of a story run | `lets delegate step instructions --for story` | `lets-go`, in an epic run | The model that should run a child `lets-go` session. |
+- **`selection`** says which models you want. The session that starts the
+  delegate reads it before the start, and uses it to rank and filter the
+  models that a resolver lists. Today `lets-go` uses a selection only to
+  choose models, so a text on the size of the team changes nothing yet.
+- **`instructions`** tell the delegate how to do its work. `lets` puts
+  them in the prompt of the delegate, which reads them there. They also
+  reach a session that a skill starts outside a `lets-go` run, such as a
+  reviewer of `lets-review-pr`. They add to the prompt, and the prompt
+  wins: they never change the steps, the report format, the limits on
+  permissions or a read-only rule.
+
+In the example, the session that starts the build delegate reads
+`Prefer claude/claude-opus-5-5. Never use gemini.`, and the build
+delegate itself reads `Keep each function short.`
+
+`team.default` holds a selection and instructions for each role that has
+none of its own:
+
+- **A text of a role replaces the default.** For each of the two kinds,
+  `lets` uses the text of the role, or else the text of `team.default`,
+  and never joins them. So `Never use gemini.` in `team.default.selection`
+  does not reach a role with its own selection. Write it there too, as
+  the example does for `build`.
+- **To keep a role away from the default,** write a text for that role,
+  such as `No preference.`
+- **A preference in the default reaches the reviewers.** A default such
+  as `Prefer claude.` also ranks the models of the reviewers and the test
+  writer, before the rule that prefers another family. To keep the review
+  by another family, write a selection for `review-plan`, `review-build`
+  and `test`.
+- **Text that every session must read** belongs in the `AGENTS.md` or
+  `CLAUDE.md` file of the repository, or in your own. The default
+  instructions do not reach a role with its own instructions.
+
+| Key | Sessions of the role | Started by | A sensible selection |
+|---|---|---|---|
+| `team.roles.shape` | The shape step's session | `lets-go` | The model you want shaping. |
+| `team.roles.plan` | The plan step's session, and the review plan step's own session | `lets-go` | The model you want planning. It also fixes or rebuts the plan reviewer's findings, so a strong model, often the author's family. |
+| `team.roles.review-plan` | The read-only plan reviewer | `lets-review-plan`, and `lets-review-pr` for decisions | A family other than the one that writes the change. With no selection, the `lets-choose-model` skill ranks a family outside every author family first. |
+| `team.roles.build` | The build step's sessions, and the review build step's own session | `lets-go` | The model you want building. It also fixes or rebuts the code reviewer's findings, so a strong model, often the author's family. |
+| `team.roles.test` | The test writer's session, which writes a change's tests before its code | `lets-go` | Usually none: `lets` already lists another family's models first. Name a family here only when you want that family. |
+| `team.roles.review-build` | The read-only code reviewer | `lets-review-build`, and `lets-review-pr` for implementation | A family other than the one that writes the change. With no selection, code review prefers a family that wrote neither the code nor the tests. |
+| `team.roles.story` | The child `lets-go` session of a story run | `lets-go`, in an epic run | The model that should run a child `lets-go` session. |
+
+A step has no guidance of its own: its session gets the guidance of its
+role. The review plan step's own session takes `team.roles.plan`, and the
+review build step's own session takes `team.roles.build`, because each
+answers the reviewer's findings for the author. So one value of each key
+serves both sessions; choose it with both in mind.
 
 `--for test` and `--for build` list the models of another family first,
 so the tests and the code do not share one family's blind spots. `--for test`
 puts the contracts round's family last, and `--for build` the test writer's
 family. Each family comes from the `Co-Authored-By` trailer of that step's
 commit. No model is left out, so a run never stops for lack of another
-family. Guidance still ranks first: the `lets-choose-model` skill ranks
-the models for every session a skill starts through `lets delegate`, by
-the guidance before any family rule.
+family. Your selection still ranks first: the `lets-choose-model` skill
+ranks the models for every session a skill starts through `lets delegate`,
+by the selection before any family rule.
 
-The review plan step's own session takes `delegate.plan`, and the review
-build step's own session takes `delegate.build`, because it answers the
-reviewer's findings for the author. So one value of each key serves
-both sessions; choose it with both in mind.
-
-A lets config from before version 4 kept guidance under `delegate.review`
-and `delegate.step`. `lets` names each old key and its new one: a
-`version: 3` file stops every command, and an old key in a `version: 4`
-file stops `instructions`. Rename the keys, then set `version: 4`.
+Run `lets go team` after each edit of the file. It prints the text that
+applies to each role, with its source: `role`, `default` or `none`. At
+the start of a run, `lets-go` shows the sources in one line that starts
+`Team guidance:`. When it prints no such line, `lets` read no guidance.
+`lets` ignores a key it does not know, but a `team.roles` key that is no
+role, or a text that is not a string, makes `lets go team` exit 2. It
+also stops every session that `lets delegate` would start.
 
 `go` holds the settings for `lets-go`. `go.questions`, the question
 mode, is `ask` or `auto`, and is optional. `lets-go` reads it through
 `lets go questions`. The `lets delegate` commands ignore `go`, and
-`lets go questions` ignores `delegate`.
+`lets go questions` ignores `delegate` and `team`.
 
 `backlog` holds the settings for `lets backlog`. `backlog.provider` names
 the backlog provider, the backend that holds the backlog. It is optional,
@@ -956,7 +995,7 @@ setting that neither file sets takes the plugin's default. For example,
 for a plugin named `jira`:
 
 ```yaml
-version: 4
+version: 5
 backlog:
   provider: ./jira-backlog.ts
   jira:
@@ -985,7 +1024,7 @@ Other keys are ignored, so a later `lets` can add settings beside these.
 A repository can commit its own lets config, `.lets/config.yaml` at the
 repository root, so every contributor and every clone gets the same
 settings. It takes the same keys as your lets config, and it also needs
-`version: 4`. `lets` finds the root with `git rev-parse --show-toplevel`,
+`version: 5`. `lets` finds the root with `git rev-parse --show-toplevel`,
 so it reads the file from any folder in the repository. Outside a Git
 repository, `lets` reads only your lets config.
 
@@ -993,17 +1032,25 @@ The repository's value wins, leaf by leaf. Mappings merge at every depth.
 Any other value, such as a string or the `delegate.resolvers` list,
 replaces yours whole; two lists are never joined. A key the repository's
 file leaves out, or sets to `null`, keeps your value. For example, this
-file sets the backlog provider and the code review guidance, and keeps
-your chain and your other guidance:
+file sets the backlog provider and the selection of the code reviewer,
+and keeps your chain and your other guidance:
 
 ```yaml
-version: 4
+version: 5
 backlog:
   provider: github
-delegate:
-  review-build:
-    guidance: Prefer a gpt model.
+team:
+  roles:
+    review-build:
+      selection: Prefer a gpt model.
 ```
+
+`lets` merges the two files first, and then looks for the text of a role.
+So the text of a role in your file applies before `team.default` in the
+repository's file. To make a rule hold for every user of a repository,
+write it for each role in the repository's file. Its `instructions` reach
+the prompts of the agents that work in that checkout, as its `AGENTS.md`
+does.
 
 If a repository commits `delegate.resolvers`, end the list with
 `subagent`. A contributor may not have every resolver the list names, and
@@ -1165,7 +1212,7 @@ you Node 26, pnpm and the OpenSpec CLI. Then run
 | `skills/` | The authored skills, one `lets-*` folder each: the entry points, and the flow skills the schemas call |
 | `schemas/` | The OpenSpec schemas, each with its templates |
 | `overlays/` | The rules fragment and the files `lets sync` creates in a project. Each flow has its own `openspec/config.yaml`, in `openspec/config.d/<schema>.yaml` |
-| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `review run`, `step run`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions`, which run it in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer and `lets-test` the test step's trailer that `lets go records` reads. It also holds black-box tests of `lets go test-ownership`, which run it as a program in a temporary git repository. It also holds black-box tests of `lets go change-name`, which run it as a program with a stand-in `gh` in a temporary git repository with an origin. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
+| `tests/` | `sync/`: black-box tests of `lets sync`, which run it as a program in a temporary git repository. `backlog/`: black-box tests of `lets backlog`, which run it as a program with a stand-in `gh`. `delegate/`: black-box tests of the `lets delegate` instructions, `step run`, `step save-prompt`, `step start` and `step wait` commands, which run `lets` in a temporary git repository with stand-in `codex`, `claude` and `agy`, and start real background steps. `journey/`: tests that run several `lets` commands in sequence, as `lets-go` does, and feed each one what the last one printed. `go/`: black-box tests of `lets go questions` and `lets go team`, which run them in a temporary git repository with real lets config files, and of `lets go shape-name`, which run it in an empty temporary folder, and of `lets go records`, which run it in a temporary git repository with a stand-in `gh` and a stand-in `openspec`, and also check that `lets-build` writes the build-contracts trailer and `lets-test` the test step's trailer that `lets go records` reads. It also holds black-box tests of `lets go test-ownership`, which run it as a program in a temporary git repository. It also holds black-box tests of `lets go change-name`, which run it as a program with a stand-in `gh` in a temporary git repository with an origin. `release/`: black-box tests of the release build and the `lets` bundle. `openspec/`: tests of each schema under the real OpenSpec CLI on `PATH`. `contracts/`: Node checks that each command, link, skill, template, `gh` command and `lets backlog` field or value a text names is real: the file, heading, skill or command is there, and `lets backlog --help` prints the field or value. `review-plan-rule.test.ts` checks that `lets-review-plan`'s *Check an earlier review* still holds each string `lets go records` applies. `lets/`: unit tests for `lets` and each resolver, run with fakes. `support/`: the helpers the tests share. |
 | `.github/workflows/` | `ci.yml` runs `nix flake check`, `mise run check` and a mise smoke test; `release.yml` publishes a release when a `v*` tag is pushed |
 
 ### Releases

@@ -10,6 +10,8 @@ description: Architecture decision record (ADR) for keeping, with no end date, t
 
 > Supersedes part of [ADR-033](ADR-033-each-guidance-key-names-the-step-it-steers.md): the two *Decision* sentences that start "This rule is temporary" and "Epic #352's stories", and the end dates "until #354 and #355 ship" and "until then" in two of its *Consequences* bullets. Its keys, its `version: 4` and the rule that a review step's own session takes `delegate.plan` or `delegate.build` still hold. [ADR-034](ADR-034-one-delegate-command-starts-every-session.md), not this record, changed its commands and `--for` values.
 
+> The keys moved later: [ADR-063](ADR-063-the-lets-config-describes-the-team-by-role.md) puts the guidance for a role at `team.roles.<role>`, so `delegate.plan` and `delegate.build` in this record are now `team.roles.plan` and `team.roles.build`, with `team.default` for a text that the role does not have. The decision still holds.
+
 ## Context
 
 In a `lets-go` run, each review step runs as two nested sessions. `lets-go` starts the review step's own session. That session starts a read-only reviewer from another model family, waits for it, and then checks each finding against the repository, fixes or rebuts it, and records the result. The review plan step works this way, and so does the review build step.

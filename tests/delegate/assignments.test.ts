@@ -14,8 +14,8 @@ import { claude, type LetsResult, sharedState, type StandInRow, tempDir } from '
 import { type DelegateRepo, delegateRepo } from './repo.ts';
 import { claudeRead, claudeWrite, ending, stepRun, type StepArgs } from './steps.ts';
 
-const CLI = 'version: 4\ndelegate: { resolvers: [cli] }\n';
-const SUBAGENT = 'version: 4\ndelegate: { resolvers: [subagent] }\n';
+const CLI = 'version: 5\ndelegate: { resolvers: [cli] }\n';
+const SUBAGENT = 'version: 5\ndelegate: { resolvers: [subagent] }\n';
 const DONE = ending('outcome: done\nevidence:\n  - "commit 3f2a1c0"\n');
 const NAME = 'assignment-record';
 const PLAN: StepArgs = { for: 'plan', name: `${NAME}-plan` };

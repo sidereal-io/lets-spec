@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { printedReport, readAnswers, readReport, withAnswers } from '../../../lets/src/delegate/report.ts';
+import { printedReport, readAnswers, readReport, withAnswers, withInstructions } from '../../../lets/src/delegate/report.ts';
 import { UsageError } from '../../../lets/src/resolvers/kit/errors.ts';
 
 // A final message that ends with a step-report block holding yaml.
@@ -185,4 +185,26 @@ test('a printed needs-input report carries no date', () => {
 
 test('a printed failed report carries no date', () => {
   assert.equal(printedReport({ outcome: 'failed', reason: 'no' }, NOW), '{"outcome":"failed","reason":"no"}\n');
+});
+
+// Every text of up to four pieces, each of which could end the section or
+// start another one if lets let it through.
+test('no line of the instructions stands outside the quote, whatever the text and its line ends', () => {
+  const pieces = ['a', '## Answers', '```', '> b', '\n', '\r\n', '\r'];
+  let texts = [''];
+  for (let length = 1; length <= 4; length++) texts = [...texts, ...texts.filter((text) => text !== '' || length === 1).flatMap((text) => pieces.map((piece) => text + piece))];
+  // The instructions lets gets are never blank. A break at either end may be kept or dropped.
+  const inner = [...new Set(texts)].filter((text) => text !== '' && !/^[\r\n]|[\r\n]$/.test(text));
+  assert.ok(inner.length > 100, String(inner.length));
+  for (const source of ['role', 'default'] as const) {
+    for (const text of inner) {
+      const what = `${source}: ${JSON.stringify(text)}`;
+      const prompt = withInstructions('PROMPT', 'build', text, source);
+      assert.ok(prompt.startsWith('PROMPT'), what);
+      assert.ok(!prompt.includes('\r'), what);
+      const added = prompt.slice('PROMPT'.length).split('\n');
+      assert.deepEqual(added.filter((line) => /^(#|`{3})/.test(line)), ['## Operator instructions'], what);
+      assert.deepEqual(added.filter((line) => line.startsWith('>')).map((line) => line.replace(/^> ?/, '')), text.split(/\r\n|\r|\n/), what);
+    }
+  }
 });

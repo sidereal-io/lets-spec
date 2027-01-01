@@ -7,7 +7,7 @@ import { claude } from '../support/lets.ts';
 import { delegateRepo } from './repo.ts';
 
 test('a reviewer past its time is stopped, and is exit 6 with no report', async (t) => {
-  const repo = delegateRepo(t, { user: 'version: 4\ndelegate: { resolvers: [cli] }\n' });
+  const repo = delegateRepo(t, { user: 'version: 5\ndelegate: { resolvers: [cli] }\n' });
   claude(repo.standIns, { rows: [{ args: ['-p', '--permission-mode', 'plan', '--effort', 'low'], hang: true }] });
   const started = performance.now();
   const result = await repo.run(['delegate', 'step', 'run', '--for', 'review-build', '--name', 'slow', '--prompt-file', 'p.md',
