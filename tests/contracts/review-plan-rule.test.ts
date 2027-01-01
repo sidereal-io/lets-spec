@@ -33,9 +33,11 @@ const RULE = [
 const BUILD_SKILL = 'skills/lets-review-build/SKILL.md';
 
 // The strings the code reads in the section lets-review-build writes: its
-// heading and the form of a code review fix item.
+// heading, the line with the commit that the review covers, and the form of
+// a code review fix item.
 const BUILD = [
   '## Code review',
+  'Reviewed: <base> <base-sha>..<head-sha>',
   'CONFIRMED. Fixed in <commit>:',
 ];
 

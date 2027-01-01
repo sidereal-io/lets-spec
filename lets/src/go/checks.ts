@@ -4,8 +4,9 @@
 // (ADR-066). This file also holds the one reader and the one writer of the
 // pull request's ## Check choices section, so their form cannot drift apart
 // (ADR-067).
-import type { PlanReviewState } from './plan-review.ts';
-import type { Exec, Run } from './read.ts';
+import { SpawnError } from '../resolvers/kit/errors.ts';
+import { archivePairs, codeReviewHead, HASH, isAncestor, type PlanReviewState, planPaths, resolveCommit } from './plan-review.ts';
+import { type Exec, failed, type Run } from './read.ts';
 
 // The reviews that lets-go can run or omit, in the order the checks key and
 // the section hold them.
@@ -102,6 +103,87 @@ export type ReviewChecksInput = {
 // review has no covered commit. It fetches nothing. Throws a SpawnError that
 // names base and the cause when it needs the branch and finds neither or no
 // merge base, and one that names the command when a Git read fails.
-export async function reviewChecks(_git: Exec, _run: Run, _input: ReviewChecksInput): Promise<Checks> {
-  throw new Error('not implemented');
+export async function reviewChecks(git: Exec, run: Run, input: ReviewChecksInput): Promise<Checks> {
+  const planCovered = input.planReview?.ancestor ? input.planReviewed : null;
+  const codeCovered = await standing(git, codeReviewHead(input.body));
+  const start = planCovered === null || codeCovered === null ? await branchStart(git, input.base) : null;
+
+  const entry = async (check: Check, covered: string | null): Promise<CheckEntry> => {
+    const since = (covered ?? start) as string;
+    const { planning, other, reviewed } = await touched(run, input, since);
+    const hash = (await run('git', ['log', '-1', '--format=%h', since])).trim();
+    const covers = covered !== null && reviewed[check].length === 0;
+    return { covered: covered === null ? null : hash, since: hash, planning, other, choice: null, due: !covers };
+  };
+  return { 'plan-review': await entry('plan-review', planCovered), 'code-review': await entry('code-review', codeCovered) };
+}
+
+// The full hash of the commit that sha names, or null when sha is no hash,
+// git finds no such commit, or it is not an ancestor of HEAD.
+async function standing(git: Exec, sha: string | null): Promise<string | null> {
+  if (sha === null || !HASH.test(sha)) return null;
+  const oid = await resolveCommit(git, sha);
+  return oid !== null && await isAncestor(git, oid) ? oid : null;
+}
+
+// The commit where the branch started: the merge base of HEAD and base.
+async function branchStart(git: Exec, base: string): Promise<string> {
+  const branch = await resolveCommit(git, `refs/remotes/origin/${base}`) ?? await resolveCommit(git, `refs/heads/${base}`);
+  if (branch === null) throw new SpawnError(`the base branch of the pull request, ${base}, is neither origin/${base} nor a local branch. Fetch it, then run the command again.`);
+  const found = await git('git', ['merge-base', branch, 'HEAD']);
+  if (found.code === 1 && !found.timedOut && !found.signal && found.stderr.trim() === '') {
+    throw new SpawnError(`there is no merge base of HEAD and ${base}, the base branch of the pull request. A shallow clone needs more of the history.`);
+  }
+  if (found.code !== 0) throw failed('git merge-base', found);
+  return found.stdout.trim();
+}
+
+type Touched = {
+  planning: string[];
+  other: string[];
+  // Of those paths, the ones that each review covers.
+  reviewed: Record<Check, string[]>;
+};
+
+// The paths that the commits after from touched, each once and sorted.
+async function touched(run: Run, { name, ticked, fixes }: ReviewChecksInput, from: string): Promise<Touched> {
+  const commits = (await commitPaths(run, from)).filter(({ oid }) => !fixes.has(oid));
+  // Without the archive commits and their exact reverts. A revert can be exact
+  // for the plan and also change code, so scope says what it must undo.
+  const counted = async (scope: 'plan' | 'all') => {
+    if (commits.length === 0) return [];
+    const undone = new Set((await archivePairs(run, name, from, scope)).flatMap(({ archive, revert }) => [archive, revert]));
+    return [...new Set(commits.filter(({ oid }) => !undone.has(oid)).flatMap(({ paths }) => paths))].sort();
+  };
+  const folders = planPaths(name);
+  const inPlan = (path: string) => folders.some((folder) => path.startsWith(folder));
+  const planning = (await counted('plan')).filter((path) => inPlan(path) && !(ticked && path === `openspec/changes/${name}/tasks.md`));
+  const rest = await counted('all');
+  return {
+    planning,
+    other: rest.filter((path) => !inPlan(path)),
+    reviewed: { 'plan-review': planning, 'code-review': rest.filter((path) => !path.startsWith('openspec/changes/')) },
+  };
+}
+
+// Each commit in from..HEAD with the paths it touches. --no-renames, so a move
+// gives its old and its new path; -z, so git quotes no path; and -c, so a
+// merge gives the paths that differ from all its parents. A path never starts
+// with /, so that marks the line of a commit.
+async function commitPaths(run: Run, from: string): Promise<{ oid: string; paths: string[] }[]> {
+  const out = await run('git', ['log', '-z', '-c', '--name-only', '--no-renames', '--format=/%H', `${from}..HEAD`]);
+  const commits: { oid: string; paths: string[] }[] = [];
+  let first = false;
+  for (const field of out.split('\0')) {
+    if (field.startsWith('/')) {
+      commits.push({ oid: field.slice(1), paths: [] });
+      first = true;
+      continue;
+    }
+    // git puts one line feed between the line of a commit and its first path.
+    const path = first ? field.replace(/^\n/, '') : field;
+    first = false;
+    if (path !== '') commits.at(-1)?.paths.push(path);
+  }
+  return commits;
 }

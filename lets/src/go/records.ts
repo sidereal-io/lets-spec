@@ -5,7 +5,8 @@
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { codeReviewFixes, type PlanReview, planCommits, planPaths, planReview, resolveCommit, reviewPlanDone, tasksTicked } from './plan-review.ts';
+import { reviewChecks } from './checks.ts';
+import { codeReviewFixes, HASH, type PlanReview, planCommits, planPaths, planReview, planReviewState, resolveCommit, reviewFixes, reviewPlanDone, tasksTicked } from './plan-review.ts';
 import { type Exec, exec, failed, oneLine, READ_TIMEOUT_MS, type Run, runner } from './read.ts';
 import { type CommitRecord, disagreements, done, type Done, type Facts, type Records, sessionOf, type Step, STEPS, steps } from './walk.ts';
 import { append, confirmation, fold, isoAt, openRecord } from '../delegate/assignment-record.ts';
@@ -26,11 +27,11 @@ export const TEST_TRAILER_VALUE = 'test';
 export const ISSUE_KIND_KEY = 'issue_kind';
 export const BUG_KIND = 'Bug';
 
-type PullRequest = { number: number; body: string; state: string; isDraft: boolean };
+type PullRequest = { number: number; body: string; state: string; isDraft: boolean; baseRefName: string };
 
 // The branch's pull request, or null when gh finds none.
 async function pullRequest(io: Pick<Io, 'execFile'>, cwd: string, name: string): Promise<PullRequest | null> {
-  const result = await exec(io, cwd)('gh', ['pr', 'view', name, '--json', 'number,body,state,isDraft']);
+  const result = await exec(io, cwd)('gh', ['pr', 'view', name, '--json', 'number,body,state,isDraft,baseRefName']);
   if (result.code !== 0) {
     if (!result.timedOut && NO_PR.test(result.stderr)) return null;
     throw failed('gh pr view', result);
@@ -41,11 +42,11 @@ async function pullRequest(io: Pick<Io, 'execFile'>, cwd: string, name: string):
   } catch {
     value = null;
   }
-  const { number, body, state, isDraft } = (value ?? {}) as Partial<PullRequest>;
-  if (!Number.isInteger(number) || typeof body !== 'string' || typeof state !== 'string' || typeof isDraft !== 'boolean') {
-    throw new SpawnError(`gh pr view printed something other than JSON with a whole-number number, a string body, a string state and a boolean isDraft: ${oneLine(result.stdout).slice(0, 200)}`);
+  const { number, body, state, isDraft, baseRefName } = (value ?? {}) as Partial<PullRequest>;
+  if (!Number.isInteger(number) || typeof body !== 'string' || typeof state !== 'string' || typeof isDraft !== 'boolean' || typeof baseRefName !== 'string') {
+    throw new SpawnError(`gh pr view printed something other than JSON with a whole-number number, a string body, a string state, a boolean isDraft and a string baseRefName: ${oneLine(result.stdout).slice(0, 200)}`);
   }
-  return { number: number as number, body, state, isDraft };
+  return { number: number as number, body, state, isDraft, baseRefName };
 }
 
 // The most recent commit, reachable from HEAD, that made a change of kind
@@ -124,12 +125,10 @@ export function schemaValue(text: string): string | null {
 }
 
 export const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-const HASH = /^[0-9a-f]{4,40}$/;
 
 // The review plan record: the reviewed commit as written, its author date,
 // the pull request and the verdict, with the commit's full hash, or null
-// when the section names no commit git can find. A value that is not a hash
-// never reaches git, so HEAD or --all is not read as a revision or an option.
+// when the section names no commit git can find.
 async function reviewPlanRecord(git: Run, read: Exec, pr: PullRequest | null, review: PlanReview | null) {
   if (pr === null || review === null || !HASH.test(review.sha)) return null;
   const oid = await resolveCommit(read, review.sha);
@@ -365,11 +364,15 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const review = pr === null ? null : planReview(pr.body);
     const reviewed = await reviewPlanRecord(git, read, pr, review);
     const head = await inHead(git, [`${change}/tasks.md`, `${change}/brainstorm.md`, ownSchema]);
-    // Only a change folder with no archive folder, on a schema other than
-    // lets-minimal, needs the rules; the walk decides every other case.
-    const reviewPlan = changeFolder && archives.length === 0 && changeSchema !== 'lets-minimal'
-      && await reviewPlanDone(read, git, { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) });
+    const reviews = { name, review, oid: reviewed?.oid ?? null, tasksInHead: head.has(`${change}/tasks.md`), codeFixes: pr === null ? [] : codeReviewFixes(pr.body) };
+    // Only a change folder with no archive folder needs the rules; the walk
+    // decides every other case.
+    const open = changeFolder && archives.length === 0;
+    const reviewState = open ? await planReviewState(read, git, reviews) : null;
     const ticked = await tasksTicked(git, name, head.has(`${change}/tasks.md`));
+    const checks = flowSchema === 'lets-standard' && pr?.state === 'OPEN' && open && state !== 'blocked'
+      ? await reviewChecks(read, git, { name, body: pr.body, base: pr.baseRefName, ticked, planReviewed: reviews.oid, planReview: reviewState, fixes: (await reviewFixes(read, git, reviews)).named })
+      : null;
     const contracts = await sincePlanRecord(deps.io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
     const records: Records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
@@ -382,7 +385,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const changes = state === 'ready' ? await changesRequirements(git, name) : null;
     const bug = state === 'ready' && await recordedBug(git, name, head.has(ownSchema));
     const facts: Facts = {
-      name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan,
+      name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan: reviewPlanDone(reviewState),
       pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
       brainstorm: head.has(`${change}/brainstorm.md`),
       needsContracts: changes,
@@ -392,7 +395,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     };
     const answers = done(facts);
     const settled = settledSteps(deps.io, root, name, answers);
-    const line = { ...records, done: answers, steps: steps(name, changeSchema, answers, records, settled), disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
+    const line = { ...records, done: answers, steps: steps(name, changeSchema, answers, records, settled), checks, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
     deps.stdout(`${JSON.stringify(line)}\n`);
     return EXIT.ok;
   }, 'lets go: ');

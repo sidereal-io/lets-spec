@@ -15,15 +15,21 @@ export type PlanReview = {
   fixes: string[];
 };
 
+// The form of a commit's hash in a section. A value of another form never
+// reaches git, so HEAD or --all is not read as a revision or an option.
+export const HASH = /^[0-9a-f]{4,40}$/;
+
 const ITEM = /^\s*\d+\.\s/;
 const FIX_ITEM = /^\s*\d+\.\s+Fixed in ([0-9a-f]{4,40}):/;
 // Anchored after the item's number, so a REFUTED or OUT-OF-SCOPE item that
 // quotes the form names no fix: a code review fix skips the path check.
 const CODE_FIX_ITEM = /^\s*\d+\.\s+CONFIRMED\. Fixed in ([0-9a-f]{4,40}):/;
 
+const CODE_REVIEWED = /^Reviewed: \S+ \S+?\.\.(\S+)\s*$/;
+
 // The lines after the body's first line that is heading, up to the next ##
 // line, or null when no line is heading.
-function section(body: string, heading: string): string[] | null {
+export function section(body: string, heading: string): string[] | null {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trimEnd() === heading);
   if (start === -1) return null;
@@ -57,8 +63,12 @@ export function codeReviewFixes(body: string): string[] {
 // the form lets-review-build writes, Reviewed: <base> <base-sha>..<head-sha>,
 // as written, or null when there is no such line. The caller checks that it
 // is a hash and that git finds it.
-export function codeReviewHead(_body: string): string | null {
-  throw new Error('not implemented');
+export function codeReviewHead(body: string): string | null {
+  for (const line of section(body, '## Code review') ?? []) {
+    const head = CODE_REVIEWED.exec(line)?.[1];
+    if (head !== undefined) return head;
+  }
+  return null;
 }
 
 // The items of the list that follows the line that starts heading, up to
@@ -80,6 +90,15 @@ export async function resolveCommit(git: Exec, rev: string): Promise<string | nu
   if (missing) return null;
   if (found.code !== 0) throw failed('git rev-parse', found);
   return found.stdout.trim();
+}
+
+// Whether the commit oid is an ancestor of HEAD, or HEAD itself. Exit 1 is
+// no, except after a timeout or a signal, which is a failed read.
+export async function isAncestor(git: Exec, oid: string): Promise<boolean> {
+  const result = await git('git', ['merge-base', '--is-ancestor', oid, 'HEAD']);
+  if (result.code === 1 && !result.timedOut && !result.signal) return false;
+  if (result.code !== 0) throw failed('git merge-base', result);
+  return true;
 }
 
 export type ReviewPlanInput = {
@@ -114,42 +133,47 @@ export type PlanReviewState = {
 
 // The parts of reviewPlanDone's answer, or null when input.review is null,
 // because then there is no last plan review.
-export async function planReviewState(_git: Exec, _run: Run, _input: ReviewPlanInput): Promise<PlanReviewState | null> {
-  throw new Error('not implemented');
-}
-
-// Whether review plan is done, for a change folder with no archive folder
-// on a schema other than lets-minimal: false at the first rule that fails.
-export async function reviewPlanDone(git: Exec, run: Run, input: ReviewPlanInput): Promise<boolean> {
+export async function planReviewState(git: Exec, run: Run, input: ReviewPlanInput): Promise<PlanReviewState | null> {
   const { name, review, oid } = input;
-  // Rule 1: a review-plan record.
-  if (review === null || oid === null) return false;
-  // Rule 2.
-  if (review.verdict !== 'APPROVE' && review.verdict !== 'APPROVE_WITH_CHANGES') return false;
-  // Rule 3: git merge-base --is-ancestor <sha> HEAD.
-  const ancestor = await git('git', ['merge-base', '--is-ancestor', oid, 'HEAD']);
-  if (ancestor.code === 1 && !ancestor.timedOut && !ancestor.signal) return false;
-  if (ancestor.code !== 0) throw failed('git merge-base', ancestor);
-  // Rule 4: each commit after the review that changes the plan is a fix.
-  const plan = planPaths(name);
+  if (review === null) return null;
+  // Rule 2, and the part of rule 5 that the section alone answers: each
+  // required change has a fix item. Matched by count, not by number: the
+  // skill numbers fix items by required change, but a section written before
+  // it did may number rebuttals by finding.
+  const approved = review.verdict === 'APPROVE';
+  const counted = approved || (review.verdict === 'APPROVE_WITH_CHANGES' && review.fixes.length >= review.required);
+  // Rule 3.
+  if (oid === null || !await isAncestor(git, oid)) return { finished: counted, ancestor: false, unnamed: [] };
+  // Rule 4.
   const ticked = await tasksTicked(run, name, input.tasksInHead);
   const changed = await planCommits(run, name, oid, ticked);
-  const fixes = await Promise.all(review.fixes.map(async (hex) => {
+  const { planFixes, named } = await reviewFixes(git, run, input);
+  const unnamed = changed.filter((commit) => !named.has(commit));
+  if (approved || !counted) return { finished: counted, ancestor: true, unnamed };
+  // The rest of rule 5: each fix commit holds up.
+  const after = new Set(ticked ? await planCommits(run, name, oid, false) : changed);
+  return { finished: planFixes.every((fix) => fix !== null && after.has(fix)), ancestor: true, unnamed };
+}
+
+// Whether review plan is done by the rules of Check an earlier review.
+// Rule 1 is a review-plan record: with none, state is null or not ancestor.
+export function reviewPlanDone(state: PlanReviewState | null): boolean {
+  return state !== null && state.finished && state.ancestor && state.unnamed.length === 0;
+}
+
+// The commits that the two reviews name as fixes. planFixes: one for each fix
+// item of the Rebuttals list, null when git finds no such commit or it changes
+// a path outside the plan. named: the full hash of each fix of either review.
+// lets-review-build limits a code review fix to what its finding names, which
+// can be code and the plan in one commit, so it gets no path check.
+export async function reviewFixes(git: Exec, run: Run, { name, review, codeFixes }: Pick<ReviewPlanInput, 'name' | 'review' | 'codeFixes'>): Promise<{ planFixes: (string | null)[]; named: Set<string> }> {
+  const plan = planPaths(name);
+  const planFixes = await Promise.all((review?.fixes ?? []).map(async (hex) => {
     const fix = await resolveCommit(git, hex);
     return fix !== null && await onlyPlan(git, run, fix, plan) ? fix : null;
   }));
-  // lets-review-build limits a code review fix to what its finding names,
-  // which can be code and the plan in one commit, so no path check.
-  const codeFixes = await Promise.all(input.codeFixes.map((hex) => resolveCommit(git, hex)));
-  const named = new Set([...fixes, ...codeFixes].filter((fix) => fix !== null));
-  if (!changed.every((commit) => named.has(commit))) return false;
-  if (review.verdict === 'APPROVE') return true;
-  // Rule 5: each required change has a fix that holds up. Matched by count,
-  // not by number: the skill numbers fix items by required change, but a
-  // section written before it did may number rebuttals by finding.
-  if (fixes.length < review.required) return false;
-  const after = new Set(ticked ? await planCommits(run, name, oid, false) : changed);
-  return fixes.every((fix) => fix !== null && after.has(fix));
+  const code = await Promise.all(codeFixes.map((hex) => resolveCommit(git, hex)));
+  return { planFixes, named: new Set([...planFixes, ...code].filter((fix) => fix !== null)) };
 }
 
 // The folders whose change is a change to the plan of change name.
