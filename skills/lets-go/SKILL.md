@@ -1128,6 +1128,8 @@ says.
      a story that is not stacked, pass none of the three.
    - **Review build, when the `choice` of `code-review` in the latest
      output is `omit`:** add `--omit-code-review`.
+   - **A repeated build:** add the facts about the missed work, as
+     [Repeat the build](#repeat-the-build) says.
 
    The prompt is all the step gets: it has none of this session's
    conversation. If the command exits non-zero, remove
@@ -1218,6 +1220,42 @@ says.
      stop.
    - **Anything else**: show the user the meta file, name the step, and
      stop. Do not run the step again.
+
+### Repeat the build
+
+A repeated build is a build that was done before and whose `done` is now
+`false`. Its session is new, so its prompt says what the earlier build
+missed. Before you write a build prompt, read
+`.workspace/lets-go/<name>-build-prompt.md`, when it exists. The build is
+a repeated one when any of these holds:
+
+- Build has a line in this run, or its `settled` is `true`.
+- An earlier output of `lets go records <name>` in this run said that
+  build was done.
+- That prompt file holds a `## Missed work` section: an earlier repeated
+  build stopped.
+
+Any other build gets none of the flags below, also when an earlier run
+stopped in the middle of it. For a repeated build, add one line for each
+fact to the `lets go step-prompt` command, quoted as its other values:
+
+```bash
+--missed-by 'review plan, round 3' \
+--missed-work 'task 2.4: exit 4 when the base branch is missing' \
+--missed-evidence 'finding 1 of the Plan review section of pull request #484, fixed in 1a2b3c4'
+```
+
+- `--missed-by` is the step or the delegate that found the missed work.
+- `--missed-work` is each unticked task: its number, and what it asks for.
+- `--missed-evidence` is where the proof is, such as the finding and the
+  commit that added the task.
+
+Take the facts from the report of the step that found the work, from
+`tasks.md`, from the commit that added the task, and from the **Plan
+review** section of the pull request. State no fact that you did not find
+there. When none of them says who found the work, `--missed-by` names the
+commit that added the task. A later round of this build keeps the prompt
+file.
 
 ## Read the report
 
