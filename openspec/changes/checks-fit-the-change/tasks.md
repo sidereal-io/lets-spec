@@ -29,7 +29,7 @@
 
 - [x] 4.1 [medium] One sequence in a temporary repository goes from a ready plan to an archived change: a choice is due, an omitted plan review makes review plan done, an edit of the plan makes the choice due again, an omitted code review gives no disagreement after the archive, and an exact revert of the archive keeps the choices (verify: node --test tests/go/choose-check.test.ts) (✓ node --test tests/go/choose-check.test.ts passed)
 - [x] 4.2 [easy] The pull request description compares the line count of `skills/` with the base, and says why no smaller fix works (verify: git diff --shortstat delegate-limit...HEAD -- skills/ && gh pr view checks-fit-the-change --json body --jq .body) (✓ the description holds the counts of git diff --shortstat delegate-limit...HEAD -- skills/: 8 files, 260 insertions, 38 deletions)
-- [ ] 4.3 [medium] Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only the text of a skill, the schema or the README holds, and the project's checks pass (verify: pnpm test && nix flake check && mise run check)
+- [x] 4.3 [medium] Every requirement in this change's specs has at least one black-box or invariant test, or a check by reading for a rule that only the text of a skill, the schema or the README holds, and the project's checks pass (verify: pnpm test && nix flake check && mise run check) (✓ pnpm test, nix flake check and mise run check passed; each requirement has a test that the test commit names, or a check by reading for the four that it names as wording)
 
 ## Deviations Ledger
 
