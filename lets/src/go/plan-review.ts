@@ -53,6 +53,14 @@ export function codeReviewFixes(body: string): string[] {
   return (section(body, '## Code review') ?? []).flatMap((line) => CODE_FIX_ITEM.exec(line)?.[1] ?? []);
 }
 
+// The <head-sha> of the first line of the body's ## Code review section in
+// the form lets-review-build writes, Reviewed: <base> <base-sha>..<head-sha>,
+// as written, or null when there is no such line. The caller checks that it
+// is a hash and that git finds it.
+export function codeReviewHead(_body: string): string | null {
+  throw new Error('not implemented');
+}
+
 // The items of the list that follows the line that starts heading, up to
 // the next - ** line or the end of the section.
 function items(lines: string[], heading: string): string[] {
@@ -86,6 +94,29 @@ export type ReviewPlanInput = {
   // them whatever paths they change; rule 5 never does (ADR-038).
   codeFixes: string[];
 };
+
+// What the last plan review, the one the Plan review section records, says
+// of the change. reviewPlanDone is true exactly when finished and ancestor
+// are true and unnamed is empty.
+export type PlanReviewState = {
+  // Rules 2 and 5. false for a verdict that approves nothing, and for
+  // APPROVE_WITH_CHANGES with fewer fix items than required changes, also
+  // when git does not find the reviewed commit. The rest of rule 5, which
+  // reads the fix commits, counts only when ancestor is true. While this is
+  // false the review is open: no choice is due, and none can omit it.
+  finished: boolean;
+  // Rule 3: git finds the reviewed commit, and it is an ancestor of HEAD.
+  ancestor: boolean;
+  // Rule 4: the full hash of each commit after the review that changes the
+  // plan and that no review names as a fix. [] when ancestor is false.
+  unnamed: string[];
+};
+
+// The parts of reviewPlanDone's answer, or null when input.review is null,
+// because then there is no last plan review.
+export async function planReviewState(_git: Exec, _run: Run, _input: ReviewPlanInput): Promise<PlanReviewState | null> {
+  throw new Error('not implemented');
+}
 
 // Whether review plan is done, for a change folder with no archive folder
 // on a schema other than lets-minimal: false at the first rule that fails.
@@ -142,6 +173,24 @@ export async function planCommits(run: Run, name: string, from: string, ticked: 
   const exclude = ticked ? [`:(exclude)openspec/changes/${name}/tasks.md`] : [];
   return (await run('git', ['log', '--format=%H', `${from}..HEAD`, '--', ...planPaths(name), ...exclude]))
     .split('\n').filter((line) => line !== '');
+}
+
+// An archive commit of a change and its exact revert, as full hashes.
+export type ArchivePair = { archive: string; revert: string };
+
+// Each pair whose revert is in from..HEAD, also when its archive commit is
+// not. The archive commit deletes openspec/changes/<name>/tasks.md and adds
+// tasks.md in openspec/changes/archive/<YYYY-MM-DD>-<name>/. Its exact revert
+// is the first later commit that changes the same paths, each with its old
+// and new content swapped. The message of a commit decides nothing. No revert
+// is in two pairs.
+//
+// scope says which paths are compared: plan, those under planPaths; all,
+// every path. A pair of scope plan is no change to the plan, so planCommits
+// leaves both commits out for each of its callers. A pair of scope all is no
+// change at all.
+export async function archivePairs(_run: Run, _name: string, _from: string, _scope: 'plan' | 'all'): Promise<ArchivePair[]> {
+  throw new Error('not implemented');
 }
 
 // Whether commit changes only paths under plan. --no-renames, so a move out
