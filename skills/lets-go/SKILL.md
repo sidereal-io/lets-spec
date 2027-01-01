@@ -998,6 +998,71 @@ only when no
 shape step ran in this run. So a story that an epic run picks after
 its shape step prints neither, even after a lost claim.
 
+## Choose the checks
+
+In an epic run, each stop in this section ends only its story's run, as
+[A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
+says.
+
+On the standard flow, this session chooses for each change whether its
+two reviews run: `plan-review`, which review plan runs, and
+`code-review`, which review build runs. In the output of
+`lets go records <name>`, `checks` holds an entry with the facts of
+each. When `checks` is `null`, or the entry's `due` is `false`, make no
+choice: a choice that stands applies. Otherwise choose `run` or `omit`,
+and ask the user nothing:
+
+1. Weigh the check patterns against the entry. `covered` is the commit
+   that the review last covered, and `planning` and `other` are the
+   paths that the change touched after `since`:
+
+   | Name | When it fits | Check |
+   |---|---|---|
+   | `requirement` | The plan changes a requirement, a design or a decision record | Plan review |
+   | `task-list` | The plan holds only a ledger and a task list, and changes no requirement | No plan review |
+   | `code` | The change touches code, tests, skill instructions, or configuration that changes behavior | Code review |
+   | `dependencies` | The change touches only dependency versions and lock files | No review |
+   | `reviewed` | The change touched nothing that the review covers after that review last ran | No second review |
+
+   When the paths do not settle a pattern, read their diff, with
+   `git diff <since> HEAD --` and the paths in question: a changed
+   `package.json` can hold a new version or a new script.
+
+   The patterns do not bind you. You can ignore one in either
+   direction, with a reason. Run the review when no pattern fits, or
+   when you are in doubt. `lets go records` applies `reviewed` itself,
+   through `due`: no choice is due for a review that still covers the
+   change.
+2. Record the choice:
+
+   ```bash
+   lets go choose-check <name> --check plan-review --choice omit \
+     --reason 'task-list: the plan holds only a ledger and a task list.'
+   ```
+
+   The reason names the pattern that decided, or says that none fits,
+   and says in one sentence what the change touched. When you ignore a
+   pattern, it says which one and why, such as
+   `I ignored requirement: the edit of design.md only corrects a path.`
+
+   Keep the reason in single quotes, and write a `'` in it as `'\''`:
+   inside double quotes, the shell changes a name in backticks. Put a
+   name that starts with `@`, such as `@types/node`, in backticks, so
+   that GitHub notifies nobody.
+3. When the command exits non-zero, show the user its stderr, and stop.
+   Otherwise print the `print` of its output, also for `omit`.
+4. Run `lets go records <name>` again. When the entry still says
+   `"due":true`, stop: name the review, and say that the recorded choice
+   does not stand. Do not choose a second time. Otherwise go through the
+   entries of `steps` in this output from the first one.
+
+An omitted plan review is then done. Review build runs also when the
+code review is omitted, because it finishes the change. When an earlier
+run recorded that omitted code review, print it before you give out
+review build, from the `choice` of `code-review`:
+`Code review: omitted, chosen at `, then its `commit`, a dot, a space
+and its `reason`.
+
 ## Run a step
 
 In an epic run, each stop in this section ends only its story's run, as
