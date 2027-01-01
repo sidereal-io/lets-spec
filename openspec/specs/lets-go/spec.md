@@ -1678,11 +1678,11 @@ Each story run SHALL run in a child `lets-go` session, as *An epic run runs each
 - **THEN** it says that an epic has no change's branch to look for, and that *Find the source of demand* does not run for an epic, and its `epic` case links `references/epic-run.md#run-the-epic`
 
 ### Requirement: An epic run picks each story as next picks it
-An epic run SHALL pick its stories one at a time with the `next` case of *Find the source of demand*, and SHALL start each picked story's run before it picks again, so the stories of one wave run at the same time. Before each pick, `lets-go` SHALL run `lets go epic next <parent>`. Its `candidates` SHALL be the only candidates, in its order: the current wave's stories that `lets backlog ready` lists, as the `go-epic` capability says. A story of a later wave SHALL not be picked while the current wave has a story not settled, whatever its Priority. The rank, *Check the prerequisite*, the `lets go request` and *Confirm the packet* on each candidate SHALL be those of `next`. While it checks a candidate, `lets-go` SHALL read only the `packet` key of that candidate's `lets go request`, and SHALL not act on its `stop`. *Check the issue* acts on the `stop` once the candidate is picked. That `lets go request` SHALL be the blocker read of *Check the issue* for the story it picks: *Check the issue* SHALL run no second `lets go request` for it. For each candidate that `next` skips, `lets-go` SHALL run `lets go epic skipped <parent> <story> --why packet` or `--why glossary`. For the candidate it picks, it SHALL run `lets go epic picked <parent> <story>`, and print the line that the call gives. Every story of the current wave that is ready and passes those checks SHALL start, with no limit on how many run at once. A story is settled once `lets go epic` has given it its line.
+An epic run SHALL pick its stories one at a time with the `next` case of *Find the source of demand*, and SHALL start each picked story's run before it picks again, so the stories of one wave run at the same time, as many as `team.limit` in the lets config allows. Before each pick, `lets-go` SHALL run `lets go epic next <parent>`. Its `candidates` SHALL be the only candidates, in its order: the current wave's stories that `lets backlog ready` lists, no more than the limit has places for, as the `go-epic` capability says. A story of a later wave SHALL not be picked while the current wave has a story not settled, whatever its Priority. The rank, *Check the prerequisite*, the `lets go request` and *Confirm the packet* on each candidate SHALL be those of `next`. While it checks a candidate, `lets-go` SHALL read only the `packet` key of that candidate's `lets go request`, and SHALL not act on its `stop`. *Check the issue* acts on the `stop` once the candidate is picked. That `lets go request` SHALL be the blocker read of *Check the issue* for the story it picks: *Check the issue* SHALL run no second `lets go request` for it. For each candidate that `next` skips, `lets-go` SHALL run `lets go epic skipped <parent> <story> --why packet` or `--why glossary`. For the candidate it picks, it SHALL run `lets go epic picked <parent> <story>`, and print the line that the call gives. Every story of the current wave that is ready and passes those checks SHALL start: at once when the config sets no limit, else as soon as a place is free. `lets-go` SHALL count no place itself: `lets go epic next` does. A story is settled once `lets go epic` has given it its line.
 
 When the pick has a story, `lets-go` SHALL go on from the blocker read in *Check the issue* with that story as `<i>`, as for an issue number: *Check the issue*, *Route*, *Enter the branch* and *Set the question mode*, in this session. It SHALL then start the story's run in a child session, in the story's worktree, as *An epic run runs each story in a child session* says, and pick again without waiting for it to end. It SHALL run `lets go epic next` again for every pick, because a story settled in this run can change what is ready. It SHALL run no `git switch <default>` between picks: its checkout stays on the default branch.
 
-When every candidate is skipped, `lets-go` SHALL run `lets go epic next` again. When `then` is `wait`, `lets go epic next` has settled every story of the current wave that is not started, and the epic run SHALL wait for the wave's children, as *An epic run waits for the children of a wave* says, then run `lets go epic next` again. When `then` is `end`, the epic run SHALL end as *An epic run ends with one line per story* says.
+When every candidate is skipped, `lets-go` SHALL run `lets go epic next` again. When `then` is `wait`, no story can start now, and the epic run SHALL wait for the wave's children, as *An epic run waits for the children of a wave* says. A story of the wave that is not started then either has its line, or waits for a place. When `then` is `end`, the epic run SHALL end as *An epic run ends with one line per story* says.
 
 #### Scenario: The first pick
 - **WHEN** an epic run on #278 starts, nothing is settled, wave 1 holds only #279, `lets go epic next 278` gives #279 as its one candidate, and its prerequisite and packet pass
@@ -1732,6 +1732,10 @@ When every candidate is skipped, `lets-go` SHALL run `lets go epic next` again. 
 - **WHEN** the epic run builds #279, and `lets delegate step wait` names #279's child with exit 3
 - **THEN** the epic run gives out #279's work in its own session, in #279's worktree, once no other child of the wave runs, as *With no child session, the epic run walks the story itself* says
 
+#### Scenario: A story that waits for a place
+- **WHEN** the config holds `team.limit: 2`, wave 1 holds #280, #281 and #282, all ready, and the epic run has started the children of #280 and #281
+- **THEN** `lets go epic next 278` gives `then: wait`, and `lets-go` prints no line about #282, starts no child for it, and waits for the two children
+
 ### Requirement: An epic run ends with one line per story
 An epic run SHALL end with one line for every story the epic had when the run started, in the order the run settled them. `lets-go` SHALL print each story's line when `lets go epic` gives it, and SHALL print every line again, in order, in *End of the run*, from `lets go epic lines <parent>`. `<story-name>` is the part of the story's title before ` — `, or the whole title when it has none. A line SHALL take one of these forms, as the `go-epic` capability says:
 
@@ -1772,13 +1776,13 @@ A line SHALL end with what *An epic run removes a built story's worktree* says o
 - **THEN** the new run prints `#279 epic-run-skeleton: <pr-url>` first, then `Resumed #280: <title>, started in an earlier run, under #278.`, and #280's walk goes on from build
 
 ### Requirement: A failure or a stop skips only the stories that depend on it
-While an epic run is on a story, from its pick to its line, a stop SHALL end that story's run, and not the epic run. This holds the same way for every stop of the parts and procedures the story runs through: a failed step, records that disagree, a pull request that is merged or closed, a stop of *Check the prerequisite*, a failed claim write, a `lets backlog` error, a worktree that cannot be created or that has changes that are not committed, and every other stop. The lost claim of *A lost claim drops the issue, and three lost claims stop the run* is unchanged: it settles the story with `not built, taken by <login>` and picks again. A stop between stories, such as a `lets go epic next` error, SHALL still end the epic run, as *A backlog error stops the run* says. When children of the wave still run at that stop, the epic run SHALL first wait for each of them and settle its story, as *An epic run waits for the children of a wave* says, and start no other story.
+While an epic run is on a story, from its pick to its line, a stop SHALL end that story's run, and not the epic run. This holds the same way for every stop of the parts and procedures the story runs through: a failed step, records that disagree, a pull request that is merged or closed, a stop of *Check the prerequisite*, a failed claim write, a `lets backlog` error, a worktree that cannot be created or that has changes that are not committed, and every other stop. The lost claim of *A lost claim drops the issue, and three lost claims stop the run* is unchanged: it settles the story with `not built, taken by <login>` and picks again. A stop between stories, such as a `lets go epic next` error, SHALL still end the epic run, as *A backlog error stops the run* says. When children of the wave still run at that stop, the epic run SHALL first wait for each of them and settle its story, as *An epic run waits for the children of a wave* says, and start no other story: it SHALL run no `lets go epic next` after those settles.
 
 On a stop in a story run, `lets-go` SHALL act in this order:
 
 1. Do what the stop says, such as print the `Failed` line and the pull request's URL.
 2. Run `lets go epic settle <parent> <story>` with `--failed <step name> --reason <reason>` for a failed step or a failed dispute round, or `--stopped <reason>` for any other stop. For a failed dispute round, `<step name>` is `dispute round`, so the story's line is the same as when the story's child fails the round. Pass `--worktree <path>` too when the story's worktree exists. `<path>` is the `path` key that `lets go enter` printed, on a stop too. Print the lines the call gives: the story's line, then the line of each story that depends on it, which the command settles in the same call. The story's worktree SHALL stay as it is, with any changes that are not committed: they stop no other story.
-3. Go back to where the epic run was: the next pick of the current wave, or the wait for its children. `lets go epic next` gives none of the stories settled in step 2. The epic run SHALL run no `git switch`.
+3. Go back to the next pick: run `lets go epic next` again, wherever the stop came from. The settled story has given back its place under the limit. `lets go epic next` gives none of the stories settled in step 2, and says to wait when no story can start. The epic run SHALL run no `git switch`.
 
 `lets-go` SHALL not retry a failed step in the same run. Running `lets-go` again on the failed story's branch carries on, as for any run. The end of an epic run SHALL print no count of built, failed or skipped stories: the per-story lines are its summary.
 
@@ -1831,6 +1835,10 @@ The rule's text SHALL appear once, under the heading *A stop in an epic run* in 
 #### Scenario: A section with a stop that does not link the rule
 - **WHEN** an edit takes the link to `epic-run.md#a-stop-in-an-epic-run` out of *Run a step*
 - **THEN** the edit breaks this requirement
+
+#### Scenario: A bad limit while children run
+- **WHEN** the children of #280 and #281 run, #281 settles, and the `lets go epic next` after it exits 2 because the config now holds `team.limit: 0`
+- **THEN** `lets-go` shows the command's stderr, starts no other story, waits for #280's child and settles #280, runs no `lets go epic next` after that, and stops
 
 ### Requirement: An epic run counts a blocker as met when its story's pull request is ready
 In an epic run, an open blocker SHALL count as met only when all of these hold:
@@ -2310,15 +2318,17 @@ When a story's run stops or fails, the worktree SHALL stay as it is, and the sto
 - **THEN** the reader finds no `git worktree remove`
 
 ### Requirement: An epic run waits for the children of a wave
-Once `lets go epic next <parent>` gives `then: wait`, and so has settled the stories of the current wave that did not start, the epic run SHALL wait for the children it started for that wave. While one or more children run, it SHALL run `lets delegate step wait`, with `--timeout-minutes 5` and one `--name <name>-story` for each child that runs, so that the wait returns before an agent host stops a long command, and act on the child it names, from the exit code it gives and the report in that story's report file:
+Once `lets go epic next <parent>` gives `then: wait`, the epic run SHALL wait for the children it started for that wave. While one or more children run, it SHALL run `lets delegate step wait`, with `--timeout-minutes 5` and one `--name <name>-story` for each child that runs, so that the wait returns before an agent host stops a long command, and act on the child it names, from the exit code it gives and the report in that story's report file:
 
 - **`needs-input`:** relay the questions, as *The epic run relays a story run's questions* says, and start that child again.
 - **Exit 3:** keep the story for later, as *With no child session, the epic run walks the story itself* says.
-- **Any other:** settle the story, as *The epic run settles a story from its child's report* says.
+- **Any other:** settle the story, as *The epic run settles a story from its child's report* says, then run `lets go epic next <parent>` again.
 
 When `lets delegate step wait` exits 6, the epic run SHALL run it again with the same names. When it exits with any other code, the epic run SHALL say its error, and end the epic run: it SHALL name each child still running and its worktree, and print every line, from `lets go epic lines <parent>`, as *End of the run* does.
 
-Once no child of the wave runs, the epic run SHALL walk each story kept for later, one at a time. Then it SHALL run `lets go epic next <parent>` again, which picks from the next wave that holds a story not settled yet, or gives `then: end`, as *An epic run ends with one line per story* says. It SHALL start no story of a later wave while a story of the current wave is not settled.
+Once no child of the wave runs, the epic run SHALL walk the first story kept for later, settle it, and run `lets go epic next <parent>` again. When that call, or the call after a child's story settles, starts another child, the stories kept for later SHALL wait for that child too, and SHALL keep their places.
+
+So the epic run SHALL run `lets go epic next <parent>` after each story that it settles, whether the config sets a limit or not. That call gives a story of the same wave that waited for a place, gives `then: wait` while a story of the wave still runs or is kept for later, picks from the next wave that holds a story not settled yet, or gives `then: end`, as *An epic run ends with one line per story* says. The epic run SHALL start no story of a later wave while a story of the current wave is not settled. The one exception is a stop between stories, as *A failure or a stop skips only the stories that depend on it* says: after it, the epic run settles the running stories and runs no `lets go epic next`.
 
 #### Scenario: Two children of a wave
 - **WHEN** the epic run has started the children of #280 and #281, and `lets go epic next 278` gives `then: wait`
@@ -2326,15 +2336,31 @@ Once no child of the wave runs, the epic run SHALL walk each story kept for late
 
 #### Scenario: One child ends first
 - **WHEN** `lets delegate step wait` names `epic-run-failures-story` with exit 0, and #281's report is `done` with its pull request ready for review
-- **THEN** the epic run settles #281, then runs `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story`
+- **THEN** the epic run settles #281, runs `lets go epic next 278`, which gives `then: wait`, then runs `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story`
 
 #### Scenario: The next wave waits for the whole wave
 - **WHEN** the waves are `Wave 1: #280, #281` and `Wave 2: #282`, and #281 has settled while #280's child still runs
-- **THEN** the epic run runs no `lets go epic next 278` until #280 has settled, and the `lets go epic next 278` after that gives #282
+- **THEN** the `lets go epic next 278` after #281's line gives `then: wait` and no candidate, and the one after #280 has settled gives #282
 
 #### Scenario: A wait that passes its limit
 - **WHEN** `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story` exits 6
 - **THEN** the epic run runs `lets delegate step wait --timeout-minutes 5 --name epic-run-stacks-story` again, and settles nothing
+
+#### Scenario: The next story starts when a child ends
+- **WHEN** the config holds `team.limit: 2`, the children of #280 and #281 run, #282 of the same wave waits for a place, and #281's child ends with a `done` report
+- **THEN** the epic run settles #281, runs `lets go epic next 278`, which gives #282, starts #282's child while #280's child still runs, and then waits with `--name` for both
+
+#### Scenario: A story whose child asks keeps its place
+- **WHEN** the config holds `team.limit: 2`, the children of #280 and #281 run, #282 of the same wave waits for a place, and #281's child ends with a `needs-input` report
+- **THEN** the epic run relays the questions and starts #281's child again, and starts no child for #282 before #280 or #281 has settled
+
+#### Scenario: A story kept for later while other stories wait for a place
+- **WHEN** the config holds `team.limit: 2`, #280's child exits 3, #281's child still runs, #282 of the same wave waits for a place, and #281's child then ends with a `done` report
+- **THEN** the epic run settles #281, runs `lets go epic next 278`, which gives #282, starts #282's child, and walks #280's steps only after #282 has settled
+
+#### Scenario: A story kept for later under a limit of 1
+- **WHEN** the config holds `team.limit: 1`, #280's child exits 3, and #281 of the same wave is ready
+- **THEN** the epic run walks #280's steps in its own session, settles #280, and then `lets go epic next 278` gives #281
 
 ### Requirement: The shape step runs discovery only after a yes
 The shape step SHALL NOT fail, and SHALL NOT start discovery on its own, when it finds the work too large for one issue. Too large means Size L or XL, or an input that holds a large idea. Its round SHALL end with a `needs-input` report that holds the question `The work is Size <L or XL>, too large for one issue. Run discovery on it?` with the recommendation `yes`, as *lets-shape asks before it runs discovery* says. `lets-go` SHALL relay that question as it relays any other, in the run's question mode. When the answer is `yes`, the resumed step SHALL run `lets-shape`'s discovery with the idea or `#<i>` as its input, every phase from Ingest to Finalize, including the glossary handoff. Each phase's confirmation, and the story table in Phase 5, SHALL reach `lets-go` with no recommendation. A later round SHALL carry the discovery on from its parent issue, and SHALL NOT start a second one: it resumes the parent at its recorded next phase, or finishes Finalize on a parent whose status line Finalize removed, as the `discovery-checkpoints` capability says. A phase the answers confirmed SHALL NOT be asked again. When the answer is anything but `yes`, the step SHALL end with a `failed` report that says the work is too large for one issue and discovery was declined. The step SHALL create no change and no change branch; the parent issue, the stories and a glossary holding branch are `lets-shape`'s own. The owner of glossary edits made in discovery SHALL reach `lets-go` with the first story in dependency order as its recommendation.

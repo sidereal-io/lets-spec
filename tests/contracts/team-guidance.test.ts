@@ -50,6 +50,12 @@ test('Set up delegation shows team.default, and a build role with a selection an
   for (const team of teams) assert.doesNotMatch(team.default?.selection ?? '', /prefer/i);
 });
 
+test('Set up delegation shows a limit of 2, and names team.limit in its text', () => {
+  const body = section(README, 'Set up delegation');
+  assert.ok(yamlBlocks(body).some((block) => parse(block)?.team?.limit === 2), 'an example that sets team.limit: 2');
+  assert.ok(body.includes('`team.limit`'), '`team.limit`');
+});
+
 test('Set up delegation names the keys, the files for text every session reads, and the command and the line that show the guidance', () => {
   const text = fold(section(README, 'Set up delegation'));
   for (const named of ['`team.default`', '`selection`', '`instructions`', '`Never use gemini.`', '`AGENTS.md`', '`CLAUDE.md`', '`lets go team`', '`Team guidance:`', '`role`', '`default`', '`none`']) {

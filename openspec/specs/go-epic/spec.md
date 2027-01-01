@@ -248,7 +248,7 @@ A blocker SHALL be a met story only when it is one of the epic's stories in this
 
 The current wave SHALL be the first wave that holds a story not settled yet. A story whose run has started, and that is not settled yet, keeps its wave the current wave. A wave that holds no story not settled yet before its turn SHALL be skipped.
 
-The candidates SHALL be the stories of the current wave that `lets backlog ready` lists, in its rank order, with these options:
+The ready stories SHALL be the stories of the current wave that `lets backlog ready` lists, in its rank order, with these options:
 
 - `--only`: the current wave's stories;
 - `--exclude`: every story settled, started or skipped in this epic run;
@@ -257,7 +257,11 @@ The candidates SHALL be the stories of the current wave that `lets backlog ready
 
 A story of a later wave SHALL not be a candidate while the current wave holds a story not settled yet.
 
-`next` SHALL give each story that is not settled, not started and not skipped its state from the same candidate read. The state SHALL be `ready` when `lets backlog ready` lists it with those options and every such story in `--only`. Otherwise the state SHALL be `blocked` when the story's last item read has an open blocker that is not a met story of this call, and `not-ready` when it has none. Its reason SHALL be the one that *A story's reason comes from one rule* gives from that item read and the met stories of this call.
+At each call, before it reads anything from GitHub or the backlog, `next` SHALL read `team.limit` from the lets config in effect in the checkout that it runs in. *team-guidance* says what the limit counts and which values are valid. A story SHALL take one place from its `picked` call until it is settled, also while its child waits for an answer, and while it waits for the epic run to walk its steps. The free places SHALL be the limit less the number of places taken, and never less than zero. With no limit, there SHALL always be a free place for every ready story.
+
+The candidates SHALL be the first of the ready stories, in their order, and no more than the free places. So when `lets-go` skips a candidate, the next call can offer another story in its place. A limit that becomes lower than the number of places taken SHALL stop no story: it only holds back the next start.
+
+`next` SHALL give each story that is not settled, not started and not skipped its state from the same candidate read. The state SHALL be `ready` when `lets backlog ready` lists it with those options and every such story in `--only`, also when no place is free for it. Otherwise the state SHALL be `blocked` when the story's last item read has an open blocker that is not a met story of this call, and `not-ready` when it has none. Its reason SHALL be the one that *A story's reason comes from one rule* gives from that item read and the met stories of this call.
 
 On the first `next` call of an epic run that has a wave, `print` SHALL first hold the waves:
 
@@ -267,7 +271,7 @@ On the first `next` call of an epic run that has a wave, `print` SHALL first hol
 
 A later call SHALL print no wave line. A record with no wave SHALL print no wave line.
 
-With candidates, `then` SHALL be `pick`. With none, `next` SHALL read the item of each story of the current wave that is not settled and not started. It SHALL settle each one, in the epic's order, with `#<story> <story-name>: not built, <reason>`. The reason SHALL be the one that *A story's reason comes from one rule* gives, or `its Status is <status>` when the rule gives none. Then:
+With candidates, `then` SHALL be `pick`. With a ready story and no free place, `candidates` SHALL be `null`, `next` SHALL settle no story, and `then` SHALL be `wait`. With no ready story, `next` SHALL read the item of each story of the current wave that is not settled and not started. It SHALL settle each one, in the epic's order, with `#<story> <story-name>: not built, <reason>`. The reason SHALL be the one that *A story's reason comes from one rule* gives, or `its Status is <status>` when the rule gives none. Then:
 
 - When a story of the current wave has started and is not settled, `then` SHALL be `wait`.
 - Otherwise, when a later wave holds a story not settled yet, `next` SHALL go on to that wave in the same call.
@@ -308,6 +312,34 @@ With candidates, `then` SHALL be `pick`. With none, `next` SHALL read the item o
 #### Scenario: Only base-moves stories were left
 - **WHEN** `start` settled every story, and moved #280's base before it gave #280 its built line
 - **THEN** `start` gives `then` `end`, and `next` gives `then` `end`, `wave` `null`, and an empty `print`
+
+#### Scenario: A limit of 2 in a wave of three
+- **WHEN** the config holds `team.limit: 2`, the one wave holds #280, #281 and #282, all ready with the same Priority, and nothing runs
+- **THEN** `next` gives #280 and #281 as candidates, and #282's entry has `"state":"ready"`; after `picked 278 280`, `next` gives only #281
+
+#### Scenario: Every place is taken
+- **WHEN** the config holds `team.limit: 2`, `picked` has run for #280 and #281, #282 of the same wave is ready, #283 of the same wave is blocked by #263, and neither #280 nor #281 is settled
+- **THEN** `next` gives `then` `wait`, `candidates` `null` and an empty `print`, #282's entry has `"state":"ready"` and `"line":null`, and #283's entry has `"line":null`
+
+#### Scenario: A settled story frees its place
+- **WHEN** the config holds `team.limit: 2`, #280 and #281 are picked, #282 of the same wave waits for a place, and `settle 278 281 --done` runs
+- **THEN** the next `next` gives #282 as its one candidate, `then` is `pick`, and `wave` has not changed
+
+#### Scenario: Another story in place of a skipped one
+- **WHEN** the config holds `team.limit: 1`, `next` gave #281 as its one candidate, #282 of the same wave is ready too, and `skipped 278 281 --why packet` runs
+- **THEN** the next `next` gives #282 as its one candidate, and #281 has no line yet
+
+#### Scenario: Every place is taken, and no story is ready
+- **WHEN** the config holds `team.limit: 1`, #280 is picked and not settled, and #283, the only other story of the wave, is blocked by #263
+- **THEN** `next` settles #283 with `#283 <story-name>: not built, blocked by #263`, and `then` is `wait`
+
+#### Scenario: The limit changes during the run
+- **WHEN** the config holds `team.limit: 2`, #280 and #281 are picked, #282 and #283 of the same wave are ready, and the operator then writes `team.limit: 3`
+- **THEN** the next `next` gives #282 as its one candidate; with `team.limit: 1` in place of `3`, it gives no candidate, `then` is `wait`, and #280 and #281 have no line
+
+#### Scenario: No limit
+- **WHEN** no config file holds `team.limit`, and the wave holds #280, #281 and #282, all ready
+- **THEN** `next` gives all three as candidates
 
 ### Requirement: picked and skipped record the pick
 `picked` SHALL record that `<story>`'s run has started, so that no later `next` gives it and no `not built` line names it while it is not settled. `print` SHALL hold `Picked #<story>: <title>, the next ready story under #<parent>.`. For a story whose change's branch existed at the start, it SHALL hold `Resumed #<story>: <title>, started in an earlier run, under #<parent>.` instead.
@@ -475,7 +507,8 @@ It SHALL exit 2 on a usage error, with stdout empty. These are the usage errors:
 - a story that the record does not hold, or holds in another repository;
 - a story settled already, or, for `picked` and `skipped`, a story whose run has started;
 - for `stack`, a story whose run has not started in this epic run;
-- a child exit, or a `needs-input` report, that settles nothing.
+- a child exit, or a `needs-input` report, that settles nothing;
+- for `next`, a lets config or a `team` section that is not valid, as *team-guidance* says. The call SHALL then read nothing from GitHub or the backlog.
 
 It SHALL exit 4, with stdout empty, in these cases:
 
@@ -493,12 +526,16 @@ Exit 2 and exit 4 SHALL print one line on stderr that starts `lets go: `. On any
 - **WHEN** no Project is linked to the repository, and `lets go epic start 278` runs
 - **THEN** it exits 1, stdout holds `"error":"no-backlog"`, and no record is written
 
+#### Scenario: A limit that is not valid
+- **WHEN** the config holds `team.limit: 0`, and `lets go epic next 278` runs
+- **THEN** it exits 2, stdout is empty, stderr starts `lets go: ` and names the config file, `team.limit` and `0`, no `gh` command runs, and the record is unchanged
+
 ### Requirement: The help says what each call, key and state holds
-`lets go epic --help` SHALL name each call, each key of the line, each key of a story's entry, each key and result of `stack`, each state, each value of `then`, each settle option and each exit code.
+`lets go epic --help` SHALL name each call, each key of the line, each key of a story's entry, each key and result of `stack`, each state, each value of `then`, each settle option and each exit code. It SHALL say that `next` offers no more stories than `team.limit` in the lets config allows, and that a `ready` story can wait for a place.
 
 #### Scenario: The help names the states
 - **WHEN** a reader runs `lets go epic --help`
-- **THEN** it names `built`, `stacked`, `merged`, `closed`, `another-repository`, `started`, `ready`, `blocked` and `not-ready`, the values `next`, `pick`, `wait` and `end`, and the results `stacked`, `not-stacked` and `settled`, and it does not name `move-bases` or `base-moves`
+- **THEN** it names `built`, `stacked`, `merged`, `closed`, `another-repository`, `started`, `ready`, `blocked` and `not-ready`, the values `next`, `pick`, `wait` and `end`, and the results `stacked`, `not-stacked` and `settled`, it names `team.limit`, and it does not name `move-bases` or `base-moves`
 
 ### Requirement: The stack call decides the picked story's stack
 `stack <parent> <story>` SHALL decide whether `<story>` stacks on the branch of one of its blockers. `<story>` SHALL be a story whose run started in this epic run, through `picked`, and that is not settled. The call SHALL read whether the story's change's branch exists, here or on `origin`, when the call runs, and SHALL apply the first of these rules that matches:

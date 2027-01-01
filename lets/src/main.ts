@@ -352,17 +352,26 @@ Reads the team section of the lets config, which is two files: the user's
 config.yaml, $XDG_CONFIG_HOME/lets/config.yaml, or ~/.config/lets/config.yaml
 when XDG_CONFIG_HOME is unset or empty, and the repository's
 .lets/config.yaml at the repository root. The repository's value wins, leaf
-by leaf. Each text is optional:
+by leaf. Each key is optional:
 
   team.roles.<role>.selection     steers which delegate starts in the role
   team.roles.<role>.instructions  tells that delegate how to do its work
   team.default.selection          for each role with no selection of its own
   team.default.instructions       for each role with no instructions of its
                                   own
+  team.limit                      how many of the delegates that the
+                                  coordinator starts itself run at the same
+                                  time: a whole number of 1 or more
 
 <role> is ${INTENTS.slice(0, -1).join(', ')} or
 ${INTENTS.at(-1)}. A text of the role replaces the same text of team.default. lets
 never joins the two. A blank text counts as no text.
+
+The coordinator is the lets-go session that the user starts. Each delegate
+that it starts counts once under team.limit, together with every delegate
+under it: a story run counts once, with its steps and their reviewers. So
+more sessions than the limit can run. With no team.limit, or a null one,
+there is no limit. lets go epic next applies it.
 
 stdout: one JSON line, { roles, line }.
 
@@ -371,15 +380,16 @@ stdout: one JSON line, { roles, line }.
          comes from the role's own entry or from team.default, or there is
          none and the text is null
   line   the line lets-go shows at the start of a run, which names the
-         source for every role, or null when no text applies to any role
+         source for every role, and the limit when the config sets one.
+         null when no text applies to any role and there is no limit
 
 lets go team reads only version and team, and starts no session.
 
 Exit codes:
   0  ok
-  2  the config is not valid, a value under team has the wrong type, or
-     team.roles holds a key that is no role. stderr names the file and the
-     key.`;
+  2  the config is not valid, a value under team has the wrong type,
+     team.limit is not a whole number of 1 or more, or team.roles holds a
+     key that is no role. stderr names the file and the key.`;
 
 const GO_TEST_OWNERSHIP_HELP = `
 Reads, for lets-review-build, which commits the test writer made on the
@@ -947,8 +957,10 @@ The calls:
                     finished, sorts the rest into waves, and writes the
                     record afresh
   next <parent>     gives the stories of the current wave that can start
-                    now, as candidates. With none, it settles the wave's
-                    stories that cannot start, and goes on to the next wave
+                    now, as candidates, and no more of them than team.limit
+                    in the lets config allows. See The limit. With no ready
+                    story, it settles the wave's stories that cannot start,
+                    and goes on to the next wave
   picked <parent> <story>
                     the epic run picked <story>, and its run starts
   skipped <parent> <story> --why <why>
@@ -964,6 +976,11 @@ The calls:
                     stopped
   lines <parent>    gives every story line settled so far, in the order
                     they settled. It reads only the record
+
+The limit: next reads team.limit at each call. A story takes a place from
+picked until it is settled, and next offers no more stories than there are
+free places. With a ready story and no free place, it settles nothing and
+gives then: wait. With no team.limit, every ready story has a place.
 
 The record is .workspace/lets-go/epic-<parent>.json under the root of the
 Git checkout the call runs in. Only lets writes it, through
@@ -1024,7 +1041,8 @@ The states:
   another-repository  the story is in another repository
   started             its run started in this epic run, or its line is a
                       failed at or stopped: line
-  ready               it can start now
+  ready               it can start now, or when a place under team.limit
+                      is free
   blocked             an open blocker that is not met, or it depends on a
                       story that did not finish
   not-ready           not built for another reason, such as an assignee,
@@ -1066,7 +1084,9 @@ the epic's order.
 The values of then:
   next        from start: run next
   pick        from next: check the candidates, in order
-  wait        from next: wait for the wave's running stories, then run next
+  wait        from next: no story can start now. Wait until a running story
+              of the wave is settled, then run next. A ready story can be
+              waiting for a place
   end         from start or next: every story is settled
 
 The settle options, exactly one for each settle:
@@ -1105,7 +1125,9 @@ Exit codes:
      skipped, one whose run has started; for stack, a story whose run has
      not started in this epic run; a child exit, or a needs-input report,
      that settles nothing; for start, an item that is not an epic or has
-     no open sub-issue. stdout is empty
+     no open sub-issue; for next, a lets config or a team section that is
+     not valid, read before anything from GitHub or the backlog. stdout is
+     empty
   4  a git or gh read failed, except in stack, which settles the story
      with a stopped: line and exits 0; a read gave something the call
      cannot use, such as an item with no open blocker for --blocked; or

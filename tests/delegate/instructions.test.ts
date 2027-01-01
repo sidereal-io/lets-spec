@@ -401,6 +401,15 @@ test('a bad text for another role, or in a default the role does not use, stops 
   }
 });
 
+test('a bad limit is exit 2 for a step and for a reviewer, naming the file, the key and the value, and runs no listing', async (t) => {
+  for (const intent of ['build', 'review-build']) {
+    let stand: ReturnType<typeof codex> | undefined;
+    const run = await instructions(t, intent, { user: withCli(team('limit: 1.5\n')), standIns: (dir) => { stand = codex(dir, [...LUNA]); } });
+    refused(run, run.userConfig, 'team.limit', '1.5');
+    assert.deepEqual(stand!.calls(), [], `${intent}: no listing ran`);
+  }
+});
+
 // A run rejected for a bad lets config: exit 2, nothing on stdout, and one
 // stderr line that starts with file and holds each of named.
 function refused({ result }: Run, file: string, ...named: string[]) {

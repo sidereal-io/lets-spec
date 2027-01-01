@@ -239,11 +239,12 @@ which the epic run removes once the story is built.
 
 ## Wave
 
-A set of an epic's stories that an epic run builds at the same time.
-No chain of blocked-by links joins any two of them, and no two of their
-packets name an overlapping path that both stories may change: a path
-under **Changed paths**, or under **Relevant code** for a packet that
-has no **Changed paths** line. An epic run
+A set of an epic's stories that an epic run can build at the same time.
+The limit on delegates can hold back some of them until another story is
+settled. No chain of blocked-by links joins any two of them, and no two
+of their packets name an overlapping path that both stories may change:
+a path under **Changed paths**, or under **Relevant code** for a packet
+that has no **Changed paths** line. An epic run
 sorts its stories into waves when it starts, and builds the waves in
 order: it starts the next wave once every story of this one is settled.
 
@@ -315,8 +316,8 @@ its examiner and its challenger, are something else.
 
 Everything the operator writes in the lets config to guide the team:
 the selection text and the instructions text, for each role and in
-`team.default`, and the limit on how many delegates run at the same
-time.
+`team.default`, and the limit on how many of the delegates that the
+coordinator starts itself run at the same time.
 
 ## Selection
 

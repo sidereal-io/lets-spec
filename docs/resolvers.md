@@ -361,7 +361,7 @@ or answer makes the command exit 2.
 
 ### Run a step in the background
 
-An epic run builds the stories of a wave at the same time, so it cannot
+An epic run can build several stories at the same time, so it cannot
 wait for each story run in turn. Two commands run a step in the
 background, on any agent host whose shell can run `lets`:
 

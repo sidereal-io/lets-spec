@@ -10,6 +10,7 @@ The lets config MAY hold `team`, a mapping, in the user's lets config, in the re
 
 - `roles`: a mapping with one key for each role that has guidance of its own. `lets` SHALL hold the known set of roles: `shape`, `plan`, `review-plan`, `build`, `test`, `review-build` and `story`, the `--for` values of `lets delegate step`. No role has to have an entry.
 - `default`: a mapping with the guidance for each role that has none of its own.
+- `limit`: how many of the delegates that the coordinator starts itself run at the same time. *The limit counts the delegates that the coordinator starts* says what it counts.
 
 `team.roles.<role>` and `team.default` MAY each hold these keys:
 
@@ -56,16 +57,17 @@ Each text SHALL be a string. A step SHALL have no guidance of its own: its sessi
 - **THEN** `lets go team` exits 0, every source it prints is `none`, and its `line` is `null`
 
 ### Requirement: A bad team section stops the command
-`lets go team`, `lets delegate step instructions`, `lets delegate step run` and `lets delegate step save-prompt` SHALL each check the whole `team` section in effect before they do any other work with it. Each SHALL exit 2 and print nothing on stdout in each of these cases:
+`lets go team`, `lets go epic next`, `lets delegate step instructions`, `lets delegate step run` and `lets delegate step save-prompt` SHALL each check the whole `team` section in effect before they do any other work with it. Each SHALL exit 2 and print nothing on stdout in each of these cases:
 
 - `team` is not a mapping
 - `team.default` is not a mapping
 - `team.roles` is not a mapping
+- `team.limit` is not a whole number of 1 or more, and is not null, such as `0`, `-1`, `1.5`, `.inf`, `"2"`, `all`, `true` or `[2]`
 - `team.roles` holds a key that is not a role
 - `team.roles.<role>` is not a mapping, for any role
 - `selection` or `instructions` is not a string, in `team.default` or in `team.roles.<role>` for any role
 
-Stderr SHALL name the file that holds the bad value, as *delegate-config*'s *A message names the file that set the value* says, the key and the bad value. For a key that is not a role, stderr SHALL also name the seven roles. The `lets delegate step` commands SHALL then ask no resolver. `lets go questions`, `lets backlog` and `lets delegate step read` SHALL NOT check `team`.
+Stderr SHALL name the file that holds the bad value, as *delegate-config*'s *A message names the file that set the value* says, the key and the bad value. For a key that is not a role, stderr SHALL also name the seven roles. The `lets delegate step` commands SHALL then ask no resolver. `lets go questions`, `lets backlog`, `lets delegate step read` and each call of `lets go epic` other than `next` SHALL NOT check `team`. So an epic run can still settle its running stories when the section becomes bad during the run.
 
 #### Scenario: A number for the instructions
 - **WHEN** the user's lets config holds `team.roles.build.instructions: 42`, and the user runs `lets go team`
@@ -99,6 +101,30 @@ Stderr SHALL name the file that holds the bad value, as *delegate-config*'s *A m
 - **WHEN** the config holds `team: small` and `go.questions: auto`
 - **THEN** `lets go questions` exits 0, and stdout is `{"questions":"auto"}`
 
+#### Scenario: A limit of zero
+- **WHEN** the user's lets config holds `team.limit: 0`, and the user runs `lets go team`
+- **THEN** it exits 2, stdout is empty, and stderr names the user's lets config file, `team.limit` and `0`
+
+#### Scenario: A limit in quotes
+- **WHEN** the user's lets config holds `team.limit: 3`, `.lets/config.yaml` holds `version: 5` and `team.limit: "2"`, and the user runs `lets go team`
+- **THEN** it exits 2, stdout is empty, stderr names `.lets/config.yaml`, `team.limit` and `"2"`, and does not name the user's lets config file
+
+#### Scenario: A limit with no end
+- **WHEN** the config holds `team.limit: .inf`, and the user runs `lets go team`
+- **THEN** it exits 2, stdout is empty, and stderr names the config file and `team.limit`, holds `Infinity`, and does not hold `null`
+
+#### Scenario: A bad limit stops a delegate
+- **WHEN** the config holds `team.limit: 1.5`, and the user runs `lets delegate step run --for build` with every required option
+- **THEN** it exits 2, stdout is empty, stderr names the config file, `team.limit` and `1.5`, and no resolver is asked
+
+#### Scenario: A bad limit during an epic run
+- **WHEN** `lets go epic picked 278 280` has run, the config then holds `team.limit: all`, and `lets go epic next 278` runs
+- **THEN** it exits 2, stdout is empty, stderr names the config file, `team.limit` and `all`, and a later `lets go epic settle 278 280 --stopped 'the user stopped it'` exits 0
+
+#### Scenario: A bad text of a role during an epic run
+- **WHEN** the config holds `team.limit: 2` and `team.roles.build.instructions: 42`, and `lets go epic next 278` runs
+- **THEN** it exits 2, stdout is empty, stderr names the config file, `team.roles.build.instructions` and `42`, and the record is unchanged
+
 ### Requirement: lets go team prints the guidance of every role
 `lets go team` SHALL read the config in effect, print one JSON line on stdout, and exit 0. The line SHALL hold these keys, in this order:
 
@@ -124,7 +150,7 @@ The command SHALL NOT check `delegate` or `go`. It SHALL start no session and as
 - **THEN** `lets go team` exits 2, stdout is empty, and stderr names the file and says `version must be 5, got 4`
 
 ### Requirement: The line names the source for every role
-When a text applies to at least one role, `line` SHALL be `Team guidance: selection: <groups>; instructions: <groups>.` When no text applies to any role, `line` SHALL be `null`.
+When a text applies to at least one role, or the config sets a limit, `line` SHALL be `Team guidance: selection: <groups>; instructions: <groups>.` When the config sets a limit, `line` SHALL also hold `; limit: <n>` before its last period, where `<n>` is the limit. The line SHALL name the limit whatever the run is for, because `lets-go` prints it before it knows if the request is an epic. When no text applies to any role and the config sets no limit, `line` SHALL be `null`.
 
 `<groups>` SHALL put the roles that have the same source for that kind of guidance in one group:
 
@@ -147,8 +173,16 @@ When a text applies to at least one role, `line` SHALL be `Team guidance: select
 - **WHEN** the config holds `version: 5` and `delegate.resolvers: [t3]`, and no `team`
 - **THEN** `line` is `null`
 
+#### Scenario: A default and a limit
+- **WHEN** the config holds, under `team`, only `default.selection`, with text, and `limit: 2`
+- **THEN** `line` is `Team guidance: selection: all roles (default); instructions: all roles (none); limit: 2.`
+
+#### Scenario: A limit and no text
+- **WHEN** the config holds only `limit: 3` under `team`
+- **THEN** `line` is `Team guidance: selection: all roles (none); instructions: all roles (none); limit: 3.`
+
 ### Requirement: The help of lets go team names the keys
-`lets go --help` SHALL name `team`. `lets go team --help` SHALL name both config files, say that the repository's value wins, name the keys `team.roles.<role>.selection`, `team.roles.<role>.instructions`, `team.default.selection` and `team.default.instructions`, say that the text of a role replaces the text of `team.default`, name the seven roles and the three sources, say what `line` is for, and list the exit codes 0 and 2.
+`lets go --help` SHALL name `team`. `lets go team --help` SHALL name both config files, say that the repository's value wins, name the keys `team.roles.<role>.selection`, `team.roles.<role>.instructions`, `team.default.selection`, `team.default.instructions` and `team.limit`, say what the limit counts and which values it takes, say that the text of a role replaces the text of `team.default`, name the seven roles and the three sources, say what `line` is for, and list the exit codes 0 and 2.
 
 #### Scenario: The group's help
 - **WHEN** the user runs `lets go --help`
@@ -156,4 +190,27 @@ When a text applies to at least one role, `line` SHALL be `Team guidance: select
 
 #### Scenario: The command's help
 - **WHEN** the user runs `lets go team --help`
-- **THEN** the output contains `config.yaml`, `.lets/config.yaml`, `team.roles.<role>.selection`, `team.roles.<role>.instructions`, `team.default.selection`, `team.default.instructions`, `review-build`, `role`, `default`, `none`, `line` and the exit codes `0` and `2`
+- **THEN** the output contains `config.yaml`, `.lets/config.yaml`, `team.roles.<role>.selection`, `team.roles.<role>.instructions`, `team.default.selection`, `team.default.instructions`, `team.limit`, `review-build`, `role`, `default`, `none`, `line` and the exit codes `0` and `2`
+
+### Requirement: The limit counts the delegates that the coordinator starts
+`team.limit` SHALL set how many of the delegates that the coordinator starts itself run at the same time. Its value SHALL be a whole number of 1 or more. When `team.limit` is absent or null in the config in effect, there SHALL be no limit. The repository's value SHALL win over the user's, also when it is higher.
+
+Each delegate that the coordinator starts SHALL count once, together with every delegate under it. A story run SHALL count once, with the sessions of its steps and their reviewers. So more sessions than the limit can run at the same time. Each coordinator SHALL count only the delegates that it starts itself, so two runs at the same time can each reach the limit.
+
+In an epic run, `lets go epic next` SHALL apply the limit to the story runs, as *go-epic* says. In a run for one story, the coordinator gives out one step at a time, so every limit is obeyed, and the limit SHALL change nothing. No `lets delegate step` command SHALL refuse or delay a session because of the limit.
+
+#### Scenario: The repository raises the user's limit
+- **WHEN** the user's lets config holds `team.limit: 2`, `.lets/config.yaml` holds `version: 5` and `team.limit: 4`, and the user runs `lets go team`
+- **THEN** `line` ends with `; limit: 4.`
+
+#### Scenario: A null in the repository's file
+- **WHEN** the user's lets config holds `team.limit: 2`, `.lets/config.yaml` holds `version: 5` and `team.limit: null`, and the user runs `lets go team`
+- **THEN** `line` ends with `; limit: 2.`
+
+#### Scenario: A null limit
+- **WHEN** the config holds only `limit: null` under `team`, and the user runs `lets go team`
+- **THEN** it exits 0, and `line` is `null`
+
+#### Scenario: A reviewer under a limit of 1
+- **WHEN** the config holds `team.limit: 1`, a plan step's session that `lets delegate step run --for plan` started still runs, and that session runs `lets delegate step run --for review-plan`
+- **THEN** the reviewer's session starts, as it does with no limit

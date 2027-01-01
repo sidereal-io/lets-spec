@@ -645,7 +645,11 @@ whose packets name no overlapping path that both stories may change: a
 path under **Changed paths**, or under **Relevant code** for a packet
 that has no **Changed paths** line. The epic run then builds the
 stories of one wave at the same time, each in a git worktree of its
-own, and starts the next wave once every story of this one is settled. It claims each story and creates its worktree under
+own, and starts the next wave once every story of this one is settled.
+With `team.limit` in your lets config, the limit can hold back a story
+of the wave until another one is settled:
+[Set up delegation](#set-up-delegation) says how. The epic run claims
+each story and creates its worktree under
 `.workspace/lets-go/worktrees/`, while its own checkout stays where it
 is. Then each story runs in a child `lets-go` session, in
 the background, which walks its steps, so the epic run's own context
@@ -871,6 +875,7 @@ delegate:
     - cli
     - subagent
 team:
+  limit: 2
   default:
     selection: Never use gemini.
     instructions: Write in Simplified Technical English.
@@ -932,6 +937,28 @@ none of its own:
   `CLAUDE.md` file of the repository, or in your own. The default
   instructions do not reach a role with its own instructions.
 
+`team.limit` sets how many of the delegates that the coordinator starts
+itself run at the same time. The coordinator is the `lets-go` session
+that you start. The value is a whole number of 1 or more. With no
+`team.limit`, there is no limit.
+
+- **A story run counts once,** together with the sessions of its steps
+  and their reviewers. So with `limit: 2`, no more than two stories of an
+  epic run at the same time, but each of the two can run several
+  sessions.
+- **Today the limit changes only an epic run.** A story that is ready
+  waits until another story is settled. A story whose child waits for
+  your answer still counts.
+- **You can change the limit during a run.** `lets` reads it before each
+  start. A lower limit stops no story that runs.
+- **Write a valid value.** A bad one ends the epic run. It can also fail
+  each story that runs, when that story starts its next session.
+- **When an epic run stops early,** a story that the limit held back gets
+  no line. Run `lets-go` on the epic again to build it.
+- **Each run counts only the delegates that its own coordinator starts.**
+  So two runs at the same time can each reach the limit.
+- **The repository's limit replaces yours,** also when it is higher.
+
 | Key | Sessions of the role | Started by | A sensible selection |
 |---|---|---|---|
 | `team.roles.shape` | The shape step's session | `lets-go` | The model you want shaping. |
@@ -959,11 +986,13 @@ by the selection before any family rule.
 
 Run `lets go team` after each edit of the file. It prints the text that
 applies to each role, with its source: `role`, `default` or `none`. At
-the start of a run, `lets-go` shows the sources in one line that starts
-`Team guidance:`. When it prints no such line, `lets` read no guidance.
+the start of a run, `lets-go` shows the sources, and the limit when the
+config sets one, in one line that starts `Team guidance:`. When it prints
+no such line, `lets` read no guidance.
 `lets` ignores a key it does not know, but a `team.roles` key that is no
-role, or a text that is not a string, makes `lets go team` exit 2. It
-also stops every session that `lets delegate` would start.
+role, a text that is not a string, or a limit that is not valid makes
+`lets go team` exit 2. It also stops every session that `lets delegate`
+would start.
 
 `go` holds the settings for `lets-go`. `go.questions`, the question
 mode, is `ask` or `auto`, and is optional. `lets-go` reads it through

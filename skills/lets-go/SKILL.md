@@ -73,10 +73,10 @@ request or the
 [Run the epic](references/epic-run.md#run-the-epic) runs only in an epic
 run, when the run's
 issue is an epic. An epic run builds the stories of one wave at the
-same time, each in a git worktree of its own, and starts the next wave
-once every story of this one is settled. Each
-part runs in this session. A part is not a step, and has no step report.
-The shape step that [Run the shape step](#run-the-shape-step) runs is a
+same time, as many as `team.limit` in the lets config allows, each in a
+git worktree of its own, and starts the next wave once every story of
+this one is settled. Each part runs in this session. A part is not a
+step, and has no step report. The shape step that [Run the shape step](#run-the-shape-step) runs is a
 step, and has a report.
 
 Some parts run a [procedure](references/terms.md#procedure), a section
@@ -193,10 +193,11 @@ On an error, stop: claim nothing more, and run no step. In an epic run, while th
 stop ends only its story's run, as
 [A stop in an epic run](references/epic-run.md#a-stop-in-an-epic-run)
 says. A stop between stories, such as an error in a pick, still ends
-the epic run. When children of the wave run at that stop, first start
-no other story, and walk none: wait for each child that runs, and
-settle its story, as
-[Wait for the wave](references/epic-run.md#wait-for-the-wave) says.
+the epic run. When children of the wave run at that stop, first wait for
+each, as [Wait for the wave](references/epic-run.md#wait-for-the-wave)
+says, and settle its story, with the exception at the end of *Settle the
+story whose run ended* in
+[Run the epic](references/epic-run.md#run-the-epic).
 Say what the error is:
 
 - **`error: no-backlog`:** no Project is linked to the repository. Say to run

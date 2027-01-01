@@ -131,6 +131,11 @@ test('a prompt file that is missing or empty is exit 2, naming --prompt-file', a
   refused(empty, await empty.run(savePrompt()), '--prompt-file', 'p.md');
 });
 
+test('a bad limit is exit 2, naming the file, the key and the value, and saves no prompt', async (t) => {
+  const repo = delegateRepo(t, { user: 'version: 5\nteam: { limit: 1.5, roles: { review-plan: { instructions: Look for races. } } }\n', prompt: REVIEW });
+  refused(repo, await repo.run(savePrompt()), repo.userConfig, 'team.limit', '1.5');
+});
+
 test('a config that is not valid is exit 2, naming the file and what is wrong, and a missing option names itself', async (t) => {
   const cases: [string, string][] = [
     ['version: 4\n', 'version must be 5, got 4'],
