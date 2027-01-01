@@ -574,8 +574,9 @@ adds pr, which is null when the branch has no pull request.
                             review still covers the change, or when the
                             last plan review is not finished
                  An archive commit of the change and its exact revert change
-                 no plan: they count for no list, no choice, no record and
-                 no done
+                 no plan: they count for no list, no choice and no done, and
+                 they void neither build-contracts nor test. The plan record
+                 then names the revert, which adds tasks.md again
   disagreements  a list of {"row":<row>,"found":<what was found>}, one for
                  each row that matches, in this order, or []:
                    dirty-tree        git status lists a path outside .workspace/
