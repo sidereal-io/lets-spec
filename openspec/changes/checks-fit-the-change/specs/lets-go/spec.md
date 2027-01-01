@@ -1,0 +1,214 @@
+## ADDED Requirements
+
+### Requirement: lets-go chooses the reviews from what the change touched
+When the loop reaches review plan or review build, its `done` is `false`, and the `checks` key of the latest output holds `"due":true` for the review of that step, `lets-go` SHALL choose `run` or `omit` for that review before it gives out the step. The review of review plan is `plan-review`, and the review of review build is `code-review`. So the plan review is chosen when the plan is ready, and the code review when every task is ticked. When `checks` is `null` or `due` is `false`, `lets-go` SHALL make no choice: it gives out the step, and a choice that stands applies.
+
+`lets-go` SHALL choose from the entry's `covered`, `planning` and `other`, and from the check patterns. When the paths do not settle a pattern, it SHALL read `git diff <since> HEAD -- <path>` for the paths in question. It SHALL ask the user nothing for the choice. It SHALL then run `lets go choose-check <name>` with `--check`, `--choice` and `--reason`, and print the `print` of its output, also for `omit`. The reason SHALL name the pattern that decided, and say in one sentence what the change touched. When `lets-go` ignores a pattern, the reason SHALL say which one and why. When the command exits non-zero, `lets-go` SHALL show its stderr and stop, as for any stop of the loop.
+
+After the choice, `lets-go` SHALL run `lets go records <name>` again and go through the entries of that output from the first entry. An omitted plan review is then done. Review build runs also when the code review is omitted: `lets-go` SHALL then add `--omit-code-review` to its `lets go step-prompt` command. In an epic run, the child session of a story run chooses for its own story.
+
+#### Scenario: A new requirement
+- **WHEN** the plan is ready, and the `plan-review` entry holds `"due":true` and a `planning` list with `openspec/changes/csv-export/specs/export/spec.md`
+- **THEN** `lets-go` records `run` with a reason that names `requirement`, prints a line that starts `Plan review: run, chosen at `, and gives out review plan
+
+#### Scenario: A chore that changes no requirement
+- **WHEN** the plan is ready, and `planning` holds only the `.openspec.yaml`, `brainstorm.md` and `tasks.md` of the change
+- **THEN** `lets-go` records `omit` with a reason that names `task-list`, prints a line that starts `Plan review: omitted, chosen at `, and starts no session for review plan
+
+#### Scenario: A dependency bump
+- **WHEN** every task is ticked, and the `other` list of `code-review` holds only `package.json` and `pnpm-lock.yaml`, whose diff changes only versions
+- **THEN** `lets-go` records `omit` with a reason that names `dependencies`, prints a line that starts `Code review: omitted, chosen at `, and gives out review build with a prompt that has a `## Checks` section
+
+#### Scenario: A package file with a new script
+- **WHEN** every task is ticked, and the diff of `package.json` also adds a script
+- **THEN** `lets-go` records `run` for the code review
+
+#### Scenario: An ignored pattern
+- **WHEN** the build changed `design.md` after the plan review, the diff only corrects a file path in it, and `lets-go` omits the second plan review
+- **THEN** the printed line and the **Check choices** section both name `requirement` as the ignored pattern and give the reason, and `lets-go` asks the user nothing
+
+#### Scenario: A new run with a choice that stands
+- **WHEN** an earlier run recorded `run` for the plan review and stopped before the review, and the first output of the new run holds that `choice` and `"due":false`
+- **THEN** `lets-go` records no new choice and gives out review plan
+
+#### Scenario: The minimal flow
+- **WHEN** `lets go records <name>` prints `"checks":null` for a change on the minimal flow
+- **THEN** `lets-go` runs no `lets go choose-check`, and its run is the same as before this requirement
+
+### Requirement: The check patterns are in one section of lets-go
+`skills/lets-go/SKILL.md` SHALL hold a section *Choose the checks* with these five check patterns, each with its name, when it fits, and the check it asks for:
+
+| Name | When it fits | Check |
+|---|---|---|
+| `requirement` | The plan changes a requirement, a design or a decision record | Plan review |
+| `task-list` | The plan holds only a ledger and a task list, and changes no requirement | No plan review |
+| `code` | The change touches code, tests, skill instructions, or configuration that changes behavior | Code review |
+| `dependencies` | The change touches only dependency versions and lock files | No review |
+| `reviewed` | The change touched nothing that the review covers after that review last ran | No second review |
+
+The section SHALL say that the patterns are not rules: `lets-go` weighs them, and can ignore one in either direction, with a reason. It SHALL say that the review runs when no pattern fits or when `lets-go` is in doubt. It SHALL say that `lets go records` applies `reviewed` itself, through `due`, so that no choice is due for a review that still covers the change. No other file under `skills/` and no schema SHALL hold a pattern. A skill that needs the patterns SHALL link to the section or name it.
+
+#### Scenario: One list
+- **WHEN** a reader looks for the check patterns in `skills/` and `schemas/`
+- **THEN** the reader finds the five names only in *Choose the checks* of `skills/lets-go/SKILL.md`
+
+#### Scenario: No pattern fits
+- **WHEN** every task is ticked, and the change touched only `README.md`
+- **THEN** no pattern fits, and `lets-go` records `run` for the code review with a reason that says so
+
+### Requirement: The README says how the reviews are chosen
+`README.md` SHALL say that on the standard flow `lets-go` chooses the plan review and the code review from what the change touched, and that the **Check choices** section of the pull request holds each choice and its reason. It SHALL say that a `lets-minimal` change on the standard flow can get both reviews, that the minimal flow has none, and that a run can omit a review. It SHALL not say that review plan runs on `lets-standard` only. It SHALL link the section *Choose the checks* and repeat no pattern.
+
+#### Scenario: A reader looks for the reviews
+- **WHEN** a reader reads the `lets-go` section and the section *The flows* of `README.md`
+- **THEN** the reader finds `Check choices` and who chooses the reviews, and finds no sentence that says that review plan runs on `lets-standard` only
+
+## MODIFIED Requirements
+
+### Requirement: Review plan runs as a step, or is not in the route
+On the minimal flow, when the schema is `lets-minimal`, review plan never runs. `lets-go` SHALL print `Skipped review plan: not in the lets-minimal route.` after the plan step is done, and before the build step. That line SHALL carry no date. On the standard flow, whatever the change's schema is, review plan runs or is omitted, as *lets-go chooses the reviews from what the change touched* says. When it runs, review plan SHALL be a step of its own. It SHALL run as *Each step runs through lets delegate step* says, with `--for plan` and `--name <name>-review-plan`. Its prompt SHALL say to invoke the `lets-review-plan` skill for the change, as *lets go step-prompt prints a walk step's prompt* in the `go-step-prompt` capability says. That skill reviews the plan, or lets its *Check an earlier review* decide, runs its own rounds, and records the review in the pull request description under **Plan review**. When the walk reaches review plan, `lets-go` SHALL take whether it is done from the `review-plan` key of the `done` key that `lets go records <name>` prints. The command applies *Check an earlier review*, as *go-records* says, and `lets-go` SHALL not apply its rules itself. When the answer is `false`, `lets-go` SHALL choose the plan review when the choice is due, and review plan SHALL run unless that choice omits it, whatever the change's `state`. So a `ready` change with no covering review and no omitted review goes to review plan, not build. The answer SHALL come from the command's latest output, so a pull request that a step in this run opened or changed is read after that step. When a review covers the plan before this run, `lets-go` SHALL print `Skipped review plan: the Plan review in pull request #<pr> says <verdict> for <sha>, committed <date>.`, the `line` of review plan's entry in the `steps` key, which *go-records* fills from the `review-plan` record, as *lets-go prints a done step's line as lets go records gives it* says. When the plan review is omitted, in this run or before it, that `line` is `Skipped review plan: omitted at <sha>, as the Check choices of pull request #<pr> say.` `lets-go` SHALL not cut the **Plan review** section out of the body to fill the line, and SHALL not run `git log` for its date. When the review plan step reports `done` in this run, `lets-go` SHALL print `Done review plan: <date>. <evidence>`, with the report's `date` and its `evidence` joined with `; `, as for any other step. The change's schema that picks the line SHALL be the `schema:` line of the first of these files that exists: the change's `openspec/changes/<name>/.openspec.yaml`, then the archived change's `openspec/changes/archive/<YYYY-MM-DD>-<name>/.openspec.yaml`. When neither exists, it SHALL be the route's schema. So an archived change keeps the schema it was built with, even when the route would now pick another.
+
+#### Scenario: A chore's route
+- **WHEN** `openspec/config.yaml` says `schema: lets-minimal`, the change's schema is `lets-minimal`, and the plan step reports `done`
+- **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.` and goes on to build
+
+#### Scenario: A chore on the standard flow
+- **WHEN** `openspec/config.yaml` says `schema: lets-standard`, the change's schema is `lets-minimal`, its plan holds only `brainstorm.md` and `tasks.md`, the plan step reports `done`, and `lets-go` omits the plan review at `7d16565`
+- **THEN** `lets-go` prints the choice with its reason, then `Skipped review plan: omitted at 7d16565, as the Check choices of pull request #167 say.`, and goes on to build
+
+#### Scenario: A review that ran in this run
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the walk reached review plan with no **Plan review** section in pull request #167, and the review plan step reported `done` with the date `2026-11-05T10:00:00Z` and the evidence `Plan review: APPROVE for 7d16565` and `pull request #167`
+- **THEN** `lets-go` prints `Done review plan: 2026-11-05T10:00:00Z. Plan review: APPROVE for 7d16565; pull request #167` before it runs build
+
+#### Scenario: A schema with a review
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `lets go records lets-go-chore` maps `review-plan` to `true` under `done` and prints the `review-plan` record `{"commit":"7d16565","date":"2026-11-03","pr":167,"verdict":"APPROVE"}`
+- **THEN** `lets-go` prints `Skipped review plan: the Plan review in pull request #167 says APPROVE for 7d16565, committed 2026-11-03.` and runs no review plan step
+
+#### Scenario: A ready change with no review
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and `lets go records lets-go-chore` maps `plan` to `true` and `review-plan` to `false` under `done`, and the choice for the plan review is `run`
+- **THEN** the next step to run is review plan, with `--for plan` and `--name <name>-review-plan`, and build runs only after it reports `done`
+
+#### Scenario: A stale review
+- **WHEN** the **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** APPROVE`, a later commit changed `design.md` that no rebuttal names, so `lets go records lets-go-chore` maps `review-plan` to `false`, and `lets-go` then chooses `run`
+- **THEN** `lets-go` runs the review plan step, whose `lets-review-plan` runs a new round
+
+#### Scenario: The body is read when the row is reached
+- **WHEN** the plan step reported `done` in this run, and its brainstorm opened the pull request
+- **THEN** `lets-go` takes review plan's answer from the output of `lets go records <name>` that it ran after the plan step's `done` report, not from the output before the walk
+
+#### Scenario: An archived change on lets-minimal
+- **WHEN** `openspec/changes/archive/2026-11-04-lets-go-chore/.openspec.yaml` says `schema: lets-minimal`, the issue's Size has since changed to M so that the route would pick `lets-standard`, and pull request #167's body has no **Plan review** section
+- **THEN** `lets-go` prints `Skipped review plan: not in the lets-minimal route.`, and prints no `Records disagree:` line, because `lets go records lets-go-chore` reports no disagreement
+
+### Requirement: Review build ends the run
+The review build step SHALL run the `lets-review-build` skill. When the flow's schema, the `schema:` line of `openspec/config.yaml`, is `lets-standard`, that skill reviews the code first, whatever the change's schema is, unless the step prompt says that `lets-go` omitted the code review. *Start* in `skills/lets-review-build/SKILL.md` SHALL say that the flow's schema decides the code review, that the change's schema and the route line in a `lets-go` step prompt do not, and that a `## Checks` section of the step prompt can omit it. On every flow it then follows the project's finishing rules, verifies, archives, and marks the pull request ready. When it reports `done` and the check that *A done report is checked against its record* sets passes, or when the loop of *lets-go gives out the work that is due* found every step done, the run SHALL have printed one line for shape and one for each entry of the `steps` key, in order. A step done before this run prints its entry's `line`, as *lets-go prints a done step's line as lets go records gives it* says. A done step prints `Done`, the step's spoken name, a colon, the report's `date` and its evidence: `Done build: <date>. <evidence>`. Review plan prints the line *Review plan runs as a step, or is not in the route* sets. A failed step prints `Failed`, the spoken name, a colon and the reason: `Failed review build: <reason>`. The spoken name has a space, never a hyphen. `lets-go` SHALL then print the pull request's URL and stop. In an epic run, it SHALL instead settle the story with its line and go on, as *An epic run picks each story as next picks it* says. It SHALL keep no state of its own outside `.workspace/`, and SHALL need none: without its files in `.workspace/lets-go/`, a run reaches the same step.
+
+#### Scenario: A finished run
+- **WHEN** review build reports `done` with evidence `archive commit 9a1b2c3` and `pull request #167 ready`
+- **THEN** `lets-go` prints a line for shape, plan, review plan, build contracts, test, build and review build, then the pull request's URL
+
+#### Scenario: A finished run on lets-standard
+- **WHEN** the review plan step, the contracts round, the test step and the code round ran in this run on `lets-standard`, and review build reports `done`
+- **THEN** the third line starts `Done review plan: `, the fourth starts `Done build contracts: `, the fifth starts `Done test: ` and the sixth starts `Done build: `
+
+#### Scenario: A finished story in an epic run
+- **WHEN** an epic run on #278 is building #279, and review build reports `done` for it with pull request #392 ready for review
+- **THEN** `lets-go` prints `#279 epic-run-skeleton: https://github.com/sidereal-io/lets-spec/pull/392`, switches to the default branch, and ranks the epic's stories again, and the run is not over
+
+#### Scenario: Every step was already done
+- **WHEN** Start finds the archive folder `openspec/changes/archive/2026-11-04-lets-go-chore`, and pull request #167 is ready for review with a `Code review` section or a recorded omitted code review
+- **THEN** `lets-go` runs no step, prints seven `Skipped` lines, then the pull request's URL
+
+#### Scenario: A lets-minimal change on a lets-standard flow
+- **WHEN** a reader reads *Start* in `skills/lets-review-build/SKILL.md`
+- **THEN** it says that the flow's schema, the `schema:` line of `openspec/config.yaml`, decides the code review, that neither the change's schema nor the route line in a `lets-go` step prompt does, and that the review is omitted only when the step prompt's `## Checks` section says so
+
+### Requirement: lets-go gives out the work that is due
+After *Set the question mode*, on the change's branch, `lets-go` SHALL run `lets go records <name>` from the repo root, once, before the first assignment. It SHALL act on what the command prints, in this order:
+
+1. When the command exits non-zero, `lets-go` SHALL show the user its stderr, stop, and run no step.
+2. When the `pull-request` key is `MERGED` or `CLOSED`, `lets-go` SHALL stop as *A closed pull request ends the run* says.
+3. When the `disagreements` key is not empty, `lets-go` SHALL stop as *Records that disagree stop the run* says.
+
+Then `lets-go` SHALL go through the entries of the `steps` key of the latest output, in their order, and pass over each entry whose step already has a line in this run, a `Skipped` line or a `Done` line, and each entry whose `settled` is `true`, printing no line for it: an earlier run on the same goal settled that step, as *go-records* says. Review plan is the one exception: when the latest output says that its `done` is `false`, `lets-go` SHALL not pass over its entry, even with a line in this run or `settled` `true`. A later step then touched the plan, and no review asked for that edit. For an entry whose `done` is `true`, it SHALL print the entry's `line`, as *lets-go prints a done step's line as lets go records gives it* says. At the first entry whose `done` is `false`, it SHALL first choose the review of that step when the step is review plan or review build and the choice is due, as *lets-go chooses the reviews from what the change touched* says. It SHALL then give the step to a delegate, unless the choice omits the plan review, as *Each step runs through lets delegate step* says, with the entry's `step` as `<step>`, its `for` as `<for>` and its `session` as `<session>`. It SHALL read the step's report as *A run ends on done, failed, or a repeated question* says. After a `done` report, it SHALL run `lets go records <name>` again and check the report, as *A done report is checked against its record* says. When that check passes, it SHALL print the step's `Done` line and go through the entries of that newer output from the first entry again, because the step changed the records. After a `needs-input` report, it SHALL run the command again and check the report, as *A needs-input report is checked against the records* says. When that check passes, that newer output becomes the latest output, and `lets-go` SHALL act on the questions as that requirement says: relay them, or in a story run's child, pass them up. It SHALL not go through the entries again until the step's next round reports. The loop SHALL end when every entry has a line in this run or is settled, and review plan's `done` is `true`.
+
+The latest output is the one from before the first assignment, the one from after the last `done` or `needs-input` report, or the one from after the last choice that `lets-go` recorded. `lets-go` SHALL make no other read to decide which step is due or what a line says. Only the choice of a review can read more, as *lets-go chooses the reviews from what the change touched* says. It SHALL not run `git status`, `gh pr view` or `openspec instructions apply` to decide whether a step is done, and SHALL not restate a done test: *go-records* says each one. `lets-go` SHALL hold no table of the steps and no list of their order: the order of the entries is the order of the steps. An entry of plan, build contracts, test or build whose step already has a line in this run, or whose `settled` is `true`, SHALL never run again while the run on the goal is unfinished, even when a later output says that it is not done. Review plan can run again, as the exception above says. The loop SHALL be the part *Give out the work* of `skills/lets-go/SKILL.md`. For review plan, `lets go records` applies *Check an earlier review* in the `lets-review-plan` skill, so the loop SHALL not apply that rule itself.
+
+#### Scenario: A branch with no change
+- **WHEN** `lets go records lets-go-chore` exits 0 with `"disagreements":[]`, `"pull-request":null` and every entry of `steps` with `"done":false`
+- **THEN** the first step `lets-go` gives out is plan, with `--for plan` and `--name lets-go-chore-plan`, and `lets-go` prints only the shape skip line before it
+
+#### Scenario: A ready plan
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and the entries of `steps` say `"done":true` for plan and `"done":false` for the other steps
+- **THEN** `lets-go` prints the shape line and plan's `line`, chooses the plan review, gives out review plan when the choice is `run`, runs `lets go records lets-go-chore` again after review plan reports `done`, and gives out build contracts when that output's entry for build contracts says `"done":false`
+
+#### Scenario: Every task ticked
+- **WHEN** the entries of `steps` say `"done":true` for plan, review plan, build contracts, test and build, and `"done":false` for review build
+- **THEN** `lets-go` prints the shape line and five `line` values, chooses the code review when the choice is due, then gives out review build
+
+#### Scenario: An archived change
+- **WHEN** every entry of `steps` says `"done":true`, and `disagreements` is `[]`
+- **THEN** `lets-go` prints the shape line and the `line` of each of the six entries, in their order, and gives out no step
+
+#### Scenario: A built change whose review is missing
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, and the entries of `steps` say `"done":true` for plan, build contracts, test and build, and `"done":false` for review plan and review build
+- **THEN** `lets-go` prints the shape line and plan's `line`, chooses `run` for the plan review, gives out review plan, then prints the `line` of build contracts, test and build from the output after review plan's `done` report, chooses the code review, and gives out review build
+
+#### Scenario: A lets-minimal change keeps the order of its lines
+- **WHEN** `openspec/config.yaml` and the change's `.openspec.yaml` both say `schema: lets-minimal`, and before the first assignment the entries of `steps` say `"done":false` for plan and `"done":true` for review plan
+- **THEN** `lets-go` gives out plan first, prints `Done plan:` after its checked `done` report, and only then prints review plan's `line`, `Skipped review plan: not in the lets-minimal route.`
+
+#### Scenario: A review round adds a task
+- **WHEN** the output before the first assignment said `"done":true` for build, the review plan step ran in this run, and its `REVISE` round added an unticked task to `tasks.md`, so the output after its `done` report says `"done":true` for build contracts and test and `"done":false` for build
+- **THEN** `lets-go` gives out build, and prints no `line` for build
+
+#### Scenario: A step that a later step undoes
+- **WHEN** `lets-go` printed `Done build contracts:` in this run, a later commit then changed a decision record, and the output after the build step's `done` report says `"done":true` for review plan and for build, and `"done":false` for build contracts and for review build
+- **THEN** `lets-go` prints `Done build:`, passes over build contracts because it has a line in this run, and goes on to review build
+
+#### Scenario: The build edits the plan
+- **WHEN** `lets-go` printed `Done review plan:` in this run, the build step changed `design.md` and reports `done`, and the output after it says `"done":false` for review plan and `"due":true` for `plan-review`
+- **THEN** `lets-go` prints `Done build:`, then chooses the plan review again and prints the choice with its reason, before it chooses the code review
+
+#### Scenario: An unknown change state
+- **WHEN** `lets go records lets-go-chore` exits 4, and its stderr names the state `no_tasks` and holds the CLI's `instruction`
+- **THEN** `lets-go` shows that stderr, stops, and gives out no step
+
+#### Scenario: The loop runs no done test itself
+- **WHEN** a reader reads *Give out the work*
+- **THEN** the reader finds `lets go records <name>` and the `steps` key, and does not find `gh pr view <name> --json number,url,state,isDraft,body` or `openspec instructions apply`
+
+#### Scenario: The loop names the needs-input check
+- **WHEN** a test reads the *Give out the work* section of `skills/lets-go/SKILL.md`, with each line break read as a space
+- **THEN** the section names the `needs-input` report where it says that the loop runs `lets go records <name>` again after a step's report
+
+#### Scenario: The loop names the latest output
+- **WHEN** a test reads the *Give out the work* section of `skills/lets-go/SKILL.md`, with each line break read as a space
+- **THEN** it says that the latest output of `lets go records <name>` is the one from before the first assignment, the one from after the last `done` or `needs-input` report, or the one from after the last recorded choice
+
+#### Scenario: A new run passes over a step an earlier run settled
+- **WHEN** an earlier run on #442 printed `Done build contracts:` and stopped during build, and in the new run the output before the first assignment says `"done":false` and `"settled":true` for build contracts, `"done":true` for plan, review plan and test, and `"done":false` for build
+- **THEN** `lets-go` prints the `line` of plan, review plan and test, prints no line for build contracts, and gives out build
+
+#### Scenario: A new run finds an edited plan
+- **WHEN** an earlier run on #442 printed `Done review plan:` and stopped during build, a commit of that build changed `design.md`, and in the new run the output before the first assignment says `"done":false` and `"settled":true` for review plan and `"due":true` for `plan-review`
+- **THEN** `lets-go` chooses the plan review, prints the choice with its reason, and only then goes on to the build step
+
+### Requirement: lets-go carries the glossary's entries for its own terms
+`skills/lets-go/references/terms.md` SHALL hold the entries of `openspec/glossary.md` for *Part*, *Procedure*, *Step*, *Build round*, *Step report*, *Test writer*, *Dispute round*, *Question mode*, *Packet*, *Checkout at the default branch*, *Assignment*, *Delegate* and *Check pattern*. Each entry SHALL be a `##` heading with the term, as in the glossary, and its text SHALL be the glossary entry's text, word for word. The file SHALL hold no other entry. An installed skill cannot link `openspec/glossary.md`: in a project that installs `lets-go`, that path is the project's own glossary. So this file is how the definitions travel with the skill. The Node terms check, `tests/contracts/terms.test.ts`, SHALL fail when an entry's text differs from the glossary's, or when the glossary has no entry for a term that `terms.md` holds, and SHALL name the term. It SHALL read the terms from the `##` headings of `terms.md`, not from a list typed into the test. An entry missing from `terms.md` that `lets-go` links fails the Node link check instead.
+
+#### Scenario: The copy matches the glossary
+- **WHEN** the Node terms check reads `skills/lets-go/references/terms.md` and `openspec/glossary.md`
+- **THEN** each of the thirteen terms has a `##` heading in both files, the text under each heading is the same once whitespace is collapsed, and the check passes
+
+#### Scenario: The glossary changes and the copy does not
+- **WHEN** a small glossary written for the test has a *Procedure* entry that says `run by a part`, and a small `terms.md` says `run by a part or another procedure`
+- **THEN** the check fails, and its output names `Procedure`
+
+#### Scenario: A term missing from the glossary
+- **WHEN** a small `terms.md` written for the test has a `## Packet` entry, and the small glossary beside it has no `## Packet` heading
+- **THEN** the check fails, and its output names `terms.md` and `Packet`
+
+#### Scenario: A term missing from the copy
+- **WHEN** an edit takes the `## Step report` entry out of `terms.md`, and `SKILL.md` still links `references/terms.md#step-report`
+- **THEN** the Node link check fails, and its output names `SKILL.md` and the link
