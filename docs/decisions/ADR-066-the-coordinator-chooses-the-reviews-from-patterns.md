@@ -16,7 +16,7 @@ A change on the standard flow can get two independent reviews: another model fam
 
 ## Decision
 
-The coordinator chooses each of the two reviews. It weighs a short list of check patterns, each of which connects a check to what a change touched. The list is in one section of the `lets-go` skill, *Choose the checks*. The coordinator can ignore a pattern in either direction, and then it names the pattern and gives the reason. The review runs when no pattern fits or in doubt. `lets go records` reports the facts for the choice: the commit that each review last covered, the paths touched after it, and if a choice is missing. It names no pattern and recommends nothing. This holds on the standard flow only. The minimal flow has no reviews.
+The coordinator chooses each of the two reviews. It weighs a short list of check patterns, each of which connects a check to what a change touched. The list is in one section of the `lets-go` skill, *Choose the checks*. The coordinator can ignore a pattern in either direction, and then it names the pattern and gives the reason. The review runs when no pattern fits, or when the coordinator is in doubt. `lets go records` reports the facts for the choice: the commit that each review last covered, the paths touched after it, and if a choice is missing. It names no pattern and recommends nothing. This holds on the standard flow only. The minimal flow has no reviews.
 
 ## Consequences
 

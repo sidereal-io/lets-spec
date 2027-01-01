@@ -12,7 +12,7 @@
 
 - `lets` gives facts that a test can check. The judgement stays in one short section of `lets-go`.
 - The loop keeps one read, `lets go records <name>`. The `git diff` of D-8 is the one exception, and only for a choice.
-- A project on the minimal flow sees no change, except for the new key and the rule on an archive commit and its revert.
+- A project on the minimal flow sees no change, except for the new key, the rule on an archive commit and its revert, and a build that runs again in a new run when a task is not ticked.
 
 **Non-Goals:**
 
@@ -52,13 +52,13 @@ type CheckEntry = {
 type Checks = Record<Check, CheckEntry>;
 ```
 
-`records.ts` calls it when the four conditions of the spec hold, and gives the result to `walk.ts` as facts: `done`, `steps` and `disagreements` stay pure. `reviewPlanDone` splits its answer, because `due` needs the parts: whether the review is finished (rules 1, 2 and 5), whether its commit is an ancestor (rule 3), and which plan commits are no fix (rule 4).
+`records.ts` calls it when the four conditions of the spec hold, and gives the result to `walk.ts` as facts: `done`, `steps` and `disagreements` stay pure. `reviewPlanDone` splits its answer, because `due` needs the parts: whether the review is finished (rules 2 and 5, as D-6 says), whether its commit is an ancestor (rule 3), and which plan commits are no fix (rule 4).
 
 The pull request read asks `gh` for one more field, `baseRefName`.
 
 ### D-2: The lists come from commits, not from one diff
 
-`planning` and `other` are the paths of each commit in `<since>..HEAD` that counts. A commit does not count when it is a fix that a review named, or half of an archive and its exact revert. A merge commit gives only the paths that differ from all its parents, which `git log -c --name-only` prints, so a conflict that the author resolved is in the list. The commits that a merge brought in are in the range too, and they count. So the list can be too long after a merge, and never too short.
+`planning` and `other` are the paths of each commit in `<since>..HEAD` that counts. A commit does not count when it is a fix that a review named, or half of an archive and its exact revert. A merge commit gives only the paths that differ from all its parents, which `git log -c --name-only --no-renames` prints, so a conflict that the author resolved is in the list. The commits that a merge brought in are in the range too, and they count. So the list can be too long after a merge, and never too short. Git finds renames by default, and then prints only the new path of a moved file. `--no-renames` prints both, so a commit that moves a file out of the plan touches the plan.
 
 The alternative, `git diff --name-only <since> HEAD`, is one call and hides an edit that a later commit undid. But it cannot leave out a fix, and a fix must not cause a second review.
 
@@ -89,13 +89,15 @@ The alternative, to let the agent edit the body as the review skills do, adds th
 
 ### D-5: An omitted code review reaches review build in its prompt
 
-Review build runs also when the code review is omitted, because it archives the change. `lets go step-prompt` gets `--omit-code-review`, which adds a `## Checks` section to the prompt. `lets-review-build` obeys that section only.
+Review build runs also when the code review is omitted, because it archives the change. `lets go step-prompt` gets `--omit-code-review`, which adds a `## Omitted review` section to the prompt. `lets-review-build` obeys that section only. The name avoids the word checks, which that skill uses for the test writer's tests.
 
 The alternative, to let the skill read **Check choices**, changes what happens when a person runs the skill alone. Ledger row D11 says that this stays as it is.
 
 ### D-6: An open plan review cannot be omitted
 
 A plan review with the verdict `REVISE`, or with a required change that has no fix, is not finished. `lets go choose-check` refuses to omit it, `due` is `false`, and `lets-go` gives out review plan as today. Otherwise one line in the pull request could pass over a Critical finding that a reviewer already made. To ignore a pattern is to decide that a review is not needed. It is not a way to close a review that found something.
+
+The verdict and the count of the fix items come from the section alone. So a `REVISE` holds also when Git cannot find the reviewed commit, as in a fresh clone after a rebase. Only the test of the fix commits needs Git, and it applies only when the reviewed commit is an ancestor of `HEAD`. After a rebase, an `APPROVE_WITH_CHANGES` review whose fix items are complete is finished but covers nothing, so a new choice is due.
 
 ### D-7: An exact revert is found by its content
 
@@ -113,9 +115,15 @@ The paths settle most choices. Some need the content: a changed `package.json` c
 
 The alternative, patterns in `lets` code, gives a verdict for each change. That is the fixed list that epic [#432 lets-go coordinates a team](https://github.com/sidereal-io/lets-spec/issues/432) rules out.
 
-### D-9: The loop has one exception, for review plan
+### D-9: The loop has two exceptions, for review plan and build
 
-In *Give out the work*, the rule that passes over a step with a line or `settled` stays, and gets one exception: review plan, when its `done` is `false`. That covers the same run and a new run. Each pass needs a new edit of the plan that no review asked for, so the loop ends.
+In *Give out the work*, the rule that passes over a step with a line or `settled` stays, and gets two exceptions: review plan and build, each when its `done` is `false`. That covers the same run and a new run. Each pass needs a new unticked task or a new edit of the plan that no review asked for, so the loop ends.
+
+Build needs the exception because a plan review after the build can change what must be built. Without it, no step builds that change, and review build stops at the unticked task (ledger row D20). `lets-review-plan` adds the task, because only the author of the fix knows if it needs a build.
+
+The contracts round and the test step do not run again, so no second model family writes the tests of such a task. `lets-build` needs no new rule for this. A fix that changes a delta spec, `design.md` or a decision record already voids the `build-contracts` and `test` records, and with both `null` the builder writes the contracts and the tests itself. A fix that changes only `tasks.md` voids neither, and then the earlier tests still count. A new run with no assignment record decides from the records alone, as today, so it can give out the contracts round again.
+
+The alternatives were to stop with a named reason, which makes the user carry each such task, and to run no plan review after the build, which reverses a part of D19.
 
 ### D-10: The flow's schema decides if there is a choice
 
@@ -123,15 +131,17 @@ In *Give out the work*, the rule that passes over a step with a line or `settled
 
 ### D-11: The skill text gets longer, and no smaller fix works
 
-`AGENTS.md` asks why a change adds lines to `skills/`. The section *Choose the checks* is new text that must be somewhere, because the choice is a judgement. All that can be checked moves to `lets`: the form of the record, when a choice is due, and the rule on a revert. The change also removes text: the sentence that `lets-minimal` skips review plan, and each limit to `lets-standard` in `lets-review-plan`. The pull request description compares the line counts.
+`AGENTS.md` asks why a change adds lines to `skills/`. The section *Choose the checks* is new text that must be somewhere, because the choice is a judgement. All that can be checked moves to `lets`: the form of the record, when a choice is due, and the rule on a revert. The rule that a plan review after the build adds a task is a judgement too, and is a few lines in `lets-review-plan`. The change also removes text: the sentence that `lets-minimal` skips review plan, and each limit to `lets-standard` in `lets-review-plan`. The pull request description compares the line counts.
 
 ## Risks / Trade-offs
 
-- [A run omits a review that the change needed] → The review runs when no pattern fits or in doubt. The reason names the pattern, in the run and in the pull request, and the user owns the merge.
+- [A run omits a review that the change needed] → The review runs when no pattern fits or when `lets-go` is in doubt. The reason names the pattern, in the run and in the pull request, and the user owns the merge.
 - [A small story gets a plan review, and costs one more session] → The user saw this cost. The `low` effort for a narrow fix stays.
 - [Anyone who can edit the description can record an omitted review] → The same person can write `- **Verdict:** APPROVE` today. The section is a record, not a permission.
 - [A rebase makes each recorded commit unknown] → The choice no longer stands, so `lets-go` chooses again. The reviews have the same limit today.
-- [The base branch on `origin` is old, so `since` is too early] → The lists are then too long, which can only add a review. `lets go enter` fetches before the loop starts.
+- [The base branch on `origin` is old, so `since` is too early] → The lists are then too long, which can only add a review. `lets go request` fetches the default branch, and nothing fetches the base of a stacked change.
+- [A clone has no base branch or no merge base, as a single-branch or a shallow clone] → `lets go records` exits 4 and names the base, and the run stops with that message. The user fetches the base branch or the missing history, and runs `lets-go` again.
+- [A plan review after the build adds a task, and the same builder writes its code and its tests] → The code review still reads the branch, unless `lets-go` omits it with a reason that the user sees.
 - [A merge of the default branch brings in a decision record, and review plan is no longer done] → This happens today. Now `lets-go` can omit the second review, with its reason.
 - [The help, the skill and the code of `lets go records` name the same keys] → `tests/go/records.test.ts` checks the help, and the contract test reads the strings that the code needs in *Check an earlier review*.
 

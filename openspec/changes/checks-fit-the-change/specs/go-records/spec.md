@@ -17,9 +17,9 @@ Otherwise it SHALL be an object with the keys `plan-review` and `code-review`, i
 - `choice`: the recorded choice, as *The checks key holds a recorded choice while it stands* says, or `null`.
 - `due`: `true` when a choice is due, as *The checks key says when a choice is due* says, else `false`.
 
-Each list SHALL hold each path once, sorted, relative to the repository root. A commit that a review asked for SHALL not count: a fix, as *Review plan's done answer applies Check an earlier review* defines it. The archive commit and its exact revert SHALL not count, as *An archive commit and its exact revert change no plan* says.
+Each list SHALL hold each path once, sorted, relative to the repository root. A commit that moves a file touches both its old and its new path. A commit that a review asked for SHALL not count: a fix, as *Review plan's done answer applies Check an earlier review* defines it. The archive commit and its exact revert SHALL not count, as *An archive commit and its exact revert change no plan* says.
 
-The command SHALL find the base branch as `origin/<base>`, or as the local branch `<base>` when `origin/<base>` does not exist. When it needs the base branch and finds neither, it SHALL exit 4, print nothing on stdout, and name `<base>` on stderr. The command SHALL not run `git fetch`.
+The command SHALL find the base branch as `origin/<base>`, or as the local branch `<base>` when `origin/<base>` does not exist. When it needs the base branch and finds neither, or finds no merge base of it and `HEAD`, as in a shallow clone, it SHALL exit 4, print nothing on stdout, and name `<base>` and the cause on stderr. The command SHALL not run `git fetch`.
 
 #### Scenario: A ready plan that no review saw
 - **WHEN** `openspec/config.yaml` says `schema: lets-standard`, the branch started from `main` at `1a2b3c4`, its commits add `openspec/changes/lets-go-chore/brainstorm.md` and `openspec/changes/lets-go-chore/tasks.md`, the change state is `ready`, and open pull request #167 has neither a **Plan review** nor a **Code review** section
@@ -28,6 +28,10 @@ The command SHALL find the base branch as `origin/<base>`, or as the local branc
 #### Scenario: A build that edits the design
 - **WHEN** the **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** APPROVE`, a later commit ticks a task and changes `lets/src/go/records.ts`, and a later commit changes `openspec/changes/lets-go-chore/design.md`, which neither review names as a fix
 - **THEN** the `plan-review` entry holds `"covered":"7d16565"`, `"since":"7d16565"`, `"planning":["openspec/changes/lets-go-chore/design.md"]` and `"other":["lets/src/go/records.ts"]`
+
+#### Scenario: A plan file that a commit moves
+- **WHEN** the **Plan review** section covers `7d16565`, and the only later commit moves `openspec/changes/lets-go-chore/design.md` to `docs/design.md` with no change to its content
+- **THEN** the `plan-review` entry holds `"planning":["openspec/changes/lets-go-chore/design.md"]`, `"other":["docs/design.md"]` and `"due":true`
 
 #### Scenario: A fix that a review asked for
 - **WHEN** the **Code review** section says `Reviewed: main 1a2b3c4..9c0ffee` and holds `1. CONFIRMED. Fixed in c0de0001: records.ts reads the section.`, and `c0de0001` is the only commit after `9c0ffee`
@@ -53,15 +57,25 @@ The command SHALL find the base branch as `origin/<base>`, or as the local branc
 - **WHEN** the pull request's base is `gone-base`, no review covered a commit of the branch, and the repository has neither `origin/gone-base` nor a branch `gone-base`
 - **THEN** the command exits 4, stdout is empty, and stderr starts `lets go: ` and names `gone-base`
 
+#### Scenario: No merge base
+- **WHEN** no review covered a commit of the branch, and `origin/main` exists but shares no commit with `HEAD`
+- **THEN** the command exits 4, stdout is empty, and stderr starts `lets go: `, names `main` and says that there is no merge base
+
 ### Requirement: The checks key holds a recorded choice while it stands
-The recorded choice of a review SHALL come from the **Check choices** section of the pull request's body, which runs from the first line that is `## Check choices` to the next line that starts `## `, or to the end of the body. It SHALL be the first line of that section with the form `- **Plan review:** <run or omitted>, chosen at <sha>. <reason>` for the plan review, or `- **Code review:** <run or omitted>, chosen at <sha>. <reason>` for the code review. `<sha>` is 4 to 40 lowercase hexadecimal characters, and `<reason>` is not empty. A line in any other form SHALL record no choice.
+The recorded choice of a review SHALL come from the **Check choices** section of the pull request's body, which runs from the first line that is `## Check choices` to the next line that starts `## `, or to the end of the body. It SHALL be the first line of that section with the form `- **Plan review:** <run or omitted>, chosen at <sha>. <reason>` for the plan review, or `- **Code review:** <run or omitted>, chosen at <sha>. <reason>` for the code review. `<sha>` is 4 to 40 lowercase hexadecimal characters, and `<reason>` is not empty. A line in any other form SHALL record no choice. A line that ends with a carriage return and a line feed SHALL read the same as one that ends with a line feed.
 
 `choice` SHALL be an object with the keys `choice`, `commit` and `reason`, in this order: `run` or `omit`, `<sha>` as written, and `<reason>` as written. It SHALL be `null` in each of these cases, because the choice then no longer stands:
 
 - there is no recorded choice;
 - git finds no commit by `<sha>`, or that commit is not an ancestor of `HEAD`;
-- a commit after `<sha>` touched a path that the review covers. The plan review covers the paths of `planning`. The code review covers every path outside `openspec/changes/`. The commits that do not count for `planning` and `other` SHALL not count here either;
-- the choice is `omitted`, the review is the plan review, and the last plan review is not finished. A plan review is not finished when the `review-plan` record is not `null` and rule 2 or rule 5 of *Review plan's done answer applies Check an earlier review* fails.
+- a commit after `<sha>` touched a path that the review covers. The plan review covers each path under `openspec/changes/<name>/` and `docs/decisions/`, without `tasks.md` once a task is ticked. The code review covers every path outside `openspec/changes/`. The commits that do not count for `planning` and `other` SHALL not count here either;
+- the choice is `omitted`, the review is the plan review, and the last plan review is not finished.
+
+The last plan review is the one that the **Plan review** section records, with its `Reviewed: ` line and its `- **Verdict:** ` line. Rules 2 and 5 below are those of *Review plan's done answer applies Check an earlier review*. The plan review is not finished in each of these cases:
+
+- rule 2 fails for the verdict of the section, whatever git finds for the reviewed commit;
+- the verdict is `APPROVE_WITH_CHANGES`, and the **Rebuttals** list holds fewer fix items than the **Required changes** list holds items, whatever git finds for the reviewed commit;
+- the reviewed commit is an ancestor of `HEAD`, and rule 5 fails.
 
 #### Scenario: A choice that stands
 - **WHEN** the section holds `- **Plan review:** run, chosen at 7d16565. requirement: the change adds a requirement to go-records.`, and no commit comes after `7d16565`
@@ -83,9 +97,21 @@ The recorded choice of a review SHALL come from the **Check choices** section of
 - **WHEN** the section holds only ``- **Code review:** omitted, chosen at `9c0ffee`. dependencies.``
 - **THEN** the `code-review` entry holds `"choice":null`
 
+#### Scenario: Line ends from a web form
+- **WHEN** each line of the body ends with a carriage return and a line feed, and the section records the plan review as `run` at `7d16565` with the reason `requirement: the change adds a requirement.`, and no commit comes after `7d16565`
+- **THEN** the `plan-review` entry's `choice` holds `"reason":"requirement: the change adds a requirement."`, with no carriage return
+
+#### Scenario: Two lines for one review
+- **WHEN** the section holds a line that records the code review as `run` at `9c0ffee`, then a line that records it as omitted at `9c0ffee`, and no commit comes after `9c0ffee`
+- **THEN** the `code-review` entry's `choice` holds `"choice":"run"`
+
 #### Scenario: An omitted review after a REVISE verdict
 - **WHEN** the **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** REVISE`, and the **Check choices** section records the plan review as omitted at `8e27676`, a commit after `7d16565`
 - **THEN** the `plan-review` entry holds `"choice":null`, and `done` maps `review-plan` to `false`
+
+#### Scenario: A REVISE verdict for a commit that git does not find
+- **WHEN** the **Plan review** section says `Reviewed: 7d16565` and `- **Verdict:** REVISE`, git finds no commit `7d16565`, and the **Check choices** section records the plan review as omitted at `HEAD`
+- **THEN** the `plan-review` entry holds `"covered":null`, `"choice":null` and `"due":false`, and `done` maps `review-plan` to `false`
 
 ### Requirement: The checks key says when a choice is due
 `due` SHALL be `true` when `choice` is `null`, except in these two cases, where it SHALL be `false`:
