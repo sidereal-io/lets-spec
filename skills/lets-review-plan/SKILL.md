@@ -362,6 +362,14 @@ Findings set the verdict. Never change a severity to fit one.
 - **REVISE**: a Critical or Moderate finding is open and no listed change
   fixes it. Fix the plan and run the full review again in a fresh context.
 
+**Once a task is ticked,** code can exist for the plan. When a fix then
+changes what must be built and no unticked task covers it, add an unticked
+task for it to `tasks.md`, in the commit of the fix. This holds after
+`REVISE` and for a required change, whose item names the task. A fix changes
+what must be built when the code, the tests or a document outside the plan
+no longer agrees with the plan after it. A fix that only corrects the plan's
+text adds no task. A ticked task stays ticked.
+
 Decline an unlisted Suggestion with a reason; it does not block APPROVE.
 
 An open Critical finding forbids APPROVE. A review that lists one and says
