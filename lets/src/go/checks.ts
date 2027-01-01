@@ -5,7 +5,7 @@
 // pull request's ## Check choices section, so their form cannot drift apart
 // (ADR-067).
 import { SpawnError } from '../resolvers/kit/errors.ts';
-import { archivePairs, codeReviewHead, HASH, isAncestor, type PlanReviewState, planPaths, resolveCommit } from './plan-review.ts';
+import { archivePairs, codeReviewHead, HASH, isAncestor, type PlanReviewState, planPaths, resolveCommit, section } from './plan-review.ts';
 import { type Exec, failed, type Run } from './read.ts';
 
 // The reviews that lets-go can run or omit, in the order the checks key and
@@ -51,8 +51,26 @@ export const CHECK_LABEL: Record<Check, string> = { 'plan-review': 'Plan review'
 // characters, and <reason> is not empty. Lines may end with a carriage
 // return, which no value holds. It reads the text only, so it does not say
 // whether the choice stands.
-export function recordedChoice(_body: string, _check: Check): Choice | null {
-  throw new Error('not implemented');
+export function recordedChoice(body: string, check: Check): Choice | null {
+  for (const line of section(body, CHECK_CHOICES_HEADING) ?? []) {
+    const choice = lineChoice(line, check);
+    if (choice !== null) return choice;
+  }
+  return null;
+}
+
+// Each choice's word in the line.
+const WORD: Record<Choice['choice'], string> = { run: 'run', omit: 'omitted' };
+
+const linePrefix = (check: Check) => `- **${CHECK_LABEL[check]}:** `;
+
+// The choice of check that line records, or null when it has another form.
+function lineChoice(line: string, check: Check): Choice | null {
+  const prefix = linePrefix(check);
+  if (!line.startsWith(prefix)) return null;
+  const [, word, commit, reason] = /^(\w+), chosen at ([0-9a-f]{4,40})\. ([^\r\n]+)\r?$/.exec(line.slice(prefix.length)) ?? [];
+  const choice = CHOICES.find((one) => WORD[one] === word);
+  return choice === undefined || reason.trim() === '' ? null : { choice, commit, reason };
 }
 
 // The recorded line without its Markdown, which is also what lets-go prints:
@@ -108,12 +126,23 @@ export async function reviewChecks(git: Exec, run: Run, input: ReviewChecksInput
   const codeCovered = await standing(git, codeReviewHead(input.body));
   const start = planCovered === null || codeCovered === null ? await branchStart(git, input.base) : null;
 
+  // While the last plan review is not finished, there is nothing to choose,
+  // and none can omit it.
+  const open = (check: Check) => check === 'plan-review' && input.planReview?.finished === false;
+  // The recorded choice while it stands.
+  const standingChoice = async (check: Check): Promise<Choice | null> => {
+    const choice = recordedChoice(input.body, check);
+    if (choice === null || (choice.choice === 'omit' && open(check))) return null;
+    const oid = await standing(git, choice.commit);
+    return oid !== null && (await touched(run, input, oid)).reviewed[check].length === 0 ? choice : null;
+  };
   const entry = async (check: Check, covered: string | null): Promise<CheckEntry> => {
     const since = (covered ?? start) as string;
     const { planning, other, reviewed } = await touched(run, input, since);
     const hash = (await run('git', ['log', '-1', '--format=%h', since])).trim();
+    const choice = await standingChoice(check);
     const covers = covered !== null && reviewed[check].length === 0;
-    return { covered: covered === null ? null : hash, since: hash, planning, other, choice: null, due: !covers };
+    return { covered: covered === null ? null : hash, since: hash, planning, other, choice, due: choice === null && !covers && !open(check) };
   };
   return { 'plan-review': await entry('plan-review', planCovered), 'code-review': await entry('code-review', codeCovered) };
 }
