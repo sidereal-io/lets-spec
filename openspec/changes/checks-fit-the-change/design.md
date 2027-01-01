@@ -18,12 +18,13 @@
 
 - Patterns in the lets config ([#445 operator-check-patterns](https://github.com/sidereal-io/lets-spec/issues/445)).
 - A change to what the two reviews look for, or to how they rank their models.
+- Messages between delegates, a record of them, and a session that continues. A repeated build is a new session.
 - The records of the contracts round and the test step after a planned edit of a decision record ([#467 planned-adr-edit-resets-records](https://github.com/sidereal-io/lets-spec/issues/467)).
 
 ## Test Seams
 
 - **Primary test seam:** `lets go records`, run as a program in a temporary Git repository with a stand-in `gh` and a stand-in `openspec`. Real commits, real reverts and a body in the stand-in prove each fact from outside.
-- **Existing seams reused:** `tests/go/records.test.ts` for the key and the rule on a revert, `tests/go/step-prompt.test.ts` for the flag, and `tests/contracts/` for the skill text that code reads, the links, the terms and the field names.
+- **Existing seams reused:** `tests/go/records.test.ts` for the key and the rule on a revert, `tests/go/step-prompt.test.ts` for `--omit-code-review` and for the three facts of the missed work, and `tests/contracts/` for the skill text that code reads, the links, the terms and the field names.
 - **New file at the same seam:** `tests/go/choose-check.test.ts` runs `lets go choose-check` as a program, and reads the body from the stdin of the stand-in `gh`. One test runs both commands in turn, so the writer and the reader of the section cannot drift apart.
 - Review checks the rest of the skill text, because the project removed wording tests on purpose.
 
@@ -117,7 +118,7 @@ The alternative, patterns in `lets` code, gives a verdict for each change. That 
 
 ### D-9: The loop has two exceptions, for review plan and build
 
-In *Give out the work*, the rule that passes over a step with a line or `settled` stays, and gets two exceptions: review plan and build, each when its `done` is `false`. That covers the same run and a new run. Each further pass needs a new unticked task or a new edit of the plan that no review asked for. That is a condition for a pass, and no limit on their number: a builder that edits the plan in each build makes a new choice due each time. `lets-go` can then omit the review, with its reason.
+In *Give out the work*, the rule that passes over a step with a line or `settled` stays, and gets two exceptions: review plan and build, each when its `done` is `false`. That covers the same run and a new run. Each further pass needs a new unticked task or a new edit of the plan that no review asked for. That is a condition for a pass, and no limit on their number: a builder that edits the plan in each build makes a new choice due each time. `lets-go` can then omit the review with its reason, or raise a flag, as below.
 
 Build needs the exception because a plan review after the build can change what must be built. Without it, no step builds that change, and review build stops at the unticked task (ledger row D20). `lets-review-plan` adds the task, because only the author of the fix knows if it needs a build.
 
@@ -129,13 +130,39 @@ A new run with no assignment record decides from the records alone, as today, so
 
 The alternatives were to stop with a named reason, which makes the user carry each such task, and to run no plan review after the build, which reverses a part of D19.
 
+**The missed work reaches build in its prompt.** A repeated build is a new session and knows nothing of the review. `lets go step-prompt --for build` gets three flags, one for each fact:
+
+```bash
+--missed-by 'review plan, round 3 (claude/claude-fable-5-2)' \
+--missed-work 'task 2.4: the command exits 4 when the base is missing' \
+--missed-evidence 'finding 1 of the Plan review section of pull request #484, fixed in 1a2b3c4'
+```
+
+With them, the prompt holds a `## Missed work` section. `lets` refuses one or two of the three, and a blank one, so a test can prove that a repeated build gets all three facts. The section also says that the unticked tasks are the work, so `lets-build` needs no new rule: the plan says what to build, and the facts say why it is open. Each value is one line, as for each other flag. The evidence names where the proof is and does not copy it.
+
+Only `lets-go` knows if a build is a repeated one, so the skill says when to give the flags. `lets go step-prompt` reads no record, and this stays so.
+
+The alternatives:
+
+- One file with free text, as `--dispute-file` takes. A dispute passes on one question word for word. Here `lets-go` writes the three facts itself, and `lets` cannot see in free text that one is missing.
+- A file with three keys. It needs a format, a reader and a file to write, and gives the same check.
+- The task alone, with no facts in the prompt. The builder then has to find out why a finished build is open again.
+
+**A flag is a judgement, and the skill holds its signs.** The section *Raise a flag* in `skills/lets-go/SKILL.md` holds the four signs of ledger row D20. `lets-go` weighs them before it gives out review plan or build again. `lets` counts no passes, because a count would be the limit that the user does not want.
+
+In a story run, the child ends with a `needs-input` report that holds one question, which starts `Flag: `. The recommendation is in the text of the question and not in `recommendation`. The epic run sends each question without that key to the user, in both question modes, so it needs no new rule. The alternative, `ask: true` with a `recommendation`, also reaches the user, but the epic run then prints that the step asked for input five times, which is false.
+
+The answer comes back to a child whose step asked nothing. So *Give the answers to the step* in `story-run.md` gets one exception: a pair whose question starts `Flag: ` belongs to the child, which does not look for it in the report of a step.
+
+The answer of the user reaches the next delegate through the answers file of its step. That is how each answer travels today, so the delegate reads it as settled and as the user's.
+
 ### D-10: The flow's schema decides if there is a choice
 
 `checks` is `null` unless the `schema:` line of `openspec/config.yaml` is `lets-standard`. This is the test that `archive-not-ready` and `lets-review-build` use today. The change's schema only says which planning files exist. A `lets-minimal` change that was archived before this change has no choice and no review, and stays without a disagreement.
 
 ### D-11: The skill text gets longer, and no smaller fix works
 
-`AGENTS.md` asks why a change adds lines to `skills/`. The section *Choose the checks* is new text that must be somewhere, because the choice is a judgement. All that can be checked moves to `lets`: the form of the record, when a choice is due, and the rule on a revert. The rule that a plan review after the build adds a task is a judgement too, and is a few lines in `lets-review-plan`. The change also removes text: the sentence that `lets-minimal` skips review plan, and each limit to `lets-standard` in `lets-review-plan`. The pull request description compares the line counts.
+`AGENTS.md` asks why a change adds lines to `skills/`. The section *Choose the checks* is new text that must be somewhere, because the choice is a judgement. All that can be checked moves to `lets`: the form of the record, when a choice is due, and the rule on a revert. The rule that a plan review after the build adds a task is a judgement too, and is a few lines in `lets-review-plan`. The signs of *Raise a flag* are a judgement as well. That `lets-go` names all three facts of the missed work is checked in `lets`. The change also removes text: the sentence that `lets-minimal` skips review plan, and each limit to `lets-standard` in `lets-review-plan`. The pull request description compares the line counts.
 
 ## Risks / Trade-offs
 
@@ -147,7 +174,8 @@ The alternatives were to stop with a named reason, which makes the user carry ea
 - [A clone has no base branch or no merge base, as a single-branch or a shallow clone] → `lets go records` exits 4 and names the base, and the run stops with that message. `lets-build` and `lets-test` run the same command, so those steps stop too. The user fetches the base branch or the missing history, and runs `lets-go` again.
 - [A plan review after the build adds a task, and the same builder writes its code and its tests] → The code review still reads the branch, unless `lets-go` omits it with a reason that the user sees.
 - [The second build changes a test of the test writer and asks nobody, because the `test` record is void] → **Test ownership** lists the commit, and the user sees it before the merge. D-9 says why this change accepts it.
-- [A build edits the plan each time, so reviews and builds repeat with no limit] → Each new choice is printed with its reason, and `lets-go` can omit the review. Each `run` costs a review session, and a new task costs a build session. In an epic run, the story keeps its place under the limit on delegates for that time.
+- [A build edits the plan each time, so reviews and builds repeat with no limit] → The user decided on no limit (D20). `lets-go` raises a flag when it sees that the work does not converge. Each new choice is printed with its reason, and `lets-go` can omit the review. Each `run` costs a review session, and a new task costs a build session. In an epic run, the story keeps its place under the limit on delegates for that time.
+- [`lets-go` does not see that the work does not converge, or raises a flag too soon] → No test can prove this judgement. The `Done` line for each pass shows the user how often a step ran. A flag that comes too soon costs the user one answer.
 - [Review build asks a question after it committed code, and its next round still omits the code review] → With the flag, that step only finishes the change, and its fixes come from a review that did not run. A commit of code is then not expected, and the user sees each commit before the merge.
 - [A merge of the default branch brings in a decision record, and review plan is no longer done] → This happens today. Now `lets-go` can omit the second review, with its reason.
 - [The help, the skill and the code of `lets go records` name the same keys] → `tests/go/records.test.ts` checks the help, and the contract test reads the strings that the code needs in *Check an earlier review*.

@@ -68,6 +68,65 @@ The section SHALL say that the patterns do not bind `lets-go`: it weighs them, a
 - **WHEN** every task is ticked, and the change touched only `README.md`
 - **THEN** no pattern fits, and `lets-go` records `run` for the code review with a reason that says so
 
+### Requirement: lets-go tells a repeated build about the missed work
+A build is a repeated build when build was done before and its `done` is now `false`: its entry has a line in this run, its `settled` is `true`, or an earlier output of `lets go records <name>` in this run said that it was done. When `lets-go` gives out a repeated build, it SHALL add `--missed-by`, `--missed-work` and `--missed-evidence` to its `lets go step-prompt` command, so that the prompt holds the three facts, as *A repeated build's prompt names the missed work* in the `go-step-prompt` capability says:
+
+- **Who found it:** the step or the delegate that found the missed work, such as `review plan, round 3`.
+- **What is missing:** each unticked task, with its number and what it asks for.
+- **The evidence:** where the proof is, such as the finding in the **Plan review** section and the commit that added the task.
+
+`lets-go` SHALL take the facts from the report of the step that found the work, from `tasks.md`, from the commit that added the task, and from the **Plan review** section. It SHALL state no fact that it did not find there. When none of them says who found the work, the first fact SHALL name the commit that added the task. `lets-go` SHALL pass each value in single quotes, with each `'` in it written as `'\''`. A repeated build SHALL be a new session, and a later round of it SHALL keep the same prompt file. A first build SHALL get none of the three flags, also when an earlier run stopped in the middle of it.
+
+#### Scenario: A second plan review adds a task
+- **WHEN** `lets-go` printed `Done build:` in this run, the review plan step then ran again and added the unticked task 2.4 in commit `1a2b3c4` for its finding 1, and `lets-go` gives out build
+- **THEN** the prompt of build holds a `## Missed work` section that names review plan, task 2.4, and finding 1 with the commit `1a2b3c4`
+
+#### Scenario: A new run gives out a repeated build
+- **WHEN** an earlier run settled build, its second plan review added an unticked task, and a new run gives out build because its `done` is `false`
+- **THEN** `lets-go` reads `tasks.md`, the commit that added the task and the **Plan review** section, and the prompt of build holds the three facts
+
+#### Scenario: A build that stopped
+- **WHEN** an earlier run stopped in the middle of its first build, and the first output of a new run says `"done":false` and `"settled":false` for build
+- **THEN** the prompt of build holds no `## Missed work` section
+
+### Requirement: lets-go raises a flag when the work does not converge
+`lets-go` SHALL set no limit on the number of times that review plan and build run. It SHALL judge if the work converges each time before it chooses or gives out review plan again, and before it gives out build again. `skills/lets-go/SKILL.md` SHALL hold a section *Raise a flag* with these four signs, and SHALL say that they guide a judgement and are not a limit:
+
+- Two delegates disagree, and neither has new evidence.
+- The same problem comes back after a fix.
+- The passes continue, but the open work does not get smaller.
+- A fix would change the scope, or an answer that the user confirmed.
+
+When `lets-go` judges that the work does not converge, it SHALL raise a flag before it gives out more work. It SHALL tell the user what does not converge, the evidence, and its recommendation, and wait for the answer. This SHALL hold at `auto` and at `ask`: `lets-go` SHALL never take its own recommendation as the answer to a flag.
+
+On the answer, `lets-go` SHALL do what the user says. When the user says to stop, it SHALL stop, as for any stop of the loop. Otherwise it SHALL append the pair of the flag and the answer, with no marker, to the answers file of the step that it gives out next, and give out that step with `--answers-file` that file, so that the delegate reads the answer as the user's. It SHALL raise no second flag for the same problem without new evidence.
+
+The child of a story run asks the user nothing. It SHALL raise a flag as it passes up a question: it ends its session with a `needs-input` report that holds one question. The question SHALL start `Flag: ` and hold what does not converge, the evidence and the recommendation. It SHALL have no `recommendation` key and no `ask` key, so that the epic run puts it to the user at either question mode, as *The epic run relays a story run's questions* says. When the user says to stop, the child SHALL end with a `failed` report whose reason starts `stopped: `, as *A story run's child ends with one step report* says.
+
+#### Scenario: The same problem comes back at auto
+- **WHEN** the question mode is `auto`, the plan review found a gap in a requirement, the build and a second plan review followed, and the third plan review finds the same gap again and adds a task for it
+- **THEN** before it gives out build, `lets-go` tells the user what comes back, names the findings as evidence, gives a recommendation, and waits for the answer
+
+#### Scenario: A pass that makes progress
+- **WHEN** each of three plan reviews after a build found a different problem, and each had fewer open tasks than the one before
+- **THEN** `lets-go` can give out build again with no flag, and no number of passes stops it
+
+#### Scenario: The user says to go on
+- **WHEN** the user answers a flag with `Build it once more, and leave the text of the help as it is.`, and build is the next step
+- **THEN** `lets-go` appends the flag and that answer, with no marker, to `.workspace/lets-go/<name>-build-answers.yaml`, and gives out build with `--answers-file` that file
+
+#### Scenario: The user says to stop
+- **WHEN** the user answers a flag with `Stop, I want to change the story.`
+- **THEN** `lets-go` stops, and gives out no step
+
+#### Scenario: A flag in a story run
+- **WHEN** the child of a story run judges that two delegates disagree with no new evidence, at the question mode `auto`
+- **THEN** it ends with a `needs-input` report with one question that starts `Flag: ` and holds the recommendation in its text, with no `recommendation` and no `ask`, and the epic run puts that question to the user
+
+#### Scenario: The signs in the skill
+- **WHEN** a reader reads *Raise a flag* in `skills/lets-go/SKILL.md`
+- **THEN** the reader finds the four signs, that they are not a limit, that `lets-go` waits for the answer in both question modes, and a link to what the child of a story run does
+
 ### Requirement: The README and the schema say how the reviews are chosen
 `README.md` SHALL say that on the standard flow `lets-go` chooses the plan review and the code review from what the change touched, and that the **Check choices** section of the pull request holds each choice and its reason. It SHALL say that a `lets-minimal` change on the standard flow can get both reviews, that the minimal flow has none, and that a run can omit a review. It SHALL not say that review plan runs on `lets-standard` only. It SHALL link the section *Choose the checks* and repeat no pattern. The apply instruction of `schemas/lets-standard/schema.yaml` SHALL say that before the build, `lets-go` chooses if the `lets-review-plan` skill reviews the plan. It SHALL not say that the plan was reviewed.
 
@@ -146,9 +205,9 @@ After *Set the question mode*, on the change's branch, `lets-go` SHALL run `lets
 2. When the `pull-request` key is `MERGED` or `CLOSED`, `lets-go` SHALL stop as *A closed pull request ends the run* says.
 3. When the `disagreements` key is not empty, `lets-go` SHALL stop as *Records that disagree stop the run* says.
 
-Then `lets-go` SHALL go through the entries of the `steps` key of the latest output, in their order, and pass over each entry whose step already has a line in this run, a `Skipped` line or a `Done` line, and each entry whose `settled` is `true`, printing no line for it: an earlier run on the same goal settled that step, as *go-records* says. Review plan and build are the two exceptions: when the latest output says that the `done` of one of them is `false`, `lets-go` SHALL not pass over its entry, even with a line in this run or `settled` `true`. For review plan, a later step then touched the plan, and no review asked for that edit. For build, `tasks.md` then holds an unticked task, such as one that a plan review after the build added. For an entry whose `done` is `true`, it SHALL print the entry's `line`, as *lets-go prints a done step's line as lets go records gives it* says. At the first entry whose `done` is `false`, it SHALL first choose the review of that step when the step is review plan or review build and the choice is due, as *lets-go chooses the reviews from what the change touched* says. It SHALL then give the step to a delegate, unless the choice omits the plan review, as *Each step runs through lets delegate step* says, with the entry's `step` as `<step>`, its `for` as `<for>` and its `session` as `<session>`. It SHALL read the step's report as *A run ends on done, failed, or a repeated question* says. After a `done` report, it SHALL run `lets go records <name>` again and check the report, as *A done report is checked against its record* says. When that check passes, it SHALL print the step's `Done` line and go through the entries of that newer output from the first entry again, because the step changed the records. After a `needs-input` report, it SHALL run the command again and check the report, as *A needs-input report is checked against the records* says. When that check passes, that newer output becomes the latest output, and `lets-go` SHALL act on the questions as that requirement says: relay them, or in a story run's child, pass them up. It SHALL not go through the entries again until the step's next round reports. The loop SHALL end when every entry has a line in this run or is settled, and the `done` of review plan and of build is `true`. Each further pass needs a new unticked task, or a new edit of the plan that no review asked for.
+Then `lets-go` SHALL go through the entries of the `steps` key of the latest output, in their order, and pass over each entry whose step already has a line in this run, a `Skipped` line or a `Done` line, and each entry whose `settled` is `true`, printing no line for it: an earlier run on the same goal settled that step, as *go-records* says. Review plan and build are the two exceptions: when the latest output says that the `done` of one of them is `false`, `lets-go` SHALL not pass over its entry, even with a line in this run or `settled` `true`. For review plan, a later step then touched the plan, and no review asked for that edit. For build, `tasks.md` then holds an unticked task, such as one that a plan review after the build added. For an entry whose `done` is `true`, it SHALL print the entry's `line`, as *lets-go prints a done step's line as lets go records gives it* says. At the first entry whose `done` is `false`, it SHALL first choose the review of that step when the step is review plan or review build and the choice is due, as *lets-go chooses the reviews from what the change touched* says. It SHALL then give the step to a delegate, unless the choice omits the plan review, as *Each step runs through lets delegate step* says, with the entry's `step` as `<step>`, its `for` as `<for>` and its `session` as `<session>`. It SHALL read the step's report as *A run ends on done, failed, or a repeated question* says. After a `done` report, it SHALL run `lets go records <name>` again and check the report, as *A done report is checked against its record* says. When that check passes, it SHALL print the step's `Done` line and go through the entries of that newer output from the first entry again, because the step changed the records. After a `needs-input` report, it SHALL run the command again and check the report, as *A needs-input report is checked against the records* says. When that check passes, that newer output becomes the latest output, and `lets-go` SHALL act on the questions as that requirement says: relay them, or in a story run's child, pass them up. It SHALL not go through the entries again until the step's next round reports. The loop SHALL end when every entry has a line in this run or is settled, and the `done` of review plan and of build is `true`. Each further pass needs a new unticked task, or a new edit of the plan that no review asked for. No number limits the passes: before each one, `lets-go` judges if the work converges, as *lets-go raises a flag when the work does not converge* says. A repeated build SHALL get the facts of *lets-go tells a repeated build about the missed work* in its prompt.
 
-The latest output is the one from before the first assignment, the one from after the last `done` or `needs-input` report, or the one from after the last choice that `lets-go` recorded. `lets-go` SHALL make no other read to decide which step is due or what a line says. Only the choice of a review can read more, as *lets-go chooses the reviews from what the change touched* says. It SHALL not run `git status`, `gh pr view` or `openspec instructions apply` to decide whether a step is done, and SHALL not restate a done test: *go-records* says each one. `lets-go` SHALL hold no table of the steps and no list of their order: the order of the entries is the order of the steps. An entry of plan, build contracts or test whose step already has a line in this run, or whose `settled` is `true`, SHALL never run again while the run on the goal is unfinished, even when a later output says that it is not done. So the builder writes the contracts and the tests of a task that a plan review after the build added. Review plan and build can run again, as the exceptions above say. The loop SHALL be the part *Give out the work* of `skills/lets-go/SKILL.md`. For review plan, `lets go records` applies *Check an earlier review* in the `lets-review-plan` skill, so the loop SHALL not apply that rule itself.
+The latest output is the one from before the first assignment, the one from after the last `done` or `needs-input` report, or the one from after the last choice that `lets-go` recorded. `lets-go` SHALL make no other read to decide which step is due or what a line says. Only the choice of a review, the facts of the missed work and the evidence of a flag can read more, as their requirements say, and none of them decides which step is due. It SHALL not run `git status`, `gh pr view` or `openspec instructions apply` to decide whether a step is done, and SHALL not restate a done test: *go-records* says each one. `lets-go` SHALL hold no table of the steps and no list of their order: the order of the entries is the order of the steps. An entry of plan, build contracts or test whose step already has a line in this run, or whose `settled` is `true`, SHALL never run again while the run on the goal is unfinished, even when a later output says that it is not done. So the builder writes the contracts and the tests of a task that a plan review after the build added. Review plan and build can run again, as the exceptions above say. The loop SHALL be the part *Give out the work* of `skills/lets-go/SKILL.md`. For review plan, `lets go records` applies *Check an earlier review* in the `lets-review-plan` skill, so the loop SHALL not apply that rule itself.
 
 #### Scenario: A branch with no change
 - **WHEN** `lets go records lets-go-chore` exits 0 with `"disagreements":[]`, `"pull-request":null` and every entry of `steps` with `"done":false`
@@ -176,7 +235,7 @@ The latest output is the one from before the first assignment, the one from afte
 
 #### Scenario: A review round adds a task
 - **WHEN** the output before the first assignment said `"done":true` for build, the review plan step ran in this run, and its `REVISE` round added an unticked task to `tasks.md`, so the output after its `done` report says `"done":true` for build contracts and test and `"done":false` for build
-- **THEN** `lets-go` gives out build, and prints no `line` for build
+- **THEN** `lets-go` gives out build with a prompt that has a `## Missed work` section, and prints no `line` for build
 
 #### Scenario: A step that a later step undoes
 - **WHEN** `lets-go` printed a `Done` line for review plan, build contracts, test and build in this run, a commit of the build changed a decision record, `lets-go` then omitted the second plan review, and the output after that choice says `"done":false` only for review build
@@ -188,7 +247,7 @@ The latest output is the one from before the first assignment, the one from afte
 
 #### Scenario: A plan review after the build adds a task
 - **WHEN** `lets-go` printed `Done build contracts:`, `Done test:` and `Done build:` in this run, review plan then ran again and added a requirement and an unticked task, and the output after its `done` report says `"done":true` for plan, review plan and test, because a task is ticked, and `"done":false` for build contracts, build and review build
-- **THEN** `lets-go` prints a second `Done review plan:` line, passes over build contracts and test, gives out build, and after its checked `done` report prints a second `Done build:` line, before it chooses the code review
+- **THEN** `lets-go` prints a second `Done review plan:` line, passes over build contracts and test, gives out build with a prompt that has a `## Missed work` section, and after its checked `done` report prints a second `Done build:` line, before it chooses the code review
 
 #### Scenario: A plan review after the build adds no task
 - **WHEN** `lets-go` printed `Done build:` in this run, review plan then ran again and its fixes needed no build, and the output after its `done` report says `"done":true` for review plan and build
@@ -196,7 +255,7 @@ The latest output is the one from before the first assignment, the one from afte
 
 #### Scenario: A new run finds an unticked task after a settled build
 - **WHEN** an earlier run on #442 printed `Done build:`, its second plan review added an unticked task, the run then stopped, and in the new run the output before the first assignment says `"settled":true` for every entry but review build, `"done":false` for build contracts, build and review build, and `"done":true` for plan, review plan and test
-- **THEN** `lets-go` prints no line for the settled steps, and gives out build before review build
+- **THEN** `lets-go` prints no line for the settled steps, and gives out build, with a prompt that has a `## Missed work` section, before review build
 
 #### Scenario: An unknown change state
 - **WHEN** `lets go records lets-go-chore` exits 4, and its stderr names the state `no_tasks` and holds the CLI's `instruction`
@@ -221,6 +280,41 @@ The latest output is the one from before the first assignment, the one from afte
 #### Scenario: A new run finds an edited plan
 - **WHEN** an earlier run on #442 printed `Done review plan:` and stopped during build, a commit of that build changed `design.md`, and in the new run the output before the first assignment says `"done":false` and `"settled":true` for review plan and `"due":true` for `plan-review`
 - **THEN** `lets-go` chooses the plan review, prints the choice with its reason, and only then goes on to the build step
+
+### Requirement: A story run's child passes its steps' questions up
+A story run's child SHALL answer no step's question, at either question mode. When a step reports `needs-input`, the child SHALL first check the report against the records, as *A needs-input report is checked against the records* says, and end as that requirement says when the check fails. Then it SHALL apply the settled-question stop of *Relay the questions*, and end with a `failed` report whose reason is `stopped: the <step name> session asked a settled question again` when it stops there. Otherwise it SHALL append one line to `.workspace/lets-go/<session>-rounds.txt`, and count the step's rounds in this story run as the lines in that file. It SHALL end with a `needs-input` report that holds the step's questions, in the step's order, each with the step's `recommendation` when it has one. From the step's sixth round, each question SHALL also hold `ask: true`.
+
+When the story prompt ends with an `## Answers` section, the child SHALL give those answers to the step they answer: at the first entry of the `steps` key whose `done` is `false`, as *lets-go gives out the work that is due* finds it, when that step's `.workspace/lets-go/<session>-report.json` holds a `needs-input` report, it SHALL append each answer pair whose question is one of that report's questions to `.workspace/lets-go/<session>-answers.yaml`, as *Relay the questions* writes pairs, then run the step with `--answers-file` that file, in place of giving the step out as that loop does, and read its report. Before it writes any pair, it SHALL check that report. When the report is not `needs-input`, or a pair matches no question of that report, the child SHALL write nothing, run no step, and end with a `failed` report whose reason is `stopped: the answers match no question the <step name> session asked`. A stop reason SHALL say "the <step name> session", never "the <step name> step": `<step name>` can be build contracts, which is a build round and not a step.
+
+A pair whose question starts `Flag: ` answers a flag that the child raised, as *lets-go raises a flag when the work does not converge* says, and no question of a step. For such a pair, the child SHALL not check the report of the step. It SHALL act on the answer as that requirement says.
+
+#### Scenario: A question with a recommendation at auto
+- **WHEN** the story prompt says the question mode is `auto`, and the plan step reports `needs-input` with one question that has a recommendation
+- **THEN** the child answers nothing, appends a line to `.workspace/lets-go/<name>-plan-rounds.txt`, and ends with a `needs-input` report holding that question and its recommendation, with no `ask`
+
+#### Scenario: The sixth round
+- **WHEN** `.workspace/lets-go/<name>-plan-rounds.txt` holds five lines, and the plan step reports `needs-input` again
+- **THEN** the child ends with a `needs-input` report each of whose questions holds `ask: true`
+
+#### Scenario: The answers reach the step
+- **WHEN** the child starts with a story prompt whose `## Answers` section holds the answer to `Which schema?`, plan is the first entry not done, and `.workspace/lets-go/<name>-plan-report.json` holds a `needs-input` report asking `Which schema?`
+- **THEN** the child appends that pair to `.workspace/lets-go/<name>-plan-answers.yaml`, and runs the plan step with `--answers-file .workspace/lets-go/<name>-plan-answers.yaml`
+
+#### Scenario: Answers to no open question
+- **WHEN** the story prompt's `## Answers` section answers `Which schema?`, and the plan step's last report asked only `Do you confirm the ledger?`
+- **THEN** the child runs no step, and ends with a `failed` report whose reason is `stopped: the answers match no question the plan session asked`
+
+#### Scenario: The answer to a flag
+- **WHEN** the child starts with a story prompt whose `## Answers` section holds one pair, whose question starts `Flag: ` and whose answer is `Build it once more.`, build is the first entry not done, and `.workspace/lets-go/<name>-build-report.json` holds a `done` report
+- **THEN** the child appends that pair to `.workspace/lets-go/<name>-build-answers.yaml`, gives out build with `--answers-file` that file, and does not end with `stopped: the answers match no question the build session asked`
+
+#### Scenario: A settled question asked again
+- **WHEN** the plan step's `needs-input` report asks a question whose exact text is in `.workspace/lets-go/<name>-plan-answers.yaml`
+- **THEN** the child ends with a `failed` report whose reason is `stopped: the plan session asked a settled question again`, and passes no question up
+
+#### Scenario: A settled question asked again in the contracts round
+- **WHEN** the contracts round's `needs-input` report asks a question whose exact text is in `.workspace/lets-go/<name>-build-contracts-answers.yaml`
+- **THEN** the child ends with a `failed` report whose reason is `stopped: the build contracts session asked a settled question again`
 
 ### Requirement: lets-go carries the glossary's entries for its own terms
 `skills/lets-go/references/terms.md` SHALL hold the entries of `openspec/glossary.md` for *Part*, *Procedure*, *Step*, *Build round*, *Step report*, *Test writer*, *Dispute round*, *Question mode*, *Packet*, *Checkout at the default branch*, *Assignment*, *Delegate* and *Check pattern*. Each entry SHALL be a `##` heading with the term, as in the glossary, and its text SHALL be the glossary entry's text, word for word. The file SHALL hold no other entry. An installed skill cannot link `openspec/glossary.md`: in a project that installs `lets-go`, that path is the project's own glossary. So this file is how the definitions travel with the skill. The Node terms check, `tests/contracts/terms.test.ts`, SHALL fail when an entry's text differs from the glossary's, or when the glossary has no entry for a term that `terms.md` holds, and SHALL name the term. It SHALL read the terms from the `##` headings of `terms.md`, not from a list typed into the test. An entry missing from `terms.md` that `lets-go` links fails the Node link check instead.

@@ -5,7 +5,7 @@
 
 ## Review Summary
 
-ADR review completed for this change. Two decisions of `design.md` are costly to reverse and get a record: who chooses the reviews, and from what (D-3, D-8 and D-10), and where a choice is kept and how long it stands (D-4). The other decisions do not qualify. The code is easy to change for the file of the `checks` key (D-1), the source of the lists (D-2) and the test for an exact revert (D-7). The specs hold the behavior of the prompt flag (D-5), of an open plan review (D-6) and of the loop (D-9).
+ADR review completed for this change. Two decisions of `design.md` are costly to reverse and get a record: who chooses the reviews, and from what (D-3, D-8 and D-10), and where a choice is kept and how long it stands (D-4). The other decisions do not qualify. The code is easy to change for the file of the `checks` key (D-1), the source of the lists (D-2) and the test for an exact revert (D-7). The specs hold the behavior of the prompt flag (D-5), of an open plan review (D-6) and of the loop (D-9), with the three facts of the missed work and the flag to the user. That no number limits the passes is a decision of the user in ledger row D20. It is one rule in the text of one skill, and is easy to change.
 
 ## In-Force ADRs Reviewed
 
@@ -14,11 +14,13 @@ These records bear on this change:
 - [ADR-017: lets-go reads where a run stands from Git and GitHub, and keeps no log of its own](../../../docs/decisions/ADR-017-lets-go-reads-where-a-run-stands-from-git-and-github.md): holds. The choice is a record in GitHub, and a new run reads it there. `lets-go` keeps no state of its own for it.
 - [ADR-019: Reviews record in the pull request, and the schema holds only the plan](../../../docs/decisions/ADR-019-reviews-record-in-the-pull-request.md): holds, and ADR-067 builds on it. Each review keeps its own section, and the choice gets a third one.
 - [ADR-021: An outside command runs in lets code or in the skill, by how complex and portable it must be](../../../docs/decisions/ADR-021-where-an-outside-command-runs.md): holds. The write of the choice runs in `lets` code, because its form must be exact and a test can prove it.
-- [ADR-029: A step skill owns its rules, and the step prompt only names it](../../../docs/decisions/ADR-029-a-step-skill-owns-its-rules.md): holds. The prompt of review build says that the code review is omitted. Only the caller knows that, and `lets-review-build` states what it then does.
+- [ADR-023: A step asks the user through its report, never in its session](../../../docs/decisions/ADR-023-a-step-asks-through-its-report.md): holds. In a story run, the child passes a flag up in its report. At the top level, `lets-go` is the session that the user started, and it asks there.
+- [ADR-029: A step skill owns its rules, and the step prompt only names it](../../../docs/decisions/ADR-029-a-step-skill-owns-its-rules.md): holds. The prompt of review build says that the code review is omitted. Only the caller knows that, and `lets-review-build` states what it then does. The prompt of a repeated build gives three facts that only the caller knows, and adds no rule for how to build.
 - [ADR-031: lets code applies a step skill's done rule mechanically, and the skill's text stays the rule](../../../docs/decisions/ADR-031-lets-code-applies-a-step-skills-done-rule.md): holds. `lets` applies the rule on an archive commit and its exact revert, and the text of both review skills states it.
 - [ADR-038: A fix that the code review names counts as a plan fix, whatever the commit changes](../../../docs/decisions/ADR-038-a-code-review-fix-counts-as-a-plan-fix.md): holds. A fix that the code review names still counts as a fix to the plan. It also counts for the new lists.
 - [ADR-045: The contracts round records itself in a commit trailer](../../../docs/decisions/ADR-045-the-contracts-round-records-itself-in-a-commit-trailer.md): holds. An archive commit and its exact revert no longer void the contracts record. Each other change to the plan still does.
 - [ADR-049: Without a contracts commit, the test record counts since the plan last changed](../../../docs/decisions/ADR-049-without-a-contracts-commit-the-test-record-counts-since-the-plan-changed.md): holds, with the same rule for the test record.
+- [ADR-052: A dispute round's outcome reaches the builder as a marked answer](../../../docs/decisions/ADR-052-a-dispute-rounds-outcome-reaches-the-builder-as-a-marked-answer.md): holds. The answer to a flag uses the same answers file, with no marker, because the user decided.
 - [ADR-056: A step that stops to ask leaves the records in agreement](../../../docs/decisions/ADR-056-a-step-that-stops-to-ask-leaves-the-records-in-agreement.md): holds. `lets-go` chooses between steps, so no step stops to ask with a choice half made.
 - [ADR-057: lets go records holds the order of the steps, and lets-go holds no step table](../../../docs/decisions/ADR-057-lets-go-records-holds-the-order-of-the-steps.md): holds, and ADR-066 builds on it. The order of the steps stays in `lets go records`. The loop gets two exceptions, for review plan and for build.
 - [ADR-062: lets keeps each goal's assignment record as an append-only file that a pointer names](../../../docs/decisions/ADR-062-lets-keeps-each-goals-assignment-record-as-an-append-only-file-that-a-pointer-names.md): holds. The assignment record still says which step is settled. It does not hold a choice.
@@ -38,7 +40,6 @@ The other in-force records were checked and do not conflict with this change:
 - [ADR-020: lets-go is the only runner, and lets-build is the build step](../../../docs/decisions/ADR-020-lets-go-is-the-only-runner.md)
 - [ADR-021: Each product has a discovery map of its own, and the root map lists them](../../../docs/decisions/ADR-021-each-product-has-a-map-and-the-root-lists-them.md)
 - [ADR-022: A step reports through its final message, and exit 0 means a report](../../../docs/decisions/ADR-022-a-step-reports-through-its-final-message.md)
-- [ADR-023: A step asks the user through its report, never in its session](../../../docs/decisions/ADR-023-a-step-asks-through-its-report.md)
 - [ADR-024: The tree check keeps a review read-only, not the session mode](../../../docs/decisions/ADR-024-the-tree-check-keeps-a-review-read-only.md)
 - [ADR-025: A backlog item is named by an opaque key that only its backlog provider reads](../../../docs/decisions/ADR-025-an-item-key-is-opaque.md)
 - [ADR-026: A repository's lets config sits beside the user's and wins, leaf by leaf](../../../docs/decisions/ADR-026-a-repository-config-wins-leaf-by-leaf.md)
@@ -64,7 +65,6 @@ The other in-force records were checked and do not conflict with this change:
 - [ADR-048: A change records its issue's Kind in its .openspec.yaml](../../../docs/decisions/ADR-048-a-change-records-its-issues-kind-in-openspec-yaml.md)
 - [ADR-050: Step instructions lists another family's models first for the test step and the build step](../../../docs/decisions/ADR-050-step-instructions-lists-another-family-first.md)
 - [ADR-051: A Deviations Ledger note made before the first tick travels in a commit message](../../../docs/decisions/ADR-051-a-note-made-before-the-first-tick-travels-in-a-commit-message.md)
-- [ADR-052: A dispute round's outcome reaches the builder as a marked answer](../../../docs/decisions/ADR-052-a-dispute-rounds-outcome-reaches-the-builder-as-a-marked-answer.md)
 - [ADR-053: One skill ranks the models for every delegated session](../../../docs/decisions/ADR-053-one-skill-ranks-the-models-for-every-delegated-session.md)
 - [ADR-054: Code review ranks model families by what they wrote](../../../docs/decisions/ADR-054-code-review-ranks-families-by-what-they-wrote.md)
 - [ADR-055: Let's Spec writes to ASD-STE100, named and not copied](../../../docs/decisions/ADR-055-lets-spec-writes-to-asd-ste100-named-not-copied.md)
