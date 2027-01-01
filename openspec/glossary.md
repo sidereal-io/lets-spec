@@ -331,6 +331,13 @@ reviewer, it is the review step.
 The operator's text that tells the delegate of a role how to do its
 work. `lets` puts it in the prompt of the delegate.
 
+## Message
+
+What a delegate or the coordinator tells a delegate about the work, with
+the evidence. A reply to a message is a message too. These are not
+messages: the first prompt of a delegate, a step report, and a question to
+the user with its answer.
+
 ## Assignment record
 
 The file in which `lets` keeps every assignment of one goal, with its
