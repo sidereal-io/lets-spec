@@ -5,7 +5,7 @@
 import { guarded } from '../delegate/guarded.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { reviewChecks } from './checks.ts';
+import { type Check, recordedChoice, reviewChecks } from './checks.ts';
 import { codeReviewFixes, HASH, type PlanReview, planCommits, planPaths, planReview, planReviewState, resolveCommit, reviewFixes, reviewPlanDone, tasksTicked } from './plan-review.ts';
 import { type Exec, exec, failed, oneLine, READ_TIMEOUT_MS, type Run, runner } from './read.ts';
 import { type CommitRecord, disagreements, done, type Done, type Facts, type Records, sessionOf, type Step, STEPS, steps } from './walk.ts';
@@ -384,9 +384,16 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     };
     const changes = state === 'ready' ? await changesRequirements(git, name) : null;
     const bug = state === 'ready' && await recordedBug(git, name, head.has(ownSchema));
+    const omittedAt = (body: string, check: Check) => {
+      const choice = recordedChoice(body, check);
+      return choice?.choice === 'omit' ? choice.commit : null;
+    };
     const facts: Facts = {
-      name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan: reviewPlanDone(reviewState),
-      pr: pr === null ? null : { isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null },
+      name, dirty, archives, changeFolder, state, changeSchema, flowSchema, reviewPlan: reviewPlanDone(reviewState), checks,
+      pr: pr === null ? null : {
+        number: pr.number, isDraft: pr.isDraft, codeReview: hasCodeReview(pr.body), planReview: review !== null,
+        omitted: { 'plan-review': omittedAt(pr.body, 'plan-review'), 'code-review': omittedAt(pr.body, 'code-review') },
+      },
       brainstorm: head.has(`${change}/brainstorm.md`),
       needsContracts: changes,
       needsTests: changes === null ? null : changes || bug,
@@ -395,7 +402,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     };
     const answers = done(facts);
     const settled = settledSteps(deps.io, root, name, answers);
-    const line = { ...records, done: answers, steps: steps(name, changeSchema, answers, records, settled), checks, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
+    const line = { ...records, done: answers, steps: steps(facts, answers, records, settled), checks, disagreements: disagreements(facts, answers), 'pull-request': pr?.state ?? null };
     deps.stdout(`${JSON.stringify(line)}\n`);
     return EXIT.ok;
   }, 'lets go: ');
