@@ -1116,7 +1116,8 @@ new child of a story run. So read these sources first:
   and what the coordinator decided.
 
 When the work converges, go on. When it does not, raise a flag before you
-give out more work. Raise no second
+give out more work. Raise one too for a dispute that you
+[may not decide](references/messages.md#decide-a-dispute). Raise no second
 flag for the same problem without new evidence.
 
 Tell the user what does not converge, the evidence and your

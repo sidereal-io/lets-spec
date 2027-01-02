@@ -35,6 +35,8 @@ then return to the section that ran this one.
      answer it, with `--result answered`.
    - **No work is needed,** such as when a commit already holds the fix: use
      `--result no-work`.
+   - **The delegates do not agree, and nobody has new evidence:**
+     [decide the dispute](#decide-a-dispute).
    - **Only the user can decide it:** [raise a flag](../SKILL.md#raise-a-flag),
      at `auto` and at `ask`.
 
@@ -172,3 +174,29 @@ the branch before `lets-go` runs again:
 - **The record is `null`:** a commit of the session with the trailer
   `Lets-Step: test` also changed a path under `openspec/changes/<name>/` or
   `docs/decisions/`. Name no commit as the record's.
+
+## Decide a dispute
+
+Any delegate can dispute the work of a different one, or a message, and the
+delegates exchange messages until they agree. When the one that owns the work
+keeps it, and the other one still does not agree, you decide, at `auto` and
+at `ask`. Judge from the specs, the records and the evidence in the messages.
+
+Do not decide against a requirement, against an answer that the user
+confirmed or against the scope, and fill no gap in the specs. Do not decide
+the same dispute twice without new evidence. In each of these cases,
+[raise a flag](../SKILL.md#raise-a-flag). When the specs must change, the
+user's answer goes to `plan`.
+
+1. Settle the last message of the dispute, and print the `print` of the
+   command. The reason goes to the pull request, where the user judges it
+   before the merge. So it says what was in dispute, what you decided, and
+   why:
+
+   ```bash
+   lets go message settle '<id>' --result decided --reason 'The test is right: the scenario *A plan commit* names the planned key.'
+   ```
+
+2. Write the decision as a message to the role that must act on it, and as a
+   reply, with `--answers`, to the session that waits. Only the delegate that
+   owns the work changes it, so only the test writer changes its tests.
