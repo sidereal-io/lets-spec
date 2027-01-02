@@ -44,3 +44,23 @@ prompt, with any answers added.
      `lets delegate step run` at exit 0.
    - **Anything else**: show the user its stderr, name the step, and
      stop. Do not read a report.
+
+### Give a subagent a message
+
+With `--message`, the meta file names two saved files. When your harness can
+continue the subagent that did the work, give that subagent the text of
+`.workspace/lets-delegate/<session>.messages.md`. Otherwise run
+`.workspace/lets-delegate/<session>.prompt.md` in a new one. Either way, go
+on as above.
+
+A reviewer's subagent is read-only and writes no step report, so do not run
+`lets delegate step read` for it. Run `git status --porcelain` and
+`git rev-parse HEAD` before and after it, and stop when one of them differs.
+Then write its answer as the reply, which the record shows as the
+coordinator's: put `Answer of <session>:` on the first line of the text, and
+the final message, unchanged, after it. `<role>` is the role of the session
+that sent the message:
+
+```bash
+lets go message write --to <role> --answers '<id>' --text-file .workspace/lets-go/<session>-message.md
+```

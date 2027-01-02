@@ -61,6 +61,40 @@ stop: say that `lets-go` routes and claims the issue. Otherwise invoke
   not, say to use the schema `lets-minimal`. The flow's schema is the
   `schema:` line of `openspec/config.yaml`.
 
+When the prompt holds a `## Messages` section, first read the state, as
+[below](#when-propose-stops). When it is `blocked`, the plan is not finished:
+go on with `openspec-propose`, with the messages in mind. Otherwise, do not
+invoke it, and [answer the messages](#answer-a-message).
+
+## Answer a message
+
+The plan is finished, and a delegate or the coordinator sends you a message
+about it. This holds in the session that wrote the plan and in a new one.
+Judge each message from the confirmed ledger, the issue's packet, the specs
+and the evidence in the message:
+
+- **You do not agree:** change nothing for it, and give your evidence, such
+  as the requirement that it contradicts.
+- **The change needs the user:** it goes against a requirement that the user
+  confirmed, a ledger row whose source is the user, or the scope. Change
+  nothing for it, and ask with a `needs-input` report whose question starts
+  `Message <id>: `.
+- **You agree:** revise the plan with the `openspec-update-change` skill, and
+  commit the edit. The message stands for the confirmation that this skill
+  asks for, because nobody can answer here. Keep the ledger, the specs, the
+  design, the ADR manifest with its records and the tasks in agreement.
+
+When an edit changes what the code must do, and a task is already ticked, add
+an unticked task that names the changed requirement and its verify command,
+and untick none. Without it, the build stays done against a spec that it does
+not meet. When an edit makes a test of the test writer wrong or old, also
+send a message `to: test` that names the test and the changed scenario: the
+test step does not run again in this run. The `Tested:` paragraph of the
+commit that the `test` record of `lets go records <name>` names lists its
+tests.
+
+The `## Messages` section says when to reply. Name your commit there.
+
 ## When propose stops
 
 Read the state:

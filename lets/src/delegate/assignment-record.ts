@@ -8,9 +8,10 @@
 import { join } from 'node:path';
 import type { Io } from '../io.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
-import { SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import type { Report } from './report.ts';
-import type { Intent } from './intents.ts';
+import { isReviewer } from './intents.ts';
+import type { Intent, MessageRole } from './intents.ts';
 
 // The record's file under a repository root, and the pointer's.
 export const RECORD_DIR = '.workspace/lets-go';
@@ -34,7 +35,11 @@ export type Outcome = Report['outcome'];
 // The events, one per line. at is an ISO 8601 time in UTC. A start and the
 // events after it name one assignment by session and pid; a later round of
 // a step is a new start with a new pid. processStart is what
-// Io.processStart gave for pid when the session started, or null.
+// Io.processStart gave for pid when the session started, or null. messages
+// holds the ids of the messages that the session was given, in the order of
+// its ## Messages section, and is absent for none. A second start of the same
+// process is the same assignment: its session could not go on, so a new one
+// started, and the messages of that one count.
 export type OpenEvent = { event: 'open'; at: string; goal: string };
 export type RunEvent = { event: 'run'; at: string };
 export type StartEvent = {
@@ -46,9 +51,11 @@ export type StartEvent = {
   checkout: string;
   pid: number;
   processStart: string | null;
+  messages?: string[];
 };
 // outcome and exit are null for an end that epic settle records; resolver,
-// model and handle are null when no record line gave them.
+// model and handle are null when no record line gave them. continued is what
+// the record line gave, and is absent for a session with no message.
 export type EndEvent = {
   event: 'end';
   at: string;
@@ -59,6 +66,7 @@ export type EndEvent = {
   resolver: string | null;
   model: string | null;
   handle: Handle | null;
+  continued?: boolean | null;
 };
 export type HandedBackEvent = { event: 'handed-back'; at: string; session: string; pid: number; exit: number };
 export type LostEvent = { event: 'lost'; at: string; session: string; pid: number };
@@ -66,6 +74,46 @@ export type LostEvent = { event: 'lost'; at: string; session: string; pid: numbe
 // after the session ended done.
 export type ConfirmedEvent = { event: 'confirmed'; at: string; session: string; pid: number; done: boolean };
 export type CloseEvent = { event: 'close'; at: string };
+
+// What was done with a message. passed-on and rerouted: a session got it, of
+// the role that the message is for, or of a different role. lets go message
+// settle gives answered, no-work, decided and raised, and lets go message
+// write --replaces gives replaced.
+export const MESSAGE_RESULTS = ['passed-on', 'rerouted', 'answered', 'no-work', 'decided', 'raised', 'replaced'] as const;
+export type MessageResult = (typeof MESSAGE_RESULTS)[number];
+
+// Who sent a message: the role of a session, or the coordinator.
+export type Sender = Intent | 'coordinator';
+
+// A message. Its text is in file, an absolute path, and never in the event,
+// so that the line stays under 4 KiB. session is the label of the session
+// that sent it, or null for the coordinator. A message that replaces one
+// keeps the from and the session of that one. answers is the id of the
+// message that it replies to, or null. checkout is the repository root where
+// it was recorded.
+export type MessageEvent = {
+  event: 'message';
+  at: string;
+  id: string;
+  from: Sender;
+  session: string | null;
+  to: MessageRole;
+  answers: string | null;
+  file: string;
+  checkout: string;
+};
+// A result of the message id. session and pid name the assignment that got
+// it, for passed-on and rerouted, and are null for every other result. A
+// message can have more than one: the last one counts.
+export type MessageResultEvent = {
+  event: 'message-result';
+  at: string;
+  id: string;
+  result: MessageResult;
+  reason: string;
+  session: string | null;
+  pid: number | null;
+};
 
 export type RecordEvent =
   | OpenEvent
@@ -75,9 +123,11 @@ export type RecordEvent =
   | HandedBackEvent
   | LostEvent
   | ConfirmedEvent
-  | CloseEvent;
+  | CloseEvent
+  | MessageEvent
+  | MessageResultEvent;
 
-export const EVENTS = ['open', 'run', 'start', 'end', 'handed-back', 'lost', 'confirmed', 'close'] as const satisfies readonly RecordEvent['event'][];
+export const EVENTS = ['open', 'run', 'start', 'end', 'handed-back', 'lost', 'confirmed', 'close', 'message', 'message-result'] as const satisfies readonly RecordEvent['event'][];
 
 // The pointer: the goal of the run in this checkout, and the absolute path
 // of its record.
@@ -101,11 +151,47 @@ export type Assignment = {
   exit: number | null;
   startedAt: string;
   endedAt: string | null;
+  // The ids of the start event, [] for none.
+  messages: string[];
+  // true: the session of an earlier assignment went on with the messages.
+  // false: a new session got them. null with no message, until the session
+  // ends, and when a subagent has the assignment.
+  continued: boolean | null;
+  // true when the assignment ended with a needs-input report, its role is
+  // neither shape nor story, and the record holds no later assignment with its
+  // session and its role. Its work needs a reply or an answer to continue.
+  waits: boolean;
+};
+
+// One message as lets go assignments prints it, keys in this order.
+export type RecordedMessage = {
+  id: string;
+  from: Sender;
+  session: string | null;
+  to: MessageRole;
+  answers: string | null;
+  // The label of the session that sent the message that answers names, or null
+  // when there is no such message or no session sent it.
+  replyTo: string | null;
+  file: string;
+  checkout: string;
+  at: string;
+  // The last result and its reason, each null while there is none.
+  result: MessageResult | null;
+  reason: string | null;
+  // The label of the session that got it, or null.
+  sentTo: string | null;
+  // true with no result. For passed-on and rerouted, false only while the
+  // assignment that got it, by session and pid, is running or handed-back,
+  // ended done or needs-input, or is a reviewer's that ended with exit 3.
+  // false for every other result.
+  open: boolean;
 };
 
 // The line lets go assignments prints, keys in this order. running and
 // handed-back are taken from assignments: running in start order,
-// handed-back in the order they were handed back.
+// handed-back in the order they were handed back. messages is in the order
+// they were recorded.
 export type RecordLine = {
   goal: string;
   record: string;
@@ -113,6 +199,7 @@ export type RecordLine = {
   assignments: Assignment[];
   running: Assignment[];
   'handed-back': Assignment[];
+  messages: RecordedMessage[];
 };
 
 // True while the process pid is the one whose start time was processStart.
@@ -120,9 +207,10 @@ export type RecordLine = {
 // alone decides.
 export type Alive = (pid: number, processStart: string | null) => boolean;
 
-// What fold gives: the record's state, every assignment in start order, and
-// the handed-back ones in the order they were handed back.
-export type Folded = { state: RecordState; assignments: Assignment[]; handedBack: Assignment[] };
+// What fold gives: the record's state, every assignment in start order, the
+// handed-back ones in the order they were handed back, and every message in
+// the order they were recorded, [] for a record with no message event.
+export type Folded = { state: RecordState; assignments: Assignment[]; handedBack: Assignment[]; messages: RecordedMessage[] };
 
 // The absolute path of the record of goal under root.
 export function recordPath(root: string, goal: string): string {
@@ -202,7 +290,7 @@ const keyOf = (event: { session: string; pid: number }) => `${event.pid} ${event
 // with no end, lost or handed-back event is running while alive says so,
 // else lost.
 export function fold(lines: string[] | null, alive: Alive): Folded {
-  if (lines === null) return { state: 'none', assignments: [], handedBack: [] };
+  if (lines === null) return { state: 'none', assignments: [], handedBack: [], messages: [] };
   const events = eventsOf(lines);
   let state: RecordState = 'open';
   // The last end, lost and handed-back of each assignment, and where its
@@ -218,10 +306,16 @@ export function fold(lines: string[] | null, alive: Alive): Folded {
     else if (event.event === 'handed-back') handOffs.set(keyOf(event), { event, at });
   });
   const assignments: Assignment[] = [];
+  const byKey = new Map<string, Assignment>();
   const handedBack: { assignment: Assignment; at: number }[] = [];
   for (const start of events) {
     if (start.event !== 'start') continue;
     const key = keyOf(start);
+    const earlier = byKey.get(key);
+    if (earlier !== undefined && earlier.processStart === start.processStart) {
+      earlier.messages = start.messages ?? [];
+      continue;
+    }
     const end = ends.get(key);
     const handOff = handOffs.get(key);
     let assignmentState: AssignmentState;
@@ -244,12 +338,52 @@ export function fold(lines: string[] | null, alive: Alive): Folded {
       exit: end !== undefined ? end.exit : (handOff?.event.exit ?? null),
       startedAt: start.at,
       endedAt: end?.at ?? null,
+      messages: start.messages ?? [],
+      continued: end?.continued ?? null,
+      waits: false,
     };
     assignments.push(assignment);
+    byKey.set(key, assignment);
     if (assignmentState === 'handed-back') handedBack.push({ assignment, at: handOff!.at });
   }
   handedBack.sort((a, b) => a.at - b.at);
-  return { state, assignments, handedBack: handedBack.map(({ assignment }) => assignment) };
+  assignments.forEach((entry, i) => {
+    entry.waits = entry.outcome === 'needs-input' && entry.role !== 'shape' && entry.role !== 'story'
+      && !assignments.slice(i + 1).some((later) => later.session === entry.session && later.role === entry.role);
+  });
+  return { state, assignments, handedBack: handedBack.map(({ assignment }) => assignment), messages: messagesOf(events, assignments) };
+}
+
+// The messages of events, each with its last result.
+function messagesOf(events: RecordEvent[], assignments: Assignment[]): RecordedMessage[] {
+  const sent = events.filter((event) => event.event === 'message');
+  const byId = new Map(sent.map((event) => [event.id, event]));
+  const results = new Map(events.filter((event) => event.event === 'message-result').map((event) => [event.id, event]));
+  const got = new Map(assignments.map((entry) => [keyOf(entry), entry]));
+  return sent.map(({ id, from, session, to, answers, file, checkout, at }) => {
+    const last = results.get(id);
+    const receiver = last === undefined || last.session === null || last.pid === null
+      ? undefined
+      : got.get(keyOf({ session: last.session, pid: last.pid }));
+    return {
+      id, from, session, to, answers,
+      replyTo: answers === null ? null : (byId.get(answers)?.session ?? null),
+      file, checkout, at,
+      result: last?.result ?? null,
+      reason: last?.reason ?? null,
+      sentTo: last?.session ?? null,
+      open: last === undefined || ((last.result === 'passed-on' || last.result === 'rerouted') && !hasTaken(receiver)),
+    };
+  });
+}
+
+// True when the session of entry has the message it was given, or acted on
+// it. A reviewer's exit 3 is an end, and its subagent has the message.
+function hasTaken(entry: Assignment | undefined): boolean {
+  if (entry === undefined) return false;
+  if (entry.state === 'running' || entry.state === 'handed-back') return true;
+  return entry.state === 'ended'
+    && (entry.outcome === 'done' || entry.outcome === 'needs-input' || (isReviewer(entry.role) && entry.exit === EXIT.noSession));
 }
 
 // The done of the confirmed event of the assignment session and pid, or

@@ -3,8 +3,7 @@
 ## Purpose
 Shows the user, before they merge, each commit that changed a file the
 test writer wrote without being a test commit itself, so the rule can
-be checked that the builder changes a test writer's test only as the
-user's answer to its question says.
+be checked that only the test writer changes its tests.
 
 ## Requirements
 
@@ -109,7 +108,7 @@ Before it finishes a change, `lets-review-build` SHALL run `lets go test-ownersh
 The section SHALL hold:
 
 - each test commit, with its `Co-Authored-By` values as information;
-- each flagged commit, with its short hash, its subject, its files, and one sentence on what its diff shows, such as that it adds only the builder's own new tests, or that the Deviations Ledger in `tasks.md` records the change as the user's decision;
+- each flagged commit, with its short hash, its subject, its files, and one sentence on what its diff shows, such as that it adds only the builder's own new tests, or that the test writer made it after a message about that test;
 - when no commit is flagged and a test commit exists, the line `No later commit changed the test writer's files.`;
 - when there is no test commit, the line `No test commit found, so no commit was checked.`
 

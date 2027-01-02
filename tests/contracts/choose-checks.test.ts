@@ -66,19 +66,21 @@ test('Choose the checks records a choice with lets go choose-check, with the rea
   assert.ok(body.includes('@'), 'the section says how to write a name that starts with @');
 });
 
-test('lets-go passes the facts of a missed work and an omitted code review to lets go step-prompt', () => {
+test('lets-go passes an omitted code review to lets go step-prompt, and the facts of a missed work in a message to the build', () => {
   const text = skillFiles(repo, 'skills/lets-go').map((path) => readText(repo, path).source).join('\n');
-  for (const flag of ['--missed-by', '--missed-work', '--missed-evidence', '--omit-code-review']) assert.ok(text.includes(flag), `lets-go names ${flag}`);
-  assert.ok(text.includes('`## Missed work`'), 'lets-go names the section that it looks for in the last build prompt');
+  assert.ok(text.includes('--omit-code-review'), 'lets-go names --omit-code-review');
+  assert.ok(fold(text).includes('lets go message write --to build'), 'lets-go writes the message about the missed work');
+  for (const gone of ['--missed-by', '--missed-work', '--missed-evidence', '## Missed work', '#repeat-the-build']) assert.ok(!text.includes(gone), `lets-go still holds ${gone}`);
 });
 
-test('Raise a flag holds the four signs, its three sources and both question modes, says the signs are no limit, and links what a story run\'s child does', () => {
+test('Raise a flag holds the four signs, its four sources and both question modes, says the signs are no limit, and links what a story run\'s child does', () => {
   const body = fold(section(GO, FLAG).body);
   // The words that set each sign apart.
-  for (const sign of ['neither has new evidence', 'comes back after a fix', 'does not get smaller', 'change the scope']) assert.ok(body.includes(sign), `the sign "${sign}" in ${body}`);
+  for (const sign of ['after the coordinator decided', 'comes back after a fix', 'does not get smaller', 'change the scope']) assert.ok(body.includes(sign), `the sign "${sign}" in ${body}`);
   for (const source of ['git log -p <base>..HEAD -- openspec/changes/<name>/', '**Plan review**', '`Flag: `',
-    '.workspace/lets-go/<name>-review-plan-answers.yaml', '.workspace/lets-go/<name>-build-answers.yaml']) assert.ok(body.includes(source), `${source} in ${body}`);
+    '.workspace/lets-go/<name>-review-plan-answers.yaml', '.workspace/lets-go/<name>-build-answers.yaml', '`lets go assignments`']) assert.ok(body.includes(source), `${source} in ${body}`);
   for (const mode of ['`auto`', '`ask`']) assert.ok(body.includes(mode), `${mode} in ${body}`);
+  assert.ok(body.includes('`raised`'), `the result of a message that a flag is about, in ${body}`);
   assert.match(body, /\blimit\b/);
   assert.match(body, /\]\(references\/story-run\.md#[^)]+\)/);
 });

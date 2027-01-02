@@ -56,7 +56,7 @@ describe('step run records its session', () => {
     assert.deepEqual([resolver, model], ['cli', 'claude-opus-5-5']);
     assert.deepEqual(rest, {
       session: `${NAME}-plan`, role: 'plan', models: ['claude/claude-opus-5-5', 'gpt'], resolver, model,
-      checkout: repo.cwd, state: 'ended', outcome: 'done', exit: 0,
+      checkout: repo.cwd, state: 'ended', outcome: 'done', exit: 0, messages: [], continued: null, waits: false,
     });
     assert.ok(Number.isInteger(pid) && pid > 0, String(pid));
     assert.notEqual(handle, null, 'the record line gave a handle');

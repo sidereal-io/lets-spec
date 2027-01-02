@@ -44,8 +44,9 @@ export async function treeStatus(cwd: string, io: Io): Promise<string[]> {
   return entries;
 }
 
-// True when every entry was already there before, or is under .workspace/.
-export async function isTreeClean(cwd: string, io: Io, before: string[] = []): Promise<boolean> {
+// The path of each entry that was not there before and is not under
+// .workspace/.
+export async function changedPaths(cwd: string, io: Io, before: string[] = []): Promise<string[]> {
   const after = await treeStatus(cwd, io);
-  return after.every((entry) => before.includes(entry) || entry.slice(3).startsWith('.workspace/'));
+  return after.filter((entry) => !before.includes(entry) && !entry.slice(3).startsWith('.workspace/')).map((entry) => entry.slice(3));
 }

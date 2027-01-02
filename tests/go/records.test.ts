@@ -1248,24 +1248,42 @@ describe('test record', () => {
     assert.equal(records.test, null);
   });
 
-  test('the test record is null with no contracts record, after a later design change', async (t) => {
-    const { r } = contracted(t);
-    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
-    r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-13');
+  /** The commit of the test record, and the `done` answers of build contracts and test. */
+  const current = async (r: Repo) => {
     const records = printed(await r.records());
-    assert.equal(records['build-contracts'], null);
-    assert.equal(records.test, null);
+    const done = records.done as Record<string, boolean>;
+    return { test: (records.test as { commit: string } | null)?.commit, contracts: (records['build-contracts'] as { commit: string } | null)?.commit, done: [done['build-contracts'], done.test] };
+  };
+  const SPEC = `${CHANGE}/specs/go-records/spec.md`;
+  const ADDED = '## ADDED Requirements\n\n### Requirement: A thing\nIt SHALL work.\n';
+
+  test('the test record stays with no contracts record, after a later change of the plan, and test is not done', async (t) => {
+    const { r } = contracted(t);
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('docs: revise the design and a spec', { [`${CHANGE}/design.md`]: 'd2\n', [SPEC]: ADDED }, '2026-12-13');
+    assert.deepEqual(await current(r), { test: sha, contracts: undefined, done: [false, false] });
   });
 
-  test('the test record is null for a test commit before the contracts commit', async (t) => {
+  test('the test record stays for a test commit before the contracts commit, and test is not done until the next test commit', async (t) => {
     const r = repo(t, [noPr()]);
-    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
-    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-11');
+    r.commit('docs: plan', { [SPEC]: ADDED, [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-11');
     r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-12');
     const contracts = r.commit(message('feat: the shared contracts', CONTRACTS), { 'src/a.ts': 'a\n' }, '2026-12-13');
-    const records = printed(await r.records());
-    assert.equal((records['build-contracts'] as { commit: string }).commit, contracts);
-    assert.equal(records.test, null);
+    assert.deepEqual(await current(r), { test: sha, contracts, done: [true, false] });
+    const next = r.commit(tests(TRAILER), { 'tests/b.test.ts': 'test\n' }, '2026-12-14');
+    assert.deepEqual(await current(r), { test: next, contracts, done: [true, true] });
+  });
+
+  test('the test record stays after a change of the plan that follows a ticked task, and test is done', async (t) => {
+    const r = repo(t, [noPr()]);
+    r.commit('docs: plan', { [SPEC]: ADDED, [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n- [ ] 1.2 b\n' }, '2026-11-03');
+    r.commit(message('feat: the shared contracts', CONTRACTS), { 'src/a.ts': 'a\n' }, '2026-12-11');
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('feat: a', { 'src/a.ts': 'a2\n', [`${CHANGE}/tasks.md`]: '- [x] 1.1 a\n- [ ] 1.2 b\n' }, '2026-12-13');
+    r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-14');
+    const found = await current(r);
+    assert.deepEqual([found.test, found.contracts, found.done[1]], [sha, undefined, true]);
   });
 
   test('the test record is null for a test commit on another branch of history, merged in from main', async (t) => {
@@ -1274,8 +1292,8 @@ describe('test record', () => {
       const result = git(r.root, ...args);
       assert.equal(result.code, 0, `git ${args.join(' ')}: ${result.stderr}`);
     };
-    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
     g('branch', 'main');
+    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
     const contracts = r.commit(message('feat: the shared contracts', CONTRACTS), { 'src/a.ts': 'a\n' }, '2026-12-11');
     g('checkout', '--quiet', 'main');
     r.commit(tests(TRAILER), { 'tests/other.test.ts': 'test\n' }, '2026-12-12');
@@ -1332,19 +1350,35 @@ describe('test record', () => {
     assert.deepEqual(await record(r), { commit: sha, date: '2026-12-12' });
   });
 
-  test('the test record: a failed git read exits 4', async (t) => {
+  test('the test record: a git read that fails exits 4, and is never read as a missing test commit', async (t) => {
     const { r } = contracted(t);
-    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
-    const bin = tempDir(t);
-    standIn(bin, 'gh', [noPr()]);
-    standIn(bin, 'openspec', [changeState('ready')]);
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    r.commit('docs: revise the design', { [`${CHANGE}/design.md`]: 'd2\n' }, '2026-12-13');
     const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
-    const failing = 'for a in "$@"; do if [ "$a" = --ancestry-path ]; then echo "fatal: broken" >&2; exit 128; fi; done';
-    writeFileSync(join(bin, 'git'), `#!/bin/sh\n${failing}\nexec '${real}' "$@"\n`, { mode: 0o755 });
-    const result = await runLets(['go', 'records', NAME], { cwd: r.root, standIns: bin });
-    assert.equal(result.code, 4, result.output);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /^lets go: git log[^\n]*fatal: broken[^\n]*\n$/);
+    /** Runs the command with a git whose call number `broken` fails. */
+    const run = async (broken: number) => {
+      const bin = tempDir(t);
+      standIn(bin, 'gh', [noPr()]);
+      standIn(bin, 'openspec', [changeState('ready')]);
+      const count = join(bin, 'count');
+      writeFileSync(count, '');
+      const failing = `echo x >> '${count}'; if [ "$(wc -l < '${count}')" -eq ${broken} ]; then echo "fatal: broken" >&2; exit 128; fi`;
+      writeFileSync(join(bin, 'git'), `#!/bin/sh\n${failing}\nexec '${real}' "$@"\n`, { mode: 0o755 });
+      const result = await runLets(['go', 'records', NAME], { cwd: r.root, standIns: bin });
+      return { result, calls: readFileSync(count, 'utf8').split('\n').length - 1 };
+    };
+    const { result: good, calls } = await run(0);
+    assert.deepEqual(printed(good).test, { commit: sha, date: '2026-12-12' });
+    const broken = await Promise.all(Array.from({ length: calls }, (_, i) => run(i + 1)));
+    assert.ok(broken.some(({ result }) => result.code === 4), 'no failed read exits 4');
+    for (const { result } of broken) {
+      if (result.code === 0) assert.deepEqual(JSON.parse(result.stdout).test, { commit: sha, date: '2026-12-12' });
+      else {
+        assert.equal(result.code, 4, result.output);
+        assert.equal(result.stdout, '');
+        assert.match(result.stderr, /^lets go: [^\n]*\n$/);
+      }
+    }
   });
 
   /** A repository whose change was planned in one commit, with no contracts commit. */
@@ -1384,11 +1418,12 @@ describe('test record', () => {
     assert.equal(await record(r), null);
   });
 
-  test('the test record is null when the plan changes after a test commit with no contracts round', async (t) => {
+  test('the test record stays when the plan changes after a test commit with no contracts round, and test is then not done', async (t) => {
     const r = uncontracted(t);
-    r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    const sha = r.commit(tests(TRAILER), { 'tests/a.test.ts': 'test\n' }, '2026-12-12');
+    assert.deepEqual(await current(r), { test: sha, contracts: undefined, done: [true, true] });
     r.commit('docs: a decision', { 'docs/decisions/ADR-050-a-new-decision.md': '# ADR-050\n' }, '2026-12-13');
-    assert.equal(await record(r), null);
+    assert.deepEqual(await current(r), { test: sha, contracts: undefined, done: [true, false] });
   });
 });
 
@@ -2266,6 +2301,27 @@ describe('settled', () => {
       assert.deepEqual(await settled(r), [], outcome);
       assert.equal(recordText(r.root, '442'), text, outcome);
     }
+  });
+
+  test('a message after the step settled does not change settled, whatever the outcome, and gets no confirmation', async (t) => {
+    const r = planned(t);
+    // Test is not done in this repository, as after an edit of the plan.
+    const tester = session('test');
+    writeRun(r.root, '442', [started(tester, 101, { role: 'test' }), ended(tester, 101), confirmed(tester, 101, true)]);
+    for (const [pid, over] of [[102, { outcome: 'needs-input' }], [103, { outcome: 'failed' }], [104, {}], [105, { outcome: null, exit: 4 }]] as const) {
+      addEvents(r.root, '442', started(tester, pid, { role: 'test', messages: ['3f2a9c1d'] }), ended(tester, pid, over));
+      const text = recordText(r.root, '442');
+      const records = printed(await r.records());
+      const { done, settled: isSettled } = (records.steps as StepEntry[]).find(({ step }) => step === 'test')!;
+      assert.deepEqual([done, isSettled], [false, true], `process ${pid}`);
+      assert.equal(recordText(r.root, '442'), text, `process ${pid}: the call writes nothing`);
+    }
+    // A step can also finish in a session that got a message.
+    const planner = session('plan');
+    addEvents(r.root, '442', started(planner, 106, { messages: ['77b0c1e2'] }), ended(planner, 106));
+    assert.deepEqual(await settled(r), ['test']);
+    assert.deepEqual(eventsOf(r.root, '442').filter((event) => event.event === 'confirmed').map(({ session: name, pid, done }) => [name, pid, done]), [[tester, 101, true], [planner, 106, true]]);
+    assert.deepEqual(await settled(r), ['plan', 'test']);
   });
 
   test('a call confirms nothing in a record that is closed', async (t) => {

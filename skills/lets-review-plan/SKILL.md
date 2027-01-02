@@ -28,6 +28,10 @@ run costs a cross-model review.
 
 ## Start
 
+When the prompt holds a `## Messages` section with an answer of
+`review-plan`, do [Ask the reviewer about a finding](#ask-the-reviewer-about-a-finding)
+first: it finishes the review that you ran.
+
 For an OpenSpec change on its branch, read the pull request's body with `gh pr view --json body`.
 
 - **No Plan review section:** [find the author](#find-the-author).
@@ -350,6 +354,33 @@ one against the repo before you accept it:
 Drop a finding that a response actually resolves. Do not manufacture
 disagreement.
 
+### Ask the reviewer about a finding
+
+When the repository settles a finding, settle it yourself. In a `lets-go`
+step, when you do not agree with a finding and nothing in the repository
+settles it, write no **Plan review** section yet. End with a `needs-input`
+report that holds a message `to: review-plan`. Quote the finding in full,
+because a new session may answer, and give your doubt as the evidence. Run
+alone, send no message, and judge the finding yourself.
+
+The answer comes in the `## Messages` section of your prompt. It is evidence
+for the same review: it is no new round, and sets no verdict.
+
+1. Read the findings from `.workspace/<change>-review-raw.md`, the reviewed
+   commit from its last line, and how the review ran from
+   `.workspace/<change>-review-meta.txt`. Start no reviewer. Only when the
+   file with the findings is missing, or does not hold the finding, run a new
+   review.
+2. Judge the finding with the answer. When you still do not agree, say so in
+   one more message: the coordinator then decides, and you follow the
+   decision.
+3. In the check of the finding, record the answer, the model that gave it,
+   and if the reviewer's own session went on. Read the `model` and the
+   `continued` of the last `<change>-plan-review` assignment in
+   `lets go assignments`. When `continued` is not `true`, a session that did
+   not make the finding answered: judge its answer as evidence only, and do
+   not record that the reviewer took the finding back.
+
 ## Severity and verdict
 
 Findings set the verdict. Never change a severity to fit one.
@@ -368,7 +399,9 @@ task for it to `tasks.md`, in the commit of the fix. This holds after
 `REVISE` and for a required change, whose item names the task. A fix changes
 what must be built when the code, the tests or a document outside the plan
 no longer agrees with the plan after it. A fix that only corrects the plan's
-text adds no task. A ticked task stays ticked.
+text adds no task. A ticked task stays ticked. In a `lets-go` step, your
+`done` report holds a message `to: build` for each task that you added so:
+the task, what it asks for, the finding and the commit.
 
 Decline an unlisted Suggestion with a reason; it does not block APPROVE.
 

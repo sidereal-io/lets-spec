@@ -9,10 +9,11 @@ import { dirname, join, resolve } from 'node:path';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, TimeoutError, UsageError } from '../resolvers/kit/errors.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
-import { append, isoAt, openRecord, readPointer, refuseTaken, writePointer } from './assignment-record.ts';
+import { append, fold, isoAt, openRecord, processAlive, readPointer, refuseTaken, writePointer } from './assignment-record.ts';
 import { repoRoot } from './git.ts';
 import { guarded } from './guarded.ts';
 import { checkModels } from './lookup.ts';
+import { messagesForNewSession, resultsOf } from './messages.ts';
 import { readPromptFile } from './prompt-file.ts';
 import { checkIntentOptions, readAnswersFile } from './step.ts';
 import type { StepOptions } from './step.ts';
@@ -23,10 +24,11 @@ import type { StepOptions } from './step.ts';
 // step run cuts the session's own name.
 const runName = (raw: string) => normalizeName(raw, Infinity);
 
-// The options of step run, but the exit file, which step start chooses.
+// The options of step run, but the exit file, which step start chooses, and
+// the three options about messages, which it refuses.
 // reportFile and metaFile take the step's stdout and stderr. checkout: the
 // checkout the step runs in, else the working directory's.
-export type StartOptions = Omit<StepOptions, 'exitFile'> & { reportFile: string; metaFile: string; checkout?: string };
+export type StartOptions = Omit<StepOptions, 'exitFile' | 'messages' | 'reason' | 'newSession'> & { reportFile: string; metaFile: string; checkout?: string };
 
 // Every path is absolute.
 type RunRecord = { name: string; pid: number; checkout: string; reportFile: string; metaFile: string; exitFile: string; startedAt: number };
@@ -97,9 +99,14 @@ async function startStep(options: StartOptions, deps: Deps): Promise<number> {
   // stderr, and step start still reports the start.
   if (open !== null) {
     try {
+      const folded = fold(open.lines, processAlive(io));
+      // The child adds the same messages to its prompt.
+      const ids = messagesForNewSession(folded, name, intent, []);
+      const at = isoAt(io.now());
       append(open.record, {
-        event: 'start', at: isoAt(io.now()), session: name, role: intent, models, checkout: runRoot, pid, processStart: io.processStart(pid),
+        event: 'start', at, session: name, role: intent, models, checkout: runRoot, pid, processStart: io.processStart(pid), ...(ids.length > 0 && { messages: ids }),
       }, io);
+      for (const event of resultsOf(folded, ids, { ids: [], reason: '' }, { session: name, pid, role: intent, at })) append(open.record, event, io);
     } catch (error) {
       deps.stderr(`lets delegate: ${(error as Error).message}\n`);
     }

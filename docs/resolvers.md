@@ -89,6 +89,24 @@ says otherwise. `lets delegate step run` reads the
 
 To run steps somewhere else inside T3 Code, list `cli` before `t3`.
 
+### How a thread goes on
+
+`t3` is the one resolver that can continue a session with a
+[message](#send-a-message-to-a-session). It takes the thread out of the
+archive when it is there, sends the message, and reads the answer from the run
+that the message starts. The thread keeps its model and its checkout. When a
+person works in the thread at that moment, the message waits for that run to
+end.
+
+- A `done` report, or the answer of a reviewer, puts the thread in the archive
+  again. With any other report, the thread stays.
+- When T3 has no such thread, rejects the message, or the new run fails before
+  the model answers, `t3` refuses, and `lets` starts a new session.
+- When the run of the message does not appear in 2 minutes, nobody knows what
+  T3 did with it. The time in which a person's run works does not count, but
+  the time limit of the step does. The command exits 4, names the thread and
+  does not stop it. Check that thread before you pass the message on again.
+
 ### Which model runs
 
 The caller chooses the model, and `t3` runs exactly that one:
@@ -144,9 +162,9 @@ against it.
 
 `t3` depends on T3 Code's internal protocol and database: it speaks
 orchestration protocol 2, makes each thread with the same `launchThread`
-request as the T3 UI, and reads the result from `statev2.sqlite`. A T3
-Code update can break it. After each update, run these from a T3 thread
-in a project that T3 knows:
+request as the T3 UI, continues one with its `message.dispatch` command, and
+reads the result from `statev2.sqlite`. A T3 Code update can break it. After
+each update, run these from a T3 thread in a project that T3 knows:
 
 ```sh
 printf 'Reply with the single word READY and nothing else.\n' > .workspace/p.md
@@ -172,6 +190,25 @@ lets delegate step run --for build --name smoke-step --prompt-file .workspace/s.
 Expect `"outcome":"done"` on stdout, a JSON line on stderr with
 `"resolver":"t3"`, and an archived thread for the step.
 
+Then check that the thread of the step goes on with a message. Run this in a
+checkout with no `lets-go` run:
+
+```sh
+lets go assignments smoke --start
+lets delegate step run --for build --name smoke-step --prompt-file .workspace/s.md \
+  --effort low --model gpt
+printf 'Change no file. Report done again, with the evidence: smoke message.\n' > .workspace/m.md
+lets go message write --to build --text-file .workspace/m.md
+lets delegate step run --for build --name smoke-step --prompt-file .workspace/s.md \
+  --effort low --model gpt --message <id> --reason 'The smoke test.'
+lets go assignments smoke --end
+```
+
+`<id>` is the `id` that `lets go message write` printed. Expect the evidence
+`smoke message` on stdout, a JSON line on stderr with `"continued":true` and
+the thread of the first run, and that one thread, with both runs, in the
+archive.
+
 Then check that `t3` still reads T3 Code's model catalogue:
 
 ```sh
@@ -185,7 +222,7 @@ To check that a session from a linked worktree runs in that worktree,
 run the review from one. Its `"checkout"` should be that worktree, not
 the main checkout.
 
-The review and the step spend tokens. CI never runs them.
+The review and the steps spend tokens. CI never runs them.
 
 ## `cli`
 
@@ -280,7 +317,7 @@ run no model, and it starts no session.
 
 | Request | What it does |
 |---|---|
-| A reviewer | Starts nothing, saves no prompt, and the command exits 3. The review skill then runs the review in a subagent. |
+| A reviewer | Starts nothing, saves no prompt, and the command exits 3. The review skill then runs the review in a subagent. With a message, `lets` saves both texts. |
 | A step | Saves the prompt, with any answers added, to `.workspace/lets-delegate/<name>.prompt.md`. Then the command exits 3, and stderr names that file. The caller runs the step in a subagent with it. |
 | `instructions` | Lists no models. |
 
@@ -342,6 +379,49 @@ the final message. A session that the resolver reports failed becomes a
 `failed` report with the resolver's reason. Exit 0 means a report is on
 stdout, whatever its outcome.
 
+### Send a message to a session
+
+A `done` or a `needs-input` report can hold `messages`. Each one is for the
+session that made the work it is about:
+
+```yaml
+messages:
+  - to: plan
+    text: The design gives the exit code 3 to a case that the spec gives 2.
+    evidence: "design.md, D-4, and the scenario *No pointer* of the spec"
+```
+
+`to` is the role of that session: `plan`, `review-plan`, `build`, `test` or
+`review-build`. `text` says what is wrong, and `evidence` where the proof is.
+In a reply, `answers` is the id of the message that it replies to, in quotes.
+A `needs-input` report holds questions, messages, or both.
+
+In a `lets-go` run, `lets` records each message and prints it with an id.
+`lets go assignments` lists them. The coordinator, the `lets-go` session,
+then passes an open message on:
+
+```bash
+lets delegate step run --for plan --name fix-x-plan --message 3f2a9c1d \
+  --reason 'It is about the design.' --prompt-file .workspace/lets-go/fix-x-plan-prompt.md \
+  --effort high --model claude
+```
+
+`lets` continues the last session of that name and role when its resolver
+can, and sends it only the message. Of the three resolvers, `t3` can. In
+every other case, a new session gets the prompt file, the last report of the
+earlier session and the message. `--new-session` asks for that too. When the
+work was done in a subagent, the command exits 3 and saves both texts: the
+caller can continue that subagent, or start a new one. The record line says
+which happened, with `continued`.
+
+A reviewer gets one message at a time, and answers it in its final message.
+It reviews nothing else, and `lets` checks that it changed no file and made no
+commit.
+
+`lets go message write` records a message of the coordinator, and
+`lets go message settle` the result of one that it does not pass on. Their
+`--help` lists the options.
+
 ### Resume a step with answers
 
 When a step reports `needs-input`, put the answers in a file:
@@ -375,14 +455,14 @@ lets delegate step start --for story --name fix-x-story \
 lets delegate step wait --timeout-minutes 5 --name fix-x-story --name other-story
 ```
 
-- `lets delegate step start` takes every option of `step run`, and
-  starts `step run` with them in the background. `--checkout`, which is
-  optional, names the checkout the session runs in, such as a git
-  worktree. `--report-file` and `--meta-file`, which are required, take
-  the step's stdout, its report, and its stderr, its record line. It
-  prints `{"name":"<name>","pid":<pid>}` and exits 0, or exits 2 with
-  nothing started on a usage error, such as a name whose step still
-  runs.
+- `lets delegate step start` takes every option of `step run` but
+  `--message`, `--reason` and `--new-session`, and starts `step run` with
+  them in the background. `--checkout`, which is optional, names the
+  checkout the session runs in, such as a git worktree. `--report-file` and
+  `--meta-file`, which are required, take the step's stdout, its report, and
+  its stderr, its record line. It prints `{"name":"<name>","pid":<pid>}` and
+  exits 0, or exits 2 with nothing started on a usage error, such as a name
+  whose step still runs.
 - `lets delegate step wait` takes one `--name` for each step to wait
   for. When one has ended, it prints `{"name":"<name>","exit":<code>}`,
   where the code is the one `step run` gave, and exits 0. The step's

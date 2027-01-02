@@ -26,6 +26,8 @@ import type { ChooseCheckOptions } from './go/choose-check.ts';
 import { run as changeName } from './go/change-name.ts';
 import type { ChangeNameOptions } from './go/change-name.ts';
 import type { AssignmentsOptions } from './go/assignments.ts';
+import { settle as messageSettle, write as messageWrite } from './go/message.ts';
+import type { SettleOptions, WriteOptions } from './go/message.ts';
 import { run as questions } from './go/questions.ts';
 import { run as records } from './go/records.ts';
 import { run as request } from './go/request.ts';
@@ -151,30 +153,42 @@ const STEP_HELP = `
 For every intent but review-plan and review-build, the session may write
 files, and ends its final message with a step report: a fenced block
 tagged step-report, holding YAML. outcome is done, with evidence, a list of
-lines; needs-input, with questions, each with question, an optional
-recommendation, an optional ask: true, which marks a question to put to
-the user whatever the question mode, and an optional dispute, a mapping
-with test and file, the name and file of a test the build agent disputes;
-or failed, with reason. lets keeps "ask":true on the question it prints,
-and drops ask: false. It keeps a dispute with only its test and file.
+lines; needs-input, with questions, messages, or both; or failed, with
+reason. Each of the questions has question, an optional recommendation, and
+an optional ask: true, which marks a question to put to the user whatever
+the question mode. lets keeps "ask":true on the question it prints, and
+drops ask: false.
+
+A done report can hold messages too. Each message is for the delegate that
+made the work it is about, and has:
+  to        the role that it is for: plan, review-plan, build, test or
+            review-build
+  text      what is wrong, or a reply
+  evidence  where the proof is
+  answers   in a reply, the id of the message that it replies to
+In a lets-go run, lets records each message, and prints it with its id
+first. lets drops the messages of a failed report.
 
 stdout: the report as one JSON line, outcome first. lets adds date to a
 done report. A final message with no valid report is a failed report whose
 reason says what is wrong, and whose message holds the final message.
 stderr: one JSON line with for, resolver, family, model, handle and
-durationSeconds. handle is null when the session failed before it gave a
-final message. lets does not check the tree after a step: a step may
-change files.
+durationSeconds. With --message, continued follows handle: true when the
+earlier session went on, and false when a new one got the message. handle
+is null when the session failed before it gave a final message. lets does
+not check the tree after a step: a step may change files.
 
 review-plan and review-build start a reviewer: a read-only session, which
-needs --source-family, the family that wrote the work, and takes no
---answers-file. lets checks the tree after it. A reviewer's done report
-holds findings: its final message, unchanged, and date. A reviewer that
-fails, gives an empty final message, or changes files outside .workspace/
-is a failed report whose reason says so, and its session is kept.
+needs --source-family, the family that wrote the work, except with
+--message, and takes no --answers-file. lets checks the tree after it. A
+reviewer's done report holds findings: its final message, unchanged, and
+date. A reviewer that fails, gives an empty final message, or changes
+files outside .workspace/ is a failed report whose reason says so, and its
+session is kept.
 stderr: one JSON line with for, resolver, family, model, independent,
 handle, checkout, commit, gitClean and durationSeconds. independent is true
-when the family that answered is not the source family. checkout is the
+when the family that answered is not the source family, and null with no
+--source-family. With --message, continued follows handle. checkout is the
 checkout the session ran in, and commit the full hash at its HEAD after
 the session; each is null when lets cannot tell.
 
@@ -189,6 +203,25 @@ unless --timeout-minutes says otherwise.
 question and answer pairs, which lets appends to the prompt. Give the same
 --prompt-file as before.
 
+--message gives the session an open message of the assignment record, by its
+id, as lets go assignments prints it. Repeat it for more messages; a
+reviewer takes one. --name and --for name the session that gets them, and
+--reason says why they go to it. lets continues the last session of that
+name and role when its resolver can, and sends it only the messages, with
+the answers of --answers-file. t3 can continue a session; cli and subagent
+cannot. In every other case, and with --new-session, a new session gets
+the whole prompt, with the last report of the earlier session and the
+messages. --model applies to a new session only. --for shape and --for
+story take no message.
+
+A reviewer that gets a message answers it, and reviews nothing else. Its
+answer is the findings of the report, and a message to the role that sent
+the first one. It is a failed report when the session changed a file or
+moved HEAD.
+
+A new session also gets each message that the earlier one got since it last
+ended done, with --message and without it.
+
 --model may be given more than once, best first. When the resolver
 refuses a model, lets asks the same resolver for the next one.
 
@@ -199,13 +232,18 @@ the coordinator, except for a reviewer, whose session ends.
 Exit codes:
   0  a report is on stdout, whatever its outcome
   2  usage error, or every resolver in the config declined, or the
-     assignment record holds --name as running or handed back. stderr
-     names it.
+     assignment record holds --name as running or handed back, or a
+     --message that the open record does not hold as open. stderr names
+     it.
   3  no fresh session can run here on any model given: the harness or the
      account said no before the model gave any output, or no resolver
      started a session. stderr names each model and why. When no resolver
      started a session, the step can run in a subagent with the prompt
      lets saved, and lets delegate step read reads its step report.
+     With --message, stderr names two saved files: the whole prompt for a
+     new subagent, and the text for the subagent that did the work, which
+     can go on with it. When the last session ran in a subagent, lets asks
+     no resolver and exits 3 at once.
   4  the outcome is unknown, such as no reply from the harness, a tree
      that git cannot check after a reviewer, or the resolver failed in a
      way it could not report
@@ -223,7 +261,8 @@ wrong, and whose message holds the final message.
 
 It starts no session, asks no resolver and reads no lets config. In a
 lets-go run, it ends the one session that the assignment record holds as
-handed back in this checkout, other than a story's.
+handed back in this checkout, other than a story's. It also records each
+message of the report as sent by that session, and prints it with its id.
 
 Exit codes:
   0  a step report is on stdout, whatever its outcome
@@ -232,7 +271,7 @@ Exit codes:
 
 const STEP_START_HELP = `
 Starts lets delegate step run with the same options in the background, and
-returns at once. The step runs in the repository root of --checkout, or of
+returns at once. It takes no --message, --reason or --new-session. The step runs in the repository root of --checkout, or of
 the working directory when there is no --checkout. Its stdout, the step
 report, goes to --report-file, and its stderr, the record line, to
 --meta-file. Relative paths are read from the working directory.
@@ -460,15 +499,15 @@ The first six hold each step's record, or null when the step left none:
                 when that commit or a later one changes
                 openspec/changes/<name>/ or docs/decisions/ (a later
                 change to tasks.md does not count once a task is ticked)
-  test          the newest commit with a Lets-Step: test trailer that
-                comes after the build-contracts record's commit: that
-                commit is its ancestor, and is not it. null when there
-                is none, or when that commit itself changes
-                openspec/changes/<name>/ or docs/decisions/. When the
-                build-contracts record is null, the newest commit with a
-                Lets-Step: test trailer whose tree holds
-                openspec/changes/<name>/tasks.md, since the plan last
-                changed, by the same rule as build-contracts
+  test          the newest commit with a Lets-Step: test trailer whose
+                tree holds openspec/changes/<name>/tasks.md, also after
+                the plan changed or a new contracts commit. null when
+                there is none, or when that commit itself changes
+                openspec/changes/<name>/ or docs/decisions/. The record
+                is current when the build-contracts record's commit is its
+                ancestor, and is not it; or, when that record is null,
+                when no later commit changed the plan, by the same rule as
+                build-contracts. Only done below asks if it is current
   build         the last commit that modified openspec/changes/<name>/tasks.md
   review-build  the last commit that added tasks.md in the one folder
                 openspec/changes/archive/<YYYY-MM-DD>-<name>/. null when
@@ -492,7 +531,7 @@ adds pr, which is null when the branch has no pull request.
                  section that holds a ### Requirement: line. Test is done
                  when it is all_done, or when it is ready and the change
                  needs no test step, a task in HEAD's tasks.md is ticked,
-                 or its record is not null. A change needs a test step
+                 or its record is current. A change needs a test step
                  exactly when it needs a contracts round, or when
                  openspec/changes/<name>/.openspec.yaml in HEAD holds the
                  line issue_kind: Bug, whatever its delta specs hold: a
@@ -533,7 +572,9 @@ adds pr, which is null when the branch has no pull request.
                             call after such an end confirms it: it
                             records whether this step's done is true in
                             its own output, and a later call does not
-                            change that. false in every other case,
+                            change that. Once settled is true, a later
+                            session with that label that got a message
+                            does not change it. false in every other case,
                             such as with no pointer, or a record that
                             is none or closed. settled does not change
                             done or line
@@ -574,8 +615,9 @@ adds pr, which is null when the branch has no pull request.
                             review still covers the change, or when the
                             last plan review is not finished
                  An archive commit of the change and its exact revert change
-                 no plan: they count for no list, no choice and no done, and
-                 they void neither build-contracts nor test. The plan record
+                 no plan: they count for no list, no choice and no done, they
+                 do not void build-contracts, and test stays current. The
+                 plan record
                  then names the revert, which adds tasks.md again
   disagreements  a list of {"row":<row>,"found":<what was found>}, one for
                  each row that matches, in this order, or []:
@@ -695,7 +737,9 @@ event. It is not in the backlog or on GitHub, and it decides no step's
 done: the records in Git and GitHub decide that, as lets go records
 --help says.
 
-With no option, it prints the record and writes nothing.
+With no option, it prints the record and writes nothing. With no goal, it
+prints the record that the pointer of the repository root names, such as in
+the worktree of a story run. Each option needs a goal.
 
   --start   begins a run on the goal. When the record is missing or closed,
             it writes a new, empty, open record in its place. When it is
@@ -721,7 +765,7 @@ Give at most one of --start, --wait and --end.
 
 stdout: one JSON line, an object with these keys, in this order:
 
-  goal          <goal>
+  goal          <goal>, or the goal that the pointer names
   record        the absolute path of the record
   state         none: there is no record; open: a run on the goal is
                 unfinished; closed: --end has run
@@ -731,6 +775,8 @@ stdout: one JSON line, an object with these keys, in this order:
   running       the assignments whose state is running, in the same order
   handed-back   the assignments whose state is handed-back, in the order
                 they were handed back
+  messages      one object for each message that the record holds, in the
+                order they were recorded
 
 Each assignment holds, in this order:
 
@@ -756,6 +802,45 @@ Each assignment holds, in this order:
   startedAt, endedAt
                 ISO 8601 times in UTC; endedAt is null until the session
                 ends
+  messages      the ids of the messages that the session was given at its
+                start, [] for none
+  continued     true when the session of an earlier assignment went on with
+                those messages, false when a new session got them, and null
+                with no message, until the session ends, and when a
+                subagent has the assignment
+  waits         true when the assignment ended with a needs-input report,
+                its role is neither shape nor story, and the record holds
+                no later assignment with its session and its role. Its
+                work needs a reply or an answer before it can continue
+
+Each message holds, in this order:
+
+  id            8 hexadecimal characters
+  from          the role of the session that sent it, or coordinator
+  session       the label of the session that sent it, or null for the
+                coordinator. A message that replaces one keeps the from and
+                the session of that one
+  to            the role that it is for
+  answers       the id of the message that it replies to, or null
+  replyTo       the label of the session that sent the message that answers
+                names, or null
+  file          the absolute path of its text, and of its evidence after
+                the line Evidence:
+  checkout      the absolute repository root where it was recorded
+  at            an ISO 8601 time in UTC
+  result        null until it has one. passed-on: a session of its role got
+                it; rerouted: a session of a different role got it;
+                answered, no-work, decided and raised, as lets go message
+                settle --help says; replaced: a different message took its
+                place
+  reason        the reason of that result, or null
+  sentTo        the label of the session that got it, or null
+  open          true while it has no result, and again when no session acted
+                on it: the one that got it was lost, failed, or ended with no
+                report at exit 2, 4 or 6
+
+The texts are in messages/ beside the record, and the last report of each
+session is in reports/.
 
 A process is gone when its pid is not alive, or when processStart is not
 null and the live process with that pid has another start time. When
@@ -764,12 +849,91 @@ as on Windows, the pid alone decides.
 
 Exit codes:
   0  the record is on stdout
-  2  usage error: no goal, more than one, a goal that breaks the rule
+  2  usage error: no goal with one of the three options, no goal in a
+     checkout that has no pointer, two goals, a goal that breaks the rule
      above, two of --start, --wait and --end, or a --timeout-minutes that
      is not allowed. stderr names it, and nothing is written.
   4  not in a Git repository, or a file cannot be read or written. stderr
      names it.
   6  --wait passed its limit. stderr names each running session.`;
+
+const GO_MESSAGE_HELP = `
+The coordinator, which is the lets-go session that the user starts, reads
+each message that one delegate sends to another. lets delegate step run
+--message passes a message on. These commands are for the rest: write a
+message, and settle one that is not passed on. Both use the open assignment
+record that .workspace/lets-go/goal.json of the repository root names. lets
+go assignments prints each message with its result.`;
+
+const GO_MESSAGE_WRITE_HELP = `
+Records a message from the coordinator. It starts no session: lets delegate
+step run --message <id> gives the message to one.
+
+  --to <role>         the role that it is for: plan, review-plan, build, test
+                      or review-build
+  --text-file <path>  the file that holds the text, which stays unchanged. A
+                      relative path is read from the working directory
+  --answers <id>      the message that this one replies to. That message gets
+                      no result
+  --replaces <id>     the open message that this one replaces, such as one to
+                      the test writer that holds code. That message gets the
+                      result replaced. The new one keeps its sender and its
+                      answers value, so a reply still goes to that sender
+
+Give at most one of --answers and --replaces.
+
+stdout: one JSON line, an object with these keys, in this order:
+
+  id     the id of the message, 8 hexadecimal characters
+  to     the role
+  file   the absolute path of the message's file
+  print  the line to show the user: Message <id>, coordinator to <role>.
+
+Exit codes:
+  0  the message is recorded
+  2  usage error: no run is open in this checkout, a flag is missing or has
+     another value, the record does not hold the message that a flag names,
+     the message to replace is not open, both --answers and --replaces, or a
+     text file that cannot be read or holds only white space. stderr names
+     it, and nothing is written.
+  4  not in a Git repository, or a file cannot be read or written. stderr
+     names it.`;
+
+const GO_MESSAGE_SETTLE_HELP = `
+Records what the coordinator did with the open message <id>, which closes
+it.
+
+  --result <result>
+    answered   the coordinator answered the message itself
+    no-work    no work is needed
+    decided    the coordinator decided the dispute that the message is
+               about. The decision first goes to the open pull request of the
+               current branch, as one line of its ## Coordinator decisions
+               section: - Message <id>, <from> to <to>: <reason>. The section
+               is added at the end when there is none, and nothing else in
+               the description changes
+    raised     the user answered a flag about the message
+  --reason <reason>
+               why, on one line of at most 500 characters. Put it in single
+               quotes, because the shell changes a name in backticks inside
+               double quotes
+
+stdout: one JSON line, an object with these keys, in this order:
+
+  id      the id of the message
+  result  the value of --result
+  reason  --reason without the spaces around it
+  print   the line to show the user: Message <id>: <words>. <reason>, where
+          <words> is answered, no work is needed, decided or the user answered
+
+Exit codes:
+  0  the result is recorded
+  2  usage error: no run is open in this checkout, the record does not hold
+     the message, or the message is not open; --result has another value;
+     --reason is missing, blank, too long or holds a line break; or decided
+     finds no open pull request. stderr names it, and nothing is written.
+  4  not in a Git repository, a file cannot be read or written, or a gh
+     command failed. stderr names it, and the message is still open.`;
 
 const GO_REQUEST_HELP = `
 Reads where a lets-go run starts, before anything is claimed: the
@@ -1345,19 +1509,6 @@ Every step but shape, and story, takes --blocker, --blocker-branch and
 --blocker-pr, all three or none. With them, the prompt holds a ## Stack
 section.
 
-The test step also takes --dispute-file <path>, for a dispute round: the
-file holds the build agent's question about a test it disputes. A
-relative path is taken from the working directory. The prompt then holds
-a ## Dispute section, after ## Stack, with the file's text in a fenced
-block. lets reads the file and writes none. Another step with
---dispute-file, a file lets cannot read, or one of only white space is a
-usage error.
-
-Only build takes --missed-by, --missed-work and --missed-evidence, all
-three or none, for a repeated build: who found the work that an earlier
-build missed, what is missing, and where the proof is. The prompt then
-holds a ## Missed work section with the three facts, after ## Stack.
-
 Only review-build takes --omit-code-review, a flag with no value, for a
 change whose code review lets-go omitted. The prompt then holds a
 ## Omitted review section, which tells the step to run no code review.
@@ -1369,11 +1520,10 @@ which is this file under the repository root:
 Exit codes:
   0  the prompt is on stdout
   2  usage error: a missing or unknown step, a flag the step needs or does
-     not take, a line break in any value but --idea, one or two of the
-     three --missed- flags, a blank value in one, or the folder is not
-     in a git repository, has no writing reference, or has no
-     schema: line in openspec/config.yaml. stderr names the flag, the
-     value or the path, and stdout is empty.`;
+     not take, a line break in any value but --idea, or the folder is not in a
+     git repository, has no writing reference, or has no schema: line in
+     openspec/config.yaml. stderr names the flag, the value or the path,
+     and stdout is empty.`;
 
 // --timeout-minutes: a whole number of minutes.
 function wholeMinutes(value: string): number {
@@ -1477,9 +1627,13 @@ stepRunOptions(stepCommand
   .description('Run a prompt in a fresh session on the first model --model names that is not refused, wait for its final message, and print its report. A reviewer\'s session is read-only; any other may write files.'))
   // lets delegate step start gives it; a person never needs it.
   .addOption(new Option('--exit-file <path>', 'where to record the exit code').hideHelp())
+  .addOption(new Option('--message <id>', 'an open message of the lets-go run to give to the session; repeat it for each message')
+    .argParser((value: string, previous: string[] = []) => [...previous, value]))
+  .option('--reason <text>', 'with --message: why the messages go to this session, on one line')
+  .option('--new-session', 'with --message: start a new session, also when the earlier one can continue')
   .addHelpText('after', STEP_HELP)
-  .action(async ({ model, ...options }: Omit<StepOptions, 'models'> & { model: string[] }) => {
-    process.exitCode = await step({ ...options, models: model }, realDeps());
+  .action(async ({ model, message, ...options }: Omit<StepOptions, 'models' | 'messages'> & { model: string[]; message?: string[] }) => {
+    process.exitCode = await step({ ...options, models: model, ...(message && { messages: message }) }, realDeps());
   });
 
 stepRunOptions(stepCommand
@@ -1530,7 +1684,7 @@ stepCommand
 
 const go = program
   .command('go')
-  .summary('settings, records, names, prompts and branch entry for the lets-go skill')
+  .summary('settings, records, messages, names, prompts and branch entry for the lets-go skill')
   .description('Read the settings and records the lets-go skill uses. Name its steps, print the prompts it gives them, and enter a run\'s branch.');
 
 go
@@ -1580,10 +1734,10 @@ go
 // checks them, so each usage error names it after lets go:.
 go
   .command('assignments')
-  .usage('<goal> [--start | --wait [--timeout-minutes <n>] | --end]')
-  .argument('[words...]', 'the goal: the run\'s issue key or the idea\'s shape name')
+  .usage('[<goal>] [--start | --wait [--timeout-minutes <n>] | --end]')
+  .argument('[words...]', 'the goal: the run\'s issue key or the idea\'s shape name (default: the goal of this checkout\'s run)')
   .summary('start, print, wait on or end the assignment record of a lets-go run')
-  .description('Print the assignment record of a goal, the file in which lets keeps every assignment of one lets-go run, as one JSON line. --start begins a run on the goal, --wait waits until no assignment runs, and --end closes the record.')
+  .description('Print the assignment record of a goal, the file in which lets keeps every assignment and message of one lets-go run, as one JSON line. --start begins a run on the goal, --wait waits until no assignment runs, and --end closes the record.')
   .option('--start', 'begin or continue the run on the goal, and write the pointer')
   .option('--wait', 'wait until no assignment of the goal runs')
   .option('--timeout-minutes <n>', 'with --wait: how long to wait (default: no limit)')
@@ -1591,6 +1745,42 @@ go
   .addHelpText('after', GO_ASSIGNMENTS_HELP)
   .action(async (words: string[], options: Omit<AssignmentsOptions, 'words'>) => {
     process.exitCode = await assignments({ words, ...options }, realDeps());
+  });
+
+// Every argument and option is optional to commander: lets go message checks
+// them, and commander's own errors start lets go: too.
+const messageCommand = go
+  .command('message')
+  .summary('write a message to a delegate, or settle one')
+  .description('Write a message from the coordinator of a lets-go run to a delegate, or record what the coordinator did with a message that it does not pass on.')
+  .configureOutput({ outputError: (text, write) => write(text.replace(/^error: /, 'lets go: ')) })
+  .addHelpText('after', GO_MESSAGE_HELP);
+
+messageCommand
+  .command('write')
+  .usage('--to <role> --text-file <path> [--answers <id> | --replaces <id>]')
+  .summary('record a message from the coordinator')
+  .description('Record a message from the coordinator to a role, and print its id as one JSON line.')
+  .option('--to <role>', 'the role that it is for (required)')
+  .option('--text-file <path>', 'the file that holds the text (required)')
+  .option('--answers <id>', 'the message that it replies to')
+  .option('--replaces <id>', 'the open message that it replaces')
+  .addHelpText('after', GO_MESSAGE_WRITE_HELP)
+  .action(async (options: WriteOptions) => {
+    process.exitCode = await messageWrite(options, realDeps());
+  });
+
+messageCommand
+  .command('settle')
+  .usage('<id> --result <result> --reason <reason>')
+  .argument('[words...]', 'the id of an open message')
+  .summary('record the result of a message')
+  .description('Record what the coordinator did with an open message, and print the result as one JSON line.')
+  .option('--result <result>', 'answered, no-work, decided or raised (required)')
+  .option('--reason <reason>', 'why, on one line (required)')
+  .addHelpText('after', GO_MESSAGE_SETTLE_HELP)
+  .action(async (words: string[], options: Omit<SettleOptions, 'words'>) => {
+    process.exitCode = await messageSettle({ words, ...options }, realDeps());
   });
 
 // Every argument and flag is optional to commander: lets go request checks
@@ -1748,10 +1938,6 @@ go
   .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')
   .option('--blocker-pr <blocker-pr>', 'for a stacked story, the blocker\'s pull request number (every step but shape, and story)')
-  .option('--dispute-file <path>', 'for a dispute round, the file that holds the build agent\'s question about the disputed test (test)')
-  .option('--missed-by <who>', 'for a repeated build, who found the missed work (build)')
-  .option('--missed-work <what>', 'for a repeated build, what is missing (build)')
-  .option('--missed-evidence <evidence>', 'for a repeated build, where the proof of the missed work is (build)')
   .option('--omit-code-review', 'lets-go omitted the code review, so the step runs none (review-build)')
   .addHelpText('after', GO_STEP_PROMPT_HELP)
   .action(async (options: Record<string, string | boolean | undefined>) => {

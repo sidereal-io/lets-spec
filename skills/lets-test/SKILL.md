@@ -1,6 +1,6 @@
 ---
 name: lets-test
-description: Write a planned change's failing tests from its specs and contracts, and for a bug a failing reproduction from its bug report, before the code exists, and commit them in one test commit. Use when lets-go runs the test step, before the code round, or a dispute round about one of those tests. It never writes the code the tests check. To build the code, use lets-build; to start an issue, use lets-go.
+description: Write a planned change's failing tests from its specs and contracts, and for a bug a failing reproduction from its bug report, before the code exists, and commit them in one test commit. Use when lets-go runs the test step, before the code round, or gives a message about one of those tests. It never writes the code the tests check. To build the code, use lets-build; to start an issue, use lets-go.
 ---
 
 # Let's test
@@ -15,10 +15,10 @@ When the change is a bug, you also write a failing test that reproduces
 the bug from its bug report, before anyone fixes it. This holds on every
 schema, and with or without a contracts round.
 
-When the code round thinks one of these tests is wrong, `lets-go` runs
-this skill again, in a dispute round: a session that settles that one
-test from the specs. The prompt then holds a `## Dispute` section, and
-[Settle a disputed test](#settle-a-disputed-test) says what to do.
+Only the test writer, this session or a later one of the test step, changes
+these tests. When a delegate thinks that one of them is wrong, or an edit of
+the specs made one old, you get a message, and
+[Answer a message](#answer-a-message) says what to do.
 
 You write tests only. The tests come from the change's specs, its
 public contracts and, for a bug, its bug report, never from the code.
@@ -34,8 +34,10 @@ none of this session's context.
 Make these checks in this order, before you write anything. When one
 fails, write nothing, commit nothing, and stop with a `failed` report
 whose reason names the check that failed. When the prompt holds a
-`## Dispute` section, make checks 1 to 3 only, then the dispute round's
-check below.
+`## Messages` section, make checks 1 to 3 first. When the `test` record in
+the output of check 3 is not `null`, the test step has run: make neither
+check 4 nor check 5, and go to [Answer a message](#answer-a-message). When it
+is `null`, make every check and run the step, with the messages in mind.
 
 1. Find the default branch:
    `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
@@ -63,17 +65,6 @@ needs no contracts round, as for a bug whose fix changes no spec: it has
 no contracts commit, and you read none. Use no rule of your own to find
 the contracts commit or to decide whether the step is due:
 `lets go records` decides both.
-
-**In a dispute round,** the prompt holds a `## Dispute` section. After
-checks 1 to 3, make neither check 4 nor check 5: the test step has
-already run, so `done` maps `test` to `true`. Instead, check that the
-`test` record in the output is not `null`. When it is `null`, write
-nothing and stop with a `failed` report: the reason says the `test`
-record is `null`, so no test step is on record to dispute. Otherwise,
-its `commit` is the test commit, `<test>`, and the `build-contracts`
-record's `commit`, when that record is not `null`, is `<contracts>`.
-Go on to
-[Settle a disputed test](#settle-a-disputed-test).
 
 ## Read the bug report
 
@@ -318,7 +309,7 @@ A test commit's message:
 test: add the failing tests for test-writer-step
 
 Tested:
-- go-records, Test's record is the newest test commit after the contracts commit: tests/go/records.test.ts "the test record: a test commit", "the test record: no contracts record"
+- go-records, Test's record is the newest test commit of the change: tests/go/records.test.ts "the test record: a test commit", "the test record: no contracts record"
 
 No test:
 - lets-go, The README names the test step and lets-test: about wording that no test can check, how README.md's lets-go section reads
@@ -339,75 +330,36 @@ Lets-Step: test
 Co-Authored-By: gpt/gpt-6-luna
 ```
 
-## Settle a disputed test
+## Answer a message
 
-Read this when the prompt holds a `## Dispute` section. The build step
-disputes one of the test step's tests, and this session is the dispute
-round for that test. The section holds the build agent's question: the
-test and its file, the requirement, the spec scenario, the line of the
-spec it reads, its evidence, and the change it would make. Your job is
-to decide, from the specs and the contracts alone, whether the test is
-right.
+Decide only from the requirements and scenarios of the change's delta specs
+and the main specs they change, and from the contracts. You may read what
+[What to read](#what-to-read) allows, the message, and your tests as they
+stand at `HEAD`. Read a file that the contracts commit changes only as it
+stands at that commit, `git show <contracts>:<file>`: by now it holds the
+builder's code. Give no weight to evidence that comes from that code or from
+the plan. When the message says the code prints `plan` and a scenario expects
+`planned`, the test that expects `planned` is right.
 
-### What the round reads
+- **The specs show that the test is wrong:** change only the test, helper or
+  fixture that the message is about, as [What to change](#what-to-change)
+  says, in one commit. Its message starts `test:`, and names the test, its
+  file and the spec line that it now matches. It has the `Co-Authored-By`
+  line, as [Commit](#commit) says, and no `Lets-Step: test` trailer, so that
+  the `test` record still names the test step's commit. The changed test need
+  not fail. Name the commit in the reply.
+- **The specs show that the test is right:** commit nothing. Quote the
+  requirement or the scenario that the test matches.
+- **The specs leave a gap:** commit nothing, and change no spec. Name the
+  requirement, and say what the specs leave open.
+- **The coordinator or the user decided, as a message of the coordinator
+  says:** make the change that the decision says, in such a commit.
 
-You may read what [What to read](#what-to-read) allows, and also:
+Reply when the `## Messages` section asks for it. Otherwise say the same in
+the evidence of your report. Do not push. When a commit hook refuses the
+commit, stop with a `failed` report that names the hook, and never bypass it.
 
-- the `## Dispute` section;
-- the disputed test, helper or fixture, as it stands at `HEAD`.
-
-Where [What to read](#what-to-read) allows the current text of each
-file that the contracts commit changes, read those files only as they
-stand at the contracts commit: `git show <contracts>:<file>`. By now
-they hold the build agent's code. Never read what that section
-forbids.
-
-### How to decide
-
-Decide only from the requirements and scenarios of the change's delta
-specs and the main specs they change, and from the contracts. Give no
-weight to any part of the build agent's evidence that comes from the
-code written after the test commit, or from the plan. When the dispute
-says the code prints `plan` and a scenario expects `planned`, the test
-that expects `planned` is right.
-
-Change only tests, helpers and fixtures, as
-[What to change](#what-to-change) says, and of those only the disputed
-one.
-
-### End the round
-
-End with a `done` report whose first evidence line is one of the three
-below. Never end with a `needs-input` report, whatever the prompt's
-`## Questions` section says about one: `lets-go` puts the dispute to
-the user after the round when it needs to.
-
-- **`test changed: commit <sha>`:** the specs show that the test is
-  wrong. Change only the disputed test, helper or fixture, so that it
-  matches the specs, in exactly one commit. `<sha>` is that commit. Its
-  message:
-  - starts `test:`;
-  - names the test, its file, and the spec line it now matches;
-  - holds the `Co-Authored-By` line from the prompt's `## Author`
-    section in its trailer block, when the prompt has one;
-  - carries no `Lets-Step: test` trailer, so that the `test` record
-    still names the test step's commit. The code round reads that
-    commit's `Tested:` paragraph.
-
-  The changed test need not fail.
-- **`test kept: <reason>`:** the specs show that the test is right.
-  Commit nothing. `<reason>` quotes or names the requirement or the
-  scenario that the test matches.
-- **`gap in the specs: <note>`:** the requirements and scenarios do not
-  settle what the test should expect. Commit nothing, and change no
-  spec. `<note>` names the requirement and says what the specs leave
-  open. The user then answers the build agent's question, with your
-  note beside it.
-
-When a commit hook refuses the commit, stop with a `failed` report that
-names the hook. Never bypass the hook. Do not push.
-
-A dispute round's commit message:
+For example, the commit's message:
 
 ```text
 test: expect the plan key in records print the plan key
@@ -419,24 +371,12 @@ step* says "THEN the record's key is `plan`", so it now expects `plan`.
 Co-Authored-By: gpt/gpt-6-luna
 ```
 
-Its report:
-
-````text
-```step-report
-outcome: done
-evidence:
-  - "test changed: commit 4d5e6f7"
-```
-````
-
 ## Rules
 
 - Test only. Never write the code the tests check, and never claim,
   plan, build, review or finish a change.
-- One change per run, and one commit. A dispute round makes at most
-  one commit, and only for `test changed: commit <sha>`.
+- One change per run, and one commit. For a message, at most one commit.
 - Git reads trailers only from the message's last paragraph, after a
   blank line. `lets go records` finds this step's commit by its
   `Lets-Step: test` trailer there, and the `Co-Authored-By` line credits
-  the model that wrote the tests. A dispute round's commit never carries
-  that trailer.
+  the model that wrote the tests.

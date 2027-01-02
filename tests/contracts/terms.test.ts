@@ -61,7 +61,8 @@ const LETS_GO_TERMS = [
   'Build round',
   'Step report',
   'Test writer',
-  'Dispute round',
+  'Dispute',
+  'Message',
   'Question mode',
   'Packet',
   'Checkout at the default branch',
@@ -71,7 +72,7 @@ const LETS_GO_TERMS = [
   'Check pattern',
 ].sort();
 
-test('terms.md holds the fourteen terms of lets-go, including Assignment, Delegate, Assignment record and Check pattern, and matches the glossary', () => {
+test('terms.md holds the fifteen terms of lets-go, including Dispute, Message, Assignment, Delegate, Assignment record and Check pattern, and matches the glossary', () => {
   const terms = readText(repo, TERMS);
   const glossary = readText(repo, GLOSSARY);
   assert.deepEqual([...entries(terms).keys()].sort(), LETS_GO_TERMS);

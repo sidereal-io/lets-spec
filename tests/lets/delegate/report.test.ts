@@ -31,22 +31,10 @@ test('a question marked ask: false has no mark', () => {
   assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Which schema?' }] });
 });
 
-test('a disputed test: a question keeps its dispute\'s test and file', () => {
-  const text = ending('outcome: needs-input\nquestions:\n  - question: Is the test right?\n    dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n');
-  assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Is the test right?', dispute: { test: 'records print the plan key', file: 'tests/go/records.test.ts' } }] });
-});
-
-test('a disputed test: a dispute keeps only its test and file', () => {
-  const text = ending('outcome: needs-input\nquestions:\n  - question: Is the test right?\n    dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n      line: 12\n');
-  assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Is the test right?', dispute: { test: 'records print the plan key', file: 'tests/go/records.test.ts' } }] });
-});
-
-test('a disputed test: a null dispute is none', () => {
-  const text = ending('outcome: needs-input\nquestions:\n  - question: Which schema?\n    dispute: null\n');
-  assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Which schema?' }] });
-});
-
-const BAD_DISPUTES: [string, string][] = [
+// A dispute is a message now. A question that still holds the old key is read without it, whatever the key holds.
+const OLD_DISPUTES: [string, string][] = [
+  ['with its test and file', 'dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts'],
+  ['with a key more', 'dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n      line: 12'],
   ['that is not a mapping', 'dispute: true'],
   ['with no file', 'dispute:\n      test: records print the plan key'],
   ['with no test', 'dispute:\n      file: tests/go/records.test.ts'],
@@ -54,11 +42,81 @@ const BAD_DISPUTES: [string, string][] = [
   ['with a test that is not text', 'dispute:\n      test: 42\n      file: tests/go/records.test.ts'],
 ];
 
-for (const [name, yaml] of BAD_DISPUTES) {
-  test(`a disputed test ${name} is a failed report that names questions[0].dispute`, () => {
-    const report = readReport(ending(`outcome: needs-input\nquestions:\n  - question: Which?\n    ${yaml}\n`));
-    assert.equal(report.outcome, 'failed');
-    assert.match((report as { reason: string }).reason, /questions\[0\]\.dispute/);
+for (const [name, yaml] of OLD_DISPUTES) {
+  test(`a disputed test: a question with an old dispute ${name} is read with no dispute`, () => {
+    assert.deepEqual(readReport(ending(`outcome: needs-input\nquestions:\n  - question: Is the test right?\n    ${yaml}\n`)),
+      { outcome: 'needs-input', questions: [{ question: 'Is the test right?' }] });
+  });
+}
+
+test('a disputed test: a null dispute is none', () => {
+  const text = ending('outcome: needs-input\nquestions:\n  - question: Which schema?\n    dispute: null\n');
+  assert.deepEqual(readReport(text), { outcome: 'needs-input', questions: [{ question: 'Which schema?' }] });
+});
+
+// A list of one message, as the YAML of a report.
+const messages = (...lines: string[]) => `messages:\n  - ${lines.join('\n    ')}\n`;
+const TO_TEST = ['to: test', 'text: The test reads another line.', 'evidence: The scenario A plan commit expects plan.'];
+
+test('a needs-input report can hold only a message', () => {
+  for (const none of ['', 'questions: null\n']) {
+    assert.deepEqual(readReport(ending(`outcome: needs-input\n${none}${messages(...TO_TEST)}`)),
+      { outcome: 'needs-input', messages: [{ to: 'test', text: 'The test reads another line.', evidence: 'The scenario A plan commit expects plan.' }] });
+  }
+});
+
+test('a needs-input report keeps its questions and its messages, each in order', () => {
+  const text = ending(`outcome: needs-input\nquestions:\n  - question: Which schema?\n${messages(...TO_TEST, 'answers: 3f2a9c1d')}  - to: plan\n    text: b\n    evidence: c\n    answers: null\n`);
+  assert.deepEqual(readReport(text), {
+    outcome: 'needs-input',
+    questions: [{ question: 'Which schema?' }],
+    messages: [
+      { to: 'test', text: 'The test reads another line.', evidence: 'The scenario A plan commit expects plan.', answers: '3f2a9c1d' },
+      { to: 'plan', text: 'b', evidence: 'c' },
+    ],
+  });
+});
+
+test('a done report can hold a message to each role but shape and story', () => {
+  for (const to of ['plan', 'review-plan', 'build', 'test', 'review-build']) {
+    assert.deepEqual(readReport(ending(`outcome: done\nevidence:\n  - commit 3f2a1c0\n${messages(`to: ${to}`, 'text: a', 'evidence: b')}`)),
+      { outcome: 'done', evidence: ['commit 3f2a1c0'], messages: [{ to, text: 'a', evidence: 'b' }] });
+  }
+});
+
+test('messages of null are none, and a failed report loses its messages', () => {
+  const question = 'questions:\n  - question: Which schema?\n';
+  assert.deepEqual(readReport(ending(`outcome: needs-input\n${question}messages: null\n`)), { outcome: 'needs-input', questions: [{ question: 'Which schema?' }] });
+  assert.ok('messages' in readReport(ending(`outcome: done\nevidence: [a]\n${messages(...TO_TEST)}`)));
+  assert.deepEqual(readReport(ending(`outcome: failed\nreason: no\n${messages(...TO_TEST)}`)), { outcome: 'failed', reason: 'no' });
+});
+
+// Messages that no report can hold, and what the reason names.
+const BAD_MESSAGES: [string, string, RegExp[]][] = [
+  ['to a role that lets does not know', messages('to: tester', 'text: a', 'evidence: b'), [/messages\[0\]\.to/, /tester/]],
+  ['to the shape step', messages('to: shape', 'text: a', 'evidence: b'), [/messages\[0\]\.to/, /shape/]],
+  ['to a story run', messages('to: story', 'text: a', 'evidence: b'), [/messages\[0\]\.to/, /story/]],
+  ['to nobody', messages('text: a', 'evidence: b'), [/messages\[0\]\.to/]],
+  ['with no text', messages('to: test', 'evidence: b'), [/messages\[0\]\.text/]],
+  ['with a blank text', messages('to: test', 'text: " "', 'evidence: b'), [/messages\[0\]\.text/]],
+  ['with no evidence', messages('to: test', 'text: a'), [/messages\[0\]\.evidence/]],
+  ['with a blank evidence', messages('to: test', 'text: a', 'evidence: "  "'), [/messages\[0\]\.evidence/]],
+  ['with an answers that is not text', messages('to: test', 'text: a', 'evidence: b', 'answers: [x]'), [/messages\[0\]\.answers/]],
+  ['that is wrong after one that is right', `${messages(...TO_TEST)}  - to: tester\n    text: a\n    evidence: b\n`, [/messages\[1\]\.to/]],
+  ['that is not a mapping', 'messages:\n  - a\n', [/messages\[0\]/]],
+  ['in an empty list', 'messages: []\n', [/messages/]],
+  ['that is no list', 'messages: a\n', [/messages/]],
+];
+
+for (const [name, yaml, named] of BAD_MESSAGES) {
+  test(`a message ${name} makes a failed report that names it, holding the final message`, () => {
+    for (const head of ['outcome: needs-input\nquestions:\n  - question: Which?\n', 'outcome: done\nevidence: [a]\n']) {
+      const text = ending(`${head}${yaml}`);
+      const report = readReport(text);
+      assert.equal(report.outcome, 'failed', text);
+      assert.ok('message' in report && report.message === text, 'message is the final message');
+      for (const pattern of named) assert.match((report as { reason: string }).reason, pattern);
+    }
   });
 }
 
@@ -106,7 +164,6 @@ const UNREADABLE: [string, string, string][] = [
   ['done without evidence', ending('outcome: done\n'), 'evidence'],
   ['done with empty evidence', ending('outcome: done\nevidence: []\n'), 'evidence'],
   ['done with evidence that is not text', ending('outcome: done\nevidence:\n  - 42\n'), 'evidence'],
-  ['needs-input without questions', ending('outcome: needs-input\n'), 'questions'],
   ['needs-input with no questions', ending('outcome: needs-input\nquestions: []\n'), 'questions'],
   ['a question with no question', ending('outcome: needs-input\nquestions:\n  - recommendation: x\n'), 'question'],
   ['a question that is not a mapping', ending('outcome: needs-input\nquestions:\n  - Which?\n'), 'question'],
@@ -123,6 +180,14 @@ for (const [name, text, named] of UNREADABLE) {
     assert.match((report as { reason: string }).reason, new RegExp(named));
   });
 }
+
+test('needs-input without questions and without messages is a failed report that names both', () => {
+  for (const none of ['', 'questions: null\n', 'messages: null\n']) {
+    const report = readReport(ending(`outcome: needs-input\n${none}`));
+    assert.equal(report.outcome, 'failed');
+    for (const key of ['questions', 'messages']) assert.ok((report as { reason: string }).reason.includes(key), `${key} in ${JSON.stringify(report)}`);
+  }
+});
 
 test('readAnswers reads each question and its answer, in order', () => {
   const text = '- question: Which schema?\n  answer: lets-minimal\n- question: Split it?\n  answer: no\n';

@@ -23,6 +23,10 @@ Include the writing criteria in the delegated prompt, as described below.
 For a full collaborator review of an existing PR, use the `lets-review-pr`
 skill and stop here.
 
+When the prompt holds a `## Messages` section with an answer of
+`review-build`, do [Ask the reviewer about a finding](#ask-the-reviewer-about-a-finding)
+first. After any other reply, go on below.
+
 Read the flow's schema: the `schema:` line of `openspec/config.yaml`.
 The flow's schema decides the code review. Neither the change's
 schema nor the route line in a `lets-go` step prompt does, so a
@@ -80,8 +84,8 @@ parents, whatever the commit dates say.
 **A commit that names no family:** its author is you if you wrote it in
 this session. Otherwise ask the user who wrote it. Do not guess: a wrong
 answer makes the review a rubber stamp. Count the family you or the user
-named as the commit's family below. Such a commit is never a dispute
-round's commit.
+named as the commit's family below. Such a commit is never a later commit
+of the test writer.
 
 From the commits, find:
 
@@ -89,28 +93,30 @@ From the commits, find:
 - **The test commits:** each commit whose trailers hold
   `Lets-Step: test`. The **test writer's families** are the families the
   test commits name. With no test commit, they are none.
-- **A dispute round's commits:** each commit whose subject starts
-  `test:`, that is not a test commit, and whose `Co-Authored-By` values
-  name at least one family, and only test writer's families. It is
-  neither a test commit nor the builder's.
+- **The test writer's later commits,** such as one that resolves a dispute
+  about a test: each commit whose subject starts `test:`, that is not a
+  test commit, and whose `Co-Authored-By` values name at least one family,
+  and only test writer's families. It is neither a test commit nor the
+  builder's.
 - **The builder's commits:** the earliest commit, in the order above,
   whose trailers hold `Lets-Step: build-contracts`, and every later
-  commit that is neither a test commit nor a dispute round's commit.
+  commit that is neither a test commit nor a later commit of the test
+  writer.
   With no such commit, every commit that is neither. The **builder's
   families** are the families the builder's commits name.
 
 A family seen only before the earliest contracts commit wrote the plan,
-not the code. A dispute round run on a family that is not a test
-writer's family names no test writer's family, so its commit counts as
-the builder's. That is a known limitation: it ranks that family lower
-than it needs.
+not the code. When a new session of another family answered a message about
+a test, its commit names no test writer's family, so it counts as the
+builder's. That is a known limitation: it ranks that family lower than it
+needs.
 
 For example, `a1` (`docs: propose`) names `gemini`, contracts commit
 `b2` names `claude`, test commit `c3` names `gpt`, `e5`
 (`test: keep the CSV header check`) names only `gpt`, and `d4`
 (`feat: export`) names `claude`. The author families are `gemini`,
 `claude` and `gpt`. The test writer's family is `gpt`, and `e5` is a
-dispute round's commit. The builder's family is `claude`. `gemini` wrote
+later commit of the test writer. The builder's family is `claude`. `gemini` wrote
 only the plan.
 
 This skill changes no commit, and writes no family to any commit: it
@@ -328,8 +334,50 @@ against the code:
 
 Fix each confirmed finding in its own commit with its real type: `fix:`,
 `refactor:` or `test:`. A fix commit changes only what its finding names.
-Any other change is rework: it goes in its own commit, and needs a new
-review. Then run the project's checks.
+Any other change is rework, and needs a new review. Then run the project's
+checks.
+
+In a `lets-go` step, another delegate makes a fix that is not yours to make.
+Write the **Code review** section with the findings and the fixes so far, and
+end with a `needs-input` report that holds one message for each such fix. The
+message names the finding, its file and line, and the evidence:
+
+- **Rework,** a fix that needs more than its finding names: a message
+  `to: build`, or `to: plan` when the plan is wrong. Its commits then call for
+  a new review, as [Check an earlier review](#check-an-earlier-review) says.
+- **A fix in a test, helper or fixture of the test writer,** also a small
+  one: a message `to: test`. When the reply names a commit that changes only
+  what the finding names, list it as the fix of that finding.
+
+Run alone, make the rework yourself, in its own commit. Change no test of the
+test writer: tell the user about it.
+
+### Ask the reviewer about a finding
+
+When the repository settles a finding, settle it yourself. In a `lets-go`
+step, when you do not agree with a finding and nothing in the repository
+settles it, write no **Code review** section yet. End with a `needs-input`
+report that holds a message `to: review-build`. Quote the finding in full,
+because a new session may answer, and give your doubt as the evidence. Run
+alone, send no message, and judge the finding yourself.
+
+The answer comes in the `## Messages` section of your prompt. It is evidence
+for the same review, and no second one.
+
+1. Read the findings from `.workspace/<branch>-code-review-raw.md`, the
+   reviewed commit from its last line, and how the review ran from
+   `.workspace/<branch>-code-review-meta.txt`. Start no reviewer. Only when
+   the file with the findings is missing, or does not hold the finding, run a
+   new review.
+2. Judge the finding with the answer. When you still do not agree, say so in
+   one more message: the coordinator then decides, and you follow the
+   decision.
+3. In the item of the finding, record the answer, the model that gave it, and
+   if the reviewer's own session went on. Read the `model` and the
+   `continued` of the last `<branch>-code-review` assignment in
+   `lets go assignments`. When `continued` is not `true`, a session that did
+   not make the finding answered: judge its answer as evidence only, and do
+   not record that the reviewer took the finding back.
 
 ## Report
 
@@ -469,10 +517,9 @@ Finish once *Start* sends you here. On `lets-standard`, that means the
 
 ## Write the test ownership
 
-The test writer's tests are the change's checks, and the builder
-changes them only as the user's answer to its question says. The
-**Test ownership** section shows the user, before they merge, each
-commit that changed one of the test writer's files.
+The test writer's tests are the change's checks, and only the test writer
+changes them. The **Test ownership** section shows the user, before they
+merge, each commit that changed one of the test writer's files.
 
 `lets go test-ownership --base <base>` prints one JSON line with three
 keys:
@@ -513,8 +560,8 @@ Two results replace a list with one fixed line:
 For each flagged commit, read `git show <commit> -- <files>` and the
 **Deviations Ledger** in the change's `tasks.md`. Write one sentence on
 what you see, such as "adds two new tests and changes none of the test
-writer's", or "loosens the assertion in `exports CSV`; the Deviations
-Ledger records no decision for it". Describe the diff. Give no verdict.
+writer's", or "the test writer changed `exports CSV` after a message about
+it". Describe the diff. Give no verdict.
 
 A flagged commit is the user's to decide before they merge. For a flagged
 commit, this skill changes no test, reverts no commit, lists no finding

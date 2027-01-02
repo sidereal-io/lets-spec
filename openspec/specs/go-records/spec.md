@@ -172,7 +172,7 @@ For a missing argument, stderr SHALL say that the argument `name` is missing. In
 - **THEN** `lets go records lets-go-chore` exits 4, stdout is empty, and stderr starts `lets go: ` and holds `Change not found`
 
 ### Requirement: The help says what each record holds
-`lets go --help` SHALL name `records`. `lets go records --help` SHALL name the six record keys `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`; say which commit each record names, that the `build-contracts` record is the newest commit with a `Lets-Step: build-contracts` trailer whose tree holds the change's `tasks.md`, since the plan last changed, and that the `test` record is the newest commit with a `Lets-Step: test` trailer that comes after the `build-contracts` record's commit, or, when that record is `null`, the newest such commit whose tree holds the change's `tasks.md`, since the plan last changed; say when a change needs a contracts round, and when it needs a test step, naming `issue_kind: Bug` in `.openspec.yaml` as one reason; name the fields `commit`, `date`, `pr` and `verdict`; and say that a record is `null` when the step left none. It SHALL also name the keys `done`, `steps`, `disagreements` and `pull-request`; say that `done` maps each step to `true` or `false`; name the entry keys `step`, `done`, `skill`, `for`, `session`, `line` and `settled` of the `steps` key, say that `line` is the step's `Skipped` line, or `null` when the step is not done or a value that the line needs is `null`, and say that `settled` comes from the assignment record; name the entry keys `row` and `found` and the six rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`; cite *Check an earlier review* in the `lets-review-plan` skill as the rule review plan's answer applies; and name the exit codes 0, 2 and 4.
+`lets go --help` SHALL name `records`. `lets go records --help` SHALL name the six record keys `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`; say which commit each record names, that the `build-contracts` record is the newest commit with a `Lets-Step: build-contracts` trailer whose tree holds the change's `tasks.md`, since the plan last changed, and that the `test` record is the newest commit with a `Lets-Step: test` trailer whose tree holds the change's `tasks.md`, also after the plan changed; say when a `test` record is current; say when a change needs a contracts round, and when it needs a test step, naming `issue_kind: Bug` in `.openspec.yaml` as one reason; name the fields `commit`, `date`, `pr` and `verdict`; and say that a record is `null` when the step left none. It SHALL also name the keys `done`, `steps`, `disagreements` and `pull-request`; say that `done` maps each step to `true` or `false`; name the entry keys `step`, `done`, `skill`, `for`, `session`, `line` and `settled` of the `steps` key, say that `line` is the step's `Skipped` line, or `null` when the step is not done or a value that the line needs is `null`, and say that `settled` comes from the assignment record; name the entry keys `row` and `found` and the six rows `dirty-tree`, `change-and-archive`, `archive-not-ready`, `brainstorm-without-pull-request`, `archive-without-plan-review` and `null-record`; cite *Check an earlier review* in the `lets-review-plan` skill as the rule review plan's answer applies; and name the exit codes 0, 2 and 4.
 
 #### Scenario: The group's help
 - **WHEN** the user runs `lets go --help`
@@ -187,7 +187,7 @@ The `done` key SHALL hold an object with the keys `plan`, `review-plan`, `build-
 
 1. When an archive folder exists, every step SHALL be done.
 2. When `openspec/changes/<name>/` does not exist, no step SHALL be done.
-3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build contracts SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no contracts round, as *A change needs a contracts round when its delta specs add, change or remove a requirement* says; and when it is `ready` and the `build-contracts` record is not `null`. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a contracts round and the record is `null`. Test SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no test step, as *A change needs a test step when its delta specs add, change or remove a requirement* says; when it is `ready` and `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `; and when it is `ready` and the `test` record is not `null`. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a test step, no task is ticked and the record is `null`. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done.
+3. Otherwise plan SHALL be done when the change state is `ready` or `all_done`, and not done when it is `blocked`. Build contracts SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no contracts round, as *A change needs a contracts round when its delta specs add, change or remove a requirement* says; and when it is `ready` and the `build-contracts` record is not `null`. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a contracts round and the record is `null`. Test SHALL be done when the change state is `all_done`; when it is `ready` and the change needs no test step, as *A change needs a test step when its delta specs add, change or remove a requirement* says; when it is `ready` and `openspec/changes/<name>/tasks.md` in `HEAD` holds a ticked task, a line that starts `- [x] `; and when it is `ready` and the `test` record is current, as *A test record is current while the plan and the contracts are the same* says. It SHALL not be done when the change state is `blocked`, or when it is `ready`, the change needs a test step, no task is ticked and the record is not current. Build SHALL be done when the change state is `all_done`, and not done when it is `blocked` or `ready`. Review build SHALL not be done.
 
 Review plan's answer SHALL follow *Review plan's done answer applies Check an earlier review* after rules 1 and 2.
 
@@ -577,17 +577,15 @@ A change SHALL need a contracts round when the tree of `HEAD` holds a file named
 - **WHEN** the change state is `ready`, `HEAD` holds no file under `openspec/changes/lets-go-chore/specs/`, and the working tree holds an uncommitted delta spec that adds a requirement
 - **THEN** the change needs no contracts round, and `disagreements` holds a `dirty-tree` entry
 
-### Requirement: Test's record is the newest test commit after the contracts commit
-When the `build-contracts` record is not `null`, the `test` record SHALL be the most recent commit reachable from `HEAD` that meets both of these conditions:
+### Requirement: Test's record is the newest test commit of the change
+The `test` record SHALL be the most recent commit reachable from `HEAD` that meets both of these conditions:
 
 - Its trailers hold `Lets-Step: test`, as `git interpret-trailers --parse` reads the trailers of the commit's message. So the key matches in any case, as Git matches trailer keys, and a trailer whose value is `plan, test` does not count. A line `Lets-Step: test` in any other part of the message SHALL not count.
-- It comes after the commit that the `build-contracts` record names: that commit is an ancestor of it, and is not the same commit.
+- Its own tree holds `openspec/changes/<name>/tasks.md`. The tree ties the commit to this change, as for the `build-contracts` record.
 
-So a change to the plan voids the `test` record whenever it voids the `build-contracts` record, and a new contracts round after a plan change leaves the old test commit before the new contracts commit, where it does not count.
+The tests of the test writer stay its own for as long as the branch holds its test commit. So no later commit SHALL void the record: neither a change to the plan nor a new contracts commit. Whether the test step must run again is a different question, which *A test record is current while the plan and the contracts are the same* answers.
 
-When the `build-contracts` record is `null`, as for a change that needs no contracts round, the `test` record SHALL be the most recent commit reachable from `HEAD` whose trailers hold `Lets-Step: test`, read as above, and whose own tree holds `openspec/changes/<name>/tasks.md`. The tree ties the commit to this change, as for the `build-contracts` record. The record SHALL then be `null` when a commit after it reachable from `HEAD` changes the plan, by the rule that *Build contracts' record is the newest contracts commit since the plan last changed* gives for the contracts commit: a change to a path under `openspec/changes/<name>/` or `docs/decisions/`, where a change to `tasks.md` does not count once that file in `HEAD` holds a ticked task.
-
-Either way, the record SHALL be `null` when no such commit exists, and when that commit itself changes a path under `openspec/changes/<name>/` or `docs/decisions/`, `tasks.md` included. When a Git command that the command runs to read this record fails, the command SHALL exit 4, as for any read that fails, and SHALL not treat the failure as a missing commit. The record holds `commit` and `date`, as every record does.
+The record SHALL be `null` when no such commit exists, and when that commit itself changes a path under `openspec/changes/<name>/` or `docs/decisions/`, `tasks.md` included. When a Git command that the command runs to read this record fails, the command SHALL exit 4, as for any read that fails, and SHALL not treat the failure as a missing commit. The record holds `commit` and `date`, as every record does.
 
 #### Scenario: A test commit
 - **WHEN** commit `5e1f0aa` is the `build-contracts` record's commit, and a later commit `9c0ffee`, authored 2026-12-12, carries the trailer `Lets-Step: test` in its message's last paragraph and changes only `tests/go/records.test.ts`
@@ -598,8 +596,8 @@ Either way, the record SHALL be `null` when no such commit exists, and when that
 - **THEN** the `test` record is `null`
 
 #### Scenario: No contracts record
-- **WHEN** commit `9c0ffee` carries the trailer `Lets-Step: test`, and the `build-contracts` record is `null` because a later commit changed `openspec/changes/lets-go-chore/design.md`
-- **THEN** the `test` record is `null`
+- **WHEN** commit `9c0ffee` carries the trailer `Lets-Step: test`, no task is ticked, and the `build-contracts` record is `null` because a later commit changed `openspec/changes/lets-go-chore/design.md`
+- **THEN** the `test` record's `commit` is `9c0ffee`, and `done` maps `test` to `false`
 
 #### Scenario: A test commit with no contracts round
 - **WHEN** no commit carries the trailer `Lets-Step: build-contracts`, commit `9c0ffee`, authored 2026-12-12, carries the trailer `Lets-Step: test`, changes only `tests/go/records.test.ts`, and its tree holds `openspec/changes/lets-go-bug/tasks.md`, and no later commit changes the plan
@@ -614,12 +612,16 @@ Either way, the record SHALL be `null` when no such commit exists, and when that
 - **THEN** the `test` record's `commit` is `9c0ffee`
 
 #### Scenario: A test commit before the contracts commit
-- **WHEN** commit `9c0ffee` carries the trailer `Lets-Step: test`, a later commit changes `openspec/changes/lets-go-chore/design.md`, and a commit after that, `7c2d9b4`, carries the trailer `Lets-Step: build-contracts`
-- **THEN** the `build-contracts` record's `commit` is `7c2d9b4`, and the `test` record is `null`
+- **WHEN** commit `9c0ffee` carries the trailer `Lets-Step: test`, a later commit changes `openspec/changes/lets-go-chore/design.md`, a commit after that, `7c2d9b4`, carries the trailer `Lets-Step: build-contracts`, and no task is ticked
+- **THEN** the `build-contracts` record's `commit` is `7c2d9b4`, the `test` record's `commit` is `9c0ffee`, and `done` maps `test` to `false`
 
 #### Scenario: A test commit on another branch of history
-- **WHEN** the `build-contracts` record's commit is `5e1f0aa`, and the only commit that carries the trailer `Lets-Step: test` is `4b8a1d2`, which a merge brought into the branch from `main` and which does not have `5e1f0aa` as an ancestor
+- **WHEN** the only commit that carries the trailer `Lets-Step: test` is `4b8a1d2`, which a merge brought into the branch from `main`, and whose tree does not hold `openspec/changes/lets-go-chore/tasks.md`
 - **THEN** the `test` record is `null`
+
+#### Scenario: A plan change after the first ticked task
+- **WHEN** commit `9c0ffee`, after the contracts commit, carries the trailer `Lets-Step: test`, a later commit ticks a task, and a commit after that changes `openspec/changes/lets-go-chore/design.md`
+- **THEN** the `build-contracts` record is `null`, the `test` record's `commit` is `9c0ffee`, and `done` maps `test` to `true`
 
 #### Scenario: The line is not a trailer
 - **WHEN** the only commit after the contracts commit whose message holds the line `Lets-Step: test` holds it in a paragraph that another paragraph follows
@@ -805,7 +807,7 @@ When a value that the line needs is `null`, such as the record of a done plan, o
 - **THEN** review build's entry holds `"done":true` and `"line":null`, and `disagreements` holds the entry `{"row":"archive-not-ready","found":"no pull request"}`
 
 ### Requirement: A step entry says whether the run has settled the step
-When the repository root that `lets go records <name>` runs in holds the pointer `.workspace/lets-go/goal.json`, and the record it names is `open`, an entry's `settled` SHALL be `true` when the record holds a session whose label is the entry's `session`, that ended with a `done` report, and whose end is confirmed as `done`, as *A step settles once its end is confirmed* says. In every other case `settled` SHALL be `false`: with no pointer, with a record that is `none` or `closed`, for a step whose last session ended `failed` or `needs-input`, and for a step that no session of the record ran. `settled` SHALL NOT change `done` or `line`: the records in Git and GitHub still decide which step is done.
+When the repository root that `lets go records <name>` runs in holds the pointer `.workspace/lets-go/goal.json`, and the record it names is `open`, an entry's `settled` SHALL be `true` when the record holds a session whose label is the entry's `session`, that ended with a `done` report, and whose end is confirmed as `done`, as *A step settles once its end is confirmed* says. In every other case `settled` SHALL be `false`: with no pointer, with a record that is `none` or `closed`, for a step whose last session ended `failed` or `needs-input`, and for a step that no session of the record ran. Once the entry is settled, a later session with its label that got a message SHALL NOT change `settled`, whatever its outcome: it answers a message, and is no new round of the step. `settled` SHALL NOT change `done` or `line`: the records in Git and GitHub still decide which step is done.
 
 #### Scenario: Review plan settled in an earlier run
 - **WHEN** the open record of 442 holds `assignment-record-review-plan` as ended `done` and confirmed, and the build step has since made review plan's `done` `false`
@@ -819,8 +821,16 @@ When the repository root that `lets go records <name>` runs in holds the pointer
 - **WHEN** the checkout holds no `.workspace/lets-go/goal.json`
 - **THEN** every entry of `steps` holds `"settled":false`
 
+#### Scenario: A message after the step settled
+- **WHEN** the open record holds `lets-go-chore-test` as ended `done` and confirmed, a later assignment of `lets-go-chore-test` got the message `3f2a9c1d` and ended with a `needs-input` report, and a change to the plan has made the `done` of test `false`
+- **THEN** `lets go records lets-go-chore` prints the test entry with `"done":false` and `"settled":true`
+
+#### Scenario: A step that finishes with a message
+- **WHEN** the only confirmed end of `lets-go-chore-build` is of a session that got the message `77b0c1e2`, and that ended `done`
+- **THEN** `lets go records lets-go-chore` prints the build entry with `"settled":true`
+
 ### Requirement: A step settles once its end is confirmed
-The first `lets go records <name>` call after a session of an entry ends with a `done` report SHALL record in the open record whether that step's `done` is `true` in its own output. The end is confirmed as `done` when it is `true`, and as not done when it is `false`; a later call SHALL NOT change it. A session that ended with any other outcome SHALL get no confirmation. The call SHALL write nothing else to the record, and SHALL write nothing when there is no pointer or the record is not `open`.
+The first `lets go records <name>` call after a session of an entry ends with a `done` report SHALL record in the open record whether that step's `done` is `true` in its own output. The end is confirmed as `done` when it is `true`, and as not done when it is `false`; a later call SHALL NOT change it. A session that ended with any other outcome SHALL get no confirmation. Neither SHALL a session that got a message after the step had settled. The call SHALL write nothing else to the record, and SHALL write nothing when there is no pointer or the record is not `open`.
 
 #### Scenario: The check passes
 - **WHEN** `assignment-record-plan` ended `done`, and the next `lets go records assignment-record` finds plan's `done` `true`
@@ -829,6 +839,10 @@ The first `lets go records <name>` call after a session of an entry ends with a 
 #### Scenario: The check fails
 - **WHEN** `assignment-record-plan` ended `done`, and the next `lets go records assignment-record` finds plan's `done` `false`
 - **THEN** every later call prints the plan entry with `"settled":false`, even when plan's `done` becomes `true`
+
+#### Scenario: A message session after the step settled
+- **WHEN** `lets-go-chore-test` settled, a later session with that label got a message and ended `done`, and the next `lets go records lets-go-chore` finds the `done` of test `false`
+- **THEN** that call writes nothing to the record, and prints the test entry with `"settled":true`
 
 ### Requirement: The checks key reports what the change touched after each review
 The `checks` key SHALL hold facts about the plan review and the code review, and SHALL name no check pattern and give no verdict. It SHALL be `null` unless all of these hold:
@@ -974,7 +988,7 @@ The last plan review is the one that the **Plan review** section records, with i
 ### Requirement: An archive commit and its exact revert change no plan
 The archive commit of a change SHALL be a commit that deletes `openspec/changes/<name>/tasks.md` and adds `tasks.md` in a folder of `openspec/changes/archive/` whose whole name is a date as `YYYY-MM-DD`, a hyphen, and `<name>`. Its exact revert SHALL be the first later commit that undoes it: both commits change the same paths, and for each path the content before and after is swapped.
 
-- **For the plan:** the two commits are compared only on the paths under `openspec/changes/<name>/` and `docs/decisions/`. When the revert is exact there, neither commit SHALL count as a change to the plan. This holds for review plan's `done` answer, for the `build-contracts` record, for the `test` record, for `planning`, and for the recorded choice of the plan review.
+- **For the plan:** the two commits are compared only on the paths under `openspec/changes/<name>/` and `docs/decisions/`. When the revert is exact there, neither commit SHALL count as a change to the plan. This holds for review plan's `done` answer, for the `build-contracts` record, for whether the `test` record is current, for `planning`, and for the recorded choice of the plan review.
 - **For the other paths:** the two commits are compared on every path. When the revert is exact there, neither commit SHALL count for `other` or for the recorded choice of the code review.
 
 A revert that also changes a file of the plan is not exact for the plan, so both commits SHALL count. An archive commit with no exact revert SHALL count. A change can be archived and reopened more than once: each revert SHALL belong to one archive commit only.
@@ -1013,3 +1027,19 @@ A revert that also changes a file of the plan is not exact for the plan, so both
 #### Scenario: The help knows an omitted review
 - **WHEN** a reader reads the text on `done` and on `disagreements` in `lets go records --help`
 - **THEN** the reader finds the word `omitted` in both, and finds no sentence that says that review plan is done on each `lets-minimal` change
+
+### Requirement: A test record is current while the plan and the contracts are the same
+The `test` record SHALL be current when it is not `null` and its tests still match the plan that the code must follow:
+
+- With a `build-contracts` record that is not `null`: when the commit of that record is an ancestor of the commit of the `test` record, and is not the same commit. So a new contracts round after a plan change leaves an old test commit before the new contracts commit, where it is not current.
+- With a `null` `build-contracts` record, as for a change that needs no contracts round: when no commit after the commit of the `test` record changes the plan, by the rule that *Build contracts' record is the newest contracts commit since the plan last changed* gives for the contracts commit.
+
+Only the `done` answer of test SHALL use this rule. The `test` record, and who may change the tests that it names, SHALL NOT depend on it.
+
+#### Scenario: A plan change before the first ticked task
+- **WHEN** the change needs a test step, commit `9c0ffee` is the `test` record's commit, no task is ticked, and a later commit changes `openspec/changes/lets-go-chore/specs/go-records/spec.md`
+- **THEN** the `test` record's `commit` is still `9c0ffee`, and `done` maps `test` to `false`
+
+#### Scenario: A test commit after the contracts commit
+- **WHEN** the change needs a test step, the `build-contracts` record's commit is `5e1f0aa`, the later commit `9c0ffee` is the `test` record's commit, and no task is ticked
+- **THEN** `done` maps `test` to `true`

@@ -2,7 +2,7 @@
 // on the questions (specs/lets-go, "A needs-input report is checked against
 // the records"). These read the skill text that orders that check before
 // the walk's other reads and before the settled-question stop, the rounds
-// count and the dispute rounds.
+// count and the messages.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { repo } from '../support/lets.ts';
@@ -51,9 +51,18 @@ test('Read the report checks a needs-input report before it relays the questions
   }
 });
 
-test('a needs-input report that fails the check writes no answers, counts no round and runs no dispute round', () => {
+test('a needs-input report that fails the check writes no answers, counts no round and passes no message on', () => {
   const body = section(GO, 'Read the report');
-  for (const want of ['write no answers pair', 'rounds', 'dispute round']) {
+  for (const want of ['write no answers pair', 'rounds']) {
     assert.ok(body.includes(want), `Read the report names ${want} for a needs-input report that fails the check:\n${body}`);
   }
+  assert.match(body, /\bpass(?:es)? no message on\b/);
+});
+
+test('Read the report handles the messages of a report after the check and before it relays the questions', () => {
+  const body = section(GO, 'Read the report');
+  const messages = body.indexOf('(references/messages.md#handle-the-messages)');
+  assert.notEqual(messages, -1, body);
+  for (const reason of REASONS) assert.ok(body.indexOf(reason) < messages, `${reason} comes before the link to Handle the messages`);
+  assert.ok(messages < body.indexOf('(#relay-the-questions)'), 'the link to Handle the messages comes before the one to Relay the questions');
 });

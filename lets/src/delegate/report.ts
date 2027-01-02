@@ -3,25 +3,31 @@
 import { parse } from 'yaml';
 import { UsageError } from '../resolvers/kit/errors.ts';
 import type { Team, TextSource } from './config.ts';
-import type { Intent } from './intents.ts';
+import type { Sender } from './assignment-record.ts';
+import { isReviewer, MESSAGE_ROLES } from './intents.ts';
+import type { Intent, MessageRole } from './intents.ts';
 
 // A question a step needs answered, with the answer it would pick, when it
 // has one. ask marks a question the caller asks the user whatever its
-// question mode; it is only ever true. dispute marks a build agent's
-// question about a test it disputes, which the caller sends back to the
-// test writer before the user is asked.
-export type Question = { question: string; recommendation?: string; ask?: true; dispute?: Dispute };
+// question mode; it is only ever true.
+export type Question = { question: string; recommendation?: string; ask?: true };
 
-// The disputed test: its name and its file, each with text.
-export type Dispute = { test: string; file: string };
+// A message in a report, for the delegate whose role is to. id is there only
+// once lets has recorded the message, and is then the first key it prints.
+// text and evidence hold more than white space; only the answer of a reviewer,
+// which writes no step report, has no evidence. answers is the id of the
+// message that this one replies to.
+export type Message = { id?: string; to: MessageRole; text: string; evidence?: string; answers?: string };
 
 // A failed report that lets wrote, because the session gave none it could
 // read, also holds the session's final message as message. A reviewer's
-// done report holds its final message whole as findings.
+// done report holds its final message whole as findings. A needs-input
+// report holds questions, messages, or both. messages is never empty, and
+// readReport drops the messages of a failed report.
 export type Report =
-  | { outcome: 'done'; evidence: string[] }
-  | { outcome: 'done'; findings: string }
-  | { outcome: 'needs-input'; questions: Question[] }
+  | { outcome: 'done'; evidence: string[]; messages?: Message[] }
+  | { outcome: 'done'; findings: string; messages?: Message[] }
+  | { outcome: 'needs-input'; questions?: Question[]; messages?: Message[] }
   | { outcome: 'failed'; reason: string; message?: string };
 
 const OUTCOMES = ['done', 'needs-input', 'failed'];
@@ -70,27 +76,49 @@ function checked(block: string | null): Report {
     if (!Array.isArray(evidence) || evidence.length === 0 || !evidence.every((line) => typeof line === 'string')) {
       throw new Unreadable('a done step-report must hold evidence, a non-empty list of strings');
     }
-    return { outcome, evidence };
+    const messages = entries(value, 'messages');
+    return { outcome, evidence, ...(messages && { messages: messages.map(message) }) };
   }
   if (outcome === 'needs-input') {
-    const { questions } = value;
-    if (!Array.isArray(questions) || questions.length === 0) {
-      throw new Unreadable('a needs-input step-report must hold questions, a non-empty list');
+    const questions = entries(value, 'questions');
+    const messages = entries(value, 'messages');
+    if (questions === undefined && messages === undefined) {
+      throw new Unreadable('a needs-input step-report must hold questions, messages, or both, each a non-empty list');
     }
-    return { outcome, questions: questions.map(question) };
+    return { outcome, ...(questions && { questions: questions.map(question) }), ...(messages && { messages: messages.map(message) }) };
   }
   if (typeof value.reason !== 'string') throw new Unreadable('a failed step-report must hold a reason, a string');
   return { outcome: 'failed', reason: value.reason };
 }
 
-// One entry of a needs-input report's questions. A null recommendation or
-// dispute is none, and ask: false is no mark.
+// The list that the report holds as key, or undefined for none, which null
+// is too.
+function entries(report: Record<string, unknown>, key: 'questions' | 'messages'): unknown[] | undefined {
+  const value = report[key];
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.length === 0) throw new Unreadable(`the ${key} of a step-report must be a non-empty list`);
+  return value;
+}
+
+// One entry of a report's messages. A null answers is none.
+function message(entry: unknown, i: number): Message {
+  if (!isObject(entry)) throw new Unreadable(`messages[${i}] must be a mapping with a to, a text and an evidence`);
+  const { to, text, evidence, answers } = entry;
+  const role = MESSAGE_ROLES.find((one) => one === to);
+  if (role === undefined) throw new Unreadable(`messages[${i}].to must be ${MESSAGE_ROLES.join(', ')}, got ${JSON.stringify(to) ?? 'none'}`);
+  if (typeof text !== 'string' || text.trim() === '') throw new Unreadable(`messages[${i}].text must be a string with text`);
+  if (typeof evidence !== 'string' || evidence.trim() === '') throw new Unreadable(`messages[${i}].evidence must be a string with text`);
+  if (answers !== undefined && answers !== null && typeof answers !== 'string') throw new Unreadable(`messages[${i}].answers must be a string, the id of a message, in quotes`);
+  return { to: role, text, evidence, ...(typeof answers === 'string' && { answers }) };
+}
+
+// One entry of a needs-input report's questions. A null recommendation is
+// none, and ask: false is no mark.
 function question(entry: unknown, i: number): Question {
   if (!isObject(entry) || typeof entry.question !== 'string') {
     throw new Unreadable(`questions[${i}] must be a mapping with a question, a string`);
   }
   const { recommendation, ask } = entry;
-  const dispute = disputeOf(entry.dispute, i);
   if (recommendation !== undefined && recommendation !== null && typeof recommendation !== 'string') {
     throw new Unreadable(`questions[${i}].recommendation must be a string`);
   }
@@ -99,20 +127,7 @@ function question(entry: unknown, i: number): Question {
     question: entry.question,
     ...(typeof recommendation === 'string' && { recommendation }),
     ...(ask === true && { ask }),
-    ...(dispute && { dispute }),
   };
-}
-
-// A question's dispute, keeping only its test and its file, or undefined
-// for none. Any key beyond those two is dropped, as for a question.
-function disputeOf(value: unknown, i: number): Dispute | undefined {
-  if (value === undefined || value === null) return undefined;
-  const hasText = (field: string) => isObject(value) && typeof value[field] === 'string' && value[field].trim() !== '';
-  if (!hasText('test') || !hasText('file')) {
-    throw new Unreadable(`questions[${i}].dispute must be a mapping with a test and a file, each a string with text`);
-  }
-  const { test, file } = value as Dispute;
-  return { test, file };
 }
 
 // A question from a needs-input report, and the user's answer to it.
@@ -183,6 +198,93 @@ export function withAnswers(prompt: string, answers: Answer[]): string {
   const items = answers.map(({ question, answer }) => `- Q: ${indented(question)}\n  A: ${indented(answer)}\n`);
   const head = prompt.endsWith('\n') ? prompt : `${prompt}\n`;
   return `${head}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n${items.join('')}`;
+}
+
+// prompt, then a ## Earlier report section, which holds report, the last
+// report that lets kept for the session, as the line that it printed. null
+// says that there is none.
+export function withEarlierReport(prompt: string, report: string | null): string {
+  const head = prompt.endsWith('\n') ? prompt : `${prompt}\n`;
+  return `${head}\n## Earlier report\n\n${report === null
+    ? 'There is none. This run holds no report of an earlier session that had\nyour work.\n'
+    : `An earlier session had your work, and this is its last report. Git and the\npull request hold what it did.\n\n${fenced(report)}`}`;
+}
+
+// text, unchanged, in a fenced block whose fence is longer than any run of
+// backticks in it.
+function fenced(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}text\n${text.endsWith('\n') ? text : `${text}\n`}${fence}\n`;
+}
+
+// A message as the ## Messages section gives it to a session.
+export type GivenMessage = {
+  id: string;
+  from: Sender;
+  // The text of the message's file, with its evidence, unchanged.
+  text: string;
+  // The role that a reply goes to: the role of the session that sent the
+  // message, also when the coordinator replaced its text. null for a message
+  // of the coordinator with no sender session.
+  replyTo: MessageRole | null;
+  // The session that sent it waits, as the waits key of its last assignment
+  // says, so it needs a reply in each case.
+  senderWaits: boolean;
+};
+
+// prompt, then a ## Messages section for a session of role, with each of
+// messages, in order, in a fenced block whose fence is longer than any run of
+// backticks in its text, and with the rules that say how to act on them. A
+// reviewer gets rules of its own: it answers the message about its findings,
+// reviews nothing else, sets no verdict and changes no file, and its final
+// message is the answer.
+//
+// Pre: messages is not empty. prompt is '' for a session that goes on. Post:
+// the text then starts with the section.
+export function withMessages(prompt: string, role: Intent, messages: GivenMessage[]): string {
+  const head = prompt === '' ? '' : `${prompt.endsWith('\n') ? prompt : `${prompt}\n`}\n`;
+  const rules = isReviewer(role) ? REVIEWER_RULES : STEP_RULES;
+  const items = messages.map((message) => `\n### Message ${message.id}, from ${message.from === 'coordinator' ? 'the coordinator' : message.from}\n\n`
+    + `${isReviewer(role) ? '' : `${replyRule(message)}\n\n`}${fenced(message.text)}`);
+  return `${head}## Messages\n\n${rules}${items.join('')}`;
+}
+
+const STEP_RULES = `The coordinator read each message below, and gives it to you because it is
+about the work of your role. The rules of your first prompt, and of the
+skills that it names, still hold. Change only the work of your own role.
+
+- Act on each message, also when your step is done. A step that was done stays
+  done, also when you end with \`needs-input\`.
+- When you agree, make the change and commit it.
+- When you do not agree, change nothing for that message. Say why, with the
+  evidence.
+- When you must ask the user about a message, start the question with
+  \`Message <id>: \`, with the id of that message.
+- End with a step report. A reply is one of its \`messages\`, with the id of
+  the message that it replies to in \`answers\`, in quotes.
+`;
+
+const REVIEWER_RULES = `The coordinator read the message below. It is about your findings. Answer it,
+and review nothing else. Set no verdict, and change no file. Say if the finding
+stands or not, and why, with the evidence.
+
+Your final message is the answer, and it goes back whole. Write no step report.
+`;
+
+// What the session does for message once it has acted on it. An exchange ends
+// when the delegates agree: only a session that waits needs to hear so.
+function replyRule({ id, replyTo, senderWaits }: GivenMessage): string {
+  if (replyTo === null) {
+    return 'No session sent this message, so none waits for a reply. Say in the evidence\n'
+      + 'of your report what you did. When you do not agree, send a message to the role\n'
+      + `that you do not agree with, with \`answers: "${id}"\`.`;
+  }
+  const reply = `\`to: ${replyTo}\` and \`answers: "${id}"\``;
+  return senderWaits
+    ? `The session that sent this message waits. Reply in each case, also when you\nagree, with a message that has ${reply}.`
+    : 'The session that sent this message does not wait. Only when you do not agree,\n'
+      + `reply with a message that has ${reply}. Otherwise,\nsay in the evidence of your report what you did.`;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

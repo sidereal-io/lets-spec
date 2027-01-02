@@ -3,9 +3,9 @@
 // text is the frame the lets-go skill used to copy by hand, so a slip in a
 // copy can no longer change what a step does. It only prints: it runs no
 // command but git rev-parse, and reads only openspec/config.yaml, for the
-// flow's schema, whether the writing reference exists, and the file
-// --dispute-file names. No process access here; everything comes through deps.
-import { join, resolve } from 'node:path';
+// flow's schema, and whether the writing reference exists. No process access
+// here; everything comes through deps.
+import { join } from 'node:path';
 import { findRepoRoot } from '../delegate/git.ts';
 import { guarded } from '../delegate/guarded.ts';
 import { INTENTS, type Intent } from '../delegate/intents.ts';
@@ -23,8 +23,7 @@ export const FLOW_CONFIG = join('openspec', 'config.yaml');
 // Every flag but --for, in the order help and errors list them.
 export const STEP_PROMPT_FLAGS = [
   'name', 'issue', 'issue-url', 'branch', 'idea', 'searched', 'parent', 'checkout',
-  'schema', 'route', 'questions', 'blocker', 'blocker-branch', 'blocker-pr', 'dispute-file',
-  'missed-by', 'missed-work', 'missed-evidence', 'omit-code-review',
+  'schema', 'route', 'questions', 'blocker', 'blocker-branch', 'blocker-pr', 'omit-code-review',
 ] as const;
 export type StepPromptFlag = (typeof STEP_PROMPT_FLAGS)[number];
 export type StepPromptOptions = { for?: string } & Partial<Record<StepPromptFlag, string | boolean>>;
@@ -37,8 +36,6 @@ export const STEP_PROMPT_FOR = [...INTENTS.slice(0, INTENTS.indexOf('build')), '
 export type StepPromptFor = Intent | 'build-contracts';
 
 const STACK: StepPromptFlag[] = ['blocker', 'blocker-branch', 'blocker-pr'];
-// The three facts about the work an earlier build missed: all or none.
-const MISSED: StepPromptFlag[] = ['missed-by', 'missed-work', 'missed-evidence'];
 const WALK: StepPromptFlag[] = ['name', 'issue', 'issue-url', 'schema', 'route', 'questions'];
 
 // For each step, the flags it must have and the flags it may have. Shape's
@@ -48,10 +45,8 @@ export const STEP_FLAGS: Record<StepPromptFor, { required: StepPromptFlag[]; all
   plan: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-plan': { required: WALK, allowed: [...WALK, ...STACK] },
   'build-contracts': { required: WALK, allowed: [...WALK, ...STACK] },
-  // A repeated build also gets the facts about the missed work.
-  build: { required: WALK, allowed: [...WALK, ...STACK, ...MISSED] },
-  // A dispute round reruns the test step, with the build agent's question.
-  test: { required: WALK, allowed: [...WALK, ...STACK, 'dispute-file'] },
+  build: { required: WALK, allowed: [...WALK, ...STACK] },
+  test: { required: WALK, allowed: [...WALK, ...STACK] },
   'review-build': { required: WALK, allowed: [...WALK, ...STACK, 'omit-code-review'] },
   story: { required: [...WALK, 'parent', 'checkout'], allowed: [...WALK, 'parent', 'checkout', ...STACK] },
 };
@@ -66,10 +61,6 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
     const stack = STACK.every((flag) => options[flag] !== undefined)
       ? stackSection(value('name'), value('blocker'), value('blocker-branch'), value('blocker-pr'))
       : null;
-    const dispute = options['dispute-file'] === undefined ? null : disputeSection(value('dispute-file'), deps);
-    const missed = MISSED.some((flag) => options[flag] !== undefined)
-      ? missedSection(value('missed-by'), value('missed-work'), value('missed-evidence'))
-      : null;
     const omitted = options['omit-code-review'] === undefined ? null : omittedSection();
     const root = await repoRoot(deps);
     let prompt: string;
@@ -81,7 +72,7 @@ export function run(options: StepPromptOptions, deps: Pick<Deps, 'io' | 'cwd' | 
       const head = step === 'shape' ? shapeHead(value) : walkHead(step, value, flowSchema(root, deps));
       // Shape runs before the change has a branch, so it has no records to leave in agreement.
       const change = step === 'shape' ? null : value('name');
-      prompt = stepPrompt(head, [stack, dispute, missed, omitted], writingStandardPath(root, deps), value('questions'), change);
+      prompt = stepPrompt(head, [stack, omitted], writingStandardPath(root, deps), value('questions'), change);
     }
     deps.stdout(`${prompt}\n`);
     return EXIT.ok;
@@ -116,19 +107,12 @@ function checkedStep(options: StepPromptOptions): StepPromptFor {
       throw new UsageError(`--${flag} holds a line break: give it on one line.`);
     }
   }
-  allOrNone(options, STACK, 'stack');
-  allOrNone(options, MISSED, '--missed-');
-  const blank = MISSED.find((flag) => (options[flag] as string | undefined)?.trim() === '');
-  if (blank !== undefined) throw new UsageError(`--${blank} is blank: give the fact on one line.`);
+  const stacked = STACK.filter((flag) => options[flag] !== undefined);
+  if (stacked.length > 0 && stacked.length < STACK.length) {
+    const absent = STACK.filter((flag) => options[flag] === undefined);
+    throw new UsageError(`${flags(stacked, 'and')} also ${stacked.length === 1 ? 'needs' : 'need'} ${flags(absent, 'and')}: give all three stack flags, or none.`);
+  }
   return step;
-}
-
-// Refuses one or two of three flags that only make sense together.
-function allOrNone(options: StepPromptOptions, three: StepPromptFlag[], kind: string): void {
-  const given = three.filter((flag) => options[flag] !== undefined);
-  if (given.length === 0 || given.length === three.length) return;
-  const absent = three.filter((flag) => options[flag] === undefined);
-  throw new UsageError(`${flags(given, 'and')} also ${given.length === 1 ? 'needs' : 'need'} ${flags(absent, 'and')}: give all three ${kind} flags, or none.`);
 }
 
 async function repoRoot(deps: Pick<Deps, 'io' | 'cwd'>): Promise<string> {
@@ -166,7 +150,7 @@ function writingStandardPath(root: string, deps: Pick<Deps, 'io'>): string {
 // for one the step does not have.
 function stepPrompt(head: string[], extra: (string | null)[], writingStandard: string, mode: string, change: string | null): string {
   const parts = [...head, ...extra.filter((section) => section !== null)];
-  parts.push(writing(writingStandard), questions(mode, change), REPORT);
+  parts.push(writing(writingStandard), questions(mode, change), change === null ? REPORT : `${REPORT}\n\n${MESSAGES}`);
   return parts.join('\n\n');
 }
 
@@ -258,49 +242,6 @@ draft pull request with \`--base ${branch}\`, and put the line
 \`Stacked on #${pr}; merge that first.\` on its own line after
 the work item reference in its description. If the pull request exists with
 another base, fix it with \`gh pr edit ${name} --base ${branch}\`.`;
-}
-
-// ## Dispute: the build agent's question about a test it disputes, read
-// from path, a relative path being taken from the working directory as
-// lets delegate step run takes --answers-file. The question quotes code, so
-// its fence is longer than any run of backticks in it.
-function disputeSection(path: string, { cwd, io }: Pick<Deps, 'cwd' | 'io'>): string {
-  let text: string | null;
-  try {
-    text = io.readFile(resolve(cwd, path));
-  } catch (error) {
-    throw new UsageError(`cannot read --dispute-file ${path}: ${(error as Error).message}`);
-  }
-  if (text === null) throw new UsageError(`cannot read --dispute-file ${path}.`);
-  if (text.trim() === '') throw new UsageError(`--dispute-file ${path} holds only white space: give the build agent's question.`);
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = '`'.repeat(Math.max(3, longest + 1));
-  const body = text.endsWith('\n') ? text : `${text}\n`;
-  return `## Dispute
-
-The build step disputes one of the test step's tests, and this session
-is the dispute round for that test. The build agent's question follows.
-
-${fence}
-${body}${fence}`;
-}
-
-// ## Missed work, for a repeated build: an earlier build finished the
-// change, work was then found missing, and the unticked tasks of tasks.md
-// are the work to do. Then one line for each fact, its value unchanged:
-// - **Found by:** <by>, - **Missing:** <work> and - **Evidence:** <evidence>.
-// Pre: checkedStep has refused one or two of the three, and a blank one,
-// with a UsageError that names the flag.
-function missedSection(by: string, work: string, evidence: string): string {
-  return `## Missed work
-
-An earlier build finished this change. Work was then found missing. The
-unticked tasks of the change's tasks.md are the work to do. These facts
-say why they are open:
-
-- **Found by:** ${by}
-- **Missing:** ${work}
-- **Evidence:** ${evidence}`;
 }
 
 // ## Omitted review, for review build: the coordinator omitted the code
@@ -411,6 +352,34 @@ form. For review plan,
 its first line is the verdict and the commit reviewed, as
 \`Plan review: <verdict> for <sha>\`. Write the report last. Quote a line that
 holds \`#\` or \`: \`. Put no other step-report block in the message.`;
+
+// How a step sends a message. Shape and a story run send none: shape works
+// before there is other work, and a story run gives out work and makes none.
+const MESSAGES = `Send a message to a different delegate when work that it made needs a
+fix, or when you do not agree with that work: a plan, a design, a test,
+code or a finding of a review. Make a fix in your own work yourself. A
+\`done\` or a \`needs-input\` report holds the messages:
+
+\`\`\`step-report
+outcome: needs-input
+messages:
+  - to: plan
+    text: The design gives the exit code 3 to a case that the spec gives 2.
+    evidence: "design.md, D-4, and the scenario *No pointer* of the spec"
+\`\`\`
+
+- \`to\` is the role of the delegate that made the work: \`plan\`,
+  \`review-plan\`, \`build\`, \`test\` or \`review-build\`.
+- \`text\` says what is wrong, and \`evidence\` where the proof is.
+- In a reply, \`answers\` is the id of the message that you reply to, in
+  quotes.
+- Use \`needs-input\` when you cannot go on before the reply, also with no
+  question, and \`done\` otherwise.
+- A message to \`test\`, the test writer, holds no code, and no text of the
+  plan except the specs.
+- When you do not agree with a reply, send one more message only with new
+  evidence. Otherwise say in your report that you do not agree: the
+  coordinator, the lets-go session, then decides.`;
 
 const STORY_REPORT = `## The report
 

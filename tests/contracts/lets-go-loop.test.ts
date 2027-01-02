@@ -9,6 +9,7 @@ import { readText, skillFiles, type Text } from './texts.ts';
 
 const GO = 'skills/lets-go/SKILL.md';
 const EPIC_RUN = 'skills/lets-go/references/epic-run.md';
+const MESSAGES = 'skills/lets-go/references/messages.md';
 const RECORDS = 'skills/lets-go/references/records.md';
 const STORY_RUN = 'skills/lets-go/references/story-run.md';
 const SUBAGENT = 'skills/lets-go/references/subagent.md';
@@ -274,9 +275,9 @@ test('the Assigning line is written once in Run a step, and the other four calle
   assert.ok(subagent.includes('../SKILL.md#run-a-step'), 'Run a step in a subagent links #run-a-step');
   assert.ok(subagent.includes('a subagent of this session') && subagent.includes('<models>'), subagent);
 
-  const dispute = fold(sectionBody(GO, 'Run a dispute round'));
-  assert.ok(dispute.includes('#run-a-step'), 'Run a dispute round links #run-a-step');
-  assert.ok(dispute.includes('dispute round') && dispute.includes('<assignment>'), dispute);
+  const passOn = fold(sectionBody(MESSAGES, 'Pass a message on'));
+  assert.ok(passOn.includes('../SKILL.md#run-a-step'), 'Pass a message on links #run-a-step');
+  assert.ok(passOn.includes('`message <id>`') && passOn.includes('<assignment>'), passOn);
 });
 
 test('removed requirement: A skipped step\'s line carries its evidence and date', () => {

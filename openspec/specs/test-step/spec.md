@@ -19,7 +19,7 @@ Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`.
 
 When a check fails, the skill SHALL write nothing, and stop with a `failed` report whose reason names the check that failed. When the `build-contracts` record is not `null`, it SHALL take the contracts commit from that record, as its `commit`. When the record is `null`, the change has no contracts commit, and the test writer SHALL read no contracts commit. The skill SHALL not apply a rule of its own to find the contracts commit or to decide whether the step is due: `lets go records` decides both, as *go-records* says.
 
-When the prompt holds a `## Dispute` section, the skill SHALL run a dispute round instead of the test step, as *The test writer settles a disputed test from the specs* says. It SHALL make checks 1 to 3, then check that the output's `test` record is not `null`, and SHALL make neither check 4 nor check 5. When that check fails, it SHALL write nothing, and stop with a `failed` report whose reason says the `test` record is `null`, so no test step is on record to dispute.
+When the prompt holds a `## Messages` section, and the output's `test` record is not `null`, the skill SHALL answer the messages instead of running the test step, as *The test writer answers a message about its tests* says. It SHALL make checks 1 to 3, and SHALL make neither check 4 nor check 5. When the record is `null`, the test step has not run: the skill SHALL make every check and run the step, with the messages in mind.
 
 #### Scenario: A change ready for its tests
 - **WHEN** the test writer runs `lets-test` on the branch `lets-go-story`, and `lets go records lets-go-story` exits 0, maps `test` to `false` and prints a `build-contracts` record whose `commit` is `5e1f0aa`
@@ -34,7 +34,7 @@ When the prompt holds a `## Dispute` section, the skill SHALL run a dispute roun
 - **THEN** it commits nothing, and reports `failed` with a reason that says the `build-contracts` record is `null` and the contracts round has not run
 
 #### Scenario: The step is not due
-- **WHEN** the test writer runs `lets-test`, with no `## Dispute` section in its prompt, on a change whose `lets go records` output maps `test` to `true`
+- **WHEN** the test writer runs `lets-test`, with no `## Messages` section in its prompt, on a change whose `lets go records` output maps `test` to `true`
 - **THEN** it commits nothing, and reports `failed` with a reason that says `lets go records` maps `test` to `true`
 
 #### Scenario: The records cannot be read
@@ -46,12 +46,12 @@ When the prompt holds a `## Dispute` section, the skill SHALL run a dispute roun
 - **THEN** it commits nothing, and reports `failed` with a reason that names the default branch
 
 #### Scenario: A dispute round after the test step
-- **WHEN** the prompt holds a `## Dispute` section, and `lets go records lets-go-story` exits 0, maps `test` to `true` and prints a `test` record whose `commit` is `7a1b2c3`
-- **THEN** the skill does not stop on the `done` key, and goes on to read the dispute
+- **WHEN** the prompt holds a `## Messages` section, and `lets go records lets-go-story` exits 0, maps `test` to `true` and prints a `test` record whose `commit` is `7a1b2c3`
+- **THEN** the skill does not stop on the `done` key, and answers the messages
 
 #### Scenario: A dispute round with no test record
-- **WHEN** the prompt holds a `## Dispute` section, and `lets go records lets-go-story` prints a `null` `test` record
-- **THEN** it commits nothing, and reports `failed` with a reason that says the `test` record is `null`
+- **WHEN** the prompt holds a `## Messages` section, and `lets go records lets-go-story` prints a `null` `test` record and maps `test` to `false`
+- **THEN** the skill runs the test step, with checks 4 and 5
 
 ### Requirement: The test writer reads only the specs, the contracts, and the tests and what runs them
 The skill SHALL tell the test writer that it may read these:
@@ -137,7 +137,7 @@ A paragraph with no line SHALL be left out. When the test writer gives no requir
 - **THEN** the branch gains exactly one commit from the step, its message starts `test:`, and its trailer block holds `Lets-Step: test` and `Co-Authored-By: gpt/gpt-6-luna`
 
 #### Scenario: The requirement lists
-- **WHEN** the test writer gives the go-records requirement *Test's record is the newest test commit after the contracts commit* two tests in `tests/go/records.test.ts`, and gives a MODIFIED requirement with no new scenario no test
+- **WHEN** the test writer gives the go-records requirement *Test's record is the newest test commit of the change* two tests in `tests/go/records.test.ts`, and gives a MODIFIED requirement with no new scenario no test
 - **THEN** its commit's message has a `Tested:` paragraph whose line names `go-records`, that requirement and both tests, and a `No test:` paragraph whose line names the MODIFIED requirement and says it has no new or changed scenario
 
 #### Scenario: A reproduced bug
@@ -250,43 +250,29 @@ When no automated test can reproduce the bug, for example because the bug is wor
 - **WHEN** the bug is a wrong sentence in `skills/lets-go/SKILL.md` that no test reads, and the change has no delta spec
 - **THEN** the test writer makes one empty commit whose message starts `test:`, has a `No test:` paragraph whose line names the bug and says no test reads that wording, and whose trailer block holds `Lets-Step: test`
 
-### Requirement: The test writer settles a disputed test from the specs
-When the prompt holds a `## Dispute` section, `skills/lets-test/SKILL.md` SHALL tell the test writer that the build step disputes one of its tests, and that this session is the dispute round for it. The section holds the build agent's question: the test and its file, the requirement, the spec scenario, the line of the spec the build agent reads, its evidence and the change it would make.
+### Requirement: The test writer answers a message about its tests
+`skills/lets-test/SKILL.md` SHALL tell the test writer what to do with a message about one of its tests. This SHALL hold in the session that wrote the tests and in a new one. The message says what is wrong, such as a test that does not match a scenario, or a test that an edit of the specs made old.
 
-The test writer MAY read what *The test writer reads only the specs, the contracts, and the tests and what runs them* allows, the `## Dispute` section, and the disputed test, helper or fixture as it stands at `HEAD`. Where that requirement allows the current text of each file that the contracts commit changes, a dispute round SHALL read those files only as they stand at the contracts commit, with `git show <contracts>:<file>`: by now they hold the build agent's code. It SHALL never read what that requirement forbids. It SHALL decide the dispute only from the requirements and scenarios of the change's delta specs and the main specs they change, and from the contracts. It SHALL give no weight to any part of the build agent's evidence that comes from the code written after the test commit, or from the plan. It SHALL change only tests, helpers and fixtures, as *The test writer changes only tests, helpers and fixtures* says.
+The test writer SHALL decide only from the requirements and scenarios of the change's delta specs and of the main specs that they change, and from the contracts. It MAY read what *The test writer reads only the specs, the contracts, and the tests and what runs them* allows, the message, and its own tests as they stand at `HEAD`. It SHALL read a file that the contracts commit changes only as it stands at that commit, with `git show <contracts>:<file>`: by now the file holds the code of the builder. It SHALL give no weight to evidence that comes from that code or from the plan. Then it SHALL do one of these, and reply when the `## Messages` section of its prompt asks for it. When no reply is asked for, the evidence of its report says what a reply would say:
 
-#### Scenario: Evidence from the builder's code
-- **WHEN** the `## Dispute` section says the test expects `planned`, the build agent's code prints `plan`, and the scenario *A plan commit* expects `planned`
-- **THEN** the test writer keeps the test, and its reason quotes the scenario *A plan commit*, not the build agent's code
+- **The specs show that the test is wrong:** it changes only the test, helper or fixture that the message is about, in one commit. The message of the commit SHALL start `test:`, name the test, its file and the spec line that it now matches, hold the `Co-Authored-By` line of the prompt when there is one, and carry no `Lets-Step: test` trailer, so that the `test` record still names the test step's commit. The changed test need not fail. The reply names the commit.
+- **The specs show that the test is right:** it commits nothing. The reply quotes the requirement or the scenario that the test matches.
+- **The specs leave a gap:** it commits nothing and changes no spec. The reply names the requirement and says what the specs leave open.
 
-#### Scenario: The skill names what the dispute round reads
-- **WHEN** a reader reads `skills/lets-test/SKILL.md`
-- **THEN** it names the `## Dispute` section and the disputed test as what the dispute round reads beyond the test step's list, and says the decision comes only from the specs and the contracts
-
-### Requirement: A dispute round ends in one of three outcomes
-`skills/lets-test/SKILL.md` SHALL tell the test writer to end a dispute round with a `done` report whose first evidence line is one of these, and never with a `needs-input` report, whatever the prompt's `## Questions` section says about one:
-
-- **`test changed: commit <sha>`:** the specs show that the test is wrong. The test writer SHALL change only the disputed test, helper or fixture, so that it matches the specs, in exactly one commit. Its message SHALL start `test:`, name the test, its file and the spec line it now matches, and hold the `Co-Authored-By` line from the prompt's `## Author` section in its trailer block when the prompt has one. It SHALL carry no `Lets-Step: test` trailer, so that the `test` record still names the test step's commit. The changed test need not fail. `<sha>` is that commit.
-- **`test kept: <reason>`:** the specs show that the test is right. The test writer SHALL commit nothing. `<reason>` SHALL quote or name the requirement or scenario that the test matches.
-- **`gap in the specs: <note>`:** the requirements and scenarios do not settle what the test should expect. The test writer SHALL commit nothing. `<note>` SHALL name the requirement and say what the specs leave open.
-
-When a commit hook refuses the commit, the test writer SHALL stop with a `failed` report that names the hook, and SHALL never bypass the hook. It SHALL not push.
+When a message of the coordinator says that the coordinator or the user decided, the test writer SHALL make the change that the decision says. It SHALL push nothing and bypass no hook: when a hook refuses the commit, it stops with a `failed` report that names the hook.
 
 #### Scenario: The test misread the scenario
-- **WHEN** the dispute says the test `records print the plan key` expects `planned`, and the scenario *A plan commit* expects `plan`
-- **THEN** the test writer changes `planned` to `plan` in that test only, in one commit whose message starts `test:` and whose trailer block holds no `Lets-Step: test`, and ends with a `done` report whose first evidence line is `test changed: commit <sha>` for that commit
+- **WHEN** a message from `build` says that the test `records print the plan key` expects `planned`, and the scenario *A plan commit* expects `plan`
+- **THEN** the test writer changes `planned` to `plan` in that test only, in one commit whose message starts `test:` and has no `Lets-Step: test` trailer, and its report holds a message `to: build` that names the commit
 
 #### Scenario: The test is right
-- **WHEN** the dispute says the test expects `planned`, and the scenario *A plan commit* expects `planned`
-- **THEN** the test writer commits nothing, and ends with a `done` report whose first evidence line starts `test kept: ` and names the scenario *A plan commit*
+- **WHEN** the message gives the output of the builder's code as its evidence, and the scenario *A plan commit* expects what the test expects
+- **THEN** the test writer commits nothing, and its reply quotes the scenario, not the code
 
 #### Scenario: The specs leave a gap
-- **WHEN** the dispute is about a key that no requirement or scenario of the change names
-- **THEN** the test writer commits nothing, and ends with a `done` report whose first evidence line starts `gap in the specs: ` and names the requirement
+- **WHEN** the message is about a key that no requirement or scenario names
+- **THEN** the test writer commits nothing, and its reply names the requirement and says that it does not name the key
 
-### Requirement: The dispute round's outcome lines match on both sides
-Each of the line starts `test changed: commit `, `test kept: ` and `gap in the specs: ` SHALL appear, word for word, in `skills/lets-go/SKILL.md` and in `skills/lets-test/SKILL.md`. A Node test SHALL read the three from `skills/lets-go/SKILL.md`, never from text typed into the test, and SHALL fail, naming the line start and `skills/lets-test/SKILL.md`, when lets-test does not hold it.
-
-#### Scenario: lets-test drops an outcome line
-- **WHEN** an edit removes `test kept: ` from `skills/lets-test/SKILL.md`
-- **THEN** `pnpm test` fails, and the failure names `test kept: ` and `skills/lets-test/SKILL.md`
+#### Scenario: The user decided
+- **WHEN** a message of the coordinator says that the user decided that the key is `plan`, and the specs now say so
+- **THEN** the test writer changes its test to expect `plan`, in one commit whose message starts `test:`

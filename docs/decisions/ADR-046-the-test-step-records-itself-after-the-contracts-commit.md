@@ -14,6 +14,8 @@ description: Architecture decision record (ADR) for recording the test step as a
 
 > Partly superseded by [ADR-049](ADR-049-without-a-contracts-commit-the-test-record-counts-since-the-plan-changed.md): when the contracts record is `null`, the test record is no longer always `null`. It is the newest test commit whose tree holds the change's `tasks.md`, since the plan last changed. With a contracts commit, this record's rule still holds.
 
+> Partly superseded by [ADR-071](ADR-071-the-test-record-names-the-test-commit-and-the-done-answer-says-if-it-is-current.md): the test record also names a test commit from before the contracts commit. The rule of this record now says only if the test step is done.
+
 ## Context
 
 `lets-go` runs a test step between the build step's two build rounds.

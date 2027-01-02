@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { realIo } from '../../lets/src/io.ts';
 import { type EnvChanges, git, type LetsResult, runLets, tempDir } from '../support/lets.ts';
-import { addEvents, assignmentsLine, AT, CLOSED, ended, eventsOf, gonePid, handedBack, only, OTHER_START, pointerFile, pointerOf, recordFile, recordText, started, states, writeRecord, writeRun } from './assignment-record.ts';
+import { addEvents, assignmentsLine, AT, CLOSED, ended, eventsOf, gonePid, handedBack, messageOf, only, OTHER_START, pointerFile, pointerOf, recordFile, recordText, sent, settled, started, states, writeRecord, writeRun } from './assignment-record.ts';
 
 const PLAN = 'assignment-record-plan';
 const BUILD = 'assignment-record-build';
@@ -44,7 +44,7 @@ describe('the record and the pointer', () => {
     mkdirSync(docs);
     const result = assignmentsLine(await c.assignments(['442', '--start'], { cwd: docs }));
     const record = recordFile(c.root, '442');
-    assert.deepEqual(result, { goal: '442', record, state: 'open', assignments: [], running: [], 'handed-back': [] });
+    assert.deepEqual(result, { goal: '442', record, state: 'open', assignments: [], running: [], 'handed-back': [], messages: [] });
     assert.ok(existsSync(record), 'the record is under the root');
     assert.deepEqual(Object.entries(pointerOf(c.root)), [['goal', '442'], ['record', record]]);
     assert.equal(existsSync(join(docs, '.workspace')), false);
@@ -78,17 +78,17 @@ describe('the printed line', () => {
     writeRecord(c.root, '442', [started(PLAN, ALIVE, { models, checkout: c.root })]);
     const running = {
       session: PLAN, role: 'plan', models, resolver: null, model: null, handle: null, checkout: c.root,
-      pid: ALIVE, processStart: null, state: 'running', outcome: null, exit: null, startedAt: AT, endedAt: null,
+      pid: ALIVE, processStart: null, state: 'running', outcome: null, exit: null, startedAt: AT, endedAt: null, messages: [], continued: null, waits: false,
     };
     assert.deepEqual(await line(c, '442'), {
-      goal: '442', record: recordFile(c.root, '442'), state: 'open', assignments: [running], running: [running], 'handed-back': [],
+      goal: '442', record: recordFile(c.root, '442'), state: 'open', assignments: [running], running: [running], 'handed-back': [], messages: [],
     });
   });
 
   test('with no record, the state is none, each list is empty, and no file is made', async (t) => {
     const c = checkout(t);
     assert.deepEqual(await line(c, '442'), {
-      goal: '442', record: recordFile(c.root, '442'), state: 'none', assignments: [], running: [], 'handed-back': [],
+      goal: '442', record: recordFile(c.root, '442'), state: 'none', assignments: [], running: [], 'handed-back': [], messages: [],
     });
     assert.equal(existsSync(join(c.root, '.workspace')), false);
   });
@@ -123,6 +123,151 @@ describe('the printed line', () => {
     assert.deepEqual(states(await line(c, '442')), [[BUILD, 'lost']]);
     assert.equal(recordText(c.root, '442'), text);
     assert.equal(existsSync(pointerFile(c.root)), false);
+  });
+});
+
+describe('the messages of a record', () => {
+  const SENDER = 'team-messages-build';
+  const TESTER = 'team-messages-test';
+  const ID = '3f2a9c1d';
+  const REPLY = '77b0c1e2';
+  /** The message from the build to `test`, and the start of the session that got it, by a process `pid`. */
+  const passedOn = (pid: number, role: 'test' | 'plan' | 'review-plan' = 'test') => [
+    sent(ID, { from: 'build', session: SENDER, to: role }),
+    started(TESTER, pid, { role, messages: [ID] }),
+    settled(ID, 'passed-on', { session: TESTER, pid }),
+  ];
+
+  test('a message and its reply are printed whole, in the order they were recorded, also after --end', async (t) => {
+    const c = checkout(t);
+    const reason = "The test is the test writer's.";
+    writeRecord(c.root, '486', [
+      started(SENDER, 101, { role: 'build' }), ended(SENDER, 101, { outcome: 'needs-input' }),
+      sent(ID, { from: 'build', session: SENDER, to: 'test' }),
+      started(TESTER, 102, { role: 'test', messages: [ID] }), settled(ID, 'passed-on', { reason, session: TESTER, pid: 102 }),
+      ended(TESTER, 102, { continued: false }),
+      sent(REPLY, { from: 'test', session: TESTER, to: 'build', answers: ID }),
+    ]);
+    const result = await line(c, '486');
+    const common = { checkout: '/work/lets-spec', at: AT };
+    assert.deepEqual(result.messages, [
+      { id: ID, from: 'build', session: SENDER, to: 'test', answers: null, replyTo: null, file: `/work/lets-spec/.workspace/lets-go/messages/${ID}.md`, ...common, result: 'passed-on', reason, sentTo: TESTER, open: false },
+      { id: REPLY, from: 'test', session: TESTER, to: 'build', answers: ID, replyTo: SENDER, file: `/work/lets-spec/.workspace/lets-go/messages/${REPLY}.md`, ...common, result: null, reason: null, sentTo: null, open: true },
+    ]);
+    const tester = only(result, TESTER);
+    assert.deepEqual([tester.messages, tester.continued, tester.waits], [[ID], false, false]);
+    assert.deepEqual((await line(c, '486', '--end')).messages, result.messages);
+    assert.deepEqual((await line(c, '486')).messages, result.messages);
+    assert.deepEqual((await line(c, '486', '--start')).messages, [], 'a new run has a new record');
+  });
+
+  test('a message with no result is open, and a new run on the goal finds it open', async (t) => {
+    const c = checkout(t);
+    writeRecord(c.root, '486', [started(SENDER, 101, { role: 'build' }), ended(SENDER, 101, { outcome: 'needs-input' }), sent(ID, { from: 'build', session: SENDER, to: 'test' })]);
+    const { result, reason, open } = messageOf(await line(c, '486', '--start'), ID);
+    assert.deepEqual({ result, reason, open }, { result: null, reason: null, open: true });
+  });
+
+  // What became of the session that got the message, and whether the message is open again.
+  const fates: [string, 'test' | 'review-plan', (pid: number) => Parameters<typeof writeRecord>[2], boolean][] = [
+    ['still runs', 'test', () => [], false],
+    ['is in a subagent', 'test', (pid) => [handedBack(TESTER, pid)], false],
+    ['ended done', 'test', (pid) => [ended(TESTER, pid)], false],
+    ['ended needs-input', 'test', (pid) => [ended(TESTER, pid, { outcome: 'needs-input' })], false],
+    ['is a reviewer that ended with exit 3', 'review-plan', (pid) => [ended(TESTER, pid, { outcome: null, exit: 3 })], false],
+    ['was killed', 'test', () => [], true],
+    ['was lost', 'test', (pid) => [{ event: 'lost', at: AT, session: TESTER, pid }], true],
+    ['ended failed', 'test', (pid) => [ended(TESTER, pid, { outcome: 'failed' })], true],
+    ['ended with no report at exit 2', 'test', (pid) => [ended(TESTER, pid, { outcome: null, exit: 2 })], true],
+    ['ended with no report at exit 4', 'test', (pid) => [ended(TESTER, pid, { outcome: null, exit: 4 })], true],
+    ['ended with no report at exit 6', 'test', (pid) => [ended(TESTER, pid, { outcome: null, exit: 6 })], true],
+  ];
+  for (const [fate, role, events, open] of fates) {
+    test(`a message is ${open ? 'open again' : 'not open'} when the session that got it ${fate}`, async (t) => {
+      const c = checkout(t);
+      const pid = fate === 'was killed' ? gonePid() : ALIVE;
+      for (const result of ['passed-on', 'rerouted'] as const) {
+        const [message, start] = passedOn(pid, role);
+        writeRecord(c.root, '486', [message, start, settled(ID, result, { session: TESTER, pid }), ...events(pid)!]);
+        const found = messageOf(await line(c, '486'), ID);
+        assert.deepEqual([found.result, found.sentTo, found.open], [result, TESTER, open]);
+      }
+    });
+  }
+
+  test('the last session that got a message decides if it is open', async (t) => {
+    const c = checkout(t);
+    writeRecord(c.root, '486', [...passedOn(101), ended(TESTER, 101, { outcome: 'failed' }),
+      started('team-messages-plan', 102, { messages: [ID] }), settled(ID, 'rerouted', { session: 'team-messages-plan', pid: 102, reason: 'The plan is wrong.' }), ended('team-messages-plan', 102)]);
+    const found = messageOf(await line(c, '486'), ID);
+    assert.deepEqual([found.result, found.reason, found.sentTo, found.open], ['rerouted', 'The plan is wrong.', 'team-messages-plan', false]);
+    // The same label again, by a later process that failed.
+    addEvents(c.root, '486', started('team-messages-plan', 103, { messages: [ID] }), settled(ID, 'rerouted', { session: 'team-messages-plan', pid: 103 }), ended('team-messages-plan', 103, { outcome: 'failed' }));
+    assert.equal(messageOf(await line(c, '486'), ID).open, true);
+  });
+
+  for (const result of ['answered', 'no-work', 'decided', 'raised', 'replaced'] as const) {
+    test(`the result ${result} closes a message, also after a session that failed on it`, async (t) => {
+      const c = checkout(t);
+      writeRecord(c.root, '486', [...passedOn(101), ended(TESTER, 101, { outcome: 'failed' }), settled(ID, result, { reason: 'Commit 1a2b3c4.' })]);
+      const found = messageOf(await line(c, '486'), ID);
+      assert.deepEqual([found.result, found.reason, found.open], [result, 'Commit 1a2b3c4.', false]);
+    });
+  }
+
+  test('an assignment that ended needs-input waits, until a later one has its session and its role', async (t) => {
+    const c = checkout(t);
+    const planner = 'team-messages-plan';
+    writeRecord(c.root, '486', [
+      sent(ID, { from: 'build', session: SENDER, to: 'plan' }), started(planner, 101, { messages: [ID] }), settled(ID, 'passed-on', { session: planner, pid: 101 }),
+      ended(planner, 101, { outcome: 'needs-input', continued: true }),
+    ]);
+    const first = await line(c, '486', '--start');
+    assert.deepEqual([only(first, planner).waits, only(first, planner).continued, messageOf(first, ID).open], [true, true, false]);
+    // The same label in a different role, as of a review step, does not take its place.
+    addEvents(c.root, '486', started(planner, 102, { role: 'build' }), ended(planner, 102, { outcome: 'failed' }));
+    assert.deepEqual((await line(c, '486')).assignments.map(({ waits }) => waits), [true, false]);
+    addEvents(c.root, '486', started(planner, 103), ended(planner, 103));
+    assert.deepEqual((await line(c, '486')).assignments.map(({ waits }) => waits), [false, false, false]);
+  });
+
+  test('a shape step and a story that ended needs-input do not wait', async (t) => {
+    const c = checkout(t);
+    const roles = ['shape', 'story', 'plan', 'test', 'build'] as const;
+    writeRecord(c.root, '486', roles.flatMap((role, i) => [started(`x-${role}`, 101 + i, { role }), ended(`x-${role}`, 101 + i, { outcome: 'needs-input' })]));
+    assert.deepEqual((await line(c, '486')).assignments.map(({ role, waits }) => [role, waits]), roles.map((role) => [role, role !== 'shape' && role !== 'story']));
+  });
+
+  test('continued is null until the session ends, and for a hand-off', async (t) => {
+    const c = checkout(t);
+    writeRecord(c.root, '486', passedOn(ALIVE));
+    assert.equal(only(await line(c, '486'), TESTER).continued, null);
+    addEvents(c.root, '486', handedBack(TESTER, ALIVE));
+    const { messages, continued } = only(await line(c, '486'), TESTER);
+    assert.deepEqual([messages, continued], [[ID], null]);
+  });
+
+  test('with no goal, the command prints the record that the pointer names, also in the worktree of a story run', async (t) => {
+    const c = checkout(t);
+    writeRun(c.root, '432', [started(STORY, ALIVE, { role: 'story' }), sent(ID)]);
+    const own = await line(c);
+    assert.deepEqual(own, await line(c, '432'));
+    const child = checkout(t);
+    mkdirSync(dirname(pointerFile(child.root)), { recursive: true });
+    writeFileSync(pointerFile(child.root), JSON.stringify(pointerOf(c.root)));
+    const result = await line(child);
+    assert.deepEqual([result.goal, result.record], ['432', recordFile(c.root, '432')]);
+    assert.deepEqual(result, own);
+  });
+
+  test('no goal needs a run in the checkout, and no option takes the goal from it', async (t) => {
+    const c = checkout(t);
+    writeRun(c.root, '486');
+    assert.equal((await line(c)).goal, '486');
+    const text = recordText(c.root, '486');
+    for (const option of ['--start', '--wait', '--end']) failed(await c.assignments([option]), 2, /goal/);
+    assert.equal(recordText(c.root, '486'), text);
+    failed(await checkout(t).assignments([]), 2, /goal/);
   });
 });
 

@@ -10,6 +10,7 @@ import { codeReviewFixes, HASH, type PlanReview, planCommits, planPaths, planRev
 import { type Exec, exec, failed, oneLine, READ_TIMEOUT_MS, type Run, runner } from './read.ts';
 import { type CommitRecord, disagreements, done, type Done, type Facts, type Records, sessionOf, type Step, STEPS, steps } from './walk.ts';
 import { append, confirmation, fold, isoAt, openRecord } from '../delegate/assignment-record.ts';
+import type { Assignment } from '../delegate/assignment-record.ts';
 
 const NO_PR = /no pull requests found/i;
 
@@ -212,14 +213,13 @@ async function changesPlan(git: Run, name: string, oid: string): Promise<boolean
   return await git('git', ['diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '-z', oid, '--', ...planPaths(name)]) !== '';
 }
 
-// The newest commit reachable from HEAD whose trailers hold
-// Lets-Step: value and whose own tree holds the change's tasks.md, or null
-// when there is none, when it changes the plan itself, tasks.md included, or
-// when a later commit changes the plan. The tree ties the commit to this
-// change, since the trailer names none. oid is the commit's full hash. The
-// build-contracts record (ADR-045) comes from it, and so does the test record
-// when there is no contracts commit (ADR-049).
-async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string, ticked: boolean): Promise<{ oid: string; record: CommitRecord } | null> {
+// The newest commit reachable from HEAD whose trailers hold Lets-Step: value
+// and whose own tree holds the change's tasks.md, or null when there is none,
+// or when it changes the plan itself, tasks.md included. The tree ties the
+// commit to this change, since the trailer names none. oid is the commit's
+// full hash. The test record is this commit: a later change to the plan or a
+// new contracts commit does not void it (ADR-071).
+async function stepRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, value: string): Promise<{ oid: string; record: CommitRecord } | null> {
   const kept = await trailerCommits(git, value, ['HEAD']);
   if (kept.length === 0) return null;
   const tasks = `openspec/changes/${name}/tasks.md`;
@@ -236,28 +236,30 @@ async function sincePlanRecord(io: Pick<Io, 'execFile'>, root: string, git: Run,
   const [oid, commit, date] = kept[index];
   // Neither the contracts round nor the test step ticks a task, so the
   // tasks.md exception never applies to the step's own commit.
-  if (await changesPlan(git, name, oid)) return null;
-  if ((await planCommits(git, name, oid, ticked)).length > 0) return null;
-  return { oid, record: { commit, date } };
+  return await changesPlan(git, name, oid) ? null : { oid, record: { commit, date } };
 }
 
-// The test record. After a contracts commit: the newest commit with the
-// trailer Lets-Step: test that has the contracts commit as an ancestor and is
-// not it, or null when there is none or when it changes the plan itself,
-// tasks.md included (ADR-046). --ancestry-path leaves out a test commit from
-// before a newer contracts round, and one a merge brought in from another
-// line of history. A later plan change already voids the build-contracts
-// record, so it needs no check of its own here. With no contracts commit, as
-// for a bug that needs no contracts round, the newest test commit since the
-// plan last changed, as for the build-contracts record (ADR-049). oid is the
-// commit's full hash.
-async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, contracts: string | null, ticked: boolean): Promise<{ oid: string; record: CommitRecord } | null> {
-  if (contracts === null) return sincePlanRecord(io, root, git, name, TEST_TRAILER_VALUE, ticked);
-  const [newest] = await trailerCommits(git, TEST_TRAILER_VALUE, ['--ancestry-path', `${contracts}..HEAD`]);
-  if (newest === undefined) return null;
-  const [oid, commit, date] = newest;
-  if (await changesPlan(git, name, oid)) return null;
-  return { oid, record: { commit, date } };
+// The build-contracts record (ADR-045): stepRecord's commit, or null when a
+// later commit changes the plan.
+async function contractsRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name: string, ticked: boolean): Promise<{ oid: string; record: CommitRecord } | null> {
+  const found = await stepRecord(io, root, git, name, CONTRACTS_TRAILER_VALUE);
+  return found === null || (await planCommits(git, name, found.oid, ticked)).length > 0 ? null : found;
+}
+
+// Whether the test record is current: its tests still match the plan that the
+// code must follow. Only the done answer of test uses it; the record itself,
+// and who may change its tests, do not depend on it (ADR-071).
+//
+// contracts and test are the full hashes of the two records, null for a null
+// record. false with no test. With contracts: true when contracts is an
+// ancestor of test and is not test. Without: true when no commit after test
+// changes the plan, by the rule of the build-contracts record. ticked: HEAD's
+// tasks.md holds a ticked task. Throws a SpawnError when a Git read fails.
+export async function testIsCurrent(git: Run, name: string, { contracts, test }: StepCommits, ticked: boolean): Promise<boolean> {
+  if (test === null) return false;
+  if (contracts === null) return (await planCommits(git, name, test, ticked)).length === 0;
+  // Empty when contracts is test, or is no ancestor of it.
+  return (await git('git', ['log', '-1', '--format=%H', '--ancestry-path', `${contracts}..${test}`])).trim() !== '';
 }
 
 export type StepCommits = { contracts: string | null; test: string | null };
@@ -273,8 +275,8 @@ export async function stepCommits(io: Pick<Io, 'execFile'>, root: string, name: 
   const git = runner(io, root);
   const tasks = `openspec/changes/${name}/tasks.md`;
   const ticked = await tasksTicked(git, name, (await inHead(git, [tasks])).has(tasks));
-  const contracts = await sincePlanRecord(io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
-  const test = await testRecord(io, root, git, name, contracts?.oid ?? null, ticked);
+  const contracts = await contractsRecord(io, root, git, name, ticked);
+  const test = await stepRecord(io, root, git, name, TEST_TRAILER_VALUE);
   return { contracts: contracts?.oid ?? null, test: test?.oid ?? null };
 }
 
@@ -319,7 +321,8 @@ export async function inHead(git: Run, paths: string[]): Promise<Set<string>> {
 
 // The steps that the open record of this checkout holds as settled: the
 // last session of the step ended with a done report, and its end is
-// confirmed as done. The first call after such an end confirms it, with
+// confirmed as done. A session that got a message after that answers the
+// message, and is no new round of the step. The first call after such an end confirms it, with
 // the step's done from this call's own output; that call is lets-go's
 // check of the report, so the confirmation follows its answer.
 function settledSteps(io: Io, root: string, name: string, answers: Done): Set<Step> {
@@ -330,11 +333,17 @@ function settledSteps(io: Io, root: string, name: string, answers: Done): Set<St
   const { assignments } = fold(open.lines, () => true);
   for (const step of STEPS) {
     const session = sessionOf(name, step);
-    const last = assignments.filter((entry) => entry.session === session).at(-1);
-    if (last === undefined || last.state !== 'ended' || last.outcome !== 'done') continue;
-    const confirmed = confirmation(open.lines, session, last.pid);
-    if (confirmed === null) append(open.record, { event: 'confirmed', at: isoAt(io.now()), session, pid: last.pid, done: answers[step] }, io);
-    else if (confirmed) settled.add(step);
+    const isDone = (entry: Assignment) => entry.state === 'ended' && entry.outcome === 'done';
+    // The last round of the step, and whether its end is confirmed as done:
+    // null with no confirmation.
+    let last: { entry: Assignment; confirmed: boolean | null } | undefined;
+    for (const entry of assignments.filter((one) => one.session === session)) {
+      if (last?.confirmed && entry.messages.length > 0) continue;
+      last = { entry, confirmed: isDone(entry) ? confirmation(open.lines, session, entry.pid) : null };
+    }
+    if (last === undefined || !isDone(last.entry)) continue;
+    if (last.confirmed === null) append(open.record, { event: 'confirmed', at: isoAt(io.now()), session, pid: last.entry.pid, done: answers[step] }, io);
+    else if (last.confirmed) settled.add(step);
   }
   return settled;
 }
@@ -373,12 +382,13 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
     const checks = flowSchema === 'lets-standard' && pr?.state === 'OPEN' && open && state !== 'blocked'
       ? await reviewChecks(read, git, { name, body: pr.body, base: pr.baseRefName, ticked, planReviewed: reviews.oid, planReview: reviewState, fixes: (await reviewFixes(read, git, reviews)).named })
       : null;
-    const contracts = await sincePlanRecord(deps.io, root, git, name, CONTRACTS_TRAILER_VALUE, ticked);
+    const contracts = await contractsRecord(deps.io, root, git, name, ticked);
+    const test = await stepRecord(deps.io, root, git, name, TEST_TRAILER_VALUE);
     const records: Records = {
       plan: await lastCommit(git, 'A', `${change}/tasks.md`),
       'review-plan': reviewed?.record ?? null,
       'build-contracts': contracts?.record ?? null,
-      test: (await testRecord(deps.io, root, git, name, contracts?.oid ?? null, ticked))?.record ?? null,
+      test: test?.record ?? null,
       build: await lastCommit(git, 'M', `${change}/tasks.md`),
       'review-build': archived === null ? null : { ...archived, pr: pr?.number ?? null },
     };
@@ -397,6 +407,7 @@ export function run(name: string, deps: Pick<Deps, 'io' | 'cwd' | 'stdout' | 'st
       brainstorm: head.has(`${change}/brainstorm.md`),
       needsContracts: changes,
       needsTests: changes === null ? null : changes || bug,
+      testIsCurrent: await testIsCurrent(git, name, { contracts: contracts?.oid ?? null, test: test?.oid ?? null }, ticked),
       ticked,
       recorded: { plan: records.plan !== null, 'review-plan': records['review-plan'] !== null, 'build-contracts': records['build-contracts'] !== null, test: records.test !== null, build: records.build !== null, 'review-build': records['review-build'] !== null },
     };

@@ -10,7 +10,7 @@ import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, test, type TestContext } from 'node:test';
 import { realIo } from '../../lets/src/io.ts';
-import { eventsOf, handedBack, only, pointerFile, pointerOf, readRun, readsStartTimes, recordFile, recordText, started as startOf, startRun, states, writeRun } from '../go/assignment-record.ts';
+import { ended as endOf, eventsOf, handedBack, messageOf, only, pointerFile, pointerOf, readRun, readsStartTimes, recordFile, recordText, settled, started as startOf, startRun, states, writeMessage, writeRun } from '../go/assignment-record.ts';
 import { claude, codex, agy, git, type LetsResult, pathWith, tempDir } from '../support/lets.ts';
 import { type DelegateRepo, delegateRepo, PROMPT } from './repo.ts';
 import { agyWrite, assertClockMs, authorSection, claudeRead, claudeWrite, cleanUpStep, codexWrite, ending, operatorSection, stepRun, stepStart, type StartArgs, stopStep, untilCalled, untilGone } from './steps.ts';
@@ -288,6 +288,27 @@ describe('step start in a lets-go run', () => {
     await untilCalled(stand, 2);
     const [running] = (await readRun((args) => repo.run(args, { env }), '442')).running;
     assert.deepEqual([running.session, running.pid, running.processStart], ['assignment-record-build', child, realIo().processStart(child)]);
+  });
+
+  test('a background session also gets the messages of a session that waited, and its assignment holds them', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const stand = answersAndHangs(repo);
+    const id = '3f2a9c1d';
+    writeFileSync(join(repo.cwd, 'a.yaml'), ANSWERS);
+    writeRun(repo.cwd, '442', [
+      writeMessage(repo.cwd, id, { to: 'plan' }), startOf(PLAN, 101, { messages: [id] }), settled(id, 'passed-on', { session: PLAN, pid: 101, reason: 'why' }),
+      endOf(PLAN, 101, { outcome: 'needs-input' }),
+    ]);
+    const { pid } = await started(t, repo, { for: 'plan', name: PLAN, answersFile: 'a.yaml' });
+    await untilGone(pid);
+    const [prompt] = stand.inputs();
+    assert.deepEqual(prompt.split('\n').filter((line) => /^## (?:Earlier|Messages|Answers)/.test(line)), ['## Earlier report', '## Messages', '## Answers']);
+    assert.ok(prompt.includes(`TEXT ${id}`), prompt);
+    const line = await readRun(repo.run, '442');
+    const last = line.assignments.at(-1)!;
+    assert.deepEqual([last.pid, last.outcome, last.messages, last.continued], [pid, 'done', [id], false]);
+    const { result, reason, open } = messageOf(line, id);
+    assert.deepEqual([result, reason, open], ['passed-on', 'why', false]);
   });
 
   test('a name that is running or handed back in the record is exit 2, naming its state, and starts nothing', async (t) => {

@@ -52,6 +52,12 @@ export type Adapter = {
   // which ends with the step report. Throws as run does. Without it, the
   // resolver declines every step.
   step?(input: StepInput, options: { timeoutMs: number }): Promise<{ handle: Handle; text: string }>;
+  // Sends text to a session that this adapter made, and waits for the answer.
+  // checkout is as for run. Throws Refused when the session cannot go on,
+  // after it left the session as it found it. Any other error is as for run,
+  // and the caller then starts no other session. Without it, lets starts a
+  // new session.
+  resume?(handle: Handle, text: string, options: { cwd: string; timeoutMs: number }): Promise<{ handle: Handle; text: string; checkout: string | null }>;
   // Cleans up after a session it made, on ok. cwd is the repository.
   // Throws when it cannot.
   finish(handle: Handle, ok: boolean, options: { cwd: string }): Promise<void>;
