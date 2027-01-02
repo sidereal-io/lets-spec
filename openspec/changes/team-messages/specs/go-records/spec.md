@@ -84,6 +84,44 @@ The record SHALL be `null` when no such commit exists, and when that commit itse
 - **WHEN** commit `9c0ffee`, after the contracts commit, carries the trailer `Lets-Step: test`, and a later commit ticks a task in `openspec/changes/lets-go-chore/tasks.md`
 - **THEN** the `test` record's `commit` is `9c0ffee`
 
+### Requirement: A step entry says whether the run has settled the step
+When the repository root that `lets go records <name>` runs in holds the pointer `.workspace/lets-go/goal.json`, and the record it names is `open`, an entry's `settled` SHALL be `true` when the record holds a session whose label is the entry's `session`, that ended with a `done` report, and whose end is confirmed as `done`, as *A step settles once its end is confirmed* says. In every other case `settled` SHALL be `false`: with no pointer, with a record that is `none` or `closed`, for a step whose last session ended `failed` or `needs-input`, and for a step that no session of the record ran. Once the entry is settled, a later session with its label that got a message SHALL NOT change `settled`, whatever its outcome: it answers a message, and is no new round of the step. `settled` SHALL NOT change `done` or `line`: the records in Git and GitHub still decide which step is done.
+
+#### Scenario: Review plan settled in an earlier run
+- **WHEN** the open record of 442 holds `assignment-record-review-plan` as ended `done` and confirmed, and the build step has since made review plan's `done` `false`
+- **THEN** `lets go records assignment-record` prints the review plan entry with `"done":false` and `"settled":true`
+
+#### Scenario: A finished run
+- **WHEN** the record of 442 is `closed`, and holds `assignment-record-plan` as ended `done` and confirmed
+- **THEN** `lets go records assignment-record` prints the plan entry with `"settled":false`
+
+#### Scenario: Outside a run
+- **WHEN** the checkout holds no `.workspace/lets-go/goal.json`
+- **THEN** every entry of `steps` holds `"settled":false`
+
+#### Scenario: A message after the step settled
+- **WHEN** the open record holds `lets-go-chore-test` as ended `done` and confirmed, a later assignment of `lets-go-chore-test` got the message `3f2a9c1d` and ended with a `needs-input` report, and a change to the plan has made the `done` of test `false`
+- **THEN** `lets go records lets-go-chore` prints the test entry with `"done":false` and `"settled":true`
+
+#### Scenario: A step that finishes with a message
+- **WHEN** the only confirmed end of `lets-go-chore-build` is of a session that got the message `77b0c1e2`, and that ended `done`
+- **THEN** `lets go records lets-go-chore` prints the build entry with `"settled":true`
+
+### Requirement: A step settles once its end is confirmed
+The first `lets go records <name>` call after a session of an entry ends with a `done` report SHALL record in the open record whether that step's `done` is `true` in its own output. The end is confirmed as `done` when it is `true`, and as not done when it is `false`; a later call SHALL NOT change it. A session that ended with any other outcome SHALL get no confirmation. Neither SHALL a session that got a message after the step had settled. The call SHALL write nothing else to the record, and SHALL write nothing when there is no pointer or the record is not `open`.
+
+#### Scenario: The check passes
+- **WHEN** `assignment-record-plan` ended `done`, and the next `lets go records assignment-record` finds plan's `done` `true`
+- **THEN** that call prints the plan entry with `"settled":false`, and the call after it prints `"settled":true`
+
+#### Scenario: The check fails
+- **WHEN** `assignment-record-plan` ended `done`, and the next `lets go records assignment-record` finds plan's `done` `false`
+- **THEN** every later call prints the plan entry with `"settled":false`, even when plan's `done` becomes `true`
+
+#### Scenario: A message session after the step settled
+- **WHEN** `lets-go-chore-test` settled, a later session with that label got a message and ended `done`, and the next `lets go records lets-go-chore` finds the `done` of test `false`
+- **THEN** that call writes nothing to the record, and prints the test entry with `"settled":true`
+
 ### Requirement: The done key says whether each step is done
 The `done` key SHALL hold an object with the keys `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`, in this order. Each SHALL be `true` when that step is done and `false` when it is not. In these requirements, an archive folder is a folder in `openspec/changes/archive/` in the working tree whose whole name is a date as `YYYY-MM-DD`, a hyphen, and `<name>`. One such folder or more counts. The change state is the `state` that `openspec instructions apply --change <name> --json` prints. The command SHALL run that command at most once, and only when `openspec/changes/<name>/` exists and no archive folder does. The first of these that matches SHALL decide:
 

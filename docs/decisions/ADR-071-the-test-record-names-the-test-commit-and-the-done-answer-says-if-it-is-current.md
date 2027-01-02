@@ -21,7 +21,7 @@ The `test` record names the newest commit with the trailer `Lets-Step: test` who
 ## Consequences
 
 - Easier: the tests of the test writer stay protected for as long as the branch holds its commit.
-- Easier: the test step still runs again in a new run when the plan changed before any task was ticked.
+- Easier: the test step can still run again when the plan changed before any task was ticked. This happens only in a run whose assignment record does not hold the step as settled, such as the first run after the goal was finished. While the goal is unfinished, the test writer changes its tests through a message.
 - Easier: the record has one rule, with or without a contracts commit.
 - Harder: a record that is not `null` no longer says that its step is done. A reader must use the `done` answer for that.
 - Harder: after a change to the plan, a test of the record can contradict the new specs. The builder then sends the test writer a message, and does not change the test.

@@ -5,7 +5,7 @@
 - An `end` event holds the `handle` of the session, such as `{"kind":"thread","id":"…"}`, and the record holds its checkout. Nothing uses them today after the session ends.
 - The T3 resolver puts the thread of a `done` session in the archive. T3 Code 0.1.17 refuses a message for an archived thread with `Thread <id> is archived.` It refuses `thread.unarchive` for a thread that is not archived. Both facts are from its server bundle, read on 2027-01-01.
 - The dispute round is in many places: a key of a question, a section and a flag of `lets go step-prompt`, 160 lines of `skills/lets-go/SKILL.md`, 100 lines of `skills/lets-test/SKILL.md`, and parts of `skills/lets-build/SKILL.md`, `skills/lets-review-build/SKILL.md` and the references of `lets-go`.
-- `terms.md` of `lets-go` copies entries of the glossary word for word. The glossary changed with the ledger, so two tests of `tests/contracts/terms.test.ts` fail on this branch until task 3.1. A third test, `no text says that the builder never changes the test writer's tests with no exception`, fails too. It holds the rule that D19 reverses, so the test writer changes it.
+- `terms.md` of `lets-go` copies entries of the glossary word for word. The glossary changed with the ledger, so two tests of `tests/contracts/terms.test.ts` fail on this branch until task 3.1. The second one also compares `terms.md` with its typed list `LETS_GO_TERMS`, and its title says fourteen: the test step changes both to the fifteen terms of *lets-go carries the glossary's entries for its own terms*. A third test, `no text says that the builder never changes the test writer's tests with no exception`, fails too. It holds the rule that D19 reverses, so the test writer changes it.
 
 ## Goals / Non-Goals
 
@@ -57,9 +57,9 @@ type MessageResultEvent = {
 };
 ```
 
-`StartEvent` gets `messages?: string[]`, and `EndEvent` gets `continued?: boolean | null`. A record from before this change has none of them, and the fold reads it as before. `fold` also gives the messages and computes `open`: the last result decides, and for `passed-on` and `rerouted` the assignment of `session` and `pid` does, as the spec says. The reason goes in the line, so `lets` refuses a reason of more than 500 characters.
+`StartEvent` gets `messages?: string[]`, and `EndEvent` gets `continued?: boolean | null`. A message that replaces one keeps the `from` and the `session` of that one. A record from before this change has none of them, and the fold reads it as before. `fold` also gives the messages and computes `open`: the last result decides, and for `passed-on` and `rerouted` the assignment of `session` and `pid` does, as the spec says. The reason goes in the line, so `lets` refuses a reason of more than 500 characters.
 
-**D-5. Files beside the record.** `messages/<id>.md` holds the text, then `Evidence:` and the evidence. `reports/<session>.json` holds the last printed report, with the session's name as `normalizeName(name, Infinity)` gives it. Both are beside the record, not in the checkout of the session, so a removed worktree takes nothing away. The coordinator's own file `<session>-report.json` cannot serve as the earlier report: the shell empties it before `step run` starts. Each file is written before its event, so a record never names a file that is not there.
+**D-5. Files beside the record.** `messages/<id>.md` holds the text, then `Evidence:` and the evidence. `reports/<session>.json` holds the last printed report, with the session's name as `normalizeName(name, Infinity)` gives it. Both are beside the record, not in the checkout of the session, so a removed worktree takes nothing away. They stay when a new run starts a new record, so `step run` reads a kept report only when the open record holds an assignment of that session. The coordinator's own file `<session>-report.json` cannot serve as the earlier report: the shell empties it before `step run` starts. Each file is written before its event, so a record never names a file that is not there.
 
 **D-6. How `step run` decides to continue.** One pure function gets the folded record, the name, the role and the options, and gives one of these:
 
@@ -70,7 +70,7 @@ type MessageResultEvent = {
 | Its checkout is gone, it has no handle, or its resolver has no `resume` or does not run here | new session |
 | Any other | continue, and a new session when the resolver refuses |
 
-A new session gets the whole prompt through the existing path, so `withTeam`, `withAuthor` and `withAnswers` stay as they are. Two new functions in `report.ts` add `## Earlier report` and `## Messages`. The text for a session that goes on is `## Messages` and the answers only.
+A new session gets the whole prompt through the existing path, so `withTeam`, `withAuthor` and `withAnswers` stay as they are. Two new functions in `report.ts` add `## Earlier report` and `## Messages`. When the last assignment got messages and ended `needs-input`, a new session also gets those messages, with or without `--message`. Answers start a new session (D27), and without this rule that session reads an answer about a message that it never saw. The text for a session that goes on is `## Messages` and the answers only.
 
 **D-7. The adapter gets one optional method.**
 
@@ -84,20 +84,20 @@ resume?(handle: Handle, text: string, options: { cwd: string; timeoutMs: number 
 
 `t3` implements it. #489 adds it to `cli` and changes nothing else. Alternative: a flag `canResume`. The method says the same.
 
-**D-8. The T3 thread.** `resume` reads the thread's row first. With no row, or with a `deletedAt`, it refuses. It notes the newest run of the thread, sends `thread.unarchive` when `archivedAt` is set, and then sends:
+**D-8. The T3 thread.** `resume` reads the thread's row first. With no row, or with a `deletedAt`, it refuses. It sends `thread.unarchive` when `archivedAt` is set, and then sends:
 
 ```json
 {"type":"message.dispatch","commandId":"…","threadId":"…","messageId":"…","text":"…",
  "attachments":[],"dispatchMode":{"type":"queue_after_active"},"createdBy":"user","creationSource":"web"}
 ```
 
-`queue_after_active` is safe when a person started a run in that thread. `waitForText` gets the noted run, and ignores the thread until a newer run is there. A run that fails with no assistant message of its own is a refusal. `hasReply` reads the whole thread today, so here it must read only the runs after the noted one. The end of the session uses `finish`, which archives on `done`.
+`queue_after_active` is safe when a person started a run in that thread. `waitForText` gets the `messageId`, and ignores the thread until it holds the run whose payload has that id as `userMessageId`. So the run of a person, which can start at the same moment, is not read as the answer. From that run on, it reads the newest run, as for a thread that it created, because work that the session awaits wakes it in a later run. A run that fails with no assistant message of its own is a refusal. `hasReply` reads the whole thread today, so here it must read only that run and the later ones. The end of the session uses `finish`, which archives on `done`.
 
 **D-9. Commands for the coordinator.** `lets go message write` and `lets go message settle` are in a new file `lets/src/go/message.ts`. `decided` writes to the pull request before it writes the event, so that no decision is in the record only. The reader and the writer of a section move out of `checks.ts` into a small shared module, because `## Check choices` and `## Coordinator decisions` need the same care. [ADR-067](../../../docs/decisions/ADR-067-the-pull-request-records-each-choice-of-a-review.md) holds the reasons for a section of the pull request.
 
 **D-10. `lets go assignments` without a goal.** A story run's child knows its parent, but the goal of an epic run can be the name of an idea, and the record is in a different checkout. The pointer knows both. Alternative: a command `lets go message list`. It prints a part of the same record, and the coordinator needs the sessions too.
 
-**D-11. The `test` record and its `done` answer are two questions.** The record names the test commit for as long as the branch holds it. A new rule, *current*, holds the old conditions, and only the `done` answer uses it. So a dispute that changes the plan, before or after the first ticked task, never takes the protection away (D23). `lets-go` passes over the test step in the same run as before, and the test writer changes its tests through a message. Alternative: run the test step again. It costs two sessions, and a second test commit next to the first one leaves open which tests are protected. Alternative: keep the record only after the first ticked task. The build can dispute the plan before its first tick, and the tests are then not protected. Record: [ADR-071](../../../docs/decisions/ADR-071-the-test-record-names-the-test-commit-and-the-done-answer-says-if-it-is-current.md).
+**D-11. The `test` record and its `done` answer are two questions.** The record names the test commit for as long as the branch holds it. A new rule, *current*, holds the old conditions, and only the `done` answer uses it. So a dispute that changes the plan, before or after the first ticked task, never takes the protection away (D23). `lets-go` passes over the test step in the same run as before, and the test writer changes its tests through a message. Such a message goes out at once, although the `done` of test is `false`, because the loop will not give the step out again. A session that got a message after its step settled does not change `settled`, so a new run on the unfinished goal does not run the test step again either. Alternative: run the test step again. It costs two sessions, and a second test commit next to the first one leaves open which tests are protected. Alternative: keep the record only after the first ticked task. The build can dispute the plan before its first tick, and the tests are then not protected. Record: [ADR-071](../../../docs/decisions/ADR-071-the-test-record-names-the-test-commit-and-the-done-answer-says-if-it-is-current.md).
 
 **D-12. The text of the skills.** The steps of the coordinator are in `skills/lets-go/references/messages.md`, because only some runs need them. The rules for a delegate are in the prompts that `lets` writes: when to send a message is in `## The report` of `lets go step-prompt`, and how to act on one is in `## Messages`. Each skill keeps only what is special to it: `lets-build` and `lets-test` what a message about a test holds and how the test writer decides, and the two review skills which fixes they send out. Removed from `lets-go`: *Run a dispute round* and *Repeat the build*.
 
@@ -112,6 +112,7 @@ resume?(handle: Handle, text: string, options: { cwd: string; timeoutMs: number 
 - [T3 Code changes `message.dispatch` or `thread.unarchive`] → The resolver refuses, and a new session gets the message and the earlier report. The smoke test in `docs/resolvers.md` gets a step for a thread that goes on.
 - [A thread goes on after a long run, and its context is full] → T3 Code compacts it. The coordinator can use `--new-session`.
 - [Two delegates send the same point again and again] → *Raise a flag* judges before each message on the same problem, and a decided dispute that comes back goes to the user. There is no number, as the user decided (D7).
+- [A reviewer that ran in a subagent cannot go on, and `lets` has no report of it] → The message quotes the finding in full. When the run stops before the coordinator records the answer, the message is closed and the answer is lost. The review step is not done then, so the new run runs it again.
 - [A message to the test writer shows the code of the builder] → The step prompt says what it must not hold, the coordinator checks it, and `--replaces` gives it a clean text. The test writer's own rules tell it to decide from the specs alone.
 - [The coordinator decides wrongly] → The pull request lists each decision with its reason before the merge, and it may not decide against a requirement, a confirmed answer or the scope.
 - [The test writer's commit holds the `Lets-Step: test` trailer by mistake, and the `test` record moves] → `lets-test` forbids it. The **Test ownership** section of the pull request lists each test commit, so the user sees two.

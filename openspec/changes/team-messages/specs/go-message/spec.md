@@ -5,11 +5,11 @@ Lets the coordinator of a `lets-go` run write a message to a delegate, and recor
 ## ADDED Requirements
 
 ### Requirement: lets go message write records a message from the coordinator
-`lets go message write --to <role> --text-file <path>` SHALL record a message from the coordinator in the open assignment record that the pointer `.workspace/lets-go/goal.json` of the repository root names. `<role>` SHALL be a `--for` value of `lets delegate step run` other than `story`. The message's text SHALL be the text of the file, unchanged. A relative `<path>` SHALL be read from the working directory. The command SHALL give the message an id, 8 lowercase hexadecimal characters that no other message of the record has, and keep it as *The record holds each message and its result*, in *go-assignments*, says, with `coordinator` as its sender.
+`lets go message write --to <role> --text-file <path>` SHALL record a message from the coordinator in the open assignment record that the pointer `.workspace/lets-go/goal.json` of the repository root names. `<role>` SHALL be a `--for` value of `lets delegate step run` other than `story`. The message's text SHALL be the text of the file, unchanged. A relative `<path>` SHALL be read from the working directory. The command SHALL give the message an id, 8 lowercase hexadecimal characters that no other message of the record has, and keep it as *The record holds each message and its result*, in *go-assignments*, says, with `coordinator` as its sender, unless it replaces a message.
 
 `--answers <id>` SHALL record that the new message is the reply to the message `<id>`. It SHALL NOT give `<id>` a result.
 
-The command SHALL print one JSON line with the keys `id`, `to`, `file`, the absolute path of the message's file, and `print`, in this order. `print` SHALL be `Message <id>, coordinator to <role>.`
+The command SHALL print one JSON line with the keys `id`, `to`, `file`, the absolute path of the message's file, and `print`, in this order. `print` SHALL be `Message <id>, coordinator to <role>.`, also for a message that replaces one.
 
 #### Scenario: A message about missed work
 - **WHEN** the record of 486 is `open`, `m.md` holds `Task 2.4 is not ticked.`, and `lets go message write --to build --text-file m.md` runs
@@ -20,11 +20,11 @@ The command SHALL print one JSON line with the keys `id`, `to`, `file`, the abso
 - **THEN** `lets go assignments` lists the new message with `"answers":"3f2a9c1d"`, and the `result` of `3f2a9c1d` is unchanged
 
 ### Requirement: lets go message write can replace a message
-`lets go message write --replaces <id>` SHALL record the new message, and give the open message `<id>` the result `replaced`, with the reason `message <new id>`. The coordinator uses it when a message must not go on as it is, such as a message to the test writer that holds code. The new message SHALL keep the sender session and the `answers` value of `<id>`, when it has them, so that a reply to the new message still goes to the session that sent the first one.
+`lets go message write --replaces <id>` SHALL record the new message, and give the open message `<id>` the result `replaced`, with the reason `message <new id>`. The coordinator uses it when a message must not go on as it is, such as a message to the test writer that holds code. The new message SHALL keep the sender of `<id>`, its role and its session, and its `answers` value, when it has them. So a reply to the new message still goes to the session that sent the first one, and the text of a delegate never arrives as the word of the coordinator.
 
 #### Scenario: A message to the test writer that holds code
 - **WHEN** the open message `3f2a9c1d` from the session `team-messages-build` to `test` holds a part of the build's code, and the coordinator runs `lets go message write --to test --replaces 3f2a9c1d --text-file m.md`
-- **THEN** `lets go assignments` lists `3f2a9c1d` with `"result":"replaced"` and `"open":false`, and the new message with `"from":"coordinator"`, `"session":"team-messages-build"` and `"open":true`
+- **THEN** `lets go assignments` lists `3f2a9c1d` with `"result":"replaced"` and `"open":false`, and the new message with `"from":"build"`, `"session":"team-messages-build"` and `"open":true`
 
 #### Scenario: A message that has a result
 - **WHEN** the message `3f2a9c1d` is not open, and `lets go message write --to test --replaces 3f2a9c1d --text-file m.md` runs
@@ -49,11 +49,11 @@ The command SHALL print one JSON line with the keys `id`, `result`, `reason` and
 - **THEN** it exits 2, stderr names `3f2a9c1d` and `answered`, and the record is unchanged
 
 ### Requirement: A decision of the coordinator is in the pull request
-Before `lets go message settle --result decided` records the result, it SHALL write the decision to the open pull request of the current branch: one line in the `## Coordinator decisions` section of the description, in the form `- Message <id>, <from> to <to>: <reason>`, where `<from>` is the role that sent the message, or `coordinator`, and `<to>` is the role that it was for. The section SHALL run from that heading to the next `## ` heading, or to the end of the body. The command SHALL add the line after the last line of the section, add the section at the end of the body when there is none, and change nothing else in the body. It SHALL read the body just before it writes it.
+Before `lets go message settle --result decided` records the result, it SHALL write the decision to the open pull request of the current branch: one line in the `## Coordinator decisions` section of the description, in the form `- Message <id>, <from> to <to>: <reason>`, where `<from>` is the label of the session that sent the message, or `coordinator`, and `<to>` is the role that it was for. The section SHALL run from that heading to the next `## ` heading, or to the end of the body. The command SHALL add the line after the last line of the section, add the section at the end of the body when there is none, and change nothing else in the body. It SHALL read the body just before it writes it.
 
 #### Scenario: The first decision
-- **WHEN** the body of the pull request holds `Closes #486` and a `## Plan review` section, `3f2a9c1d` from `build` to `test` is open, and `lets go message settle 3f2a9c1d --result decided --reason 'The test is right: the scenario A plan commit names the planned key.'` runs
-- **THEN** the body ends with a `## Coordinator decisions` section that holds `- Message 3f2a9c1d, build to test: The test is right: the scenario A plan commit names the planned key.`, and every other character of the body is unchanged
+- **WHEN** the body of the pull request holds `Closes #486` and a `## Plan review` section, `3f2a9c1d` from the session `team-messages-build` to `test` is open, and `lets go message settle 3f2a9c1d --result decided --reason 'The test is right: the scenario A plan commit names the planned key.'` runs
+- **THEN** the body ends with a `## Coordinator decisions` section that holds `- Message 3f2a9c1d, team-messages-build to test: The test is right: the scenario A plan commit names the planned key.`, and every other character of the body is unchanged
 
 #### Scenario: A second decision
 - **WHEN** the section holds one line, and a `## Code review` section follows it

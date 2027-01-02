@@ -7,7 +7,7 @@
 Message <id>, <from> to <to>: <what it says>
 ```
 
-`<what it says>` is one sentence in plain words. Then `lets-go` SHALL do one of these, and SHALL judge which:
+`<from>` is the `session` of the message, or `coordinator` when it has none: a role does not name one session, because the own session of a review step has the role `plan` or `build` too. `<what it says>` is one sentence in plain words. Then `lets-go` SHALL do one of these, and SHALL judge which:
 
 - **Pass it on** to the session that did the work, as *lets-go passes a message on to the session that did the work* says.
 - **Send it to a different role,** when the work in question is that role's. It gives the reason.
@@ -19,7 +19,7 @@ It SHALL print the `print` of each `lets go message settle`. What only the user 
 
 #### Scenario: The build found a wrong test
 - **WHEN** the build of `lets-go-story` reports `needs-input` with one message to `test`, `3f2a9c1d`, and no question
-- **THEN** `lets-go` asks the user nothing, prints a line that starts `Message 3f2a9c1d, build to test: `, and gives the message to the session `lets-go-story-test`, at `auto` and at `ask`
+- **THEN** `lets-go` asks the user nothing, prints a line that starts `Message 3f2a9c1d, lets-go-story-build to test: `, and gives the message to the session `lets-go-story-test`, at `auto` and at `ask`
 
 #### Scenario: The records settle it
 - **WHEN** a message of the code review to `build` asks for a fix that commit `1a2b3c4` already holds
@@ -37,9 +37,9 @@ It SHALL print the `print` of each `lets go message settle`. What only the user 
 `lets-go` SHALL choose the session that gets a message in this way:
 
 - A message with `answers` goes to the session that sent the message that it answers, when that message has one.
-- Any other message goes to the session that made the work in question. For a role, that is the last assignment of that role in `lets go assignments` that made it, such as `<name>-plan`, `<name>-test` or `<name>-build`, and for a reviewer `<name>-plan-review` or `<name>-code-review`. The own session of a review step has the role `plan` or `build` too, but it made neither the plan nor the code.
+- Any other message goes to the session that made the work in question. For a role, that is the last assignment of that role in `lets go assignments` that made the work in question, such as `<name>-plan`, `<name>-test` or `<name>-build`, and for a reviewer `<name>-plan-review` or `<name>-code-review`. The own session of a review step has the role `plan` or `build` too, but it made neither the plan nor the code.
 
-There SHALL be no fixed list of roles, so a role that `lets` adds later needs no new rule. When that session belongs to a step whose `done` is `false` in the latest output, the message SHALL stay open, and the loop SHALL give the step out with it. Otherwise `lets-go` SHALL give the message to the session at once. Either way it SHALL do so as *Run a step* runs a step, with `--message <id>` for each open message to that session, and `--reason` in one line. The prompt file is the one of that step, or the prompt that the review step wrote for its reviewer: `lets` uses it only when it must start a new session. `lets-go` SHALL add `--new-session` when it has a reason to start one, and `--reason` SHALL then give it. For a reviewer, it SHALL pass the `models` of the reviewer's assignment.
+There SHALL be no fixed list of roles, so a role that `lets` adds later needs no new rule. When that session belongs to a step that the loop will give out, the message SHALL stay open, and the loop SHALL give the step out with it. That is a step whose `done` is `false` in the latest output and whose entry the loop does not pass over. Otherwise `lets-go` SHALL give the message to the session at once: also when the `done` of plan, build contracts or test is `false` after an edit of the plan, and the loop passes over the entry. Either way it SHALL do so as *Run a step* runs a step, with `--message <id>` for each open message to that session, and `--reason` in one line. The prompt file is the one of that step, or the prompt that the review step wrote for its reviewer: `lets` uses it only when it must start a new session. `lets-go` SHALL add `--new-session` when it has a reason to start one, and `--reason` SHALL then give it. For a reviewer, it SHALL pass the `models` of the reviewer's assignment.
 
 Two kinds of message need care:
 
@@ -49,6 +49,10 @@ Two kinds of message need care:
 #### Scenario: The test step is done
 - **WHEN** `3f2a9c1d` is a message from the build about a test, and the latest output maps `test` to `true`
 - **THEN** `lets-go` runs `lets delegate step run --for test --name lets-go-story-test --message 3f2a9c1d` with a `--reason`, and the record line says if the session went on
+
+#### Scenario: The plan changed before the first ticked task
+- **WHEN** the test step has its `Done` line, the build disputed the plan before it ticked a task, the plan session then changed a spec, so that the latest output maps `test` to `false`, and a message to `test` says that the edit made a test old
+- **THEN** `lets-go` gives the message to `lets-go-story-test` at once, with the assignment `message <id>`, does not run the test step again, and after the test writer's `done` report and its reply goes on with the build
 
 #### Scenario: The reply waits for the build
 - **WHEN** the test writer replied with `77b0c1e2` to the build's message, and the latest output maps `build` to `false`
@@ -67,13 +71,13 @@ Two kinds of message need care:
 - **THEN** `lets-go` gives it to the session `lets-go-story-plan-review`, and gives the answer to the session `lets-go-story-review-plan`, which then finishes its review
 
 ### Requirement: lets-go reads the report of a session that got a message
-For a session whose step was not done, `lets-go` SHALL read the report as it reads any report of that step. For a session whose step was done before it got the message, and for a reviewer, `lets-go` SHALL run `lets go records <name>` and stop as before the first assignment when the records say so. A `done` report SHALL then stand when the step is still done. `lets-go` SHALL print this line, with `the reviewer answered` as the evidence of a reviewer:
+For a session that the loop gave out as a step, `lets-go` SHALL read the report as it reads any report of that step. For every other session that got a message, a reviewer included, `lets-go` SHALL run `lets go records <name>` and stop as before the first assignment when the records say so. A `done` report SHALL then stand, unless the step was done before the session got the message and is not done now. `lets-go` SHALL print this line, with `the reviewer answered` as the evidence of a reviewer:
 
 ```text
 Done message <id>: <date>. <evidence>
 ```
 
-Then it SHALL handle the messages of the report. When the session that sent the message waits for a reply, and the report holds none, `lets-go` SHALL write the reply itself from the evidence of the report. On a `failed` report, and when the step is no longer done, it SHALL print this line and stop, as it stops on a failed step:
+Then it SHALL handle the messages of the report. When the session that sent the message waits for a reply, and the report holds none, `lets-go` SHALL write the reply itself from the evidence of the report. On a `failed` report, and when a step that was done is no longer done, it SHALL print this line and stop, as it stops on a failed step:
 
 ```text
 Failed message <id>: <reason>
@@ -142,7 +146,7 @@ In an epic run, the child session of a story run gives out the steps of its stor
 
 #### Scenario: A flag about a message
 - **WHEN** the child finds a gap in the specs through the message `3f2a9c1d`, and passes a flag up
-- **THEN** it ends with a `needs-input` report with one question that starts `Flag: `, and `3f2a9c1d` is still open
+- **THEN** it ends with a `needs-input` report with one question that starts `Flag: ` and names `3f2a9c1d`, and `3f2a9c1d` is still open
 
 #### Scenario: The next child acts on the answer
 - **WHEN** the story prompt's `## Answers` section answers that flag
@@ -177,7 +181,7 @@ After *Set the question mode*, on the change's branch, `lets-go` SHALL run `lets
 2. When the `pull-request` key is `MERGED` or `CLOSED`, `lets-go` SHALL stop as *A closed pull request ends the run* says.
 3. When the `disagreements` key is not empty, `lets-go` SHALL stop as *Records that disagree stop the run* says.
 
-Before the first assignment, and after the check of each `done` or `needs-input` report, `lets-go` SHALL handle the open messages, as *lets-go handles each open message* says. Then `lets-go` SHALL go through the entries of the `steps` key of the latest output, in their order, and pass over each entry whose step already has a line in this run, a `Skipped` line or a `Done` line, and each entry whose `settled` is `true`, printing no line for it: an earlier run on the same goal settled that step, as *go-records* says. Review plan and build are the two exceptions: when the latest output says that the `done` of one of them is `false`, `lets-go` SHALL not pass over its entry, even with a line in this run or `settled` `true`. For review plan, a later step then touched the plan, and no review asked for that edit. For build, `tasks.md` then holds an unticked task, such as one that a plan review after the build added. For an entry whose `done` is `true`, it SHALL print the entry's `line`, as *lets-go prints a done step's line as lets go records gives it* says. At the first entry whose `done` is `false`, it SHALL first choose the review of that step when the step is review plan or review build and the choice is due, as *lets-go chooses the reviews from what the change touched* says. It SHALL then give the step to a delegate, unless the choice omits the plan review, as *Each step runs through lets delegate step* says, with the entry's `step` as `<step>`, its `for` as `<for>` and its `session` as `<session>`. It SHALL read the step's report as *A run ends on done, failed, or a repeated question* says. After a `done` report, it SHALL run `lets go records <name>` again and check the report, as *A done report is checked against its record* says. When that check passes, it SHALL print the step's `Done` line and go through the entries of that newer output from the first entry again, because the step changed the records. After a `needs-input` report, it SHALL run the command again and check the report, as *A needs-input report is checked against the records* says. When that check passes, that newer output becomes the latest output, and `lets-go` SHALL act on the report as that requirement says: handle its messages, then relay its questions, or in a story run's child, pass them up. When the report holds a question, it SHALL not go through the entries again until the step's next round reports. When an entry's `session` has open messages that wait for it, `lets-go` SHALL give the step out with those messages, as *lets-go passes a message on to the session that did the work* says. The loop SHALL end when every entry has a line in this run or is settled, the `done` of review plan and of build is `true`, and no message of this checkout is open. Each further pass needs a new unticked task, or a new edit of the plan that no review asked for. No number limits the passes: before each one, `lets-go` judges if the work converges, as *lets-go raises a flag when the work does not converge* says. A repeated build SHALL get a message, as *A repeated build gets a message about the missed work* says. A step that runs again SHALL keep its answers file and its count of `needs-input` reports: an answer of the user holds for the whole run, and the user answers the questions of a step that asked five times.
+Before the first assignment, and after the check of each `done` or `needs-input` report, `lets-go` SHALL handle the open messages, as *lets-go handles each open message* says. Then `lets-go` SHALL go through the entries of the `steps` key of the latest output, in their order, and pass over each entry whose step already has a line in this run, a `Skipped` line or a `Done` line, and each entry whose `settled` is `true`, printing no line for it: an earlier run on the same goal settled that step, as *go-records* says. Review plan and build are the two exceptions: when the latest output says that the `done` of one of them is `false`, `lets-go` SHALL not pass over its entry, even with a line in this run or `settled` `true`. For review plan, a later step then touched the plan, and no review asked for that edit. For build, `tasks.md` then holds an unticked task, such as one that a plan review after the build added. For an entry whose `done` is `true`, it SHALL print the entry's `line`, as *lets-go prints a done step's line as lets go records gives it* says. At the first entry whose `done` is `false`, it SHALL first choose the review of that step when the step is review plan or review build and the choice is due, as *lets-go chooses the reviews from what the change touched* says. It SHALL then give the step to a delegate, unless the choice omits the plan review, as *Each step runs through lets delegate step* says, with the entry's `step` as `<step>`, its `for` as `<for>` and its `session` as `<session>`. It SHALL read the step's report as *A run ends on done, failed, or a repeated question* says. After a `done` report, it SHALL run `lets go records <name>` again and check the report, as *A done report is checked against its record* says. When that check passes, it SHALL print the step's `Done` line and go through the entries of that newer output from the first entry again, because the step changed the records. After a `needs-input` report, it SHALL run the command again and check the report, as *A needs-input report is checked against the records* says. When that check passes, that newer output becomes the latest output, and `lets-go` SHALL act on the report as that requirement says: handle its messages, then relay its questions, or in a story run's child, pass them up. When the report holds a question, it SHALL not go through the entries again until the step's next round reports. When the `session` of an entry that it does not pass over has open messages that wait for it, `lets-go` SHALL give the step out with those messages, as *lets-go passes a message on to the session that did the work* says. The loop SHALL end when every entry has a line in this run or is settled, the `done` of review plan and of build is `true`, and no message of this checkout is open. Each further pass needs a new unticked task, or a new edit of the plan that no review asked for. No number limits the passes: before each one, `lets-go` judges if the work converges, as *lets-go raises a flag when the work does not converge* says. A repeated build SHALL get a message, as *A repeated build gets a message about the missed work* says. A step that runs again SHALL keep its answers file and its count of `needs-input` reports: an answer of the user holds for the whole run, and the user answers the questions of a step that asked five times.
 
 The latest output is the one from before the first assignment, the one from after the last `done` or `needs-input` report, or the one from after the last choice that `lets-go` recorded. `lets-go` SHALL make no other read to decide which step is due or what a line says. Only the choice of a review, a message and the evidence of a flag can read more, as their requirements say, and none of them decides which step is due. It SHALL not run `git status`, `gh pr view` or `openspec instructions apply` to decide whether a step is done, and SHALL not restate a done test: *go-records* says each one. `lets-go` SHALL hold no table of the steps and no list of their order: the order of the entries is the order of the steps. An entry of plan, build contracts or test whose step already has a line in this run, or whose `settled` is `true`, SHALL never run again as a step while the run on the goal is unfinished, even when a later output says that it is not done. Its session can still get a message. So the builder writes the contracts and the tests of a task that a plan review after the build added. Review plan and build can run again, as the exceptions above say. The loop SHALL be the part *Give out the work* of `skills/lets-go/SKILL.md`. For review plan, `lets go records` applies *Check an earlier review* in the `lets-review-plan` skill, so the loop SHALL not apply that rule itself.
 
@@ -261,12 +265,47 @@ The latest output is the one from before the first assignment, the one from afte
 - **WHEN** an earlier run on #442 printed `Done review plan:` and stopped during build, a commit of that build changed `design.md`, and in the new run the output before the first assignment says `"done":false` and `"settled":true` for review plan and `"due":true` for `plan-review`
 - **THEN** `lets-go` chooses the plan review, prints the choice with its reason, and only then goes on to the build step
 
+### Requirement: A done report is checked against its record
+After a `done` report from plan, review plan, build contracts, test, build or review build, the walk SHALL check the report before it prints the step's line. It SHALL run `lets go records <name>` again, because the step may have changed any record, and act on its output as before the walk: a non-zero exit, a merged or closed pull request, or a disagreement stops the run. When the records disagree, `lets-go` SHALL stop as *Records that disagree stop the run* says. Otherwise, when the `done` key maps the row's step to `true`, the walk SHALL print the step's `Done` line and go on. When it maps the step to `false`, the step has failed. `lets-go` SHALL print its `Failed` line, whose reason is `the step reported done, but lets go records <name> says it is not done`. It SHALL end the walk as for a `failed` report, and SHALL not run the step again. A session that got a message, and that the loop did not give out as a step, SHALL get no such check: *lets-go reads the report of a session that got a message* says how `lets-go` reads its report. A shape step's `done` report SHALL need no check of its own: *Check the issue* runs *Confirm the packet* after it, and a second `needs-shape` stops the run.
+
+#### Scenario: Plan reports done on a blocked change
+- **WHEN** the plan step reports `done`, and `lets go records lets-go-chore` then maps `plan` to `false`
+- **THEN** `lets-go` prints `Failed plan: the step reported done, but lets go records lets-go-chore says it is not done`, prints no `Done plan:` line, and runs no review plan
+
+#### Scenario: Review plan reports done with no section
+- **WHEN** the change's `.openspec.yaml` says `schema: lets-standard`, the review plan step reports `done`, and `lets go records lets-go-chore` then maps `review-plan` to `false`
+- **THEN** `lets-go` prints a line that starts `Failed review plan: the step reported done, but`, and runs no build
+
+#### Scenario: Review build reports done on a draft
+- **WHEN** the review build step reports `done`, and `lets go records lets-go-chore` then prints the entry `{"row":"archive-not-ready","found":"isDraft: true"}`
+- **THEN** `lets-go` prints `Records disagree:`, names `isDraft: true`, and prints no `Done review build:` line
+
+#### Scenario: Plan leaves a file uncommitted
+- **WHEN** the plan step reports `done`, and `lets go records lets-go-chore` then prints the entry `{"row":"dirty-tree","found":"openspec/changes/lets-go-chore/tasks.md"}`
+- **THEN** `lets-go` prints `Records disagree:`, names the path, prints no `Done plan:` line, and runs no review plan
+
+#### Scenario: A report the records agree with
+- **WHEN** the build step reports `done`, and `lets go records lets-go-chore` then maps `build` to `true`
+- **THEN** `lets-go` prints `Done build:` with the report's date and evidence, and goes on to review build
+
+#### Scenario: The contracts round reports done with no contracts commit
+- **WHEN** the contracts round reports `done`, and `lets go records lets-go-chore` then maps `build-contracts` to `false` because no commit carries a `Lets-Step: build-contracts` trailer
+- **THEN** `lets-go` prints `Failed build contracts: the step reported done, but lets go records lets-go-chore says it is not done`, and runs no build
+
+#### Scenario: A test step with no trailer
+- **WHEN** the test step reports `done`, and `lets go records lets-go-chore` then maps `test` to `false` because no commit after the contracts commit carries a `Lets-Step: test` trailer
+- **THEN** `lets-go` prints `Failed test: the step reported done, but lets go records lets-go-chore says it is not done`, and runs no build
+
+#### Scenario: A message session while the step is not done
+- **WHEN** the session `lets-go-chore-test` got the message `3f2a9c1d` after an edit of the plan made the `done` of test `false`, and it reports `done`
+- **THEN** `lets-go` prints a line that starts `Done message 3f2a9c1d: `, prints no `Failed test:` line, and goes on
+
 ### Requirement: A needs-input report is checked against the records
 After a `needs-input` report from plan, review plan, build contracts, test, build or review build, `lets-go` SHALL check the report before it acts on its messages and questions. It SHALL run `lets go records <name>` again, because the step may have changed any record, and act on its output in this order:
 
 1. When the command exits non-zero, or its `pull-request` key is `MERGED` or `CLOSED`, `lets-go` SHALL stop as before the first assignment.
 2. When the `disagreements` key is not empty, the step has failed. Its reason SHALL be `the step reported needs-input, but lets go records <name> finds records that disagree: ` followed by each entry as its `row`, a colon, a space and its `found`, with `; ` between two entries.
-3. When the `done` key maps the step's key to `true`, the step has failed: a commit finished it before it asked. This SHALL not hold for a session that got a message after its step was done: that step stays done while the session asks or sends a message. Its reason SHALL be `the step reported needs-input, but lets go records <name> says it is done`.
+3. When the `done` key maps the step's key to `true`, the step has failed: a commit finished it before it asked. This SHALL not hold for a session that got a message and that the loop did not give out as a step: its step stays done while the session asks or sends a message. Its reason SHALL be `the step reported needs-input, but lets go records <name> says it is done`.
 4. Otherwise, `lets-go` SHALL act on the report: handle its messages, as *lets-go handles each open message* says, and then relay its questions, or in a story run's child, pass them up.
 
 When the step has failed here, `lets-go` SHALL print the step's `Failed` line with that reason, and end the walk as for a `failed` report. It SHALL relay no question, write no answers file pair, pass no question up, add no line to a rounds file, pass no message on, and not run the step again. Before it says that running `lets-go` again carries on from the first unfinished step, it SHALL say what that run finds:
@@ -341,9 +380,9 @@ It SHALL also raise a flag for a dispute that the coordinator may not decide, as
 
 When `lets-go` judges that the work does not converge, it SHALL raise a flag before it gives out more work. It SHALL tell the user what does not converge, the evidence, and its recommendation, and wait for the answer. This SHALL hold at `auto` and at `ask`: `lets-go` SHALL never take its own recommendation as the answer to a flag.
 
-On the answer, `lets-go` SHALL do what the user says. When the user says to stop, it SHALL stop, as for any stop of the loop. Otherwise it SHALL append the pair of the flag and the answer, with no marker, to the answers file of the step that the flag is about, which is review plan or build. The question of that pair SHALL start `Flag: `, at the top level of a run too. When `lets-go` gives out that step, it SHALL pass `--answers-file` with that file, so that the delegate reads the answer as the user's. When the flag comes before a choice of the plan review, `lets-go` SHALL make that choice as the answer says. It SHALL give the pair to no other step. When the flag is about a message, `lets-go` SHALL write no pair: it SHALL give the message the result `raised`, with the answer in the reason, and write the answer as a message to the delegate that must act on it. It SHALL raise no second flag for the same problem without new evidence.
+On the answer, `lets-go` SHALL do what the user says. When the user says to stop, it SHALL stop, as for any stop of the loop. Otherwise it SHALL append the pair of the flag and the answer, with no marker, to the answers file of the step that the flag is about, which is review plan or build. The question of that pair SHALL start `Flag: `, at the top level of a run too. When `lets-go` gives out that step, it SHALL pass `--answers-file` with that file, so that the delegate reads the answer as the user's. When the flag comes before a choice of the plan review, `lets-go` SHALL make that choice as the answer says. It SHALL give the pair to no other step. When the flag is about a message, `lets-go` SHALL write no pair: it SHALL give the message the result `raised`, with the answer in short in the reason, in one line of at most 500 characters. It SHALL write the whole answer as a message to the delegate that must act on it, and as a reply to the session that waits, when that is a different one. It SHALL raise no second flag for the same problem without new evidence.
 
-The child of a story run asks the user nothing. It SHALL raise a flag as it passes up a question: it ends its session with a `needs-input` report that holds one question. The question SHALL start `Flag: `, name the step that the flag is about, and hold what does not converge, the evidence and the recommendation. It SHALL have no `recommendation` key and no `ask` key, so that the epic run puts it to the user at either question mode, as *The epic run relays a story run's questions* says. When the user says to stop, the child SHALL end with a `failed` report whose reason starts `stopped: `, as *A story run's child ends with one step report* says.
+The child of a story run asks the user nothing. It SHALL raise a flag as it passes up a question: it ends its session with a `needs-input` report that holds one question. The question SHALL start `Flag: `, name the step that the flag is about, or the id of the message when it is about one, and hold what does not converge, the evidence and the recommendation. It SHALL have no `recommendation` key and no `ask` key, so that the epic run puts it to the user at either question mode, as *The epic run relays a story run's questions* says. When the user says to stop, the child SHALL end with a `failed` report whose reason starts `stopped: `, as *A story run's child ends with one step report* says.
 
 #### Scenario: The same problem comes back at auto
 - **WHEN** the question mode is `auto`, the plan review found a gap in a requirement, the build and a second plan review followed, and the third plan review finds the same gap again and adds a task for it
@@ -368,6 +407,10 @@ The child of a story run asks the user nothing. It SHALL raise a flag as it pass
 #### Scenario: The user decides a dispute
 - **WHEN** `lets-go` raised a flag about the message `3f2a9c1d`, which is about a requirement, and the user answers `Keep the requirement.`
 - **THEN** `lets-go` records `raised` for `3f2a9c1d` with that answer, writes a message to the delegate that must act on it, and adds no pair to an answers file
+
+#### Scenario: A long answer about a message
+- **WHEN** the user answers a flag about the message `3f2a9c1d`, which the waiting build sent, with two paragraphs that tell the plan what to change
+- **THEN** the reason of `raised` is one line of at most 500 characters, the message to `plan` holds both paragraphs, and the build gets a reply that holds them too
 
 #### Scenario: The user says to stop
 - **WHEN** the user answers a flag with `Stop, I want to change the story.`
@@ -473,7 +516,7 @@ The rounds at `auto` SHALL have a limit. From a step's sixth `needs-input` repor
 ### Requirement: Exit 3 runs the step in a subagent
 When `step run` exits 3 and its meta file names the prompt `lets` saved, `.workspace/lets-delegate/<session>.prompt.md`, `lets-go` SHALL run the step in a subagent. The subagent SHALL start with no context from the `lets-go` session. Its prompt SHALL be that saved file. It SHALL follow the saved prompt, work only in this repository, on the branch `<name>` or, for shape, on the default branch, and make only the changes that the step calls for. `lets-go` SHALL then save the subagent's final message, unchanged, to `.workspace/lets-go/<session>-message.md`, and run `lets delegate step read --message-file .workspace/lets-go/<session>-message.md`, with its stdout written to `.workspace/lets-go/<session>-report.json`. It SHALL read that report as it reads a report from `step run`. It SHALL NOT read the `step-report` block, check the report or add its date itself: `lets delegate step read` does that, as the `delegate-step` capability says. When `step read` exits with any code but 0, `lets-go` SHALL show the user its stderr, name the step, and stop. In an epic run's walk, `lets-go` SHALL save the message file in the story's worktree and run `step read` from that worktree, as it runs every other walk command there.
 
-When `step run` with `--message` exits 3, its meta file names two prompts. `lets-go` SHALL continue the subagent that did the work with `.workspace/lets-delegate/<session>.message.md` when its harness can do that. Otherwise a new subagent SHALL get `.workspace/lets-delegate/<session>.prompt.md`. For a reviewer, the subagent SHALL be read-only, and `lets-go` SHALL compare `git status --porcelain` from before and after, stop when they differ, and write the answer as a message with `lets go message write --answers`, in place of `step read`.
+When `step run` with `--message` exits 3, its meta file names two prompts. `lets-go` SHALL continue the subagent that did the work with `.workspace/lets-delegate/<session>.message.md` when its harness can do that. Otherwise a new subagent SHALL get `.workspace/lets-delegate/<session>.prompt.md`. For a reviewer, the subagent SHALL be read-only, and `lets-go` SHALL compare `git status --porcelain` and `git rev-parse HEAD` from before and after, stop when one of them differs, and write the answer as a message with `lets go message write --answers`, in place of `step read`. The text of that message SHALL start with the line `Answer of <session>:`, because the record names the coordinator as its sender.
 
 #### Scenario: The subagent step
 - **WHEN** `step run --for build` exits 3 and its stderr names `.workspace/lets-delegate/lets-go-chore-build.prompt.md`

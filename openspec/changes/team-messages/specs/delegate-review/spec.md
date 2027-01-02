@@ -26,7 +26,7 @@ Run alone, outside `lets-go`, each skill SHALL act as it did before, but `lets-r
 - **THEN** the review build step changes no test, and sends a message `to: test`
 
 ### Requirement: A review step sends its reviewer only a finding that it cannot settle
-Each review step judges the findings of its reviewer. When the evidence in the repository settles a finding, the step SHALL confirm or refute it itself, and give the evidence, as it does today. In a `lets-go` step, when the step does not agree with a finding and the repository does not settle it, it SHALL end with a `needs-input` report with a message `to: review-plan` or `to: review-build` that names the finding, and its doubt as the evidence. So a review whose findings the repository settles starts no more sessions than today.
+Each review step judges the findings of its reviewer. When the evidence in the repository settles a finding, the step SHALL confirm or refute it itself, and give the evidence, as it does today. In a `lets-go` step, when the step does not agree with a finding and the repository does not settle it, it SHALL end with a `needs-input` report with a message `to: review-plan` or `to: review-build` that quotes the finding in full, and gives its doubt as the evidence. A reviewer that ran in a subagent can be gone, and `lets` keeps no report of it, so the message is all that a new session has. So a review whose findings the repository settles starts no more sessions than today.
 
 The answer of the reviewer SHALL be evidence for the step, which then finishes the same review: it is no new round, and the reviewer gives no new verdict. When the step still does not agree, it says so in a message, and the coordinator decides. The record of the review in the pull request SHALL say what the reviewer answered for that finding. Run alone, outside `lets-go`, the skill SHALL send no message, and SHALL judge the finding itself.
 
@@ -36,7 +36,7 @@ The answer of the reviewer SHALL be evidence for the step, which then finishes t
 
 #### Scenario: The repository does not settle it
 - **WHEN** finding 3 says that a T3 thread can lose a message, and nothing in the repository says if that is so
-- **THEN** the step ends with a `needs-input` report with a message `to: review-plan` that names finding 3, and writes no **Plan review** section yet
+- **THEN** the step ends with a `needs-input` report with a message `to: review-plan` that quotes finding 3 in full, and writes no **Plan review** section yet
 
 #### Scenario: The reviewer takes its finding back
 - **WHEN** the reviewer answers that finding 3 does not hold

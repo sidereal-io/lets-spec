@@ -41,7 +41,7 @@ The command SHALL exit 2, name the cause on stderr, start no session and record 
 ### Requirement: step run continues the session that did the work
 With `--message`, the command SHALL continue the last session that the open record holds for `--name` and `--for`, when all of these hold: `--new-session` is not given; the record holds a handle for that session; the checkout that the record names for it exists; the resolver that made it can run here and can continue a session; and the resolver does not refuse. The text that it sends SHALL then hold only the `## Messages` section, and after it the `## Answers` section when `--answers-file` is given: the session has its first prompt and its work. Of the built-in resolvers, `t3` can continue a session, and `cli` and `subagent` cannot.
 
-In every other case, a new session SHALL get the whole prompt, in this order: the prompt file's text, the `## Operator instructions` and `## Author` sections as for any step, `## Earlier report`, `## Messages` and `## Answers`. `## Earlier report` SHALL hold the last report that `lets` kept for the session, or say that there is none. When the resolver refused to continue, the command SHALL say so on stderr, with the reason, before it starts the new session.
+In every other case, a new session SHALL get the whole prompt, in this order: the prompt file's text, the `## Operator instructions` and `## Author` sections as for any step, `## Earlier report`, `## Messages` and `## Answers`. `## Earlier report` SHALL hold the last report that `lets` kept for the session, when the open record holds an assignment with that `--name` and `--for`. Otherwise it SHALL say that there is none: a kept file can be from an earlier run on the same goal, or from a run on a different goal. When the resolver refused to continue, the command SHALL say so on stderr, with the reason, before it starts the new session.
 
 The command SHALL print the report of the session that got the messages as for any step. The `--model` values SHALL apply to a new session only. A continued session keeps its model, and the record line SHALL name it.
 
@@ -61,6 +61,10 @@ The command SHALL print the report of the session that got the messages as for a
 - **WHEN** the record names a checkout for the session that no longer exists
 - **THEN** no resolver is asked to continue, and a new session starts
 
+#### Scenario: A report of an earlier run
+- **WHEN** `reports/team-messages-build.json` is left from a closed run on 486, a new run started a new record, no session of the build is in it, and the command runs with `--name team-messages-build --message 3f2a9c1d`
+- **THEN** the prompt's `## Earlier report` section says that there is none
+
 #### Scenario: The resolver refuses
 - **WHEN** the resolver refuses to continue the session, and can start a new one
 - **THEN** stderr names the refusal, a new session starts with the whole prompt, and the command exits 0 with its report
@@ -72,6 +76,25 @@ The command SHALL print the report of the session that got the messages as for a
 #### Scenario: A session that an earlier run started
 - **WHEN** a run on 486 stopped, a new run started on it while its record was `open`, and the command runs with a message for a session of the earlier run
 - **THEN** the command continues that session, as for a session of the same run
+
+### Requirement: A new session also gets the messages of a session that waited
+When `lets delegate step run` starts a new session for a `--name` and `--for` whose last assignment in the open record got messages and ended with a `needs-input` report, the `## Messages` section SHALL also hold those messages, before the ones that `--message` names. This SHALL hold with `--message` and without it, such as for a run with `--answers-file` only, which starts a new session. A message that is in both SHALL be in the section once. The new assignment SHALL hold the ids of all of them. For each message that it gives again, the command SHALL record the result that the message has, with the same reason, for the new assignment. So the message is open again when the new session is lost or fails, as *A message is open until it has a result*, in *go-assignments*, says. A session that goes on SHALL NOT get them again: it has them.
+
+#### Scenario: Answers for a session that got a message
+- **WHEN** `team-messages-plan` got `3f2a9c1d` and ended with a `needs-input` report with one question, and the command runs with `--for plan --name team-messages-plan --answers-file a.yaml` and no `--message`
+- **THEN** a new session starts, its prompt holds `## Earlier report`, `## Messages` with `3f2a9c1d`, and `## Answers`, in this order, and its assignment holds `"messages":["3f2a9c1d"]`
+
+#### Scenario: A reply for a new session of the build
+- **WHEN** `team-messages-build` got `77b0c1e2`, ended with a `needs-input` report with one message to `plan`, its resolver is `cli`, and the command runs with `--message 5e6f7a8b`
+- **THEN** the new session's `## Messages` section holds `77b0c1e2` and then `5e6f7a8b`
+
+#### Scenario: A session that goes on
+- **WHEN** `team-messages-build` got `77b0c1e2`, ended with a `needs-input` report with one message, can go on, and the command runs with `--message 5e6f7a8b`
+- **THEN** the text that the session gets holds `5e6f7a8b` and not `77b0c1e2`
+
+#### Scenario: The session ended done
+- **WHEN** the last assignment of `team-messages-build` got `77b0c1e2` and ended `done`, and the command runs with no `--message`
+- **THEN** the prompt holds no `## Messages` section
 
 ### Requirement: The Messages section tells the session how to act
 The `## Messages` section SHALL hold each message, in the order of the `--message` options, with its id, the role that sent it or the coordinator, and its text and evidence, unchanged, in a fenced block whose fence is longer than any run of backticks in them. It SHALL say that the coordinator read the messages, and that:
@@ -102,7 +125,7 @@ For a reviewer, the section SHALL say instead that the session answers the messa
 - **THEN** the section says to change no file and to review nothing else, and asks for no step report
 
 ### Requirement: A reviewer's answer comes back as a message
-When a reviewer gets a message, `lets delegate step run` SHALL make the checks that it makes for a review: the final message is not empty, and the tree is unchanged outside `.workspace/`. It SHALL print the final message as `findings`, as for a review. When the record is `open`, and the section names a role for the reply, it SHALL also record the final message as a message from the reviewer's role to that role, with `answers`, and print it in `messages` with its id, its `to`, its `text` and its `answers`.
+When a reviewer gets a message, `lets delegate step run` SHALL make the checks that it makes for a review: the final message is not empty, and the tree is unchanged outside `.workspace/`. It SHALL also check that `HEAD` of the repository root is the commit that it was before the session started: a review step compares the commit of its review itself, but no step reads this one. When it differs, the report SHALL be `failed`, with a reason that names both commits. It SHALL print the final message as `findings`, as for a review. When the record is `open`, and the section names a role for the reply, it SHALL also record the final message as a message from the reviewer's role to that role, with `answers`, and print it in `messages` with its id, its `to`, its `text` and its `answers`.
 
 #### Scenario: The reviewer answers
 - **WHEN** `3f2a9c1d` is from the role `plan`, and the session `team-messages-plan-review` gets it and ends with `The finding stands: step.ts:40 reads the old value.`
@@ -111,6 +134,10 @@ When a reviewer gets a message, `lets delegate step run` SHALL make the checks t
 #### Scenario: The reviewer changes a file
 - **WHEN** the session changed `src/a.ts`
 - **THEN** the report is `failed`, its reason names the changed files, and no reply is recorded
+
+#### Scenario: The reviewer commits
+- **WHEN** the session commits a fix, so that `git status` is clean and `HEAD` moved from `1a2b3c4` to `5d6e7f8`
+- **THEN** the report is `failed`, its reason names both commits, and no reply is recorded
 
 ### Requirement: Exit 3 with a message names both prompts
 When `lets delegate step run` with `--message` exits 3, it SHALL save two texts in `.workspace/lets-delegate/`, and name both on stderr: the whole prompt for a new session in `<name>.prompt.md`, and the text for a session that goes on in `<name>.message.md`. This SHALL hold for a reviewer too. So the caller can continue the subagent that did the work, or start a new one. When the last session for `--name` and `--for` ran in a subagent, the command SHALL ask no resolver, and exit 3 at once with both files, unless `--new-session` is given.
@@ -191,6 +218,33 @@ For every intent but `review-plan` and `review-build`, the session's final messa
 #### Scenario: A needs-input report with nothing to act on
 - **WHEN** the block holds `outcome: needs-input`, and no question and no message
 - **THEN** the report read is `failed`, and its `reason` names `questions` and `messages`
+
+### Requirement: The step's exit codes
+`lets delegate step run` SHALL exit 0 when a report is on stdout. It SHALL exit 2 on a usage error, a bad config, or when every resolver declines. It SHALL exit 3 when every `--model` is refused, with one line per model on stderr. With `--message`, it SHALL also exit 3, with no such line, when the last session ran in a subagent, as *Exit 3 with a message names both prompts* says. It SHALL exit 4 when the outcome is unknown, such as a tree check that `git` cannot run after a reviewer, and 6 when the session does not finish in time. These SHALL be its only exit codes, for every intent: a failed session and a reviewer that changed files are `failed` reports at exit 0, and `lets delegate step run` SHALL never exit 5 or 7. On every code but 0, stdout SHALL be empty. The help text of `lets delegate step run` SHALL list these codes and say that exit 0 carries a report whatever its outcome. Its entry for exit 3 SHALL say that, when no resolver started a session, the step can run in a subagent with the saved prompt, and that `lets delegate step read` reads the subagent's step report. It SHALL also say that, with `--message`, a subagent that did the work can go on with the saved text of the message.
+
+#### Scenario: Every model refused
+- **WHEN** the resolver refuses `gpt/gpt-6-astra` and `gemini`
+- **THEN** the command exits 3, stdout is empty, and stderr has a line starting `gpt/gpt-6-astra: ` and a line starting `gemini: `
+
+#### Scenario: Timeout
+- **WHEN** the resolver reports that the session did not finish in time
+- **THEN** the command exits 6 and stdout is empty
+
+#### Scenario: A resolver that breaks
+- **WHEN** the resolver that answers a step fails with the message `boom`
+- **THEN** the command exits 4, stdout is empty, and stderr contains `boom`
+
+#### Scenario: The help text
+- **WHEN** the user runs `lets delegate step run --help`
+- **THEN** the output lists exit codes 0, 2, 3, 4 and 6, lists neither 5 nor 7, and says exit 0 carries a report whatever its outcome
+
+#### Scenario: The help text names step read at exit 3
+- **WHEN** the user runs `lets delegate step run --help`
+- **THEN** the entry for exit 3 says `subagent` and names `lets delegate step read`
+
+#### Scenario: The help text names the message's text at exit 3
+- **WHEN** the user runs `lets delegate step run --help`
+- **THEN** the entry for exit 3 names `--message`
 
 ### Requirement: The command prints the report as one JSON line
 When the session ends with a valid step report, `lets delegate step run` SHALL exit 0 and print the report on stdout as one JSON line whose first field is `outcome`. A `done` report SHALL also carry `date`: the time `lets` printed it, in ISO 8601 UTC, such as `2026-11-04T09:30:00Z`. A `needs-input` report's `questions` SHALL keep their order, each `recommendation` given, and `"ask":true` on each question marked `ask: true`. A question with `ask: false`, or with no `ask`, SHALL have no `ask` in the line. A `done` or `needs-input` report with messages SHALL hold `messages` in the line, in their order, each with its `id` when the message is recorded, then `to`, `text`, `evidence` and, when it has one, `answers`. A report without messages SHALL have no `messages` in the line, and a `needs-input` report without questions SHALL have no `questions`. Exit 0 SHALL mean that a report is on stdout, whatever its outcome.

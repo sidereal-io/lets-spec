@@ -14,7 +14,7 @@ The record SHALL keep its messages as it keeps its assignments: after `--end`, u
 - **THEN** every line of the record is shorter than 4,096 bytes, and the message's file holds the whole text
 
 ### Requirement: A message is open until it has a result
-A message SHALL be open while it has no result. When a session gets a message, the result SHALL be `passed-on`, or `rerouted` when the role of the session is not the role that the message was for. Such a message SHALL be open again when the session did not act on it: when the assignment that got it is `lost`, ended with exit 4 or 6, or ended with a `failed` report. Every other result SHALL close the message: `answered`, `no-work`, `decided`, `raised` and `replaced`, which *go-message* gives.
+A message SHALL be open while it has no result. When a session gets a message, the result SHALL be `passed-on`, or `rerouted` when the role of the session is not the role that the message was for. Such a message SHALL stay closed when the session ends with a `needs-input` report: when a new session follows it, *A new session also gets the messages of a session that waited*, in *delegate-step*, gives it the message again. Such a message SHALL be open again when the session did not act on it: when the assignment that got it is `lost`, ended with exit 4 or 6, or ended with a `failed` report. Every other result SHALL close the message: `answered`, `no-work`, `decided`, `raised` and `replaced`, which *go-message* gives.
 
 #### Scenario: A message with no result
 - **WHEN** the report of the build holds one message, and the run stops before the coordinator acts on it
@@ -23,6 +23,10 @@ A message SHALL be open while it has no result. When a session gets a message, t
 #### Scenario: The session that got the message was killed
 - **WHEN** `3f2a9c1d` was passed on to `team-messages-test`, and the process of that assignment is gone with no end recorded
 - **THEN** the message is printed with `"result":"passed-on"` and `"open":true`
+
+#### Scenario: The session that got the message asks the user
+- **WHEN** `3f2a9c1d` was passed on to `team-messages-plan`, and that session ended with a `needs-input` report with one question
+- **THEN** the message is printed with `"result":"passed-on"` and `"open":false`
 
 #### Scenario: A message that a subagent gets
 - **WHEN** `3f2a9c1d` was passed on to `team-messages-test`, and that assignment is `handed-back`, or ended with exit 3 because it is a reviewer
@@ -43,7 +47,7 @@ A message SHALL be open while it has no result. When a session gets a message, t
 
 Each assignment object SHALL hold these keys, in this order: `session`, the session label that `--name` gave; `role`, the `--for` value; `models`, the `--model` values, best first; `resolver`, `model` and `handle`, from the session's record line, each `null` until the session ends or when the session gave none; `checkout`, the absolute repository root the session runs in; `pid`, the process of the `lets` command that runs the session; `processStart`, the start time of that process as `lets` read it when the session started, a string to compare and not a time, or `null` when it could not read it; `state`; `outcome`, the outcome of the session's step report, or `null`; `exit`, the exit code of `lets delegate step run`, or `null`; `startedAt` and `endedAt`, as ISO 8601 times in UTC, `endedAt` `null` until the session ends; `messages`, the ids of the messages that the session was given at its start, `[]` for none; `continued`, `true` when the session of an earlier assignment went on with those messages, `false` when a new session got them, and `null` with no message, until the session ends, and when a subagent has the assignment.
 
-Each message object SHALL hold these keys, in this order: `id`; `from`, the role of the session that sent it, or `coordinator`; `session`, the label of the session that sent it, or that sent the message that it replaces, or `null`; `to`, the role that it is for; `answers`, the id of the message that it replies to, or `null`; `file`, the absolute path of its text; `checkout`, the absolute repository root where it was recorded; `at`, an ISO 8601 time in UTC; `result`; `reason`; `sentTo`, the label of the session that got it, or `null`; and `open`. `result` and `reason` SHALL be `null` until the message has a result.
+Each message object SHALL hold these keys, in this order: `id`; `from`, the role of the session that sent it, or `coordinator`; `session`, the label of the session that sent it, or `null` for the coordinator, where a message that replaces one keeps the `from` and the `session` of that one; `to`, the role that it is for; `answers`, the id of the message that it replies to, or `null`; `file`, the absolute path of its text; `checkout`, the absolute repository root where it was recorded; `at`, an ISO 8601 time in UTC; `result`; `reason`; `sentTo`, the label of the session that got it, or `null`; and `open`. `result` and `reason` SHALL be `null` until the message has a result.
 
 With no option, the command SHALL write nothing.
 
