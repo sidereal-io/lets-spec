@@ -5,7 +5,7 @@
 - An `end` event holds the `handle` of the session, such as `{"kind":"thread","id":"…"}`, and the record holds its checkout. Nothing uses them today after the session ends.
 - The T3 resolver puts the thread of a `done` session in the archive. T3 Code 0.1.17 refuses a message for an archived thread with `Thread <id> is archived.` It refuses `thread.unarchive` for a thread that is not archived. Both facts are from its server bundle, read on 2027-01-01.
 - The dispute round is in many places: a key of a question, a section and a flag of `lets go step-prompt`, 160 lines of `skills/lets-go/SKILL.md`, 100 lines of `skills/lets-test/SKILL.md`, and parts of `skills/lets-build/SKILL.md`, `skills/lets-review-build/SKILL.md` and the references of `lets-go`.
-- `terms.md` of `lets-go` copies entries of the glossary word for word. The glossary changed with the ledger, so two tests of `tests/contracts/terms.test.ts` fail on this branch until task 2.2.
+- `terms.md` of `lets-go` copies entries of the glossary word for word. The glossary changed with the ledger, so two tests of `tests/contracts/terms.test.ts` fail on this branch until task 3.1.
 
 ## Goals / Non-Goals
 
