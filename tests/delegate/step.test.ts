@@ -183,17 +183,13 @@ describe('step run', () => {
     assert.deepEqual(reportOf(result), { outcome: 'needs-input', questions: [{ question: 'Which schema?', ask: true }, { question: 'Split it?', recommendation: 'no' }] });
   });
 
-  test('a disputed test keeps its dispute in the printed line, with only its test and file', async (t) => {
+  test('a disputed test: a question with an old dispute is printed with no dispute', async (t) => {
     const repo = delegateRepo(t, { user: CLI });
-    const text = ending('outcome: needs-input\nquestions:\n  - question: Is the test right?\n    dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n      line: 12\n  - question: Write a test for it?\n    dispute: null\n');
+    const text = ending('outcome: needs-input\nquestions:\n  - question: Is the test right?\n    dispute:\n      test: records print the plan key\n      file: tests/go/records.test.ts\n  - question: Write a test for it?\n    dispute: null\n');
     claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: text }] });
     const result = await repo.run(stepRun());
     assert.equal(result.code, 0, result.output);
-    assert.ok(result.stdout.includes('"dispute":{"test":"records print the plan key","file":"tests/go/records.test.ts"}'), result.stdout);
-    assert.deepEqual(reportOf(result), { outcome: 'needs-input', questions: [
-      { question: 'Is the test right?', dispute: { test: 'records print the plan key', file: 'tests/go/records.test.ts' } },
-      { question: 'Write a test for it?' },
-    ] });
+    assert.equal(result.stdout, '{"outcome":"needs-input","questions":[{"question":"Is the test right?"},{"question":"Write a test for it?"}]}\n');
   });
 
   test('a failed report from the session is printed at exit 0, as given', async (t) => {
@@ -560,11 +556,18 @@ describe('step run', () => {
     assert.deepEqual(files.filter((path) => path.endsWith('.exit.json') || path.endsWith('e.json')), [], files.join(', '));
   });
 
-  test('a disputed test\'s keys are in step run --help: dispute, test and file', async (t) => {
-    const repo = delegateRepo(t);
+  test('a disputed test has no key in step run --help: the help names messages and each key that a message is printed with', async (t) => {
+    const repo = delegateRepo(t, { user: CLI });
+    const text = ending('outcome: needs-input\nmessages:\n  - to: test\n    text: The test reads another line.\n    evidence: The scenario expects plan.\n    answers: 3f2a9c1d\n');
+    claude(repo.standIns, { rows: [{ args: claudeWrite(), stdout: text }] });
+    const report = reportOf(await repo.run(stepRun()));
+    assert.deepEqual(Object.keys(report), ['outcome', 'messages']);
+    const [message] = report.messages as Record<string, string>[];
+    assert.deepEqual(Object.keys(message), ['to', 'text', 'evidence', 'answers']);
     const result = await repo.run(['delegate', 'step', 'run', '--help']);
     assert.equal(result.code, 0, result.output);
-    for (const key of ['dispute', 'test', 'file']) assert.match(result.stdout, new RegExp(`\\b${key}\\b`), key);
+    for (const key of ['messages', ...Object.keys(message)]) assert.match(result.stdout, new RegExp(`\\b${key}\\b`), key);
+    assert.doesNotMatch(result.stdout, /\bdispute\b/);
   });
 
   test('step run --help names --answers-file, and not --exit-file', async (t) => {

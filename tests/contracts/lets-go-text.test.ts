@@ -69,9 +69,9 @@ test('lets-go opens with an overview of its eleven parts, in run order, each a h
   assert.ok(readText(repo, `${REFERENCES}/epic-run.md`).headings.some((heading) => heading.level === 2 && heading.text === 'Run the epic'));
 });
 
-test('lets-go keeps its seven reference files, each opening with a title and when to read it', () => {
+test('lets-go keeps its eight reference files, each opening with a title and when to read it', () => {
   const files = readdirSync(join(repo, REFERENCES)).sort();
-  assert.deepEqual(files, ['epic-run.md', 'glossary-handoff.md', 'records.md', 'shape.md', 'story-run.md', 'subagent.md', 'terms.md']);
+  assert.deepEqual(files, ['epic-run.md', 'glossary-handoff.md', 'messages.md', 'records.md', 'shape.md', 'story-run.md', 'subagent.md', 'terms.md']);
   const skill = new Set(readText(repo, GO).headings.map((heading) => heading.text));
   for (const file of files) {
     const text = readText(repo, `${REFERENCES}/${file}`);
@@ -581,78 +581,63 @@ test('Give out the work passes over an entry whose settled is true', () => {
   assert.ok(pieces.some((piece) => piece.includes('`settled`') && /\bpass(es)? over\b/.test(piece)), 'Give out the work says to pass over a settled entry');
 });
 
-const DISPUTE_LINES = [
-  'Dispute round: the build step disputes <test> in <file>; sending it to the test writer.',
-  'Dispute round: the test writer changed <test> in commit <sha>.',
-  'Dispute round: the test writer kept <test>: <reason>',
-  'Dispute round: the specs leave a gap for <test>; the question goes to the user.',
-  'Failed dispute round: <reason>',
+const MESSAGES = `${REFERENCES}/messages.md`;
+const MESSAGE_LINES = [
+  'Message <id>, <from> to <to>: <what it says>',
+  'Done message <id>: <date>. <evidence>',
+  'Failed message <id>: <reason>',
 ];
 
-test('Run a dispute round gives each of its five printed lines in a text block', () => {
-  const lines = textBlockLines(sectionBody(GO, 'Run a dispute round'));
-  assert.deepEqual(DISPUTE_LINES.filter((line) => !lines.includes(line)), [], 'the lines that no text block holds');
+test('messages.md gives each of its three printed lines in a text block, and no file of lets-go holds a line of a dispute round', () => {
+  const lines = textBlockLines(readText(repo, MESSAGES).source);
+  assert.deepEqual(MESSAGE_LINES.filter((line) => !lines.includes(line)), [], 'the lines that no text block holds');
+  for (const path of skillFiles(repo, 'skills/lets-go')) {
+    assert.doesNotMatch(readText(repo, path).source, /dispute round:/i, path);
+  }
 });
 
-const MOVED = '`the dispute round moved the test record`';
-
-test('a dispute round that makes the test record null fails with a reason and an instruction that are true for null', () => {
-  const dispute = fold(sectionBody(GO, 'Run a dispute round'));
-  assert.ok(dispute.includes(MOVED), `Run a dispute round names the reason ${MOVED}`);
-  assert.match(dispute, /\boff the branch\b/, "the stop says to take the round's commit off the branch");
-  assert.match(dispute, /\bnull\b/, 'Run a dispute round says what to do for a null test record');
-  for (const path of ['openspec/changes/<name>/', 'docs/decisions/']) assert.ok(dispute.includes(path), `the stop for a null record names ${path}`);
-  assert.ok(!dispute.includes(`${MOVED}: its commit carries a \`Lets-Step: test\` trailer`), 'the reason says of every round that its commit carries the trailer');
-
-  // Each case's instruction must sit under its own bullet, so a swap of the two is caught.
-  const named = '**The record names a commit:**';
-  const nulled = '**The record is `null`:**';
-  const namedAt = dispute.indexOf(named);
-  const nulledAt = dispute.indexOf(nulled);
-  assert.ok(namedAt >= 0 && nulledAt > namedAt, `Run a dispute round has the bullet ${named}, then the bullet ${nulled}`);
-  const namedBullet = dispute.slice(namedAt, nulledAt);
-  const nullBullet = dispute.slice(nulledAt, dispute.indexOf(' 3. ', nulledAt));
-  assert.match(namedBullet, /\bname it\b/, 'the bullet for a record that names a commit names that commit');
-  for (const path of ['openspec/changes/<name>/', 'docs/decisions/']) assert.ok(nullBullet.includes(path), `the bullet for a null record names ${path}`);
-  assert.ok(nullBullet.includes("Name no commit as the record's"), 'the bullet for a null record names no commit as the record\'s');
+test('a session that moved the test record fails with a reason and an instruction, also for a null record', () => {
+  const messages = fold(readText(repo, MESSAGES).source);
+  assert.ok(messages.includes('`the session moved the test record`'), messages);
+  assert.match(messages, /\boff the branch\b/, "the stop says to take the session's commit off the branch");
+  assert.match(messages, /\bnull\b/, 'messages.md says what to do for a null test record');
+  for (const named of ['openspec/changes/<name>/', 'docs/decisions/', '`Lets-Step: test`']) assert.ok(messages.includes(named), `the stop for a null record names ${named}`);
+  for (const path of skillFiles(repo, 'skills/lets-go')) {
+    assert.ok(!fold(readText(repo, path).source).includes('the dispute round moved the test record'), `${path} still gives the reason of a dispute round`);
+  }
 });
 
-test("a story run's child names the test record's commit only when the record names one", () => {
-  const pass = fold(sectionBody(`${REFERENCES}/story-run.md`, 'Pass the questions up'));
-  assert.ok(pass.includes('`failed at dispute round: `'), 'Pass the questions up gives the reason of a failed round');
-  assert.ok(pass.includes('(../SKILL.md#act-on-the-rounds-outcome)'), "Pass the questions up links to Act on the round's outcome for the moved-record stop");
-  assert.ok(!pass.includes(`For ${MOVED}, add the commit that the \`test\` record now names`), 'the child names a commit for every moved record, a null one included');
+test("a story run's child handles the messages of its story, and fails at the message that a session failed on", () => {
+  const child = fold(readText(repo, `${REFERENCES}/story-run.md`).source);
+  assert.ok(child.includes('failed at message <id>: '), 'story-run.md gives the reason of a session that failed on a message');
+  assert.match(child, /\]\(messages\.md(?:#[^)]+)?\)/, 'story-run.md links messages.md');
+  for (const named of ['`waits`', 'lets go assignments']) assert.ok(child.includes(named), `story-run.md names ${named}`);
+  assert.ok(!child.includes('failed at dispute round') && !child.includes('#act-on-the-rounds-outcome'), 'story-run.md still names a dispute round');
 });
 
-test('A stop in an epic run settles a failed dispute round as a failure of `dispute round`', () => {
+test('A stop in an epic run settles a session that failed on a message as a failure of `message <id>`', () => {
   const stop = fold(sectionBody(`${REFERENCES}/epic-run.md`, 'A stop in an epic run'));
   assert.ok(stop.includes("--failed '<step name>'"), stop);
-  assert.match(stop, /`dispute round`|--failed '?dispute round\b/, 'A stop in an epic run gives `dispute round` as the <step name> of a failed dispute round');
+  assert.ok(stop.includes('`message <id>`'), 'A stop in an epic run gives `message <id>` as the <step name>');
+  assert.ok(!stop.includes('`dispute round`'), 'A stop in an epic run still names `dispute round`');
 });
 
-/**
- * Each sentence of `body` that says the test writer's tests are never
- * changed or edited, and names no exception: neither the builder's own
- * judgment nor the user's answer.
- */
-function absoluteRules(body: string): string[] {
+/** Each sentence of `body` that lets the builder change the test writer's tests, such as on the user's answer. */
+function exceptions(body: string): string[] {
   return fold(body).split(/(?<=[.:]\**) /)
-    .filter((sentence) => /\b(?:never|must not|without) (?:edit|chang)\w*/i.test(sentence) && /\btests\b|\bthem\b/.test(sentence))
-    .filter((sentence) => !/\bown judgment\b|\buser's answer\b/.test(sentence));
+    .filter((sentence) => /\b(?:edit|chang)\w*/i.test(sentence) && /\btests?\b|\bthem\b/.test(sentence))
+    .filter((sentence) => /\bown judgment\b|\buser's (?:own )?answer\b/.test(sentence));
 }
 
-test("no text says that the builder never changes the test writer's tests with no exception", () => {
-  // The glossary's Test writer entry states the rule with its exception.
-  const glossary = sectionBody('openspec/glossary.md', 'Test writer');
-  assert.match(fold(glossary), /never changes its tests on its own judgment, only as the user's answer/);
-  assert.deepEqual(absoluteRules(glossary), []);
-  // The main lets-go spec holds the rule too, but it changes only at archive.
+test("the texts that say who changes the test writer's tests say that only the test writer does, with no exception", () => {
+  const ONLY = /\bonly the test writer changes\b/i;
   const places = [
-    ['skills/lets-test/SKILL.md', "Let's test"],
+    ['openspec/glossary.md', 'Test writer'],
     ['skills/lets-review-build/SKILL.md', 'Write the test ownership'],
     ['README.md', '`lets-go`: one issue in one run'],
-    ['openspec/specs/test-ownership/spec.md', 'Purpose'],
   ];
-  const found = places.flatMap(([path, title]) => absoluteRules(sectionBody(path, title)).map((sentence) => `${path}: ${sentence}`));
+  for (const [path, title] of places) assert.match(fold(sectionBody(path, title)), ONLY, path);
+  const found = [...places, ['skills/lets-test/SKILL.md', "Let's test"]].flatMap(([path, title]) => exceptions(sectionBody(path, title)).map((sentence) => `${path}: ${sentence}`));
   assert.deepEqual(found, []);
+  assert.doesNotMatch(fold(readText(repo, 'skills/lets-build/SKILL.md').source), /test writer's on your own judgment/);
 });

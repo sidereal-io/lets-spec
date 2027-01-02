@@ -7,7 +7,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { delegateRepo, type DelegateRepo } from '../delegate/repo.ts';
+import { readReport } from '../../lets/src/delegate/report.ts';
 import { agy, claude, codex, git, type LetsResult, repo as repoRoot, standIn } from '../support/lets.ts';
+import { recordText, sent, writeRun } from './assignment-record.ts';
 
 const REFERENCE = '.agents/skills/lets-shape/references/writing-standard.md';
 const CONFIG = 'openspec/config.yaml';
@@ -71,6 +73,9 @@ function section(prompt: string, heading: string): string {
   }
   return body.join('\n').trim();
 }
+
+/** The YAML of each step-report block in `text`, in order. */
+const reportBlocks = (text: string) => [...text.matchAll(/```step-report\n([\s\S]*?)```/g)].map((match) => match[1]);
 
 describe('a walk step\'s prompt', () => {
   test('the plan prompt: its two header lines, then the one skill sentence', async (t) => {
@@ -253,13 +258,35 @@ describe('how the step asks and reports', () => {
     assert.ok(questions.includes("Give none either for a question that the\nstory's packet leaves to the user."), questions);
   });
 
-  test('## The report shows the three outcomes and the evidence and quoting rules', async (t) => {
+  test('## The report shows the three outcomes, a message, and the evidence and quoting rules', async (t) => {
     const repo = promptRepo(t);
     const report = section(printed(await repo.run(walk('review-plan'))), '## The report');
-    const blocks = [...report.matchAll(/```step-report\n([\s\S]*?)```/g)].map((match) => match[1].split('\n')[0]);
-    assert.deepEqual(blocks, ['outcome: done', 'outcome: needs-input', 'outcome: failed']);
+    const blocks = reportBlocks(report);
+    assert.deepEqual([...new Set(blocks.map((block) => block.split('\n')[0]))].sort(), ['outcome: done', 'outcome: failed', 'outcome: needs-input']);
+    assert.ok(blocks.some((block) => block.includes('messages:')) && blocks.some((block) => block.includes('questions:')), report);
     for (const text of ['evidence:', 'questions:', 'reason:', '`Plan review: <verdict> for <sha>`', '`issue #<i>: <title>`', '`epic #<parent>: <title>`', '`story #<story>: <title>`', 'Write the report last.', 'Quote a line that\nholds `#` or `: `.', 'Put no other step-report block in the message.']) {
       assert.ok(report.includes(text), `${text} in ${report}`);
+    }
+  });
+
+  test('every step but shape and story reads how to send a message, with an example that lets can read', async (t) => {
+    const repo = promptRepo(t);
+    for (const [step, args] of everyStep()) {
+      const prompt = printed(await repo.run(args));
+      if (step === 'shape' || step === 'story') {
+        assert.ok(!prompt.includes('messages:'), step);
+        continue;
+      }
+      const report = section(prompt, '## The report');
+      const examples = reportBlocks(report).filter((block) => block.includes('messages:'));
+      assert.equal(examples.length, 1, report);
+      const read = readReport(`\`\`\`step-report\n${examples[0]}\`\`\`\n`);
+      assert.ok(read.outcome === 'needs-input' && read.messages !== undefined, JSON.stringify(read));
+      for (const key of ['to', 'text', 'evidence'] as const) assert.ok(read.messages[0][key], `${key} in ${examples[0]}`);
+      assert.match(report, /\banswers\b/);
+      // The rule for the test writer stands in one sentence or item.
+      const rules = report.split(/\n\s*\n|\n(?=- )/).map((part) => part.replace(/\s+/g, ' '));
+      assert.ok(rules.some((rule) => /\btest writer\b/.test(rule) && /\bno code\b/.test(rule)), report);
     }
   });
 });
@@ -634,61 +661,51 @@ describe('the help', () => {
   });
 });
 
-describe('a dispute round\'s test prompt', () => {
+/** Asserts that the command does not know `flag`: exit 2, nothing on stdout, `flag` on stderr, and no `flag` in the help. */
+async function unknownFlag(repo: DelegateRepo, args: string[], flag: string): Promise<void> {
+  const result = await repo.run(args);
+  assert.equal(result.code, 2, result.output);
+  assert.equal(result.stdout, '');
+  assert.ok(result.stderr.includes(flag), `${flag} in ${result.stderr}`);
+  const help = printed(await repo.run(['go', 'step-prompt', '--help']));
+  assert.ok(!help.includes(flag), `the help still names ${flag}`);
+}
+
+// A dispute is a message now: lets delegate step run --message puts it in the prompt.
+describe('a test prompt after a dispute', () => {
   const QUESTION = 'The test `records print the plan key` in tests/go/records.test.ts expects `planned`.\n';
-  /** Writes text to file under the repository, and returns the file's path. */
-  const disputeFile = (repo: DelegateRepo, text: string, file = 'd.md') => {
-    const path = join(repo.cwd, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-    return path;
-  };
-  /** The fenced block in section: its opening fence and the text inside it. */
-  const fenced = (text: string) => {
-    const match = /^(`{3,})\n([\s\S]*?)\n\1$/m.exec(text);
-    assert.ok(match !== null, `a fenced block in ${text}`);
-    return { fence: match[1], body: match[2] };
-  };
 
-  test('the dispute file: its question, unchanged, in a fenced ## Dispute section, with ## What to run unchanged', async (t) => {
-    const repo = promptRepo(t);
-    disputeFile(repo, QUESTION);
-    const prompt = printed(await repo.run([...walk('test', { name: 'lets-go-story', issue: '152' }), '--dispute-file', 'd.md']));
-    assert.equal(section(prompt, '## What to run'), 'Invoke the `lets-test` skill for the change `lets-go-story`, for issue #152, and stop where it stops.');
-    const dispute = section(prompt, '## Dispute');
-    const flat = dispute.replace(/\s+/g, ' ');
-    for (const text of ['build step disputes one of the test step\'s tests', 'dispute round', 'question follows']) assert.ok(flat.includes(text), `${text} in ${dispute}`);
-    assert.equal(`${fenced(dispute).body}\n`, QUESTION);
-    assert.deepEqual(headings(prompt), ['## What to run', '## Dispute', '## Writing', '## Questions', '## The report']);
+  // Each dispute file that the command read before, and its text. null makes a folder.
+  const FILES: [string, string, string | null][] = [
+    ['that holds a question', 'd.md', QUESTION],
+    ['that quotes a fence', 'd.md', 'The test reads:\n```ts\nassert.equal(key, \'planned\');\n```\n'],
+    ['in a subfolder', 'sub/d.md', QUESTION],
+    ['in .workspace/', '.workspace/lets-go/lets-go-story-test-dispute.md', QUESTION],
+    ['that is a folder', 'folder', null],
+    ['of only white space', 'd.md', '  \n\t\n'],
+    ['that is empty', 'd.md', ''],
+  ];
+  for (const [name, file, text] of FILES) {
+    test(`the dispute file ${name} is not read: lets go step-prompt has no --dispute-file`, async (t) => {
+      const repo = promptRepo(t);
+      const path = join(repo.cwd, file);
+      mkdirSync(text === null ? path : dirname(path), { recursive: true });
+      if (text !== null) writeFileSync(path, text);
+      await unknownFlag(repo, [...walk('test'), '--dispute-file', file], '--dispute-file');
+      if (text !== null) assert.equal(readFileSync(path, 'utf8'), text);
+    });
+  }
+
+  test('the dispute file that is missing: lets go step-prompt has no --dispute-file', async (t) => {
+    await unknownFlag(promptRepo(t), [...walk('test'), '--dispute-file', 'missing.md'], '--dispute-file');
   });
 
-  test('the dispute file in a stacked prompt: ## Dispute after ## Stack and before ## Writing', async (t) => {
+  test('the dispute file in a stacked prompt: the flag is gone, and the prompt has no ## Dispute', async (t) => {
     const repo = promptRepo(t);
-    disputeFile(repo, QUESTION);
-    const prompt = printed(await repo.run([...walk('test'), ...stacked('140', 'base-change', '141'), '--dispute-file', 'd.md']));
-    assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Dispute', '## Writing', '## Questions', '## The report']);
-  });
-
-  test('the dispute file quotes a fence: the section\'s fence is longer, and the quoted fence is inside the block', async (t) => {
-    const repo = promptRepo(t);
-    const text = 'The test reads:\n```ts\nassert.equal(key, \'planned\');\n```\n';
-    disputeFile(repo, text);
-    const prompt = printed(await repo.run([...walk('test'), '--dispute-file', 'd.md']));
-    const lines = prompt.split('\n');
-    const start = lines.indexOf('## Dispute');
-    const open = lines.findIndex((line, i) => i > start && /^`{3,}$/.test(line));
-    const fence = lines[open];
-    assert.ok(fence.length >= 4, fence);
-    const close = lines.indexOf(fence, open + 1);
-    assert.equal(`${lines.slice(open + 1, close).join('\n')}\n`, text);
-  });
-
-  test('the dispute file is read from the working directory when its path is relative', async (t) => {
-    const repo = promptRepo(t);
-    disputeFile(repo, QUESTION, 'sub/d.md');
-    mkdirSync(join(repo.cwd, 'sub'), { recursive: true });
-    const prompt = printed(await repo.run([...walk('test'), '--dispute-file', 'd.md'], { cwd: join(repo.cwd, 'sub') }));
-    assert.ok(prompt.includes(QUESTION), prompt);
+    const args = [...walk('test'), ...stacked('140', 'base-change', '141')];
+    assert.deepEqual(headings(printed(await repo.run(args))), ['## What to run', '## Stack', '## Writing', '## Questions', '## The report']);
+    writeFileSync(join(repo.cwd, 'd.md'), QUESTION);
+    await unknownFlag(repo, [...args, '--dispute-file', 'd.md'], '--dispute-file');
   });
 
   test('the dispute file is absent: a test prompt with no --dispute-file holds no ## Dispute', async (t) => {
@@ -699,44 +716,17 @@ describe('a dispute round\'s test prompt', () => {
 
   test('the dispute file for another step exits 2 and names --dispute-file', async (t) => {
     const repo = promptRepo(t);
-    disputeFile(repo, QUESTION);
-    for (const step of ['build', 'plan', 'build-contracts', 'review-build']) rejected(await repo.run([...walk(step), '--dispute-file', 'd.md']), '--dispute-file');
+    writeFileSync(join(repo.cwd, 'd.md'), QUESTION);
+    for (const step of ['build', 'plan', 'build-contracts', 'review-build']) await unknownFlag(repo, [...walk(step), '--dispute-file', 'd.md'], '--dispute-file');
   });
 
-  test('the dispute file that is missing exits 2 and names --dispute-file and the path', async (t) => {
+  test('the prompt says how to send a message, writes nothing, and holds no message of the open record', async (t) => {
     const repo = promptRepo(t);
-    rejected(await repo.run([...walk('test'), '--dispute-file', 'missing.md']), '--dispute-file', 'missing.md');
-  });
-
-  test('the dispute file that is a folder exits 2 and names --dispute-file and the path', async (t) => {
-    const repo = promptRepo(t);
-    mkdirSync(join(repo.cwd, 'folder'));
-    rejected(await repo.run([...walk('test'), '--dispute-file', 'folder']), '--dispute-file', 'folder');
-  });
-
-  test('the dispute file of only white space exits 2 and names --dispute-file', async (t) => {
-    const repo = promptRepo(t);
-    disputeFile(repo, '\n');
-    rejected(await repo.run([...walk('test'), '--dispute-file', 'd.md']), '--dispute-file');
-    disputeFile(repo, '  \n\t\n');
-    rejected(await repo.run([...walk('test'), '--dispute-file', 'd.md']), '--dispute-file');
-  });
-
-  test('the dispute file is read and nothing is written', async (t) => {
-    const repo = promptRepo(t);
-    const path = disputeFile(repo, QUESTION, '.workspace/lets-go/lets-go-story-test-dispute.md');
-    const before = git(repo.cwd, 'status', '--porcelain').stdout;
-    printed(await repo.run([...walk('test'), '--dispute-file', '.workspace/lets-go/lets-go-story-test-dispute.md']));
-    assert.equal(git(repo.cwd, 'status', '--porcelain').stdout, before);
-    assert.equal(readFileSync(path, 'utf8'), QUESTION);
-  });
-
-  test('the dispute file is named in lets go step-prompt --help, for the test step', async (t) => {
-    const repo = promptRepo(t);
-    const help = printed(await repo.run(['go', 'step-prompt', '--help']));
-    const entry = help.replace(/\s+/g, ' ').match(/--dispute-file <path> [^(]*\(([^)]*)\)/);
-    assert.ok(entry !== null, help);
-    assert.equal(entry[1], 'test');
+    writeRun(repo.cwd, '149', [sent('3f2a9c1d', { from: 'build', session: 'lets-go-chore-build', to: 'test' })]);
+    const before = [git(repo.cwd, 'status', '--porcelain').stdout, recordText(repo.cwd, '149')];
+    const prompt = printed(await repo.run(walk('test')));
+    assert.ok(prompt.includes('messages:') && !prompt.includes('3f2a9c1d'), prompt);
+    assert.deepEqual([git(repo.cwd, 'status', '--porcelain').stdout, recordText(repo.cwd, '149')], before);
   });
 });
 
@@ -789,6 +779,7 @@ describe('an omitted code review', () => {
   });
 });
 
+// The missed work is a message now, as a dispute is.
 describe('a repeated build\'s prompt', () => {
   const FACTS: [string, string][] = [
     ['--missed-by', 'review plan, round 3'],
@@ -796,59 +787,35 @@ describe('a repeated build\'s prompt', () => {
     ['--missed-evidence', 'finding 1 of the Plan review section of pull request #484'],
   ];
 
-  test('the three facts: one line each, unchanged and in order, in ## Missed work', async (t) => {
+  test('the three facts are refused, and the prompt of a build holds no ## Missed work', async (t) => {
     const repo = promptRepo(t);
-    const prompt = printed(await repo.run([...walk('build'), ...FACTS.flat()]));
-    assert.deepEqual(headings(prompt), ['## What to run', '## Missed work', '## Writing', '## Questions', '## The report']);
-    const missed = section(prompt, '## Missed work');
-    assert.ok(missed.includes('tasks.md'), missed);
-    assert.deepEqual(missed.split('\n').filter((line) => line.startsWith('- **')), [
-      '- **Found by:** review plan, round 3',
-      '- **Missing:** task 2.4: exit 4 when the base is missing',
-      '- **Evidence:** finding 1 of the Plan review section of pull request #484',
-    ]);
-    assert.ok(!printed(await repo.run(walk('build'))).includes('## Missed work'));
+    await unknownFlag(repo, [...walk('build'), ...FACTS.flat()], '--missed-');
+    assert.deepEqual(headings(printed(await repo.run(walk('build')))), ['## What to run', '## Writing', '## Questions', '## The report']);
   });
 
-  test('a value keeps every character', async (t) => {
-    const repo = promptRepo(t);
-    const work = 'task 2.4: `$&` isn\'t "$1", ## or ```';
-    const prompt = printed(await repo.run([...walk('build'), '--missed-by', 'a', '--missed-work', work, '--missed-evidence', 'b']));
-    assert.ok(prompt.split('\n').includes(`- **Missing:** ${work}`), prompt);
+  test('a value that holds Markdown or a quote is refused as any other', async (t) => {
+    await unknownFlag(promptRepo(t), [...walk('build'), '--missed-work', 'task 2.4: `$&` isn\'t "$1", ## or ```'], '--missed-work');
   });
 
-  test('a stacked prompt: ## Missed work after ## Stack and before ## Writing', async (t) => {
+  test('a stacked prompt: no ## Missed work after ## Stack', async (t) => {
     const repo = promptRepo(t);
-    const prompt = printed(await repo.run([...walk('build'), ...stacked('140', 'base-change', '141'), ...FACTS.flat()]));
-    assert.deepEqual(headings(prompt), ['## What to run', '## Stack', '## Missed work', '## Writing', '## Questions', '## The report']);
+    const args = [...walk('build'), ...stacked('140', 'base-change', '141')];
+    await unknownFlag(repo, [...args, ...FACTS.flat()], '--missed-');
+    assert.deepEqual(headings(printed(await repo.run(args))), ['## What to run', '## Stack', '## Writing', '## Questions', '## The report']);
   });
 
-  test('one or two of the three facts exit 2, and name one that is missing', async (t) => {
+  test('each fact alone is refused, and is named', async (t) => {
     const repo = promptRepo(t);
-    for (const given of [[0], [1], [2], [0, 1], [0, 2], [1, 2]]) {
-      const lacking = FACTS.filter((_, i) => !given.includes(i)).map(([flag]) => flag);
-      const stderr = rejected(await repo.run([...walk('build'), ...given.flatMap((i) => FACTS[i])]));
-      assert.ok(lacking.some((flag) => stderr.includes(flag)), `one of ${lacking.join(', ')} in ${stderr}`);
-    }
+    for (const fact of FACTS) await unknownFlag(repo, [...walk('build'), ...fact], fact[0]);
   });
 
-  test('a fact that is blank or holds a line break exits 2, and is named', async (t) => {
+  test('a fact that is blank or holds a line break is refused, and is named', async (t) => {
     const repo = promptRepo(t);
-    for (const [bad] of FACTS) {
-      for (const value of ['', ' ', '\t', 'two\nlines', 'two\rlines']) {
-        rejected(await repo.run([...walk('build'), ...FACTS.flatMap(([flag, fact]) => [flag, flag === bad ? value : fact])]), bad);
-      }
-    }
+    for (const value of ['', ' ', 'two\nlines']) await unknownFlag(repo, [...walk('build'), '--missed-by', value], '--missed-by');
   });
 
-  test('only build takes the three facts, as the help says', async (t) => {
+  test('no step takes the three facts, as the help says', async (t) => {
     const repo = promptRepo(t);
-    for (const [step, args] of everyStep()) {
-      const result = await repo.run([...args, ...FACTS.flat()]);
-      if (step === 'build') printed(result);
-      else rejected(result, '--missed-by');
-    }
-    const help = printed(await repo.run(['go', 'step-prompt', '--help']));
-    for (const [flag] of FACTS) assert.equal(helpSteps(help, flag), 'build');
+    for (const [, args] of everyStep()) await unknownFlag(repo, [...args, ...FACTS.flat()], '--missed-');
   });
 });

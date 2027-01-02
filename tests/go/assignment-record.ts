@@ -7,13 +7,14 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
-import type { Assignment, EndEvent, OpenEvent, Pointer, RecordEvent, RecordLine, StartEvent } from '../../lets/src/delegate/assignment-record.ts';
+import type { Assignment, EndEvent, MessageEvent, MessageResult, MessageResultEvent, OpenEvent, Pointer, RecordedMessage, RecordEvent, RecordLine, StartEvent } from '../../lets/src/delegate/assignment-record.ts';
 import { type EnvChanges, type LetsResult, pathWith } from '../support/lets.ts';
 
 /** The time of every event a test writes itself. */
 export const AT = '2026-12-30T12:00:00Z';
-const LINE_KEYS = ['goal', 'record', 'state', 'assignments', 'running', 'handed-back'];
-const ASSIGNMENT_KEYS = ['session', 'role', 'models', 'resolver', 'model', 'handle', 'checkout', 'pid', 'processStart', 'state', 'outcome', 'exit', 'startedAt', 'endedAt'];
+const LINE_KEYS = ['goal', 'record', 'state', 'assignments', 'running', 'handed-back', 'messages'];
+const ASSIGNMENT_KEYS = ['session', 'role', 'models', 'resolver', 'model', 'handle', 'checkout', 'pid', 'processStart', 'state', 'outcome', 'exit', 'startedAt', 'endedAt', 'messages', 'continued', 'waits'];
+const MESSAGE_KEYS = ['id', 'from', 'session', 'to', 'answers', 'replyTo', 'file', 'checkout', 'at', 'result', 'reason', 'sentTo', 'open'];
 
 /** Runs `lets <args>` in the checkout a test works in, as `DelegateRepo.run` does. */
 export type RunLets = (args: string[]) => Promise<LetsResult>;
@@ -42,6 +43,23 @@ export const ended = (session: string, pid: number, over: Partial<EndEvent> = {}
 export const handedBack = (session: string, pid: number): RecordEvent => ({ event: 'handed-back', at: AT, session, pid, exit: 3 });
 /** The confirmation of the end of `session`. */
 export const confirmed = (session: string, pid: number, done: boolean): RecordEvent => ({ event: 'confirmed', at: AT, session, pid, done });
+/** The path of the text of the message `id`, beside the record of any goal under `root`. */
+export const messageFile = (root: string, id: string) => join(root, '.workspace', 'lets-go', 'messages', `${id}.md`);
+/** The path of the last report of `session`, beside the record of any goal under `root`. */
+export const reportFile = (root: string, session: string) => join(root, '.workspace', 'lets-go', 'reports', `${session}.json`);
+/** The message `id` from the coordinator to `build`, unless `over` says otherwise. It writes no text: `writeMessage` does. */
+export const sent = (id: string, over: Partial<MessageEvent> = {}): MessageEvent =>
+  ({ event: 'message', at: AT, id, from: 'coordinator', session: null, to: 'build', answers: null, file: `/work/lets-spec/.workspace/lets-go/messages/${id}.md`, checkout: '/work/lets-spec', ...over });
+/** The result of the message `id`, with no session, unless `over` names the one that got it. */
+export const settled = (id: string, result: MessageResult, over: Partial<MessageResultEvent> = {}): MessageResultEvent =>
+  ({ event: 'message-result', at: AT, id, result, reason: 'a reason', session: null, pid: null, ...over });
+/** Writes the text of the message `id` under `root`, `TEXT <id>` unless `text` says otherwise, and returns its event, recorded in `root`. */
+export function writeMessage(root: string, id: string, over: Partial<MessageEvent> = {}, text = `TEXT ${id}`): MessageEvent {
+  const file = messageFile(root, id);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${text}\n`);
+  return sent(id, { file, checkout: root, ...over });
+}
 /** The last event of a finished run. */
 export const CLOSED: RecordEvent = { event: 'close', at: AT };
 
@@ -97,6 +115,7 @@ export function assignmentsLine(result: LetsResult): RecordLine {
     assert.deepEqual(Object.keys(entry), ASSIGNMENT_KEYS, JSON.stringify(entry));
     if (entry.state !== 'ended') assert.equal(entry.endedAt, null, JSON.stringify(entry));
   }
+  for (const message of line.messages!) assert.deepEqual(Object.keys(message), MESSAGE_KEYS, JSON.stringify(message));
   assert.deepEqual(line.running, line.assignments.filter(({ state }) => state === 'running'));
   const byPid = (a: Assignment, b: Assignment) => a.pid - b.pid;
   assert.deepEqual([...line['handed-back']].sort(byPid), line.assignments.filter(({ state }) => state === 'handed-back').sort(byPid));
@@ -112,6 +131,13 @@ export const readRun = async (run: RunLets, goal: string) => assignmentsLine(awa
 export function only(line: RecordLine, session: string): Assignment {
   const found = line.assignments.filter((entry) => entry.session === session);
   assert.equal(found.length, 1, `one ${session} in ${JSON.stringify(line.assignments)}`);
+  return found[0];
+}
+
+/** The one message of `line` whose id is `id`. Fails when there is none, or more than one. */
+export function messageOf(line: RecordLine, id: string): RecordedMessage {
+  const found = line.messages!.filter((entry) => entry.id === id);
+  assert.equal(found.length, 1, `one ${id} in ${JSON.stringify(line.messages)}`);
   return found[0];
 }
 
