@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import type { Io } from '../io.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
-import { SpawnError } from '../resolvers/kit/errors.ts';
+import { SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { append, fold, isoAt, readLines, writeWhole } from './assignment-record.ts';
 import type { Assignment, Folded, RecordedMessage, Sender } from './assignment-record.ts';
 import type { Intent, MessageRole } from './intents.ts';
@@ -97,8 +97,11 @@ export function withRecorded(open: { record: string } | null, report: Report, se
 // The message id of the record. Throws a UsageError that names id, and its
 // result when it has one, when the record does not hold it, or when it is not
 // open and mustBeOpen is true.
-export function findMessage(_folded: Folded, _id: string, _mustBeOpen: boolean): RecordedMessage {
-  throw new Error('not implemented');
+export function findMessage(folded: Folded, id: string, mustBeOpen: boolean): RecordedMessage {
+  const found = folded.messages.find((message) => message.id === id);
+  if (found === undefined) throw new UsageError(`the assignment record holds no message ${id}: lets go assignments lists each one.`);
+  if (mustBeOpen && !found.open) throw new UsageError(`the message ${id} is not open: its result is ${found.result}, with the reason: ${found.reason}`);
+  return found;
 }
 
 // Keeps line, the report as lets printed it, as the last report of session, in

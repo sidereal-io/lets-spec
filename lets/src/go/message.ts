@@ -4,9 +4,17 @@
 // before the merge (ADR-070). Both commands use the open record that the
 // pointer of the repository root names, start no session and read no lets
 // config. No process access here; everything comes through deps.
-import type { MessageResult } from '../delegate/assignment-record.ts';
+import { resolve } from 'node:path';
+import { append, fold, isoAt, openRecord, processAlive } from '../delegate/assignment-record.ts';
+import type { Folded, MessageResult, MessageResultEvent } from '../delegate/assignment-record.ts';
+import { findRepoRoot } from '../delegate/git.ts';
+import { guarded } from '../delegate/guarded.ts';
+import { MESSAGE_ROLES } from '../delegate/intents.ts';
 import type { MessageRole } from '../delegate/intents.ts';
-import type { Deps } from '../io.ts';
+import { findMessage, messageFile, recordMessage } from '../delegate/messages.ts';
+import type { Deps, Io } from '../io.ts';
+import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { oneLine } from './read.ts';
 
 // The values of --result, with the words that print holds for each.
 export const SETTLE_WORDS = {
@@ -44,8 +52,51 @@ type MessageDeps = Pick<Deps, 'io' | 'cwd' | 'stdout' | 'stderr'>;
 // record does not hold or, for --replaces, that is not open; 4 not in a Git
 // repository, or a file cannot be read or written. At 2, stdout is empty and
 // nothing is written.
-export async function write(_options: WriteOptions, _deps: MessageDeps): Promise<number> {
-  throw new Error('not implemented');
+export function write(options: WriteOptions, deps: MessageDeps): Promise<number> {
+  return guarded(deps, async () => {
+    const { io } = deps;
+    const { textFile, answers, replaces } = options;
+    if (options.to === undefined) throw new UsageError('give --to, the role that the message is for.');
+    const to = MESSAGE_ROLES.find((role) => role === options.to);
+    if (to === undefined) throw new UsageError(`--to ${oneLine(options.to)} is not ${MESSAGE_ROLES.join(', ')}.`);
+    if (textFile === undefined) throw new UsageError('give --text-file, the file that holds the text.');
+    if (answers !== undefined && replaces !== undefined) throw new UsageError('give at most one of --answers and --replaces: a message that replaces one keeps what that one answers.');
+    const { root, open, folded } = await openRun(deps);
+    const text = readText(textFile, deps);
+    if (answers !== undefined) findMessage(folded, answers, false);
+    const old = replaces === undefined ? null : findMessage(folded, replaces, true);
+    const sender = old === null ? { from: 'coordinator' as const, session: null, answers } : { from: old.from, session: old.session, answers: old.answers ?? undefined };
+    const id = recordMessage(open, { ...sender, to, text }, root, io);
+    if (old !== null) append(open.record, resultOf(io, old.id, 'replaced', `message ${id}`), io);
+    const line: WriteLine = { id, to, file: messageFile(open.record, id), print: `Message ${id}, coordinator to ${to}.` };
+    deps.stdout(`${JSON.stringify(line)}\n`);
+    return EXIT.ok;
+  }, 'lets go: ');
+}
+
+const resultOf = (io: Pick<Io, 'now'>, id: string, result: MessageResult, reason: string): MessageResultEvent =>
+  ({ event: 'message-result', at: isoAt(io.now()), id, result, reason, session: null, pid: null });
+
+// The open record that the pointer of this repository root names.
+async function openRun({ io, cwd }: Pick<Deps, 'io' | 'cwd'>): Promise<{ root: string; open: { record: string }; folded: Folded }> {
+  const root = await findRepoRoot(cwd, io);
+  if (root === null) throw new SpawnError(`${cwd} is not in a Git repository: git rev-parse --show-toplevel failed`);
+  const open = openRecord(root, io);
+  if (open === null) throw new UsageError('no run is open in this checkout: lets go assignments <goal> --start begins one.');
+  return { root, open, folded: fold(open.lines, processAlive(io)) };
+}
+
+// The text of the file at path, from the working directory.
+function readText(path: string, { io, cwd }: Pick<Deps, 'io' | 'cwd'>): string {
+  let text: string | null;
+  try {
+    text = io.readFile(resolve(cwd, path));
+  } catch (error) {
+    throw new UsageError(`cannot read --text-file ${path}: ${(error as Error).message}`);
+  }
+  if (text === null) throw new UsageError(`cannot read --text-file ${path}.`);
+  if (text.trim() === '') throw new UsageError(`--text-file ${path} holds only white space.`);
+  return text;
 }
 
 // Gives an open message its result, and prints a SettleLine. For decided, it
