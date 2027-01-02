@@ -569,17 +569,14 @@ as the contracts round, those whose delta specs add, change or remove a
 requirement, `lets-go` runs the test step between the contracts round
 and the code round: a test writer, in a fresh session, commits failing
 tests from the specs and the contracts, and the code round makes them
-pass. The code round never changes them on its own judgment, only as
-the user's answer to its question says. For a change whose issue's Kind is Bug, on
-every schema, the test step also writes a failing test that reproduces
+pass. Only the test writer changes its tests: the code round sends it a
+message when it thinks that one of them is wrong. For a change whose
+issue's Kind is Bug, on every schema, the test step also writes a failing test that reproduces
 the bug before the fix, from the issue's **Expected**, **Actual** and
 **How to reproduce** lines. It runs even when the fix changes no spec,
 and so has no contracts round. The code round then fixes the bug until
 that test passes. A chore gets no reproduction. The test step runs only
-while no task is ticked. When the code round disputes one of those
-tests, `lets-go` sends it back to the test writer once, in a dispute
-round, and asks you only after a second dispute of that test or a gap
-in the specs. A
+while no task is ticked. A
 step never asks you anything in its own session. It
 reports its questions, and `lets-go` handles them in one of two
 question modes:
@@ -597,6 +594,31 @@ as [Set up delegation](#set-up-delegation) shows. It replaces the
 Kind's question mode, and a mode you name still wins. A `go.questions`
 other than `ask` or `auto` stops the run before it claims anything. The run ends when
 the pull request is ready for review, with a line for each step.
+
+The sessions of a run can also send each other messages. Each message goes
+through `lets-go`, which reads it and passes it on to the session that did
+the work, and that session then makes the fix. In T3 Code, that session can go
+on with everything it knows. A command-line tool starts a new session, which
+gets the message and the earlier report.
+
+A review step does not send out every fix:
+
+- **It makes the small fixes itself,** the ones that a finding names. So a
+  review with only small findings starts no more sessions. The price: the
+  session that wrote the work does not see the fix, and one session both
+  judges a finding and fixes it.
+- **It sends a message for a fix in work that another session must change:** a
+  test, a task that the plan review adds after the build, or a fix that is
+  larger than its finding.
+
+A session can also dispute the work of another one, such as a design, a test
+or a finding of a review. The two exchange messages, and when they do not
+agree, `lets-go` decides and says why. It does not decide against a
+requirement, an answer you confirmed or the scope: then it asks you. The
+**Coordinator decisions** section of the pull request lists each decision, so
+you can judge it before you merge. `lets go assignments <goal>`, with the
+number of the issue or the epic, shows every message and what became of it,
+until a new run on the same issue starts.
 
 `lets-go` runs from a checkout at the default branch: a checkout on
 the default branch itself, or a checkout on a branch of its own, such
@@ -845,12 +867,19 @@ final message with a step report, a fenced `step-report` block of YAML,
 and `lets` prints that report as one JSON line:
 
 - `done`, with the step's `evidence`. `lets` adds the `date`.
-- `needs-input`, with the step's `questions`, each with a
-  `recommendation` when the step has one. A question may also hold
+- `needs-input`, with the step's `questions`, its `messages`, or both. Each
+  question has a `recommendation` when the step has one. It may also hold
   `ask: true`, which asks the caller to put it to the user whatever the
   question mode; `lets` keeps it as `"ask":true`.
 - `failed`, with the `reason`. A session that gives no valid report is a
   `failed` report too.
+
+A `done` report can hold `messages` too: each one is for the session that
+made other work, and says what is wrong with it. In a `lets-go` run,
+`--message <id>` with `--reason` gives a message to a session, and continues
+the session that did the work when its resolver can.
+[Send a message to a session](docs/resolvers.md#send-a-message-to-a-session)
+says more.
 
 Exit 0 means a report is on stdout, whatever its outcome. To resume a step
 that needs input, run it again with the same `--prompt-file` and
@@ -864,8 +893,8 @@ and ends with one step report. It has 600 minutes unless
 `--timeout-minutes` says otherwise.
 
 An epic run starts each story run in the background with
-`lets delegate step start`, which takes the options of `step run` and
-returns at once. `--checkout` names the worktree the session runs in,
+`lets delegate step start`, which takes the options of `step run`, but the
+three about messages, and returns at once. `--checkout` names the worktree the session runs in,
 and `--report-file` and `--meta-file` take what `step run` would print
 on stdout and stderr. `lets delegate step wait`, with one
 `--name <name>` per step, waits until the next of those steps ends, and
