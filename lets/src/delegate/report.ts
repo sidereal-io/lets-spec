@@ -254,7 +254,8 @@ const STEP_RULES = `The coordinator read each message below, and gives it to you
 about the work of your role. The rules of your first prompt, and of the
 skills that it names, still hold. Change only the work of your own role.
 
-- Act on each message, also when your step is done.
+- Act on each message, also when your step is done. A step that was done stays
+  done, also when you end with \`needs-input\`.
 - When you agree, make the change and commit it.
 - When you do not agree, change nothing for that message. Say why, with the
   evidence.

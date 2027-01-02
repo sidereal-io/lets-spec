@@ -1509,19 +1509,6 @@ Every step but shape, and story, takes --blocker, --blocker-branch and
 --blocker-pr, all three or none. With them, the prompt holds a ## Stack
 section.
 
-The test step also takes --dispute-file <path>, for a dispute round: the
-file holds the build agent's question about a test it disputes. A
-relative path is taken from the working directory. The prompt then holds
-a ## Dispute section, after ## Stack, with the file's text in a fenced
-block. lets reads the file and writes none. Another step with
---dispute-file, a file lets cannot read, or one of only white space is a
-usage error.
-
-Only build takes --missed-by, --missed-work and --missed-evidence, all
-three or none, for a repeated build: who found the work that an earlier
-build missed, what is missing, and where the proof is. The prompt then
-holds a ## Missed work section with the three facts, after ## Stack.
-
 Only review-build takes --omit-code-review, a flag with no value, for a
 change whose code review lets-go omitted. The prompt then holds a
 ## Omitted review section, which tells the step to run no code review.
@@ -1533,11 +1520,10 @@ which is this file under the repository root:
 Exit codes:
   0  the prompt is on stdout
   2  usage error: a missing or unknown step, a flag the step needs or does
-     not take, a line break in any value but --idea, one or two of the
-     three --missed- flags, a blank value in one, or the folder is not
-     in a git repository, has no writing reference, or has no
-     schema: line in openspec/config.yaml. stderr names the flag, the
-     value or the path, and stdout is empty.`;
+     not take, a line break in any value but --idea, or the folder is not in a
+     git repository, has no writing reference, or has no schema: line in
+     openspec/config.yaml. stderr names the flag, the value or the path,
+     and stdout is empty.`;
 
 // --timeout-minutes: a whole number of minutes.
 function wholeMinutes(value: string): number {
@@ -1952,10 +1938,6 @@ go
   .option('--blocker <blocker>', 'for a stacked story, the blocker\'s key (every step but shape, and story)')
   .option('--blocker-branch <blocker-branch>', 'for a stacked story, the blocker\'s branch (every step but shape, and story)')
   .option('--blocker-pr <blocker-pr>', 'for a stacked story, the blocker\'s pull request number (every step but shape, and story)')
-  .option('--dispute-file <path>', 'for a dispute round, the file that holds the build agent\'s question about the disputed test (test)')
-  .option('--missed-by <who>', 'for a repeated build, who found the missed work (build)')
-  .option('--missed-work <what>', 'for a repeated build, what is missing (build)')
-  .option('--missed-evidence <evidence>', 'for a repeated build, where the proof of the missed work is (build)')
   .option('--omit-code-review', 'lets-go omitted the code review, so the step runs none (review-build)')
   .addHelpText('after', GO_STEP_PROMPT_HELP)
   .action(async (options: Record<string, string | boolean | undefined>) => {
