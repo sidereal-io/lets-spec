@@ -448,26 +448,19 @@ wait.
    `running` again. Then go back to
    [Wait for the wave](#wait-for-the-wave).
 
-   When [Wait for the wave](#wait-for-the-wave) later names this child
-   with exit 3, no child gave these answers to the step that asked, so
-   this session does, at the start of the story's walk. At the
-   first entry of the `steps` key whose `done` is `false` and that the
-   walk does not pass over, check and append them as the
-   first two actions of
-   [Give the answers to the step](story-run.md#give-the-answers-to-the-step)
-   say, with the pairs of `.workspace/lets-go/<name>-story-answers.yaml`
-   in place of the `## Answers` section. That file is in this checkout,
-   not in `<path>`, so read it from here while the walk runs from
-   `<path>`. When the check fails, the
-   story's run stops with its reason, as
-   [A stop in an epic run](#a-stop-in-an-epic-run) says. Otherwise the
-   walk goes on as the first of those actions says for the answer to a
-   flag, and for any other answer runs that step with its answers file, as
-   [Run a step](../SKILL.md#run-a-step) says. The step's count of
+   When [Wait for the wave](#wait-for-the-wave) later names this child with
+   exit 3, no child gave these answers to the step that asked, so this
+   session does, at the start of the story's walk, as [Give the answers to
+   the step](story-run.md#give-the-answers-to-the-step) says, with the pairs
+   of `.workspace/lets-go/<name>-story-answers.yaml` in place of the
+   `## Answers` section. That file is in this checkout, not in `<path>`, so
+   read it from here while the walk runs from `<path>`. When the check
+   fails, the story's run stops with its reason, as
+   [A stop in an epic run](#a-stop-in-an-epic-run) says. The step's count of
    `needs-input` reports in
-   [Relay the questions](../SKILL.md#relay-the-questions) starts from
-   the lines in its `.workspace/lets-go/<session>-rounds.txt` in
-   `<path>`, not from none.
+   [Relay the questions](../SKILL.md#relay-the-questions) starts from the
+   lines in its `.workspace/lets-go/<session>-rounds.txt` in `<path>`, not
+   from none.
 
 ## A stop in an epic run
 
@@ -493,18 +486,13 @@ On a stop in a story run, take these actions in order.
 
 1. Do what the stop says first, such as print the `Failed` line and the
    pull request's URL.
-2. Settle the story, as [Settle a story](#settle-a-story) says. For a
-   failed step, `<step name>` is the step's name in plain words, as its
-   `Failed` line names it, such as `review build`. A failed dispute
-   round is a failed step, with `dispute round` as `<step name>`. For
-   `the dispute round moved the test record`, `<reason>` also holds what
-   action 2 of
-   [Act on the round's outcome](../SKILL.md#act-on-the-rounds-outcome)
-   says, as the child's does.
-   For any other stop, pass `--stopped '<reason>'` in
-   place of `--failed` and `--reason`, where the reason is what the
-   stop said. Quote each value for the shell, as
-   [Run a step](../SKILL.md#run-a-step) says:
+2. Settle the story, as [Settle a story](#settle-a-story) says. For a failed
+   step, `<step name>` is the step's name in plain words, as its `Failed`
+   line names it, such as `review build`. A session that failed on a message
+   is a failed step too, with `message <id>` as `<step name>`. For any other
+   stop, pass `--stopped '<reason>'` in place of `--failed` and `--reason`,
+   where the reason is what the stop said. Quote each value for the shell,
+   as [Run a step](../SKILL.md#run-a-step) says:
 
    ```bash
    lets go epic settle <parent> <story> --failed '<step name>' --reason '<reason>' --worktree <path>

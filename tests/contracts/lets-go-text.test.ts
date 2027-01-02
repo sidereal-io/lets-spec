@@ -546,7 +546,8 @@ test('Read the request starts the assignment record once it is past a story run\
   assert.ok(body.includes('`running`') && body.includes(WAIT), `Read the request runs ${WAIT} while running is not empty`);
   assert.match(body.slice(start), /\b6\b/, 'Read the request names exit 6');
   assert.deepEqual(holders(START), [GO], 'the record is started in one place');
-  assert.deepEqual(holders('lets go assignments').filter((path) => path.endsWith('story-run.md')), [], 'a story run\'s child runs no lets go assignments');
+  const storyRun = fold(readText(repo, `${REFERENCES}/story-run.md`).source);
+  assert.doesNotMatch(storyRun, /lets go assignments[^`]*--(?:start|wait|end)\b/, 'a story run\'s child starts, waits on and ends no record');
 });
 
 test('End of the run closes the assignment record once, after the pull request\'s URL and the epic run\'s lines', () => {

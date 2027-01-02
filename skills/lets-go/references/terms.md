@@ -76,6 +76,13 @@ to the test writer, before the user is asked. The test writer changes
 the test, or keeps it with a reason taken from the specs. A second
 dispute of the same test, or a gap in the specs, goes to the user.
 
+## Message
+
+What a delegate or the coordinator tells a delegate about the work, with
+the evidence. A reply to a message is a message too. These are not
+messages: the first prompt of a delegate, a step report, and a question to
+the user with its answer.
+
 ## Question mode
 
 How `lets-go` handles a step's questions. `ask` puts every question to
