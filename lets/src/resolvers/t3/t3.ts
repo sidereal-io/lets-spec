@@ -633,8 +633,10 @@ export function createAdapter(io: Io): Adapter {
     // Open the database fresh on each check: the server writes it, and a
     // long-lived handle can see stale state.
     const check = () => withDb((db) => {
-      const run = readRun(db, handle.id);
+      // T3 can write between two reads. So look for the message's run first:
+      // the newest run is then that one or a later one, never an earlier one.
       const from = messageId === undefined ? 0 : runOfMessage(db, handle.id, messageId);
+      const run = readRun(db, handle.id);
       if (from === null) {
         const look = io.now();
         if (run === null || ENDED.includes(run.status)) idleMs += look - lastLook;

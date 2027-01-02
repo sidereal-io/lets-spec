@@ -486,6 +486,65 @@ function running(db: DatabaseSync, steps: (() => void)[] = [], {
 }
 const sentTypes = (log: Log) => log.filter(([what]) => what === 'send').map(([, frame]) => (frame as { payload: { type?: string } }).payload.type ?? 'launch');
 
+// Continue thread T, whose state is db, with a message. onSleep runs after
+// each sleep, with the time slept so far and the id of the message. open gives
+// the handle that the adapter reads db with.
+function continuing(db: DatabaseSync, onSleep: (clock: number, messageId: string) => void, { timeoutMs = 60_000, log = [] as Log, open = shared } = {}) {
+  let clock = 0;
+  const io = launchingIo(db, log, {
+    now: () => clock,
+    sleep: async (ms: number) => {
+      clock += ms;
+      onSleep(clock, sentMessage(log));
+    },
+    statuses: [200, 200, 200],
+  });
+  return createAdapter({ ...io, openDb: () => open(db) }).resume!(HANDLE, 'MESSAGE', { cwd: '/r', timeoutMs });
+}
+const sentMessage = (log: Log) => log.filter(([what]) => what === 'send')
+  .map(([, frame]) => (frame as { payload: { type?: string; messageId?: string } }).payload).find(({ type }) => type === 'message.dispatch')!.messageId!;
+// Run ordinal of thread T, run-<ordinal>, which the user message messageId started.
+function addRunOf(db: DatabaseSync, messageId: string, ordinal: number, status: string) {
+  addRun(db, 'T', `run-${ordinal}`, ordinal, status);
+  db.prepare('update orchestration_v2_projection_runs set payload_json = ? where run_id = ?').run(JSON.stringify({ userMessageId: messageId }), `run-${ordinal}`);
+}
+// A thread whose one run, run-1, ended with the message OLD.
+function endedThread() {
+  const db = database();
+  addThread(db, 'T');
+  addRun(db, 'T', 'run-1', 1, 'completed');
+  addMessage(db, 'a1', 'run-1', 'OLD', 0);
+  return db;
+}
+
+test('a run that T3 records between two reads of one look does not make an earlier answer the answer', async () => {
+  const db = endedThread();
+  const log: Log = [];
+  let recorded = false;
+  // T3 records the run of the message right after the first read of the runs.
+  const open = (real: DatabaseSync): Db => ({
+    prepare(sql: string) {
+      const statement = real.prepare(sql);
+      const then = <T>(rows: T): T => {
+        if (!recorded && sql.includes('projection_runs')) {
+          recorded = true;
+          addRunOf(real, sentMessage(log), 2, 'running');
+        }
+        return rows;
+      };
+      return { get: (...args: never[]) => then(statement.get(...args)), all: (...args: never[]) => then(statement.all(...args)) };
+    },
+    close() {},
+  }) as unknown as Db;
+  const ends = () => {
+    db.exec("update orchestration_v2_projection_runs set status = 'completed'");
+    addMessage(db, 'a2', 'run-2', 'NEW', 0);
+  };
+  let slept = 0;
+  const { text } = await continuing(db, () => { if (++slept === 2) ends(); }, { log, open });
+  assert.equal(text, 'NEW');
+});
+
 test('run waits for the run to complete and the message to stop streaming', async () => {
   const db = database();
   addThread(db, 'T');
