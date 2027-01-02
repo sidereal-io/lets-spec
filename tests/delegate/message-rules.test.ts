@@ -44,6 +44,21 @@ test('when a session that waited cannot go on, the new one also gets its earlier
   for (const id of [ID, NEXT]) assert.equal(messageOf(line, id).open, false);
 });
 
+test('a session goes on after a call in which every resolver declined', async (t) => {
+  const TESTER = 'team-messages-test';
+  const handle = { kind: 'thread', id: 't-1' };
+  const w = inProcess(t);
+  const root = w.repo.cwd;
+  writeRun(root, GOAL, [
+    started(TESTER, 101, { role: 'test', checkout: root }), ended(TESTER, 101, { resolver: 't3', model: 'claude-opus-5-5', handle }),
+    writeMessage(root, ID, { to: 'test' }),
+    started(TESTER, 102, { role: 'test', checkout: root, messages: [ID] }), settled(ID, 'passed-on', { session: TESTER, pid: 102 }),
+    ended(TESTER, 102, { outcome: null, exit: 2 }),
+  ]);
+  reportOf(await w.run({ for: 'test', name: TESTER, messages: [ID], reason: 'It is about its test.' }));
+  assert.deepEqual(w.asked.map((one) => one.method === 'resume' && one.handle), [handle]);
+});
+
 test('the next review of a reviewer whose subagent had a message gets no message', async (t) => {
   const REVIEWER = 'team-messages-plan-review';
   const w = inProcess(t, ['(none)\n']);

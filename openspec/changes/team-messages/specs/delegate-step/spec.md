@@ -43,7 +43,7 @@ The command SHALL exit 2, name the cause on stderr, start no session and record 
 - **THEN** it exits 2, and stderr names `--reason`
 
 ### Requirement: step run continues the session that did the work
-With `--message`, the command SHALL continue the last session that the open record holds for `--name` and `--for`, when all of these hold: `--new-session` is not given; the last assignment of that session holds a handle, which it does not after exit 4 or 6, because nobody knows then what the session did; the checkout that the record names for it exists; the resolver that made it can run here and can continue a session; and the resolver does not refuse. The text that it sends SHALL then hold only the `## Messages` section, and after it the `## Answers` section when `--answers-file` is given: the session has its first prompt and its work. Of the built-in resolvers, `t3` can continue a session, and `cli` and `subagent` cannot.
+With `--message`, the command SHALL continue the last session that the open record holds for `--name` and `--for`, when all of these hold: `--new-session` is not given; the last assignment of that session holds a handle, which it does not after exit 4 or 6, because nobody knows then what the session did; the checkout that the record names for it exists; the resolver that made it can run here and can continue a session; and the resolver does not refuse. An assignment that ended with exit 2, such as when every resolver declined, SHALL NOT count as the last one: no session had its messages. The text that it sends SHALL then hold only the `## Messages` section, and after it the `## Answers` section when `--answers-file` is given: the session has its first prompt and its work. Of the built-in resolvers, `t3` can continue a session, and `cli` and `subagent` cannot.
 
 In every other case, a new session SHALL get the whole prompt, in this order: the prompt file's text, the `## Operator instructions` and `## Author` sections as for any step, `## Earlier report`, `## Messages` and `## Answers`. `## Earlier report` SHALL hold the last report that `lets` kept for the session, when the open record holds an assignment with that `--name` and `--for`. Otherwise it SHALL say that there is none: a kept file can be from an earlier run on the same goal, or from a run on a different goal. When the resolver refused to continue, the command SHALL say so on stderr, with the reason, before it starts the new session.
 
@@ -68,6 +68,10 @@ The command SHALL print the report of the session that got the messages as for a
 #### Scenario: The outcome of the last turn is unknown
 - **WHEN** the last assignment of `team-messages-test` ended with exit 4 after `t3` sent it `3f2a9c1d`, and the command runs again with `--message 3f2a9c1d`
 - **THEN** no resolver is asked to continue, and a new session starts with the whole prompt
+
+#### Scenario: Every resolver declined the last time
+- **WHEN** `team-messages-test` ended `done` by `t3` with the handle `thread t-1`, the command then ran with `--message 3f2a9c1d` where no resolver can run and exited 2, and it runs again where `t3` can run
+- **THEN** `t3` is asked to continue `t-1`, and no new session starts
 
 #### Scenario: A report of an earlier run
 - **WHEN** `reports/team-messages-build.json` is left from a closed run on 486, a new run started a new record, no session of the build is in it, and the command runs with `--name team-messages-build --message 3f2a9c1d`

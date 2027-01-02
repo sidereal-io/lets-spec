@@ -185,7 +185,9 @@ export type ContinuationInput = {
   canResume: (resolver: string) => boolean;
 };
 
-// The first rule that matches the last assignment of session and role:
+// The first rule that matches the last assignment of session and role, but for
+// one that ended with exit 2, as when every resolver declined: no session had
+// its messages, so it says nothing of the session that did the work.
 //   1. newSession, or no such assignment: new.
 //   2. It was handed back to a subagent, so its exit is 3: subagent.
 //   3. Its checkout does not exist, it has no handle, as after exit 4 or 6, or
@@ -193,7 +195,7 @@ export type ContinuationInput = {
 //   4. Any other: resume.
 // A resolver can still refuse, and the caller then starts a new session.
 export function continuation({ assignments, session, role, newSession, exists, canResume }: ContinuationInput): Continuation {
-  const last = assignments.findLast((entry) => entry.session === session && entry.role === role);
+  const last = assignments.findLast((entry) => entry.session === session && entry.role === role && entry.exit !== EXIT.usage);
   if (newSession || last === undefined) return { kind: 'new' };
   if (last.exit === EXIT.noSession) return { kind: 'subagent' };
   const { resolver, handle, model, checkout } = last;

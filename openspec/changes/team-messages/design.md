@@ -63,7 +63,7 @@ type MessageResultEvent = {
 
 **D-6. How `step run` decides to continue.** One pure function gets the folded record, the name, the role and the options, and gives one of these:
 
-| The last assignment for the name and the role | Result |
+| The last assignment for the name and the role, but for one that ended with exit 2 | Result |
 |---|---|
 | `--new-session`, or no assignment | new session |
 | It was handed back to a subagent | exit 3 at once, with both files |
