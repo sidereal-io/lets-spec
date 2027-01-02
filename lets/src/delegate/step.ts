@@ -12,6 +12,7 @@ import { readConfig } from './config.ts';
 import { EXIT, SessionFailed, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { findRepoRoot, headCommit, isTreeClean, repoRoot, treeStatus } from './git.ts';
 import { guarded } from './guarded.ts';
+import { keepReport, withRecorded } from './messages.ts';
 import { checkModels, finishSession, pick, withModels } from './lookup.ts';
 import { readPromptFile } from './prompt-file.ts';
 import { printedReport, readAnswers, readReport, withAnswers, withAuthor, withTeam } from './report.ts';
@@ -173,11 +174,22 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
   const timeoutMs = timeoutFor(intent, effort, timeoutMinutes) * 60000;
   const input = (model: string) => ({ name: normalizeName(name), prompt: promptFor(model), cwd, ...parseModel(model)!, effort });
   const session: Session = { adapter, models, input, cwd, timeoutMs, deps };
-  const { report, sent, fields } = isReviewer(intent)
+  const { report: given, sent, fields } = isReviewer(intent)
     ? await reviewerSession(session, options.sourceFamily, before)
     : await stepSession(session);
 
-  deps.stdout(printedReport(report, io.now()));
+  const warn = (error: Error) => deps.stderr(`lets delegate: ${error.message}\n`);
+  const open = openRecord(cwd, io);
+  const report = withRecorded(open, given, { from: intent, session: name }, cwd, io, warn);
+  const line = printedReport(report, io.now());
+  deps.stdout(line);
+  if (open !== null) {
+    try {
+      keepReport(open.record, name, line, io);
+    } catch (error) {
+      warn(error as Error);
+    }
+  }
   const durationSeconds = Math.round((io.now() - started) / 1000);
   const { family, model } = parseModel(sent)!;
   Object.assign(recording, { report, resolver: adapter.name, model: model ?? sent, handle: (fields.handle as Handle | null | undefined) ?? null });

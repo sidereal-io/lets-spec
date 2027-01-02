@@ -11,6 +11,8 @@ import { printedReport, readReport } from './report.ts';
 import type { Report } from './report.ts';
 import { append, fold, isoAt, openRecord, processAlive } from './assignment-record.ts';
 import { findRepoRoot } from './git.ts';
+import type { Intent } from './intents.ts';
+import { keepReport, withRecorded } from './messages.ts';
 
 // messageFile: the final message, read from the working directory.
 export type ReadOptions = { messageFile: string };
@@ -19,34 +21,45 @@ export type ReadOptions = { messageFile: string };
 export function read({ messageFile }: ReadOptions, deps: Deps): Promise<number> {
   return guarded(deps, async () => {
     const text = readMessage(messageFile, deps);
-    const report = readReport(text);
-    deps.stdout(printedReport(report, deps.io.now()));
-    // The report is on stdout already, so a record that cannot be written
-    // is said on stderr, and the exit code stays 0.
-    try {
-      await endHandOff(report, deps);
-    } catch (error) {
-      deps.stderr(`lets delegate: ${(error as Error).message}\n`);
+    // A record or a file that cannot be written is said on stderr, and the
+    // report and the exit code stay as they are.
+    const warn = (error: Error) => deps.stderr(`lets delegate: ${error.message}\n`);
+    const handOff = await findHandOff(deps);
+    const report = handOff === null ? readReport(text) : withRecorded(handOff, readReport(text), handOff, handOff.root, deps.io, warn);
+    const line = printedReport(report, deps.io.now());
+    deps.stdout(line);
+    if (handOff === null) return EXIT.ok;
+    for (const write of [() => keepReport(handOff.record, handOff.session, line, deps.io), () => endHandOff(handOff, report, deps.io)]) {
+      try {
+        write();
+      } catch (error) {
+        warn(error as Error);
+      }
     }
     return EXIT.ok;
   });
 }
 
-// Records the end of the one session handed back in this checkout, with the
-// report's outcome: a coordinator works in one checkout at a time, so that
-// session is the one whose final message this is. With none, or several,
-// it cannot tell, and records nothing. A story's hand-off is not counted:
-// the epic run walks that story's steps in the same checkout, and epic
-// settle ends it.
-async function endHandOff(report: Report, { cwd, io }: Pick<Deps, 'cwd' | 'io'>): Promise<void> {
+// The one session handed back in this checkout, in the open record. from is
+// its role, and exit the exit code of the step run that handed it back.
+type HandOff = { root: string; record: string; session: string; from: Intent; pid: number; exit: number | null };
+
+// A coordinator works in one checkout at a time, so that session is the one
+// whose final message this is. With none, or several, it cannot tell, and
+// gives null. A story's hand-off is not counted: the epic run walks that
+// story's steps in the same checkout, and epic settle ends it.
+async function findHandOff({ cwd, io }: Pick<Deps, 'cwd' | 'io'>): Promise<HandOff | null> {
   const root = await findRepoRoot(cwd, io);
   const open = root === null ? null : openRecord(root, io);
-  if (open === null) return;
+  if (root === null || open === null) return null;
   const handedBack = fold(open.lines, processAlive(io)).handedBack.filter((entry) => entry.checkout === root && entry.role !== 'story');
-  if (handedBack.length !== 1) return;
-  // exit stays the exit code of the step run that handed the session back.
-  const [{ session, pid, exit }] = handedBack;
-  append(open.record, {
+  if (handedBack.length !== 1) return null;
+  const [{ session, role, pid, exit }] = handedBack;
+  return { root, record: open.record, session, from: role, pid, exit };
+}
+
+function endHandOff({ record, session, pid, exit }: HandOff, report: Report, io: Pick<Deps['io'], 'appendFile' | 'now'>): void {
+  append(record, {
     event: 'end', at: isoAt(io.now()), session, pid, exit, outcome: report.outcome, resolver: null, model: null, handle: null,
   }, io);
 }

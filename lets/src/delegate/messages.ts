@@ -3,10 +3,16 @@
 // report of each session are, and which session gets it. The events and their
 // fold are in assignment-record.ts. No process access here; everything comes
 // through Io.
+import { randomBytes } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import type { Io } from '../io.ts';
+import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
+import { SpawnError } from '../resolvers/kit/errors.ts';
+import { append, fold, isoAt, readLines, writeWhole } from './assignment-record.ts';
 import type { Assignment, Folded, RecordedMessage, Sender } from './assignment-record.ts';
 import type { Intent, MessageRole } from './intents.ts';
+import type { Report } from './report.ts';
 
 // The folders beside the record.
 export const MESSAGES_DIR = 'messages';
@@ -27,14 +33,14 @@ export function checkReason(_reason: string | undefined): string {
 
 // The absolute path of the text of the message id: messages/<id>.md beside
 // record.
-export function messageFile(_record: string, _id: string): string {
-  throw new Error('not implemented');
+export function messageFile(record: string, id: string): string {
+  return join(dirname(record), MESSAGES_DIR, `${id}.md`);
 }
 
 // The absolute path of the last report of session: reports/<session>.json
 // beside record, with the name as normalizeName(session, Infinity) gives it.
-export function reportFile(_record: string, _session: string): string {
-  throw new Error('not implemented');
+export function reportFile(record: string, session: string): string {
+  return join(dirname(record), REPORTS_DIR, `${normalizeName(session, Infinity)}.json`);
 }
 
 // A message that has no id yet. session is null for the coordinator.
@@ -54,8 +60,38 @@ export type MessageDraft = {
 // not there. It holds the text and, when there is evidence, the line Evidence:
 // and the evidence after it. Throws a SpawnError that names the path when the
 // file or the record cannot be written.
-export function recordMessage(_open: { record: string; lines: string[] }, _draft: MessageDraft, _checkout: string, _io: Pick<Io, 'readFile' | 'writeFile' | 'appendFile' | 'mkdirp' | 'rename' | 'now'>): string {
-  throw new Error('not implemented');
+export function recordMessage({ record }: { record: string }, draft: MessageDraft, checkout: string, io: Pick<Io, 'readFile' | 'writeFile' | 'appendFile' | 'mkdirp' | 'rename' | 'now'>): string {
+  const { from, session, to, text, evidence, answers } = draft;
+  const taken = new Set(fold(readLines(record, io), () => true).messages.map((message) => message.id));
+  let id: string;
+  do id = randomBytes(4).toString('hex');
+  while (taken.has(id) || NUMBER.test(id));
+  const file = messageFile(record, id);
+  const ended = (part: string) => (part.endsWith('\n') ? part : `${part}\n`);
+  writeWhole(file, ended(text) + (evidence === undefined ? '' : `\nEvidence:\n\n${ended(evidence)}`), io);
+  append(record, { event: 'message', at: isoAt(io.now()), id, from, session, to, answers: answers ?? null, file, checkout }, io);
+  return id;
+}
+
+// An id that YAML reads as a number, such as 12345678 or 1234e567. A session
+// that puts it in answers with no quotes would give no valid report.
+const NUMBER = /^\d+(e\d+)?$/;
+
+// report, each of its messages recorded in the open record as sent by session,
+// and with its id first. A message that cannot be written keeps no id, and
+// warn says why.
+export function withRecorded(open: { record: string } | null, report: Report, sender: { from: Intent; session: string }, checkout: string, io: Parameters<typeof recordMessage>[3], warn: (error: Error) => void): Report {
+  if (open === null || !('messages' in report) || report.messages === undefined) return report;
+  const messages = report.messages.map((message) => {
+    try {
+      return { id: recordMessage(open, { ...sender, ...message }, checkout, io), ...message };
+    } catch (error) {
+      if (!(error instanceof SpawnError)) throw error;
+      warn(error);
+      return message;
+    }
+  });
+  return { ...report, messages };
 }
 
 // The message id of the record. Throws a UsageError that names id, and its
@@ -68,8 +104,8 @@ export function findMessage(_folded: Folded, _id: string, _mustBeOpen: boolean):
 // Keeps line, the report as lets printed it, as the last report of session, in
 // place of an earlier one. Throws a SpawnError that names the path when it
 // cannot.
-export function keepReport(_record: string, _session: string, _line: string, _io: Pick<Io, 'mkdirp' | 'writeFile' | 'rename'>): void {
-  throw new Error('not implemented');
+export function keepReport(record: string, session: string, line: string, io: Pick<Io, 'mkdirp' | 'writeFile' | 'rename'>): void {
+  writeWhole(reportFile(record, session), line, io);
 }
 
 // The report that keepReport kept for session, or null when there is none, or
