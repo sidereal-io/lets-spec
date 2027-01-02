@@ -34,7 +34,7 @@ https://github.com/sidereal-io/lets-spec/issues/486
 | D25 | How does a session continue? | T3 Code: `lets` takes the thread out of the archive, sends the message, and archives the thread again when the session reports `done`. Command-line tools: by the id of the session, in the later story of D28. Subagent: `lets-go` continues the same subagent, when its harness can. In every other case, and when the session refuses, D4 applies. | Assumption; the user confirmed it on 2027-01-01; the later story is #489, see D28 |
 | D26 | How long does a session stay open for messages? | Until the run on the goal ends, which is when `lets` closes the assignment record, and only while the checkout of the session exists. There is no time limit. A new run that goes on from a stopped run can also continue its sessions. | Assumption; the user confirmed it on 2027-01-01 |
 | D27 | Do the answers of the user continue the same session? | No. Answers start a new session, as today. One exception: when a report holds questions and a message, the same session gets the answers and the reply together, when it can continue. | Assumption; the user confirmed it on 2027-01-01 |
-| D28 | Is #486 still one story? | Yes, without the resume in the command-line tools. With the wider dispute, the story has thirteen tasks, and twelve is the limit. The resume by session id in `claude`, `codex` and `agy` moves to the new story #489, which #486 blocks. Until then, a message to a session of these tools starts a new session with the message and the earlier report (D4). | User, for the rule to move this part past twelve tasks. The count is an estimate; the user confirmed the new story on 2027-01-01 |
+| D28 | Is #486 still one story, and how many tasks can it have? | Yes, one story, without the resume in the command-line tools. The user permits about 16 tasks for this story, in place of the usual limit of twelve. With one behavior for each task, the plan has 17. The resume by session id in `claude`, `codex` and `agy` stays in the story #489, which #486 blocks. Until then, a message to a session of these tools starts a new session with the message and the earlier report (D4). | User, on 2027-01-01: first the new story #489, and then, after the first plan review found joined tasks, one story with about 16 tasks |
 
 ## Changes from the story
 
@@ -46,10 +46,13 @@ https://github.com/sidereal-io/lets-spec/issues/486
 - **The resume in the command-line tools moves to a new story,**
   [#489 cli-session-resume](https://github.com/sidereal-io/lets-spec/issues/489),
   which #486 blocks (D28).
+- **The story has more than twelve tasks.** The user permitted about 16, so
+  that each task holds one behavior (D28).
 
 On 2027-01-01 the user confirmed all the rows, in two parts: first the rows
 that the packet and the first draft of this ledger held, and then the rows
 that changed or came with the wider meaning of a dispute, D5, D8, D10, D17 to
-D23 and D28.
+D23 and D28. Later on the same day, after the first plan review, the user
+decided the number of tasks in D28.
 
 Confirmed by user: yes
