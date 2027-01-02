@@ -229,11 +229,13 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
     return answered(earlier === null ? authored : withMessages(withEarlierReport(authored, earlier.report), intent, earlier.messages));
   };
   const resolverOf = (resolver: string): Adapter | undefined => (deps.resolvers as Record<string, Adapter | undefined>)[resolver];
-  const how: Continuation = run === null || named.ids.length === 0 ? { kind: 'new' } : continuation({
+  // A detect that fails ends the command before anything is recorded, so the
+  // next call can still continue the session.
+  const how: Continuation = run === null || named.ids.length === 0 ? { kind: 'new' } : await inAdapter(async () => continuation({
     assignments: run.folded.assignments, session: name, role: intent, newSession: options.newSession === true,
     exists: (checkout) => io.exists(checkout),
     canResume: (resolver) => resolverOf(resolver)?.resume !== undefined && resolverOf(resolver)!.detect(),
-  });
+  }));
   // What is already uncommitted is the user's, not the reviewer's.
   const before = isReviewer(intent) ? await treeStatus(cwd, io) : [];
   const [message] = isReviewer(intent) ? named.ids.map((id) => findMessage(run!.folded, id, true)) : [];

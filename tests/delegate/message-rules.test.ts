@@ -59,6 +59,24 @@ test('a session goes on after a call in which every resolver declined', async (t
   assert.deepEqual(w.asked.map((one) => one.method === 'resume' && one.handle), [handle]);
 });
 
+test('a resolver that cannot tell if it runs here gives exit 4, and records nothing', async (t) => {
+  const TESTER = 'team-messages-test';
+  const unused = async () => { throw new Error('t3 was asked'); };
+  const w = inProcess(t, [], {
+    t3: () => ({ name: 't3', detect() { throw new Error('ps gave no answer'); }, options: async () => [], run: unused, step: unused, resume: unused, finish: unused }),
+  });
+  const root = w.repo.cwd;
+  writeRun(root, GOAL, [
+    started(TESTER, 101, { role: 'test', checkout: root }), ended(TESTER, 101, { resolver: 't3', model: 'claude-opus-5-5', handle: { kind: 'thread', id: 't-1' } }),
+    writeMessage(root, ID, { to: 'test' }),
+  ]);
+  const result = await w.run({ for: 'test', name: TESTER, messages: [ID], reason: 'It is about its test.' });
+  assert.deepEqual(result, { code: 4, stdout: '', stderr: 'lets delegate: ps gave no answer\n' });
+  const line = await readRun(w.repo.run, GOAL);
+  assert.equal(line.assignments.length, 1);
+  assert.equal(messageOf(line, ID).open, true);
+});
+
 test('the next review of a reviewer whose subagent had a message gets no message', async (t) => {
   const REVIEWER = 'team-messages-plan-review';
   const w = inProcess(t, ['(none)\n']);
