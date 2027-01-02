@@ -6,7 +6,7 @@ Says what `lets go step-prompt` prints: the prompt for one step of a `lets-go` r
 ## Requirements
 
 ### Requirement: lets go step-prompt prints a walk step's prompt
-`lets go step-prompt --for <step>`, where `<step>` is `plan`, `review-plan`, `build-contracts`, `build`, `test` or `review-build`, SHALL take `--name <name>`, `--issue <i>`, `--issue-url <issue-url>`, `--schema <schema>`, `--route <route line>` and `--questions <mode>`, each required. `--schema` is the change's schema. It SHALL print the step's prompt on stdout and exit 0. The prompt's first line SHALL be `You run one step of a lets-go run: <step>, for the change <name>.` Its second line SHALL be `Issue: #<i>, <issue-url>. Branch: <name>. Change schema: <schema>. Flow schema: <flow schema>. <route line>`, where `<flow schema>` is the flow's schema, as *The step prompt names the flow's schema* says. Its third line SHALL be ``Key: `<i>` ``: the item's key as `--issue` gives it, alone in a code span, with no `#` in front, so the step can run `lets backlog` commands with it. Its sections SHALL follow in this order: `## What to run`, then `## Stack` when the story is stacked, then `## Dispute` when `--dispute-file` is given, then `## Missed work` when the three flags of *A repeated build's prompt names the missed work* are given, then `## Omitted review` when `--omit-code-review` is given, then `## Writing`, `## Questions` and `## The report`. `## What to run` SHALL hold one sentence. For `build-contracts`, the build step's contracts round, it SHALL be ``Invoke the `lets-build` skill for the change `<name>`, for issue #<i>, in its contracts round, and stop where it stops.`` For every other step it SHALL be ``Invoke the `<skill>` skill for the change `<name>`, for issue #<i>, and stop where it stops.``, where `<skill>` is `lets-plan` for plan, `lets-review-plan` for review plan, `lets-build` for build, `lets-test` for the test step and `lets-review-build` for review build. Only the `build-contracts` prompt SHALL hold the words `contracts round`. `build-contracts` is a value of `lets go step-prompt` only: `lets-go` starts the round's session with `lets delegate step run --for build`. The prompt SHALL name no other skill, and no section of a skill.
+`lets go step-prompt --for <step>`, where `<step>` is `plan`, `review-plan`, `build-contracts`, `build`, `test` or `review-build`, SHALL take `--name <name>`, `--issue <i>`, `--issue-url <issue-url>`, `--schema <schema>`, `--route <route line>` and `--questions <mode>`, each required. `--schema` is the change's schema. It SHALL print the step's prompt on stdout and exit 0. The prompt's first line SHALL be `You run one step of a lets-go run: <step>, for the change <name>.` Its second line SHALL be `Issue: #<i>, <issue-url>. Branch: <name>. Change schema: <schema>. Flow schema: <flow schema>. <route line>`, where `<flow schema>` is the flow's schema, as *The step prompt names the flow's schema* says. Its third line SHALL be ``Key: `<i>` ``: the item's key as `--issue` gives it, alone in a code span, with no `#` in front, so the step can run `lets backlog` commands with it. Its sections SHALL follow in this order: `## What to run`, then `## Stack` when the story is stacked, then `## Omitted review` when `--omit-code-review` is given, then `## Writing`, `## Questions` and `## The report`. `## What to run` SHALL hold one sentence. For `build-contracts`, the build step's contracts round, it SHALL be ``Invoke the `lets-build` skill for the change `<name>`, for issue #<i>, in its contracts round, and stop where it stops.`` For every other step it SHALL be ``Invoke the `<skill>` skill for the change `<name>`, for issue #<i>, and stop where it stops.``, where `<skill>` is `lets-plan` for plan, `lets-review-plan` for review plan, `lets-build` for build, `lets-test` for the test step and `lets-review-build` for review build. Only the `build-contracts` prompt SHALL hold the words `contracts round`. `build-contracts` is a value of `lets go step-prompt` only: `lets-go` starts the round's session with `lets delegate step run --for build`. The prompt SHALL name no other skill, and no section of a skill.
 
 #### Scenario: The plan prompt
 - **WHEN** the user runs `lets go step-prompt --for plan --name lets-go-chore --issue 149 --issue-url https://github.com/o/r/issues/149 --schema lets-minimal --route "Route: lets-minimal, because #149 is a Chore." --questions auto`, in a repository whose `openspec/config.yaml` says `schema: lets-standard`
@@ -53,12 +53,12 @@ Says what `lets go step-prompt` prints: the prompt for one step of a `lets-go` r
 - **THEN** it exits 0, and the `##` headings of stdout are, in order, `## What to run`, `## Stack`, `## Writing`, `## Questions` and `## The report`
 
 #### Scenario: A stacked repeated build's prompt
-- **WHEN** the user runs `lets go step-prompt --for build` with the required flags, `--blocker 140 --blocker-branch base-change --blocker-pr 141` and `--missed-by`, `--missed-work` and `--missed-evidence`
-- **THEN** it exits 0, and the `##` headings of stdout are, in order, `## What to run`, `## Stack`, `## Missed work`, `## Writing`, `## Questions` and `## The report`
+- **WHEN** the user runs `lets go step-prompt --for build` with the required flags and `--blocker 140 --blocker-branch base-change --blocker-pr 141`, for a build that ran before
+- **THEN** it exits 0, and the `##` headings of stdout are, in order, `## What to run`, `## Stack`, `## Writing`, `## Questions` and `## The report`: the missed work is in a message, not in this prompt
 
 #### Scenario: A stacked dispute round's prompt
-- **WHEN** the user runs `lets go step-prompt --for test` with the required flags, `--blocker 140 --blocker-branch base-change --blocker-pr 141` and `--dispute-file d.md`
-- **THEN** it exits 0, and the `##` headings of stdout are, in order, `## What to run`, `## Stack`, `## Dispute`, `## Writing`, `## Questions` and `## The report`
+- **WHEN** the user runs `lets go step-prompt --for test` with the required flags and `--blocker 140 --blocker-branch base-change --blocker-pr 141`, after the build disputed a test
+- **THEN** it exits 0, and stdout holds no `## Dispute` heading: the dispute is in a message, not in this prompt
 
 ### Requirement: lets go step-prompt prints the shape prompt for an issue or an idea
 `lets go step-prompt --for shape` SHALL take `--branch <default>` and `--questions <mode>`, each required, and exactly one of `--issue <i>`, with `--issue-url <issue-url>`, or `--idea <idea>`. Its sections SHALL be those of a walk step's prompt, without `## Stack`. Its prompt names no schema and no route line.
@@ -168,6 +168,22 @@ For every step but `story`, the prompt's `## Questions` section SHALL say the qu
 ### Requirement: The step prompt gives the report rules
 For every step but `story`, the prompt's `## The report` section SHALL say to end the final message with one step report: a fenced block tagged `step-report` that holds one YAML mapping. It SHALL show one example each of `outcome: done`, with `evidence`, `outcome: needs-input`, with `questions`, and `outcome: failed`, with `reason`. It SHALL say that a `done` report's evidence lists the commits made, and the pull request when the step opened or changed it. For shape, the first evidence line is `issue #<i>: <title>`, or `epic #<parent>: <title>` followed by a `story #<story>: <title>` line for each story. For review plan, the first line is `Plan review: <verdict> for <sha>`. It SHALL say to write the report last, to quote a line that holds `#` or `: `, and to put no other `step-report` block in the message.
 
+For every step but `shape` and `story`, the section SHALL also say how the step sends a message to a different delegate, and show one example of a `needs-input` report with `messages`. It SHALL say:
+
+- **When:** a fix is needed in work that a different delegate made, or the step does not agree with that work, whatever it is: a plan, a design, a test, code or a finding of a review. A fix in its own work, the step makes itself.
+- **What:** `to`, the role of the delegate that made the work; `text`, what is wrong; `evidence`, where the proof is; and, in a reply, `answers`, the id of the message.
+- **The outcome:** `needs-input` when the step cannot go on before the reply, also with no question, and `done` otherwise.
+- **A message to the test writer** holds no code, and no text of the plan except the specs.
+- **A reply that the step does not agree with:** it sends one more message only with new evidence. Otherwise it says that it does not agree, and the coordinator decides.
+
+#### Scenario: How to send a message
+- **WHEN** the user runs `lets go step-prompt --for build` with the required flags
+- **THEN** `## The report` holds a `step-report` block with `messages`, `to`, `text` and `evidence`, names `answers`, and says that a message to the test writer holds no code
+
+#### Scenario: The shape step sends no message
+- **WHEN** the user runs `lets go step-prompt --for shape --idea "x" --branch main --questions ask`
+- **THEN** stdout does not hold `messages:`
+
 #### Scenario: The report section
 - **WHEN** the user runs `lets go step-prompt --for review-plan` with the required flags
 - **THEN** `## The report` holds a block tagged `step-report` with each of `outcome: done`, `outcome: needs-input` and `outcome: failed`, and names `Plan review: <verdict> for <sha>`, `issue #<i>: <title>` and `epic #<parent>: <title>`
@@ -182,7 +198,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - `--questions` is not `ask` or `auto`.
 - A value other than `--idea` holds a line break.
 - Only some of `--blocker`, `--blocker-branch` and `--blocker-pr` are given.
-- `--dispute-file` is given for a step other than `test`, or names a file that cannot be read or that holds only white space.
+- `--dispute-file`, `--missed-by`, `--missed-work` or `--missed-evidence` is given: the command has none of these flags.
 
 #### Scenario: An unknown step
 - **WHEN** the user runs `lets go step-prompt --for review --name x --issue 1 --issue-url u --schema s --route r --questions ask`
@@ -191,6 +207,10 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 #### Scenario: No step
 - **WHEN** the user runs `lets go step-prompt --name x --issue 1 --issue-url u --schema s --route r --questions ask` without `--for`
 - **THEN** it exits 2, stdout is empty, and stderr names `--for`
+
+#### Scenario: A flag for missed work
+- **WHEN** the user runs `lets go step-prompt --for build --missed-by 'review plan'` with the other required flags
+- **THEN** it exits 2, stdout is empty, and stderr names `--missed-by`
 
 #### Scenario: A missing flag
 - **WHEN** the user runs `lets go step-prompt --for plan` without `--route`
@@ -245,15 +265,15 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file`
 
 #### Scenario: A dispute file that is missing
-- **WHEN** the user runs `lets go step-prompt --for test --dispute-file missing.md` with the other required flags, and `missing.md` does not exist
-- **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file` and `missing.md`
+- **WHEN** the user runs `lets go step-prompt --for test --dispute-file missing.md` with the other required flags
+- **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file`
 
 #### Scenario: An empty dispute file
-- **WHEN** the user runs `lets go step-prompt --for test --dispute-file d.md` with the other required flags, and `d.md` holds only a line break
+- **WHEN** the user runs `lets go step-prompt --for test --dispute-file d.md` with the other required flags, and `d.md` is empty
 - **THEN** it exits 2, stdout is empty, and stderr names `--dispute-file`
 
 ### Requirement: lets go step-prompt only prints
-`lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, whether the writing reference exists, and the file that `--dispute-file` names. It SHALL read neither the backlog nor the `lets` config.
+`lets go step-prompt` SHALL write no file, start no session, ask no resolver, and run no command but `git rev-parse --show-toplevel`. It SHALL read only `openspec/config.yaml`, for the flow's schema, and whether the writing reference exists. It SHALL read neither the backlog nor the `lets` config.
 
 #### Scenario: Nothing is written
 - **WHEN** the user runs `lets go step-prompt --for plan` with the required flags in a repository
@@ -264,8 +284,8 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 - **THEN** no stand-in is called
 
 #### Scenario: A dispute round's prompt writes nothing
-- **WHEN** the user runs `lets go step-prompt --for test --dispute-file .workspace/lets-go/lets-go-story-test-dispute.md` with the required flags in a repository
-- **THEN** `git status --porcelain` prints the same before and after the run, and the dispute file is unchanged
+- **WHEN** the user runs `lets go step-prompt --for test` with the required flags, in a repository whose open record holds a message to `test`
+- **THEN** `git status --porcelain` prints the same before and after the run, and the record is unchanged
 
 ### Requirement: The step-prompt help names the steps and flags
 `lets go --help` SHALL name `step-prompt`. `lets go step-prompt --help` SHALL name each `--for` value, each flag and which steps take it, say that `build-contracts` is the build step's contracts round, say that the prompt goes to stdout and that the command writes no file, and name the exit codes 0 and 2.
@@ -276,7 +296,7 @@ For every step but `story`, the prompt's `## The report` section SHALL say to en
 
 #### Scenario: The command's help
 - **WHEN** the user runs `lets go step-prompt --help`
-- **THEN** the output names `shape`, `plan`, `review-plan`, `build-contracts`, `build`, `test`, `review-build`, `story` and `contracts round`, each of `--name`, `--issue`, `--issue-url`, `--branch`, `--idea`, `--searched`, `--parent`, `--checkout`, `--schema`, `--route`, `--questions`, `--blocker`, `--blocker-branch`, `--blocker-pr` and `--dispute-file`, and the exit codes `0` and `2`
+- **THEN** the output names `shape`, `plan`, `review-plan`, `build-contracts`, `build`, `test`, `review-build`, `story` and `contracts round`, each of `--name`, `--issue`, `--issue-url`, `--branch`, `--idea`, `--searched`, `--parent`, `--checkout`, `--schema`, `--route`, `--questions`, `--blocker`, `--blocker-branch`, `--blocker-pr` and `--omit-code-review`, does not name `--dispute-file` or `--missed-by`, and names the exit codes `0` and `2`
 
 ### Requirement: The step prompt names the flow's schema
 The **flow's schema** is the value of the first line of `openspec/config.yaml` that starts with `schema:`, under the repository root that `git rev-parse --show-toplevel` gives from the folder the command runs in. The **change's schema** is the value of `--schema`. For every walk step and for `story`, `lets go step-prompt` SHALL read the flow's schema and print it on the prompt's second line, after `Flow schema:`. When `openspec/config.yaml` does not exist, or holds no line that starts with `schema:`, the command SHALL exit 2, print nothing on stdout, and name `openspec/config.yaml` on stderr. Outside a git repository, it SHALL exit 2, print nothing on stdout, and say on stderr that the folder is not in a git repository. `--for shape` SHALL not read `openspec/config.yaml`.
@@ -308,21 +328,6 @@ The **flow's schema** is the value of the first line of `openspec/config.yaml` t
 #### Scenario: Shape reads no config file
 - **WHEN** the user runs `lets go step-prompt --for shape --idea "x" --branch main --questions ask`, in a repository with the writing reference and no `openspec/config.yaml`
 - **THEN** it exits 0, and stdout holds no `Flow schema:`
-
-### Requirement: A dispute round's test prompt holds a Dispute section
-`lets go step-prompt --for test` SHALL take `--dispute-file <path>`, which is optional. A relative `<path>` SHALL be read from the working directory, as `lets delegate step run` reads `--answers-file`. With it, the prompt SHALL hold a `## Dispute` section. The section SHALL say that the build step disputes one of the test step's tests, that this session is the dispute round for that test, and that the build agent's question follows. It SHALL then hold the file's text, unchanged, in a fenced block whose fence is at least three backticks long, and longer than any run of backticks in the text. The command SHALL read the file and write no file. `## What to run` SHALL stay as it is for the test step. Without `--dispute-file`, the test prompt SHALL hold no `## Dispute` section.
-
-#### Scenario: A dispute round's prompt
-- **WHEN** `d.md` holds the question ``The test `records print the plan key` in tests/go/records.test.ts expects `planned`.``, and the user runs `lets go step-prompt --for test --name lets-go-story --issue 152 --dispute-file d.md` with the other required flags
-- **THEN** it exits 0, `## What to run` holds only ``Invoke the `lets-test` skill for the change `lets-go-story`, for issue #152, and stop where it stops.``, and the `## Dispute` section holds that question, unchanged, inside a fenced block
-
-#### Scenario: A dispute that quotes a fence
-- **WHEN** `d.md` holds a line of three backticks, and the user runs `lets go step-prompt --for test --dispute-file d.md` with the other required flags
-- **THEN** the `## Dispute` section's fence is at least four backticks long, and the line of three backticks is inside the block
-
-#### Scenario: A test prompt with no dispute
-- **WHEN** the user runs `lets go step-prompt --for test` with the required flags and no `--dispute-file`
-- **THEN** stdout holds no `## Dispute` heading
 
 ### Requirement: The step prompt says what a step leaves when it stops to ask
 For `plan`, `review-plan`, `build-contracts`, `test`, `build` and `review-build`, the prompt's `## Questions` section SHALL state the rule for a step that ends with a `needs-input` report: before it writes that report, the step leaves the records in agreement and the step not done, so that `lets go records <name>`, with the change's name, prints an empty `disagreements` list and maps the step's key under `done` to `false`. The section SHALL say how the step meets the rule:
@@ -378,36 +383,3 @@ A pull request that the plan step opens at a round of questions can hold only th
 #### Scenario: The help names the flag
 - **WHEN** the user runs `lets go step-prompt --help`
 - **THEN** the output names `--omit-code-review`
-
-### Requirement: A repeated build's prompt names the missed work
-`lets go step-prompt --for build` SHALL take `--missed-by <who>`, `--missed-work <what>` and `--missed-evidence <evidence>`: who found the missed work, what is missing, and the evidence. They SHALL be given together or not at all. With them, the prompt SHALL hold a `## Missed work` section. The section SHALL say that an earlier build finished this change, that work was then found missing, and that the unticked tasks of `tasks.md` are the work to do. It SHALL then hold one line for each fact, in this order and with the value unchanged: `- **Found by:** <who>`, `- **Missing:** <what>` and `- **Evidence:** <evidence>`. Without the three flags, the prompt SHALL hold no `## Missed work` section.
-
-The command SHALL exit 2, print nothing on stdout, and name the flag on stderr when only one or two of the three are given, when one of them is empty or holds only white space, or when one holds a line break. Every other value of `--for` SHALL refuse the three flags, as *lets go step-prompt rejects flags that do not fit the step* says. `lets go step-prompt --help` SHALL name the three flags and say that only build takes them.
-
-#### Scenario: A repeated build
-- **WHEN** the user runs `lets go step-prompt --for build` with the required flags, `--missed-by 'review plan, round 3'`, `--missed-work 'task 2.4: exit 4 when the base is missing'` and `--missed-evidence 'finding 1 of the Plan review section of pull request #484'`
-- **THEN** it exits 0, the `##` headings of stdout are, in order, `## What to run`, `## Missed work`, `## Writing`, `## Questions` and `## The report`, and the `## Missed work` section names `tasks.md` and holds the lines `- **Found by:** review plan, round 3`, `- **Missing:** task 2.4: exit 4 when the base is missing` and `- **Evidence:** finding 1 of the Plan review section of pull request #484`
-
-#### Scenario: A first build
-- **WHEN** the user runs `lets go step-prompt --for build` with the required flags and none of the three
-- **THEN** stdout holds no line `## Missed work`
-
-#### Scenario: A fact is missing
-- **WHEN** the user runs `lets go step-prompt --for build` with the required flags, `--missed-by 'review plan'` and `--missed-work 'task 2.4'`
-- **THEN** it exits 2, stdout is empty, and stderr names `--missed-evidence`
-
-#### Scenario: A blank fact
-- **WHEN** the user runs `lets go step-prompt --for build` with the required flags, `--missed-by 'review plan'`, `--missed-work 'task 2.4'` and `--missed-evidence ' '`
-- **THEN** it exits 2, stdout is empty, and stderr names `--missed-evidence`
-
-#### Scenario: A fact with a line break
-- **WHEN** the user runs `lets go step-prompt --for build` with the required flags and the three flags, and the value of `--missed-work` holds a line break
-- **THEN** it exits 2, stdout is empty, and stderr names `--missed-work`
-
-#### Scenario: The contracts round
-- **WHEN** the user runs `lets go step-prompt --for build-contracts` with the required flags and the three flags
-- **THEN** it exits 2, stdout is empty, and stderr names `--missed-by`
-
-#### Scenario: The help names the three flags
-- **WHEN** the user runs `lets go step-prompt --help`
-- **THEN** the output names `--missed-by`, `--missed-work` and `--missed-evidence`
