@@ -9,6 +9,8 @@ import type { Io } from '../io.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { FAMILIES, parseModel } from '../resolvers/kit/families.ts';
+import type { Family } from '../resolvers/kit/families.ts';
 import { append, fold, isoAt, readLines, writeWhole } from './assignment-record.ts';
 import type { Assignment, Folded, MessageResultEvent, RecordedMessage, Sender } from './assignment-record.ts';
 import { isReviewer, MESSAGE_ROLES } from './intents.ts';
@@ -164,11 +166,13 @@ export function resultsOf({ messages }: Folded, ids: string[], named: { ids: str
 
 // Which session gets the messages. new: a new session, with the whole prompt.
 // subagent: the coordinator's subagent had the work, so no resolver is asked,
-// and step run exits 3 with both files. resume: the session that did the work.
+// and step run exits 3 with both files. resume: the session that did the work,
+// with the model that it keeps and the family of that model, null when the
+// record does not say it.
 export type Continuation =
   | { kind: 'new' }
   | { kind: 'subagent' }
-  | { kind: 'resume'; resolver: string; handle: Handle; model: string | null };
+  | { kind: 'resume'; resolver: string; handle: Handle; model: string | null; family: Family | null };
 
 export type ContinuationInput = {
   assignments: Assignment[];
@@ -194,7 +198,15 @@ export function continuation({ assignments, session, role, newSession, exists, c
   if (last.exit === EXIT.noSession) return { kind: 'subagent' };
   const { resolver, handle, model, checkout } = last;
   if (handle === null || resolver === null || !exists(checkout) || !canResume(resolver)) return { kind: 'new' };
-  return { kind: 'resume', resolver, handle, model };
+  return { kind: 'resume', resolver, handle, model, family: familyOf(model, assignments) };
+}
+
+// The family of model, which an assignment's record line names without it. The
+// --model value that asked for it says it, and otherwise the model's own name.
+function familyOf(model: string | null, assignments: Assignment[]): Family | null {
+  if (model === null) return null;
+  const asked = assignments.flatMap((entry) => entry.models).map(parseModel).find((one) => one?.model === model);
+  return asked?.family ?? FAMILIES.find((family) => model.startsWith(family)) ?? null;
 }
 
 // The ids that a new session of session and role gets, each once: first the

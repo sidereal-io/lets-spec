@@ -20,7 +20,7 @@ import { readPromptFile } from './prompt-file.ts';
 import { printedReport, readAnswers, readReport, withAnswers, withAuthor, withEarlierReport, withMessages, withTeam } from './report.ts';
 import type { Report } from './report.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
-import type { Adapter, Handle, RunInput } from '../resolvers/kit/adapter.ts';
+import type { Adapter, Handle } from '../resolvers/kit/adapter.ts';
 import { parseModel } from '../resolvers/kit/families.ts';
 import { saveMessages, savePrompt } from '../resolvers/kit/saved-prompt.ts';
 import type { Effort, Family } from '../resolvers/kit/families.ts';
@@ -111,7 +111,7 @@ function recordStart(options: StepOptions, root: string, io: Io, recording: Reco
 
 // The messages of a run. run is the open record as it was before the session
 // started, or null for none. named holds the messages that --message names,
-// with the reason, and all the ids that a new session gets.
+// with the reason, and all holds the ids that a new session gets.
 type Work = { run: { record: string; folded: Folded } | null; named: { ids: string[]; reason: string }; all: string[] };
 
 // Throws a UsageError when a message option does not fit, when the open record
@@ -166,13 +166,34 @@ function recordEnd(options: StepOptions, { io, stderr }: Deps, recording: Record
   }
 }
 
-// What a session needs: the adapter that answered, the request for each
-// model, best first, and where and how long it runs.
-type Session = { adapter: Adapter; models: string[]; input: (model: string) => RunInput; cwd: string; timeoutMs: number; deps: Deps };
+// What a session gave: its handle, its final message and the checkout it ran
+// in, or, when the resolver reports it failed, only why.
+type Ended = { handle: Handle; text: string; checkout: string | null } | { handle: null; reason: string; checkout: null };
 
-// What a session gave: the report, the --model that ran it, and the fields
-// of the record line between model and durationSeconds.
-type Outcome = { report: Report; sent: string; fields: Record<string, unknown> };
+// The model that ran. family is null only for a session that goes on, when the
+// record does not say it.
+type Ran = { family: Family | null; model: string | null };
+
+// What a session needs: the adapter that answered, the call that runs the
+// session, new or one that goes on, and where it runs. continued is what the
+// record line says of a session with --message, and absent for any other.
+type Session = { adapter: Adapter; ask: () => Promise<{ value: Ended; ran: Ran }>; cwd: string; deps: Deps; continued?: boolean };
+
+// What a session gave: the report, the resolver and the model that ran it, and
+// the fields of the record line between model and durationSeconds.
+type Outcome = { report: Report; resolver: string; fields: Record<string, unknown> } & Ran;
+
+// A session the resolver reports failed is a failed report, not an exit
+// code, so the caller reads every outcome in one place. The resolver gives
+// no handle for it, and keeps the session itself.
+async function orFailed(session: () => Promise<Exclude<Ended, { handle: null }>>): Promise<Ended> {
+  try {
+    return await session();
+  } catch (error) {
+    if (!(error instanceof SessionFailed)) throw error;
+    return { handle: null, reason: error.message, checkout: null };
+  }
+}
 
 // Throws a UsageError naming the option when it does not fit the intent:
 // only a reviewer takes --source-family, and needs it, except with
@@ -207,35 +228,66 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
     const authored = recordsAuthor(intent) ? withAuthor(written, model) : written;
     return answered(earlier === null ? authored : withMessages(withEarlierReport(authored, earlier.report), intent, earlier.messages));
   };
+  const resolverOf = (resolver: string): Adapter | undefined => (deps.resolvers as Record<string, Adapter | undefined>)[resolver];
   const how: Continuation = run === null || named.ids.length === 0 ? { kind: 'new' } : continuation({
     assignments: run.folded.assignments, session: name, role: intent, newSession: options.newSession === true,
-    exists: (checkout) => io.exists(checkout), canResume: () => false,
+    exists: (checkout) => io.exists(checkout),
+    canResume: (resolver) => resolverOf(resolver)?.resume !== undefined && resolverOf(resolver)!.detect(),
   });
   // What is already uncommitted is the user's, not the reviewer's.
   const before = isReviewer(intent) ? await treeStatus(cwd, io) : [];
   const [message] = isReviewer(intent) ? named.ids.map((id) => findMessage(run!.folded, id, true)) : [];
   const asked = message === undefined ? null : { id: message.id, replyTo: replyRole(message), head: await headCommit(cwd, io) };
 
-  recordStart(options, cwd, io, recording, work, all);
+  recordStart(options, cwd, io, recording, work, how.kind === 'resume' ? named.ids : all);
+  const messagesOnly = () => answered(withMessages('', intent, givenMessages(run!.folded, named.ids, io)));
   // Saves both texts for the caller's subagent, and says where they are.
-  const saved = () => {
+  const saved = () => inAdapter(async () => {
     const prompt = savePrompt(io, cwd, normalizeName(name), promptFor(models[0]));
-    const goesOn = saveMessages(io, cwd, normalizeName(name), answered(withMessages('', intent, givenMessages(run!.folded, named.ids, io))));
+    const goesOn = saveMessages(io, cwd, normalizeName(name), messagesOnly());
     return `The whole prompt for a new subagent is saved in ${prompt}, and the text for the subagent that did the work, which can go on with it, in ${goesOn}.`
       + (isReviewer(intent) ? '' : ' Then run lets delegate step read --message-file <file> on its final message.');
-  };
-  if (how.kind === 'subagent') throw new Refused(`the last session ${name} ran in a subagent, so no resolver was asked. ${await inAdapter(async () => saved())}`);
-  const adapter = await pick(kindFor(intent), { ...deps, config, fileOf });
-  const timeoutMs = timeoutFor(intent, effort, timeoutMinutes) * 60000;
-  const input = (model: string) => ({ name: normalizeName(name), prompt: promptFor(model), cwd, ...parseModel(model)!, effort });
-  const session: Session = { adapter, models, input, cwd, timeoutMs, deps };
-  if (all.length > 0) recording.continued = false;
-  const { report: given, sent, fields } = await (isReviewer(intent)
-    ? reviewerSession(session, options.sourceFamily, before, asked)
-    : stepSession(session)).catch(async (error: unknown) => {
-    if (error instanceof Refused && named.ids.length > 0) error.message += `\n${await inAdapter(async () => saved())}`;
-    throw error;
   });
+  if (how.kind === 'subagent') throw new Refused(`the last session ${name} ran in a subagent, so no resolver was asked. ${await saved()}`);
+
+  const timeoutMs = timeoutFor(intent, effort, timeoutMinutes) * 60000;
+  const outcomeOf = (session: Session) => (isReviewer(intent) ? reviewerSession(session, options.sourceFamily, before, asked) : stepSession(session));
+  let outcome: Outcome | null = null;
+  if (how.kind === 'resume') {
+    const adapter = resolverOf(how.resolver)!;
+    recording.continued = true;
+    const ask = async () => ({
+      value: await inAdapter(() => orFailed(() => adapter.resume!(how.handle, messagesOnly(), { cwd, timeoutMs }))),
+      ran: { family: how.family, model: how.model },
+    });
+    try {
+      outcome = await outcomeOf({ adapter, ask, cwd, deps, continued: true });
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      deps.stderr(`lets delegate: the session ${name} cannot go on, so a new one gets the whole prompt: ${error.message}\n`);
+      // The new session also gets the messages that this one already had.
+      if (all.length > named.ids.length) recordStart(options, cwd, io, recording, work, all);
+    }
+  }
+  if (outcome === null) {
+    if (all.length > 0) recording.continued = false;
+    const adapter = await pick(kindFor(intent), { ...deps, config, fileOf });
+    const input = (model: string) => ({ name: normalizeName(name), prompt: promptFor(model), cwd, ...parseModel(model)!, effort });
+    const ask = async () => {
+      const { value, model: sent } = await withModels(models, (model) => orFailed(async () => (
+        isReviewer(intent) ? await adapter.run(input(model), { timeoutMs }) : { checkout: null, ...await adapter.step!(input(model), { timeoutMs }) })));
+      const { family, model } = parseModel(sent)!;
+      // The model that ran, else the --model value, when it names only a family.
+      return { value, ran: { family, model: model ?? sent } };
+    };
+    try {
+      outcome = await outcomeOf({ adapter, ask, cwd, deps, ...(named.ids.length > 0 && { continued: false }) });
+    } catch (error) {
+      if (error instanceof Refused && named.ids.length > 0) error.message += `\n${await saved()}`;
+      throw error;
+    }
+  }
+  const { report: given, resolver, family, model, fields } = outcome;
 
   const warn = (error: Error) => deps.stderr(`lets delegate: ${error.message}\n`);
   const open = openRecord(cwd, io);
@@ -250,32 +302,20 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
     }
   }
   const durationSeconds = Math.round((io.now() - started) / 1000);
-  const { family, model } = parseModel(sent)!;
-  Object.assign(recording, { report, resolver: adapter.name, model: model ?? sent, handle: (fields.handle as Handle | null | undefined) ?? null });
-  // The model that ran, else the --model value, when it names only a family.
-  const entries = Object.entries(fields).flatMap(([key, value]) => (key === 'handle' && named.ids.length > 0 ? [[key, value], ['continued', recording.continued]] : [[key, value]]));
-  deps.stderr(`${JSON.stringify({ for: intent, resolver: adapter.name, family, model: model ?? sent, ...Object.fromEntries(entries), durationSeconds })}\n`);
+  Object.assign(recording, { report, resolver, model, handle: (fields.handle as Handle | null | undefined) ?? null });
+  deps.stderr(`${JSON.stringify({ for: intent, resolver, family, model, ...fields, durationSeconds })}\n`);
   return EXIT.ok;
 }
 
 // A session that may write files, whose final message ends with a step
 // report. Only a done step is cleaned up. Any other is kept for a person to
 // read.
-async function stepSession({ adapter, models, input, cwd, timeoutMs, deps }: Session): Promise<Outcome> {
-  // A session the resolver reports failed is a failed report, not an exit
-  // code, so the caller reads every outcome in one place. The resolver gives
-  // no handle for it, and keeps the session itself.
-  const { value: { handle, report }, model: sent } = await withModels(models, async (model): Promise<{ handle: Handle | null; report: Report }> => {
-    try {
-      const { handle, text } = await adapter.step!(input(model), { timeoutMs });
-      return { handle, report: readReport(text) };
-    } catch (error) {
-      if (!(error instanceof SessionFailed)) throw error;
-      return { handle: null, report: { outcome: 'failed', reason: error.message } };
-    }
-  });
+async function stepSession({ adapter, ask, cwd, deps, continued }: Session): Promise<Outcome> {
+  const { value: ended, ran } = await ask();
+  const { handle } = ended;
+  const report: Report = 'text' in ended ? readReport(ended.text) : { outcome: 'failed', reason: ended.reason };
   if (handle !== null) await finishSession(adapter, handle, { cwd, ok: report.outcome === 'done', deps });
-  return { report, sent, fields: { handle } };
+  return { report, resolver: adapter.name, ...ran, fields: { handle, ...(continued !== undefined && { continued }) } };
 }
 
 // A reviewer: a read-only session, whose final message is the findings.
@@ -287,24 +327,14 @@ async function stepSession({ adapter, models, input, cwd, timeoutMs, deps }: Ses
 // to, or null when no session sent the message, and HEAD of cwd before the
 // session. No step reads the commit of an answer, so lets checks it here. null
 // for a review.
-async function reviewerSession({ adapter, models, input, cwd, timeoutMs, deps }: Session, sourceFamily: Family | undefined, before: string[], asked: { id: string; replyTo: MessageRole | null; head: string | null } | null): Promise<Outcome> {
+async function reviewerSession({ adapter, ask, cwd, deps, continued }: Session, sourceFamily: Family | undefined, before: string[], asked: { id: string; replyTo: MessageRole | null; head: string | null } | null): Promise<Outcome> {
   const { io } = deps;
-  type Ran = { handle: Handle; text: string; checkout: string | null } | { handle: null; reason: string; checkout: null };
-  // As for a step, a session the resolver reports failed gives no handle.
-  const { value: ran, model: sent } = await withModels(models, async (model): Promise<Ran> => {
-    try {
-      return await adapter.run(input(model), { timeoutMs });
-    } catch (error) {
-      if (!(error instanceof SessionFailed)) throw error;
-      return { handle: null, reason: error.message, checkout: null };
-    }
-  });
-  const { handle, checkout } = ran;
+  const { value: ended, ran } = await ask();
+  const { handle, checkout } = ended;
   const where = handle === null ? '' : ` (${handle.kind} ${handle.id})`;
   const finish = (ok: boolean) => (handle === null ? undefined : finishSession(adapter, handle, { cwd, ok, deps }));
   // Read after the session, so a commit it made shows.
   const commit = checkout === null ? null : await headCommit(checkout, io);
-
   const head = asked === null ? null : await headCommit(cwd, io);
 
   let changed: string[];
@@ -317,14 +347,14 @@ async function reviewerSession({ adapter, models, input, cwd, timeoutMs, deps }:
   }
   const gitClean = changed.length === 0;
   let report: Report;
-  if (!('text' in ran)) report = { outcome: 'failed', reason: ran.reason };
-  else if (ran.text.trim() === '') report = { outcome: 'failed', reason: `${adapter.name} gave an empty final message${where}` };
+  if (!('text' in ended)) report = { outcome: 'failed', reason: ended.reason };
+  else if (ended.text.trim() === '') report = { outcome: 'failed', reason: `${adapter.name} gave an empty final message${where}` };
   else if (!gitClean) report = { outcome: 'failed', reason: `the session changed files outside .workspace/${where}${asked === null ? '' : `: ${changed.join(', ')}`}` };
   else if (asked !== null && head !== asked.head) report = { outcome: 'failed', reason: `the session moved HEAD from ${asked.head} to ${head}${where}` };
-  else report = { outcome: 'done', findings: ran.text, ...(asked?.replyTo && { messages: [{ to: asked.replyTo, text: ran.text, answers: asked.id }] }) };
+  else report = { outcome: 'done', findings: ended.text, ...(asked?.replyTo && { messages: [{ to: asked.replyTo, text: ended.text, answers: asked.id }] }) };
   await finish(report.outcome === 'done');
-  const independent = sourceFamily === undefined ? null : parseModel(sent)!.family !== sourceFamily;
-  return { report, sent, fields: { independent, handle, checkout, commit, gitClean } };
+  const independent = sourceFamily === undefined ? null : ran.family !== sourceFamily;
+  return { report, resolver: adapter.name, ...ran, fields: { independent, handle, ...(continued !== undefined && { continued }), checkout, commit, gitClean } };
 }
 
 // The pairs in answersFile, taken from the working directory.

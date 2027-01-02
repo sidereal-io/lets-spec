@@ -37,7 +37,9 @@ export type Outcome = Report['outcome'];
 // a step is a new start with a new pid. processStart is what
 // Io.processStart gave for pid when the session started, or null. messages
 // holds the ids of the messages that the session was given, in the order of
-// its ## Messages section, and is absent for none.
+// its ## Messages section, and is absent for none. A second start of the same
+// process is the same assignment: its session could not go on, so a new one
+// started, and the messages of that one count.
 export type OpenEvent = { event: 'open'; at: string; goal: string };
 export type RunEvent = { event: 'run'; at: string };
 export type StartEvent = {
@@ -304,10 +306,16 @@ export function fold(lines: string[] | null, alive: Alive): Folded {
     else if (event.event === 'handed-back') handOffs.set(keyOf(event), { event, at });
   });
   const assignments: Assignment[] = [];
+  const byKey = new Map<string, Assignment>();
   const handedBack: { assignment: Assignment; at: number }[] = [];
   for (const start of events) {
     if (start.event !== 'start') continue;
     const key = keyOf(start);
+    const earlier = byKey.get(key);
+    if (earlier !== undefined && earlier.processStart === start.processStart) {
+      earlier.messages = start.messages ?? [];
+      continue;
+    }
     const end = ends.get(key);
     const handOff = handOffs.get(key);
     let assignmentState: AssignmentState;
@@ -335,6 +343,7 @@ export function fold(lines: string[] | null, alive: Alive): Folded {
       waits: false,
     };
     assignments.push(assignment);
+    byKey.set(key, assignment);
     if (assignmentState === 'handed-back') handedBack.push({ assignment, at: handOff!.at });
   }
   handedBack.sort((a, b) => a.at - b.at);

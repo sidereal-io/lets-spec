@@ -248,21 +248,43 @@ export function buildLaunch({
 //   {"type":"message.dispatch","commandId","threadId","messageId","text",
 //    "attachments":[],"dispatchMode":{"type":"queue_after_active"},
 //    "createdBy":"user","creationSource":"web"}
-export function buildMessage(_input: { threadId: string; text: string; messageId?: string; commandId?: string }): { type: 'message.dispatch'; threadId: string; messageId: string; [field: string]: unknown } {
-  throw new Error('not implemented');
+export function buildMessage({ threadId, text, messageId = randomUUID(), commandId = randomUUID() }: { threadId: string; text: string; messageId?: string; commandId?: string }) {
+  return {
+    type: 'message.dispatch',
+    commandId,
+    threadId,
+    messageId,
+    text,
+    attachments: [],
+    dispatchMode: { type: 'queue_after_active' },
+    createdBy: 'user',
+    creationSource: 'web',
+  };
 }
 
 // Whether the thread is in the archive and whether it is deleted, from the
 // columns archived_at and deleted_at of its row, or null when T3 has no row
 // for it. T3 refuses thread.unarchive for a thread that is not archived.
-export function readThread(_db: Db, _threadId: string): { archived: boolean; deleted: boolean } | null {
-  throw new Error('not implemented');
+export function readThread(db: Db, threadId: string): { archived: boolean; deleted: boolean } | null {
+  const row = db.prepare('select archived_at, deleted_at from orchestration_v2_projection_threads where thread_id = ?')
+    .get(threadId) as { archived_at: string | null; deleted_at: string | null } | undefined;
+  return row ? { archived: row.archived_at !== null, deleted: row.deleted_at !== null } : null;
 }
 
 // The ordinal of the run that the user message messageId started, as the
 // userMessageId of its payload says, or null when the thread has none yet.
-export function runOfMessage(_db: Db, _threadId: string, _messageId: string): number | null {
-  throw new Error('not implemented');
+export function runOfMessage(db: Db, threadId: string, messageId: string): number | null {
+  const runs = db.prepare('select ordinal, payload_json from orchestration_v2_projection_runs where thread_id = ? order by ordinal desc')
+    .all(threadId) as { ordinal: number; payload_json: string }[];
+  for (const { ordinal, payload_json } of runs) {
+    try {
+      const payload: unknown = JSON.parse(payload_json);
+      if (isObject(payload) && payload.userMessageId === messageId) return ordinal;
+    } catch {
+      // A payload of another form names no message.
+    }
+  }
+  return null;
 }
 
 // A run is one user message and the work it starts. These are t3's statuses.
@@ -367,13 +389,18 @@ export function readFinalMessage(db: Db, runId: string): { text: string; streami
   return { text: typeof text === 'string' ? text : '', streaming: row.streaming === 1 };
 }
 
-// True when any run of the thread has an assistant message.
-function hasReply(db: Db, threadId: string): boolean {
+// True when the thread has an assistant message, not counting the ones of a
+// run before the run from.
+function hasReply(db: Db, threadId: string, from: number): boolean {
   const { replies } = db.prepare(`
     select count(*) as replies from orchestration_v2_projection_messages
-    where thread_id = ? and role = 'assistant'`).get(threadId) as { replies: number };
+    where thread_id = ? and role = 'assistant' and run_id not in (
+      select run_id from orchestration_v2_projection_runs where thread_id = ? and ordinal < ?)`).get(threadId, threadId, from) as { replies: number };
   return replies > 0;
 }
+
+// The statuses of a run that has ended. In any other, T3 still works on it.
+const ENDED = ['completed', 'failed', 'interrupted', 'cancelled', 'rolled_back'];
 
 // t3-token in the lets config folder, beside lets's config.yaml.
 const tokenPath = (io: Io) => join(configDir(io.env, io.homedir()), 't3-token');
@@ -592,8 +619,13 @@ export function createAdapter(io: Io): Adapter {
     }, deadline);
   }
 
-  // Wait for the thread's run to end, and read its final message.
-  async function waitForText(handle: Handle, timeoutMs: number): Promise<{ text: string }> {
+  // Wait for the thread's run to end, and read its final message. With
+  // messageId, only the run that this message starts and the later ones count.
+  // Throws a SpawnError when that run does not appear in time.
+  async function waitForText(handle: Handle, timeoutMs: number, messageId?: string): Promise<{ text: string }> {
+    // How long the thread had neither that run nor a different one at work.
+    let idleMs = 0;
+    let lastLook = io.now();
     // The newest run seen completed while awaited work was pending, and when
     // a poll first saw that work cleared.
     let heldRun: string | null = null;
@@ -602,6 +634,14 @@ export function createAdapter(io: Io): Adapter {
     // long-lived handle can see stale state.
     const check = () => withDb((db) => {
       const run = readRun(db, handle.id);
+      const from = messageId === undefined ? 0 : runOfMessage(db, handle.id, messageId);
+      if (from === null) {
+        const look = io.now();
+        if (run === null || ENDED.includes(run.status)) idleMs += look - lastLook;
+        lastLook = look;
+        if (idleMs < APPEAR_TIMEOUT_MS) return undefined;
+        throw new SpawnError(`T3 took the message, and no run of it appeared in ${APPEAR_TIMEOUT_MS / 60_000} minutes`);
+      }
       if (run === null) return undefined;
       // A question always leaves a pending request. A run with none can
       // still read waiting for a moment, while T3 captures the checkpoint at
@@ -612,7 +652,7 @@ export function createAdapter(io: Io): Adapter {
       // thread. A run that awaited work wakes follows one that replied.
       if (run.status === 'failed') {
         const failure = run.failure ?? 'run failed';
-        throw hasReply(db, handle.id) ? new SessionFailed(failure) : new Refused(failure);
+        throw hasReply(db, handle.id, from) ? new SessionFailed(failure) : new Refused(failure);
       }
       if (run.status === 'interrupted' || run.status === 'cancelled' || run.status === 'rolled_back') throw new SessionFailed(`run ${run.status.replace('_', ' ')}`);
       if (run.status !== 'completed') return undefined;
@@ -646,12 +686,21 @@ export function createAdapter(io: Io): Adapter {
     // An error before the thread exists passes through: there is nothing
     // to archive or name.
     const handle = await launchThread(input);
-    try {
+    // When T3 refuses, nothing ran, so the thread goes, as finish with ok
+    // would do.
+    return tidied(handle, () => true, async () => {
       const { text } = await waitForText(handle, timeoutMs);
       return { handle, text, ...done(handle) };
+    });
+  }
+
+  // What work gives for the thread of handle. When work is refused, the
+  // thread goes to the archive if archives says so.
+  async function tidied<T>(handle: Handle, archives: () => boolean, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
     } catch (error) {
-      if (error instanceof Refused) {
-        // Nothing ran, so the thread goes, as finish with ok would do.
+      if (error instanceof Refused && archives()) {
         await archive(handle).catch((why: Error) => {
           error.message += `; could not archive it: ${why.message}`;
         });
@@ -667,6 +716,20 @@ export function createAdapter(io: Io): Adapter {
       if (error instanceof SessionFailed || (error instanceof Error && exitCodeOf(error) !== null)) error.message += ` (thread ${handle.id})`;
       throw error;
     }
+  }
+
+  // The thread's row. T3 was asked for nothing yet, so a row that cannot be
+  // read is a refusal too.
+  function threadOf({ id }: Handle): { archived: boolean } {
+    let thread: ReturnType<typeof readThread>;
+    try {
+      thread = withDb((db) => readThread(db, id));
+    } catch (error) {
+      throw new Refused(`could not read the thread ${id}: ${(error as Error).message}`);
+    }
+    if (thread === null) throw new Refused(`T3 has no thread ${id}`);
+    if (thread.deleted) throw new Refused(`the thread ${id} is deleted`);
+    return thread;
   }
 
   // The pid of the T3 server this process runs inside, or null outside T3 Code.
@@ -723,8 +786,27 @@ export function createAdapter(io: Io): Adapter {
     // run fails before it gives an assistant message. A SpawnError that names
     // the thread, and says to check it before the message is passed on again:
     // no reply from T3 in time, or no run of the message in APPEAR_TIMEOUT_MS.
-    async resume(_handle: Handle, _text: string, _options) {
-      throw new Error('not implemented');
+    async resume(handle: Handle, text: string, { timeoutMs }) {
+      const { archived } = threadOf(handle);
+      let takenOut = false;
+      try {
+        return await tidied(handle, () => takenOut, async () => {
+          const { origin } = runningServer();
+          const send = async (command: Parameters<typeof dispatch>[2]) => dispatch(io, { origin, token: await readToken(io) }, command);
+          if (archived) {
+            await send({ type: 'thread.unarchive', commandId: randomUUID(), threadId: handle.id });
+            takenOut = true;
+          }
+          const message = buildMessage({ threadId: handle.id, text });
+          await send(message);
+          const answer = await waitForText(handle, timeoutMs, message.messageId);
+          return { handle, text: answer.text, checkout: withDb((db) => readCheckout(db, handle.id)) };
+        });
+      } catch (error) {
+        // T3 can still act on the message, beside any session that lets starts.
+        if (error instanceof SpawnError) error.message += '. Check that thread before the message is passed on again';
+        throw error;
+      }
     },
 
     // Archives the thread on ok. A failure throws, and the resolver reports it.
