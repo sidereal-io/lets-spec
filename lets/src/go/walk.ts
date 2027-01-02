@@ -47,6 +47,8 @@ export type Facts = {
   // HEAD's .openspec.yaml records the change as a bug. null when it was not
   // read, because the change state is not ready.
   needsTests: boolean | null;
+  // The test record's tests match the plan that the code must follow.
+  testIsCurrent: boolean;
   // HEAD's tasks.md holds a ticked task.
   ticked: boolean;
   // Each step's record is not null.
@@ -71,7 +73,7 @@ export function done(facts: Facts): Done {
     'build-contracts': facts.state === 'all_done'
       || (facts.state === 'ready' && (facts.needsContracts === false || facts.recorded['build-contracts'])),
     test: facts.state === 'all_done'
-      || (facts.state === 'ready' && (facts.needsTests === false || facts.ticked || facts.recorded.test)),
+      || (facts.state === 'ready' && (facts.needsTests === false || facts.ticked || facts.testIsCurrent)),
     build: facts.state === 'all_done',
     'review-build': false,
   };

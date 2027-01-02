@@ -1292,8 +1292,8 @@ describe('test record', () => {
       const result = git(r.root, ...args);
       assert.equal(result.code, 0, `git ${args.join(' ')}: ${result.stderr}`);
     };
-    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
     g('branch', 'main');
+    r.commit('docs: plan', { [`${CHANGE}/design.md`]: 'd\n', [`${CHANGE}/tasks.md`]: '- [ ] 1.1 a\n' }, '2026-11-03');
     const contracts = r.commit(message('feat: the shared contracts', CONTRACTS), { 'src/a.ts': 'a\n' }, '2026-12-11');
     g('checkout', '--quiet', 'main');
     r.commit(tests(TRAILER), { 'tests/other.test.ts': 'test\n' }, '2026-12-12');
