@@ -7,21 +7,22 @@
 // here; everything comes through deps.
 import { resolve } from 'node:path';
 import type { Deps, Io } from '../io.ts';
-import { append, isoAt, openRecord, refuseTaken } from './assignment-record.ts';
+import { append, fold, isoAt, openRecord, processAlive, refuseTaken } from './assignment-record.ts';
+import type { Folded } from './assignment-record.ts';
 import { readConfig } from './config.ts';
 import { EXIT, SessionFailed, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { findRepoRoot, headCommit, isTreeClean, repoRoot, treeStatus } from './git.ts';
 import { guarded } from './guarded.ts';
-import { keepReport, withRecorded } from './messages.ts';
+import { checkReason, findMessage, givenMessages, keepReport, keptReport, messagesForNewSession, resultsOf, withRecorded } from './messages.ts';
 import { checkModels, finishSession, pick, withModels } from './lookup.ts';
 import { readPromptFile } from './prompt-file.ts';
-import { printedReport, readAnswers, readReport, withAnswers, withAuthor, withTeam } from './report.ts';
+import { printedReport, readAnswers, readReport, withAnswers, withAuthor, withEarlierReport, withMessages, withTeam } from './report.ts';
 import type { Report } from './report.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Adapter, Handle, RunInput } from '../resolvers/kit/adapter.ts';
 import { parseModel } from '../resolvers/kit/families.ts';
 import type { Effort, Family } from '../resolvers/kit/families.ts';
-import { isReviewer, kindFor, recordsAuthor } from './intents.ts';
+import { isReviewer, kindFor, MESSAGE_ROLES, recordsAuthor } from './intents.ts';
 import type { Intent } from './intents.ts';
 
 // How long a step may run, in minutes, at every effort. A step such as
@@ -61,7 +62,6 @@ export type StepOptions = { for: Intent; name: string; promptFile: string; effor
 // ran in a subagent, and every exit 3 names both saved files on stderr. At
 // exit 2 for one of the three options, nothing is recorded.
 export async function run(options: StepOptions, deps: Deps): Promise<number> {
-  if (options.messages !== undefined || options.reason !== undefined || options.newSession) throw new Error('not implemented');
   const recording: Recording = {};
   // step start recorded a background run's start, so its end needs the root
   // even when the run fails before step finds it.
@@ -86,23 +86,55 @@ type Recording = {
   resolver?: string;
   model?: string;
   handle?: Handle | null;
+  // Whether the session of an earlier assignment goes on with the messages.
+  // Set once a session with messages is asked for.
+  continued?: boolean;
 };
 
 // Records the session's start in the open record that the pointer of root
-// names, after the check that no delegate has the same --name. A
-// background run, which has an exit file, makes neither: step start did.
-function recordStart(options: StepOptions, root: string, io: Io, recording: Recording): void {
+// names, with the messages ids, and then the result of each. A background
+// run, which has an exit file, does neither: step start did.
+function recordStart(options: StepOptions, root: string, io: Io, recording: Recording, { run, named }: Work, ids: string[]): void {
   recording.root = root;
-  if (options.exitFile !== undefined) return;
-  const open = openRecord(root, io);
-  if (open === null) return;
-  refuseTaken(open, options.name, io);
+  if (options.exitFile !== undefined || run === null) return;
   const pid = io.pid();
-  append(open.record, {
-    event: 'start', at: isoAt(io.now()), session: options.name, role: options.for, models: options.models,
-    checkout: root, pid, processStart: io.processStart(pid),
+  const at = isoAt(io.now());
+  append(run.record, {
+    event: 'start', at, session: options.name, role: options.for, models: options.models,
+    checkout: root, pid, processStart: io.processStart(pid), ...(ids.length > 0 && { messages: ids }),
   }, io);
-  recording.started = { record: open.record };
+  recording.started = { record: run.record };
+  for (const event of resultsOf(run.folded, ids, named, { session: options.name, pid, role: options.for, at })) append(run.record, event, io);
+}
+
+// The messages of a run. run is the open record as it was before the session
+// started, or null for none. named holds the messages that --message names,
+// with the reason, and all the ids that a new session gets.
+type Work = { run: { record: string; folded: Folded } | null; named: { ids: string[]; reason: string }; all: string[] };
+
+// Throws a UsageError when a message option does not fit, when the open record
+// does not hold a message as open, and, but for a background run, when a
+// delegate has the same --name.
+function findWork(options: StepOptions, root: string, { io }: Pick<Deps, 'io'>): Work {
+  const { for: intent, name } = options;
+  const ids = [...new Set(options.messages ?? [])];
+  if (ids.length === 0) {
+    if (options.reason !== undefined) throw new UsageError('--reason goes only with --message.');
+    if (options.newSession) throw new UsageError('--new-session goes only with --message: a run with no message always starts a new session.');
+  } else {
+    if (!(MESSAGE_ROLES as readonly string[]).includes(intent)) throw new UsageError(`--for ${intent} takes no --message: a message is for ${MESSAGE_ROLES.join(', ')}.`);
+    if (isReviewer(intent) && ids.length > 1) throw new UsageError(`--for ${intent} takes one --message: the final message of a reviewer answers one.`);
+  }
+  const reason = ids.length === 0 ? '' : checkReason(options.reason);
+  const open = openRecord(root, io);
+  if (open === null) {
+    if (ids.length > 0) throw new UsageError('no run is open in this checkout, so no assignment record holds the message.');
+    return { run: null, named: { ids, reason }, all: [] };
+  }
+  const folded = fold(open.lines, processAlive(io));
+  for (const id of ids) findMessage(folded, id, true);
+  if (options.exitFile === undefined) refuseTaken(open, name, io);
+  return { run: { record: open.record, folded }, named: { ids, reason }, all: messagesForNewSession(folded, name, intent, ids) };
 }
 
 // Records the session's end, or its hand-off at exit 3, in the record that
@@ -124,6 +156,8 @@ function recordEnd(options: StepOptions, { io, stderr }: Deps, recording: Record
       : {
         event: 'end', at, session, pid, exit: code, outcome: recording.report?.outcome ?? null,
         resolver: recording.resolver ?? null, model: recording.model ?? null, handle: recording.handle ?? null,
+        // At the other codes, no session has the messages, or a subagent does.
+        ...(recording.continued !== undefined && code !== EXIT.usage && code !== EXIT.noSession && { continued: recording.continued }),
       }, io);
   } catch (error) {
     stderr(`lets delegate: ${(error as Error).message}\n`);
@@ -159,21 +193,26 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
   const { config, team, fileOf } = await readConfig(deps);
   const written = withTeam(readPromptFile(promptFile, deps), intent, team);
   const answers = answersFile === undefined ? undefined : readAnswersFile(answersFile, deps);
+  const cwd = await repoRoot(deps.cwd, io);
+  const work = findWork(options, cwd, deps);
+  const { run, named, all } = work;
+  const answered = (text: string) => (answers === undefined ? text : withAnswers(text, answers));
+  const earlier = run === null || all.length === 0 ? null : { report: keptReport(run.record, run.folded.assignments, name, intent, io), messages: givenMessages(run.folded, all, io) };
   // Built for each model, so a prompt sent after a refusal never names the
   // refused one.
   const promptFor = (model: string) => {
     const authored = recordsAuthor(intent) ? withAuthor(written, model) : written;
-    return answers === undefined ? authored : withAnswers(authored, answers);
+    return answered(earlier === null ? authored : withMessages(withEarlierReport(authored, earlier.report), intent, earlier.messages));
   };
-  const cwd = await repoRoot(deps.cwd, io);
   // What is already uncommitted is the user's, not the reviewer's.
   const before = isReviewer(intent) ? await treeStatus(cwd, io) : [];
 
-  recordStart(options, cwd, io, recording);
+  recordStart(options, cwd, io, recording, work, all);
   const adapter = await pick(kindFor(intent), { ...deps, config, fileOf });
   const timeoutMs = timeoutFor(intent, effort, timeoutMinutes) * 60000;
   const input = (model: string) => ({ name: normalizeName(name), prompt: promptFor(model), cwd, ...parseModel(model)!, effort });
   const session: Session = { adapter, models, input, cwd, timeoutMs, deps };
+  if (all.length > 0) recording.continued = false;
   const { report: given, sent, fields } = isReviewer(intent)
     ? await reviewerSession(session, options.sourceFamily, before)
     : await stepSession(session);
@@ -194,7 +233,8 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
   const { family, model } = parseModel(sent)!;
   Object.assign(recording, { report, resolver: adapter.name, model: model ?? sent, handle: (fields.handle as Handle | null | undefined) ?? null });
   // The model that ran, else the --model value, when it names only a family.
-  deps.stderr(`${JSON.stringify({ for: intent, resolver: adapter.name, family, model: model ?? sent, ...fields, durationSeconds })}\n`);
+  const entries = Object.entries(fields).flatMap(([key, value]) => (key === 'handle' && named.ids.length > 0 ? [[key, value], ['continued', recording.continued]] : [[key, value]]));
+  deps.stderr(`${JSON.stringify({ for: intent, resolver: adapter.name, family, model: model ?? sent, ...Object.fromEntries(entries), durationSeconds })}\n`);
   return EXIT.ok;
 }
 

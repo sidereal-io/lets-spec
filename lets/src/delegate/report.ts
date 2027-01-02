@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { UsageError } from '../resolvers/kit/errors.ts';
 import type { Team, TextSource } from './config.ts';
 import type { Sender } from './assignment-record.ts';
-import { MESSAGE_ROLES } from './intents.ts';
+import { isReviewer, MESSAGE_ROLES } from './intents.ts';
 import type { Intent, MessageRole } from './intents.ts';
 
 // A question a step needs answered, with the answer it would pick, when it
@@ -203,8 +203,19 @@ export function withAnswers(prompt: string, answers: Answer[]): string {
 // prompt, then a ## Earlier report section, which holds report, the last
 // report that lets kept for the session, as the line that it printed. null
 // says that there is none.
-export function withEarlierReport(_prompt: string, _report: string | null): string {
-  throw new Error('not implemented');
+export function withEarlierReport(prompt: string, report: string | null): string {
+  const head = prompt.endsWith('\n') ? prompt : `${prompt}\n`;
+  return `${head}\n## Earlier report\n\n${report === null
+    ? 'There is none. This run holds no report of an earlier session that had\nyour work.\n'
+    : `An earlier session had your work, and this is its last report. Git and the\npull request hold what it did.\n\n${fenced(report)}`}`;
+}
+
+// text, unchanged, in a fenced block whose fence is longer than any run of
+// backticks in it.
+function fenced(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}text\n${text.endsWith('\n') ? text : `${text}\n`}${fence}\n`;
 }
 
 // A message as the ## Messages section gives it to a session.
@@ -216,7 +227,7 @@ export type GivenMessage = {
   // The role that a reply goes to: the role of the session that sent the
   // message, also when the coordinator replaced its text. null for a message
   // of the coordinator with no sender session.
-  replyTo: Intent | null;
+  replyTo: MessageRole | null;
   // The session that sent it waits, as the waits key of its last assignment
   // says, so it needs a reply in each case.
   senderWaits: boolean;
@@ -231,8 +242,48 @@ export type GivenMessage = {
 //
 // Pre: messages is not empty. prompt is '' for a session that goes on. Post:
 // the text then starts with the section.
-export function withMessages(_prompt: string, _role: Intent, _messages: GivenMessage[]): string {
-  throw new Error('not implemented');
+export function withMessages(prompt: string, role: Intent, messages: GivenMessage[]): string {
+  const head = prompt === '' ? '' : `${prompt.endsWith('\n') ? prompt : `${prompt}\n`}\n`;
+  const rules = isReviewer(role) ? REVIEWER_RULES : STEP_RULES;
+  const items = messages.map((message) => `\n### Message ${message.id}, from ${message.from === 'coordinator' ? 'the coordinator' : message.from}\n\n`
+    + `${isReviewer(role) ? '' : `${replyRule(message)}\n\n`}${fenced(message.text)}`);
+  return `${head}## Messages\n\n${rules}${items.join('')}`;
+}
+
+const STEP_RULES = `The coordinator read each message below, and gives it to you because it is
+about the work of your role. The rules of your first prompt, and of the
+skills that it names, still hold. Change only the work of your own role.
+
+- Act on each message, also when your step is done.
+- When you agree, make the change and commit it.
+- When you do not agree, change nothing for that message. Say why, with the
+  evidence.
+- When you must ask the user about a message, start the question with
+  \`Message <id>: \`, with the id of that message.
+- End with a step report. A reply is one of its \`messages\`, with the id of
+  the message that it replies to in \`answers\`, in quotes.
+`;
+
+const REVIEWER_RULES = `The coordinator read the message below. It is about your findings. Answer it,
+and review nothing else. Set no verdict, and change no file. Say if the finding
+stands or not, and why, with the evidence.
+
+Your final message is the answer, and it goes back whole. Write no step report.
+`;
+
+// What the session does for message once it has acted on it. An exchange ends
+// when the delegates agree: only a session that waits needs to hear so.
+function replyRule({ id, replyTo, senderWaits }: GivenMessage): string {
+  if (replyTo === null) {
+    return 'No session sent this message, so none waits for a reply. Say in the evidence\n'
+      + 'of your report what you did. When you do not agree, send a message to the role\n'
+      + `that you do not agree with, with \`answers: "${id}"\`.`;
+  }
+  const reply = `\`to: ${replyTo}\` and \`answers: "${id}"\``;
+  return senderWaits
+    ? `The session that sent this message waits. Reply in each case, also when you\nagree, with a message that has ${reply}.`
+    : 'The session that sent this message does not wait. Only when you do not agree,\n'
+      + `reply with a message that has ${reply}. Otherwise,\nsay in the evidence of your report what you did.`;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

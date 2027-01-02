@@ -10,9 +10,10 @@ import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
 import { SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { append, fold, isoAt, readLines, writeWhole } from './assignment-record.ts';
-import type { Assignment, Folded, RecordedMessage, Sender } from './assignment-record.ts';
+import type { Assignment, Folded, MessageResultEvent, RecordedMessage, Sender } from './assignment-record.ts';
+import { isReviewer, MESSAGE_ROLES } from './intents.ts';
 import type { Intent, MessageRole } from './intents.ts';
-import type { Report } from './report.ts';
+import type { GivenMessage, Report } from './report.ts';
 
 // The folders beside the record.
 export const MESSAGES_DIR = 'messages';
@@ -117,10 +118,48 @@ export function keepReport(record: string, session: string, line: string, io: Pi
 }
 
 // The report that keepReport kept for session, or null when there is none, or
-// when assignments holds none of that session and role: a kept file can be
-// from an earlier run.
-export function keptReport(_record: string, _assignments: Assignment[], _session: string, _role: Intent, _io: Pick<Io, 'readFile'>): string | null {
-  throw new Error('not implemented');
+// when no session of that name and role in assignments gave one: a kept file
+// can be from an earlier run.
+export function keptReport(record: string, assignments: Assignment[], session: string, role: Intent, io: Pick<Io, 'readFile'>): string | null {
+  if (!assignments.some((entry) => entry.session === session && entry.role === role && entry.outcome !== null)) return null;
+  return readKept(reportFile(record, session), io);
+}
+
+// The text of a file beside the record, or null when it does not exist.
+function readKept(path: string, io: Pick<Io, 'readFile'>): string | null {
+  try {
+    return io.readFile(path);
+  } catch (error) {
+    throw new SpawnError(`${path} cannot be read: ${(error as Error).message}`);
+  }
+}
+
+// The messages ids, as the ## Messages section gives them.
+export function givenMessages({ messages, assignments }: Folded, ids: string[], io: Pick<Io, 'readFile'>): GivenMessage[] {
+  return ids.map((id) => {
+    const { from, session, file } = messages.find((message) => message.id === id)!;
+    const text = readKept(file, io);
+    if (text === null) throw new SpawnError(`${file}, the text of the message ${id}, does not exist.`);
+    return { id, from, text, replyTo: replyRole({ from, session }), senderWaits: assignments.some((entry) => entry.waits && entry.session === session && entry.role === from) };
+  });
+}
+
+// The role that a reply to a message goes to, or null when no session of a
+// role that can get one sent the message.
+export const replyRole = ({ from, session }: Pick<RecordedMessage, 'from' | 'session'>): MessageRole | null =>
+  (session === null ? null : MESSAGE_ROLES.find((role) => role === from) ?? null);
+
+// The results to record when the assignment to gets ids. named holds the
+// messages that --message names, with the reason. Each other one is given
+// again, and keeps its result and its reason.
+export function resultsOf({ messages }: Folded, ids: string[], named: { ids: string[]; reason: string }, to: { session: string; pid: number; role: Intent; at: string }): MessageResultEvent[] {
+  return ids.map((id) => {
+    const message = messages.find((one) => one.id === id)!;
+    const { result, reason } = named.ids.includes(id)
+      ? { result: message.to === to.role ? 'passed-on' as const : 'rerouted' as const, reason: named.reason }
+      : { result: message.result!, reason: message.reason! };
+    return { event: 'message-result', at: to.at, id, result, reason, session: to.session, pid: to.pid };
+  });
 }
 
 // Which session gets the messages. new: a new session, with the whole prompt.
@@ -157,6 +196,12 @@ export function continuation(_input: ContinuationInput): Continuation {
 // messages of each assignment after its last one that ended done, or of each
 // one when none did, in the order the session got them, without one whose last
 // result does not name that session; then ids, the ones that --message names.
-export function messagesForNewSession(_folded: Folded, _session: string, _role: Intent, _ids: string[]): string[] {
-  throw new Error('not implemented');
+// A reviewer gets only ids: it never waits, and a message that it was given
+// would turn its next review into an answer.
+export function messagesForNewSession({ assignments, messages }: Folded, session: string, role: Intent, ids: string[]): string[] {
+  if (isReviewer(role)) return ids;
+  const own = assignments.filter((entry) => entry.session === session && entry.role === role);
+  const since = own.slice(own.findLastIndex((entry) => entry.outcome === 'done') + 1);
+  const earlier = since.flatMap((entry) => entry.messages).filter((id) => messages.some((message) => message.id === id && message.sentTo === session));
+  return [...new Set([...earlier, ...ids])];
 }
