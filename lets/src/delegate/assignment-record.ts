@@ -10,7 +10,7 @@ import type { Io } from '../io.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
 import { SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import type { Report } from './report.ts';
-import type { Intent } from './intents.ts';
+import type { Intent, MessageRole } from './intents.ts';
 
 // The record's file under a repository root, and the pointer's.
 export const RECORD_DIR = '.workspace/lets-go';
@@ -34,7 +34,9 @@ export type Outcome = Report['outcome'];
 // The events, one per line. at is an ISO 8601 time in UTC. A start and the
 // events after it name one assignment by session and pid; a later round of
 // a step is a new start with a new pid. processStart is what
-// Io.processStart gave for pid when the session started, or null.
+// Io.processStart gave for pid when the session started, or null. messages
+// holds the ids of the messages that the session was given, in the order of
+// its ## Messages section, and is absent for none.
 export type OpenEvent = { event: 'open'; at: string; goal: string };
 export type RunEvent = { event: 'run'; at: string };
 export type StartEvent = {
@@ -46,9 +48,11 @@ export type StartEvent = {
   checkout: string;
   pid: number;
   processStart: string | null;
+  messages?: string[];
 };
 // outcome and exit are null for an end that epic settle records; resolver,
-// model and handle are null when no record line gave them.
+// model and handle are null when no record line gave them. continued is what
+// the record line gave, and is absent for a session with no message.
 export type EndEvent = {
   event: 'end';
   at: string;
@@ -59,6 +63,7 @@ export type EndEvent = {
   resolver: string | null;
   model: string | null;
   handle: Handle | null;
+  continued?: boolean | null;
 };
 export type HandedBackEvent = { event: 'handed-back'; at: string; session: string; pid: number; exit: number };
 export type LostEvent = { event: 'lost'; at: string; session: string; pid: number };
@@ -66,6 +71,46 @@ export type LostEvent = { event: 'lost'; at: string; session: string; pid: numbe
 // after the session ended done.
 export type ConfirmedEvent = { event: 'confirmed'; at: string; session: string; pid: number; done: boolean };
 export type CloseEvent = { event: 'close'; at: string };
+
+// What was done with a message. passed-on and rerouted: a session got it, of
+// the role that the message is for, or of a different role. lets go message
+// settle gives answered, no-work, decided and raised, and lets go message
+// write --replaces gives replaced.
+export const MESSAGE_RESULTS = ['passed-on', 'rerouted', 'answered', 'no-work', 'decided', 'raised', 'replaced'] as const;
+export type MessageResult = (typeof MESSAGE_RESULTS)[number];
+
+// Who sent a message: the role of a session, or the coordinator.
+export type Sender = Intent | 'coordinator';
+
+// A message. Its text is in file, an absolute path, and never in the event,
+// so that the line stays under 4 KiB. session is the label of the session
+// that sent it, or null for the coordinator. A message that replaces one
+// keeps the from and the session of that one. answers is the id of the
+// message that it replies to, or null. checkout is the repository root where
+// it was recorded.
+export type MessageEvent = {
+  event: 'message';
+  at: string;
+  id: string;
+  from: Sender;
+  session: string | null;
+  to: MessageRole;
+  answers: string | null;
+  file: string;
+  checkout: string;
+};
+// A result of the message id. session and pid name the assignment that got
+// it, for passed-on and rerouted, and are null for every other result. A
+// message can have more than one: the last one counts.
+export type MessageResultEvent = {
+  event: 'message-result';
+  at: string;
+  id: string;
+  result: MessageResult;
+  reason: string;
+  session: string | null;
+  pid: number | null;
+};
 
 export type RecordEvent =
   | OpenEvent
@@ -75,9 +120,11 @@ export type RecordEvent =
   | HandedBackEvent
   | LostEvent
   | ConfirmedEvent
-  | CloseEvent;
+  | CloseEvent
+  | MessageEvent
+  | MessageResultEvent;
 
-export const EVENTS = ['open', 'run', 'start', 'end', 'handed-back', 'lost', 'confirmed', 'close'] as const satisfies readonly RecordEvent['event'][];
+export const EVENTS = ['open', 'run', 'start', 'end', 'handed-back', 'lost', 'confirmed', 'close', 'message', 'message-result'] as const satisfies readonly RecordEvent['event'][];
 
 // The pointer: the goal of the run in this checkout, and the absolute path
 // of its record.
@@ -101,11 +148,48 @@ export type Assignment = {
   exit: number | null;
   startedAt: string;
   endedAt: string | null;
+  // These three are optional only until fold gives them.
+  // The ids of the start event, [] for none.
+  messages?: string[];
+  // true: the session of an earlier assignment went on with the messages.
+  // false: a new session got them. null with no message, until the session
+  // ends, and when a subagent has the assignment.
+  continued?: boolean | null;
+  // true when the assignment ended with a needs-input report, its role is
+  // neither shape nor story, and the record holds no later assignment with its
+  // session and its role. Its work needs a reply or an answer to continue.
+  waits?: boolean;
+};
+
+// One message as lets go assignments prints it, keys in this order.
+export type RecordedMessage = {
+  id: string;
+  from: Sender;
+  session: string | null;
+  to: MessageRole;
+  answers: string | null;
+  // The label of the session that sent the message that answers names, or null
+  // when there is no such message or no session sent it.
+  replyTo: string | null;
+  file: string;
+  checkout: string;
+  at: string;
+  // The last result and its reason, each null while there is none.
+  result: MessageResult | null;
+  reason: string | null;
+  // The label of the session that got it, or null.
+  sentTo: string | null;
+  // true with no result. For passed-on and rerouted, false only while the
+  // assignment that got it, by session and pid, is running or handed-back,
+  // ended done or needs-input, or is a reviewer's that ended with exit 3.
+  // false for every other result.
+  open: boolean;
 };
 
 // The line lets go assignments prints, keys in this order. running and
 // handed-back are taken from assignments: running in start order,
-// handed-back in the order they were handed back.
+// handed-back in the order they were handed back. messages is in the order
+// they were recorded, and is optional only until fold gives it.
 export type RecordLine = {
   goal: string;
   record: string;
@@ -113,6 +197,7 @@ export type RecordLine = {
   assignments: Assignment[];
   running: Assignment[];
   'handed-back': Assignment[];
+  messages?: RecordedMessage[];
 };
 
 // True while the process pid is the one whose start time was processStart.
@@ -120,9 +205,11 @@ export type RecordLine = {
 // alone decides.
 export type Alive = (pid: number, processStart: string | null) => boolean;
 
-// What fold gives: the record's state, every assignment in start order, and
-// the handed-back ones in the order they were handed back.
-export type Folded = { state: RecordState; assignments: Assignment[]; handedBack: Assignment[] };
+// What fold gives: the record's state, every assignment in start order, the
+// handed-back ones in the order they were handed back, and every message in
+// the order they were recorded, [] for a record with no message event.
+// messages is optional only until fold gives it.
+export type Folded = { state: RecordState; assignments: Assignment[]; handedBack: Assignment[]; messages?: RecordedMessage[] };
 
 // The absolute path of the record of goal under root.
 export function recordPath(root: string, goal: string): string {

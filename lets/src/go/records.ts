@@ -260,6 +260,19 @@ async function testRecord(io: Pick<Io, 'execFile'>, root: string, git: Run, name
   return { oid, record: { commit, date } };
 }
 
+// Whether the test record is current: its tests still match the plan that the
+// code must follow. Only the done answer of test uses it; the record itself,
+// and who may change its tests, do not depend on it (ADR-071).
+//
+// contracts and test are the full hashes of the two records, null for a null
+// record. false with no test. With contracts: true when contracts is an
+// ancestor of test and is not test. Without: true when no commit after test
+// changes the plan, by the rule of the build-contracts record. ticked: HEAD's
+// tasks.md holds a ticked task. Throws a SpawnError when a Git read fails.
+export async function testIsCurrent(_git: Run, _name: string, _commits: StepCommits, _ticked: boolean): Promise<boolean> {
+  throw new Error('not implemented');
+}
+
 export type StepCommits = { contracts: string | null; test: string | null };
 
 /**

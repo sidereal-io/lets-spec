@@ -44,12 +44,23 @@ export function timeoutFor(intent: Intent, effort: Effort, timeoutMinutes: numbe
 // under review. answersFile: the user's answers to the questions of the
 // last needs-input report, which lets appends to the prompt. exitFile:
 // where to record the exit code once it is known, for lets delegate step
-// wait; a hidden option, which lets delegate step start gives.
-export type StepOptions = { for: Intent; name: string; promptFile: string; effort: Effort; models: string[]; sourceFamily?: Family; timeoutMinutes?: number; answersFile?: string; exitFile?: string };
+// wait; a hidden option, which lets delegate step start gives. messages: the
+// ids of the open messages that the session gets, in order, with reason, why
+// they go to it, on one line. newSession: start a new session also when the
+// one that did the work can go on. Without messages, reason and newSession
+// are usage errors.
+export type StepOptions = { for: Intent; name: string; promptFile: string; effort: Effort; models: string[]; sourceFamily?: Family; timeoutMinutes?: number; answersFile?: string; exitFile?: string; messages?: string[]; reason?: string; newSession?: boolean };
 
 // The exit code: 0 a report is on stdout, whatever its outcome, 2 usage,
 // 3 every model refused, 4 the outcome is unknown, 6 timeout.
+//
+// With messages, the session that did the work goes on when continuation says
+// so and its resolver does not refuse; otherwise a new one gets the whole
+// prompt. It then also exits 3, with no model on stderr, when the last session
+// ran in a subagent, and every exit 3 names both saved files on stderr. At
+// exit 2 for one of the three options, nothing is recorded.
 export async function run(options: StepOptions, deps: Deps): Promise<number> {
+  if (options.messages !== undefined || options.reason !== undefined || options.newSession) throw new Error('not implemented');
   const recording: Recording = {};
   // step start recorded a background run's start, so its end needs the root
   // even when the run fails before step finds it.

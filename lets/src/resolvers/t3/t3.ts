@@ -7,6 +7,11 @@
 // 0.1.0 server bundle (apps/server/dist/binCli-*.mjs) and its web client.
 // `thread.stop` was read on 2026-11-12 from the 0.1.7 server bundle's
 // OrchestrationV2Command.
+// `message.dispatch` and `thread.unarchive` were read on 2027-01-01 from the
+// 0.1.17 server bundle. The columns `archived_at` and `deleted_at` of a
+// thread, and the key `userMessageId` in the payload of a run, which is the
+// id of the message that started it, were checked on the same day in the
+// state database.
 // Protocol types live in packages/contracts/src/orchestrationV2.ts of
 // https://github.com/pingdotgg/t3code. A t3 update can change any of this;
 // run the smoke test in the README after each one.
@@ -55,6 +60,10 @@ const REPLY_TIMEOUT_MS = 120_000;
 // How long a stop may take, so a T3 that hangs cannot hold a timed-out
 // command for REPLY_TIMEOUT_MS more.
 const STOP_TIMEOUT_MS = 10_000;
+// How long the run that a message starts in an existing thread may take to
+// appear. The time in which a different run of the thread is active does not
+// count.
+export const APPEAR_TIMEOUT_MS = 120_000;
 // The whole catalogue request, from the token to the reply.
 const CATALOGUE_TIMEOUT_MS = 10_000;
 
@@ -229,6 +238,31 @@ export function buildLaunch({
       : { type: 'existing_worktree', worktreePath, ...onBranch },
     initialMessage: { messageId, text, attachments: [] },
   };
+}
+
+// The `message.dispatch` command, which sends text as a new user message to a
+// thread that exists. queue_after_active waits for a run that a person
+// started there. T3 refuses it for a thread in the archive. messageId and
+// commandId are random unless given, so tests can fix them.
+//
+//   {"type":"message.dispatch","commandId","threadId","messageId","text",
+//    "attachments":[],"dispatchMode":{"type":"queue_after_active"},
+//    "createdBy":"user","creationSource":"web"}
+export function buildMessage(_input: { threadId: string; text: string; messageId?: string; commandId?: string }): { type: 'message.dispatch'; threadId: string; messageId: string; [field: string]: unknown } {
+  throw new Error('not implemented');
+}
+
+// Whether the thread is in the archive and whether it is deleted, from the
+// columns archived_at and deleted_at of its row, or null when T3 has no row
+// for it. T3 refuses thread.unarchive for a thread that is not archived.
+export function readThread(_db: Db, _threadId: string): { archived: boolean; deleted: boolean } | null {
+  throw new Error('not implemented');
+}
+
+// The ordinal of the run that the user message messageId started, as the
+// userMessageId of its payload says, or null when the thread has none yet.
+export function runOfMessage(_db: Db, _threadId: string, _messageId: string): number | null {
+  throw new Error('not implemented');
 }
 
 // A run is one user message and the work it starts. These are t3's statuses.
@@ -678,6 +712,19 @@ export function createAdapter(io: Io): Adapter {
 
     async step(input: StepInput, { timeoutMs }) {
       return session(input, timeoutMs, () => ({}));
+    },
+
+    // Takes the thread out of the archive when it is there, sends text as one
+    // message, and waits for the run that it starts. Only that run and the
+    // later ones are read, and the rules of session hold for them.
+    //
+    // Refused, with the thread in the archive again when it was there before:
+    // T3 has no such thread, it is deleted, T3 rejects a request, or the new
+    // run fails before it gives an assistant message. A SpawnError that names
+    // the thread, and says to check it before the message is passed on again:
+    // no reply from T3 in time, or no run of the message in APPEAR_TIMEOUT_MS.
+    async resume(_handle: Handle, _text: string, _options) {
+      throw new Error('not implemented');
     },
 
     // Archives the thread on ok. A failure throws, and the resolver reports it.

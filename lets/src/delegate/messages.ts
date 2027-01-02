@@ -1,0 +1,118 @@
+// The messages of a lets-go run, as lets delegate step run, step read and
+// lets go message use them: how one is recorded, where its text and the last
+// report of each session are, and which session gets it. The events and their
+// fold are in assignment-record.ts. No process access here; everything comes
+// through Io.
+import type { Io } from '../io.ts';
+import type { Handle } from '../resolvers/kit/adapter.ts';
+import type { Assignment, Folded, RecordedMessage, Sender } from './assignment-record.ts';
+import type { Intent, MessageRole } from './intents.ts';
+
+// The folders beside the record.
+export const MESSAGES_DIR = 'messages';
+export const REPORTS_DIR = 'reports';
+
+// The form of an id: 8 lowercase hexadecimal characters.
+export const MESSAGE_ID = /^[0-9a-f]{8}$/;
+
+// The longest reason, in characters. It is in a line of the record, which must
+// stay under 4 KiB.
+export const REASON_LIMIT = 500;
+
+// reason without the spaces around it. Throws a UsageError that names --reason
+// when it is missing, blank, longer than REASON_LIMIT or holds a line break.
+export function checkReason(_reason: string | undefined): string {
+  throw new Error('not implemented');
+}
+
+// The absolute path of the text of the message id: messages/<id>.md beside
+// record.
+export function messageFile(_record: string, _id: string): string {
+  throw new Error('not implemented');
+}
+
+// The absolute path of the last report of session: reports/<session>.json
+// beside record, with the name as normalizeName(session, Infinity) gives it.
+export function reportFile(_record: string, _session: string): string {
+  throw new Error('not implemented');
+}
+
+// A message that has no id yet. session is null for the coordinator.
+export type MessageDraft = {
+  from: Sender;
+  session: string | null;
+  to: MessageRole;
+  text: string;
+  evidence?: string;
+  answers?: string;
+};
+
+// Records draft in the open record, and returns its id, which no other message
+// of the record has. checkout is the repository root where it was recorded.
+//
+// The file is written before the event, so a record never names a file that is
+// not there. It holds the text and, when there is evidence, the line Evidence:
+// and the evidence after it. Throws a SpawnError that names the path when the
+// file or the record cannot be written.
+export function recordMessage(_open: { record: string; lines: string[] }, _draft: MessageDraft, _checkout: string, _io: Pick<Io, 'readFile' | 'writeFile' | 'appendFile' | 'mkdirp' | 'rename' | 'now'>): string {
+  throw new Error('not implemented');
+}
+
+// The message id of the record. Throws a UsageError that names id, and its
+// result when it has one, when the record does not hold it, or when it is not
+// open and mustBeOpen is true.
+export function findMessage(_folded: Folded, _id: string, _mustBeOpen: boolean): RecordedMessage {
+  throw new Error('not implemented');
+}
+
+// Keeps line, the report as lets printed it, as the last report of session, in
+// place of an earlier one. Throws a SpawnError that names the path when it
+// cannot.
+export function keepReport(_record: string, _session: string, _line: string, _io: Pick<Io, 'mkdirp' | 'writeFile' | 'rename'>): void {
+  throw new Error('not implemented');
+}
+
+// The report that keepReport kept for session, or null when there is none, or
+// when assignments holds none of that session and role: a kept file can be
+// from an earlier run.
+export function keptReport(_record: string, _assignments: Assignment[], _session: string, _role: Intent, _io: Pick<Io, 'readFile'>): string | null {
+  throw new Error('not implemented');
+}
+
+// Which session gets the messages. new: a new session, with the whole prompt.
+// subagent: the coordinator's subagent had the work, so no resolver is asked,
+// and step run exits 3 with both files. resume: the session that did the work.
+export type Continuation =
+  | { kind: 'new' }
+  | { kind: 'subagent' }
+  | { kind: 'resume'; resolver: string; handle: Handle; model: string | null };
+
+export type ContinuationInput = {
+  assignments: Assignment[];
+  session: string;
+  role: Intent;
+  newSession: boolean;
+  // The checkout that the record names still exists.
+  exists: (checkout: string) => boolean;
+  // The resolver of that name runs here and has resume.
+  canResume: (resolver: string) => boolean;
+};
+
+// The first rule that matches the last assignment of session and role:
+//   1. newSession, or no such assignment: new.
+//   2. It was handed back to a subagent, so its exit is 3: subagent.
+//   3. Its checkout does not exist, it has no handle, as after exit 4 or 6, or
+//      its resolver cannot resume: new.
+//   4. Any other: resume.
+// A resolver can still refuse, and the caller then starts a new session.
+export function continuation(_input: ContinuationInput): Continuation {
+  throw new Error('not implemented');
+}
+
+// The ids that a new session of session and role gets, each once: first the
+// messages of each assignment after its last one that ended done, or of each
+// one when none did, in the order the session got them, without one whose last
+// result does not name that session; then ids, the ones that --message names.
+export function messagesForNewSession(_folded: Folded, _session: string, _role: Intent, _ids: string[]): string[] {
+  throw new Error('not implemented');
+}

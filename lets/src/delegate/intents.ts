@@ -14,6 +14,12 @@ export type Intent = (typeof INTENTS)[number];
 export const REVIEWER_INTENTS = ['review-plan', 'review-build'] as const;
 export type ReviewerIntent = (typeof REVIEWER_INTENTS)[number];
 
+// The roles that a message can be for: every intent but shape, which works
+// before the change has a branch, and story, which gives out work and makes
+// none.
+export const MESSAGE_ROLES = ['plan', 'review-plan', 'build', 'test', 'review-build'] as const satisfies readonly Intent[];
+export type MessageRole = (typeof MESSAGE_ROLES)[number];
+
 export const isReviewer = (intent: Intent): intent is ReviewerIntent => (REVIEWER_INTENTS as readonly string[]).includes(intent);
 // A reviewer asks for a read-only session; every other intent for one that
 // may write files.

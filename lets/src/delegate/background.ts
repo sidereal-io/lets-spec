@@ -23,10 +23,11 @@ import type { StepOptions } from './step.ts';
 // step run cuts the session's own name.
 const runName = (raw: string) => normalizeName(raw, Infinity);
 
-// The options of step run, but the exit file, which step start chooses.
+// The options of step run, but the exit file, which step start chooses, and
+// the three options about messages, which it refuses.
 // reportFile and metaFile take the step's stdout and stderr. checkout: the
 // checkout the step runs in, else the working directory's.
-export type StartOptions = Omit<StepOptions, 'exitFile'> & { reportFile: string; metaFile: string; checkout?: string };
+export type StartOptions = Omit<StepOptions, 'exitFile' | 'messages' | 'reason' | 'newSession'> & { reportFile: string; metaFile: string; checkout?: string };
 
 // Every path is absolute.
 type RunRecord = { name: string; pid: number; checkout: string; reportFile: string; metaFile: string; exitFile: string; startedAt: number };

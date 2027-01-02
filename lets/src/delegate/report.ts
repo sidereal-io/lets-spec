@@ -3,7 +3,8 @@
 import { parse } from 'yaml';
 import { UsageError } from '../resolvers/kit/errors.ts';
 import type { Team, TextSource } from './config.ts';
-import type { Intent } from './intents.ts';
+import type { Sender } from './assignment-record.ts';
+import type { Intent, MessageRole } from './intents.ts';
 
 // A question a step needs answered, with the answer it would pick, when it
 // has one. ask marks a question the caller asks the user whatever its
@@ -15,13 +16,22 @@ export type Question = { question: string; recommendation?: string; ask?: true; 
 // The disputed test: its name and its file, each with text.
 export type Dispute = { test: string; file: string };
 
+// A message in a report, for the delegate whose role is to. id is there only
+// once lets has recorded the message, and is then the first key it prints.
+// text and evidence hold more than white space; only the answer of a reviewer,
+// which writes no step report, has no evidence. answers is the id of the
+// message that this one replies to.
+export type Message = { id?: string; to: MessageRole; text: string; evidence?: string; answers?: string };
+
 // A failed report that lets wrote, because the session gave none it could
 // read, also holds the session's final message as message. A reviewer's
-// done report holds its final message whole as findings.
+// done report holds its final message whole as findings. A needs-input
+// report holds questions, messages, or both. messages is never empty, and
+// readReport drops the messages of a failed report.
 export type Report =
-  | { outcome: 'done'; evidence: string[] }
-  | { outcome: 'done'; findings: string }
-  | { outcome: 'needs-input'; questions: Question[] }
+  | { outcome: 'done'; evidence: string[]; messages?: Message[] }
+  | { outcome: 'done'; findings: string; messages?: Message[] }
+  | { outcome: 'needs-input'; questions?: Question[]; messages?: Message[] }
   | { outcome: 'failed'; reason: string; message?: string };
 
 const OUTCOMES = ['done', 'needs-input', 'failed'];
@@ -183,6 +193,41 @@ export function withAnswers(prompt: string, answers: Answer[]): string {
   const items = answers.map(({ question, answer }) => `- Q: ${indented(question)}\n  A: ${indented(answer)}\n`);
   const head = prompt.endsWith('\n') ? prompt : `${prompt}\n`;
   return `${head}\n## Answers\n\nThese questions from the last step report are settled. Do not ask them again.\n\n${items.join('')}`;
+}
+
+// prompt, then a ## Earlier report section, which holds report, the last
+// report that lets kept for the session, as the line that it printed. null
+// says that there is none.
+export function withEarlierReport(_prompt: string, _report: string | null): string {
+  throw new Error('not implemented');
+}
+
+// A message as the ## Messages section gives it to a session.
+export type GivenMessage = {
+  id: string;
+  from: Sender;
+  // The text of the message's file, with its evidence, unchanged.
+  text: string;
+  // The role that a reply goes to: the role of the session that sent the
+  // message, also when the coordinator replaced its text. null for a message
+  // of the coordinator with no sender session.
+  replyTo: Intent | null;
+  // The session that sent it waits, as the waits key of its last assignment
+  // says, so it needs a reply in each case.
+  senderWaits: boolean;
+};
+
+// prompt, then a ## Messages section for a session of role, with each of
+// messages, in order, in a fenced block whose fence is longer than any run of
+// backticks in its text, and with the rules that say how to act on them. A
+// reviewer gets rules of its own: it answers the message about its findings,
+// reviews nothing else, sets no verdict and changes no file, and its final
+// message is the answer.
+//
+// Pre: messages is not empty. prompt is '' for a session that goes on. Post:
+// the text then starts with the section.
+export function withMessages(_prompt: string, _role: Intent, _messages: GivenMessage[]): string {
+  throw new Error('not implemented');
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
