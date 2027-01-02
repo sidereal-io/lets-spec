@@ -28,7 +28,9 @@ Run alone, outside `lets-go`, each skill SHALL act as it did before, but `lets-r
 ### Requirement: A review step sends its reviewer only a finding that it cannot settle
 Each review step judges the findings of its reviewer. When the evidence in the repository settles a finding, the step SHALL confirm or refute it itself, and give the evidence, as it does today. In a `lets-go` step, when the step does not agree with a finding and the repository does not settle it, it SHALL end with a `needs-input` report with a message `to: review-plan` or `to: review-build` that quotes the finding in full, and gives its doubt as the evidence. A reviewer that ran in a subagent can be gone, and `lets` keeps no report of it, so the message is all that a new session has. So a review whose findings the repository settles starts no more sessions than today.
 
-The answer of the reviewer SHALL be evidence for the step, which then finishes the same review: it is no new round, and the reviewer gives no new verdict. When the step still does not agree, it says so in a message, and the coordinator decides. The record of the review in the pull request SHALL say what the reviewer answered for that finding. Run alone, outside `lets-go`, the skill SHALL send no message, and SHALL judge the finding itself.
+The answer of the reviewer SHALL be evidence for the step, which then finishes the same review: it is no new round, and the reviewer gives no new verdict. When the step still does not agree, it says so in a message, and the coordinator decides. The record of the review in the pull request SHALL say what the reviewer answered for that finding, which model answered, and if the reviewer's own session continued, from the `model` and the `continued` of the last assignment of that reviewer in `lets go assignments`. When `continued` is not `true`, the answer came from a session that did not make the finding: the step SHALL judge it as evidence only, and SHALL NOT record that the reviewer took its finding back.
+
+This SHALL hold in the session that ran the review and in a new one. When the prompt of a review step holds a `## Messages` section with an answer of the role `review-plan` or `review-build`, the step SHALL look at that first, before it checks for an earlier review. It SHALL read the findings from the file in which the step saved them, `.workspace/<name>-review-raw.md` for a plan review and `.workspace/<name>-code-review-raw.md` for a code review, take the commit that was reviewed from the last line of that file, and start no reviewer. Only when that file is missing, or does not hold the finding that the message is about, SHALL it run a new review. Run alone, outside `lets-go`, the skill SHALL send no message, and SHALL judge the finding itself.
 
 #### Scenario: The repository settles it
 - **WHEN** finding 2 says that no test covers an exit code, and `tests/go/records.test.ts` holds that test
@@ -39,8 +41,16 @@ The answer of the reviewer SHALL be evidence for the step, which then finishes t
 - **THEN** the step ends with a `needs-input` report with a message `to: review-plan` that quotes finding 3 in full, and writes no **Plan review** section yet
 
 #### Scenario: The reviewer takes its finding back
-- **WHEN** the reviewer answers that finding 3 does not hold
+- **WHEN** the reviewer's own session continued, and it answers that finding 3 does not hold
 - **THEN** the step marks finding 3 as refuted with the answer as the evidence, the round counter does not change, and no second reviewer starts
+
+#### Scenario: A new session of the review step gets the answer
+- **WHEN** the review plan step ran in a command-line tool, sent finding 3 to its reviewer, and a new session of the step gets the answer, with no **Plan review** section in the pull request
+- **THEN** the session reads all the findings from `.workspace/<name>-review-raw.md`, starts no reviewer, and writes the **Plan review** section with the findings of that review
+
+#### Scenario: A different session answers for the reviewer
+- **WHEN** the reviewer could not continue, and a new session answers that finding 3 does not hold
+- **THEN** the step judges finding 3 itself with the answer as evidence, and the record says that a new session answered and does not say that the reviewer took the finding back
 
 ## MODIFIED Requirements
 

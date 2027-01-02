@@ -34,13 +34,14 @@ It SHALL print the `print` of each `lets go message settle`. What only the user 
 - **THEN** the new run handles `3f2a9c1d` before its first assignment
 
 ### Requirement: lets-go runs a waiting session again
-A session outside the loop can end with a `needs-input` report too: the plan step is done, its session gets a message, and then it asks the user or sends a message of its own. No entry of the `steps` key brings that session back. So each time after it handled the open messages, `lets-go` SHALL look for waiting sessions in `lets go assignments`: each assignment whose `waits` is `true`, whose `messages` holds an id, whose `checkout` is this repository root, and whose session the loop will not give out as a step. This SHALL hold in a new run and in a new child of a story run too, because the record holds what the earlier session knew.
+A session outside the loop can end with a `needs-input` report too: the plan step is done, its session gets a message, and then it asks the user or sends a message of its own. No entry of the `steps` key brings that session back. A run can also stop before it writes the reply that a session waits for. So each time after it handled the open messages, `lets-go` SHALL look for waiting sessions in `lets go assignments`: each assignment whose `waits` is `true` and whose `checkout` is this repository root. This SHALL hold in a new run and in a new child of a story run too, because the record holds what the earlier session knew.
 
-`lets-go` SHALL leave a waiting session alone while a message that it sent is open, or is with a session that still works or that waits itself. For every other one, it SHALL act in this order:
+First, for every waiting session, also one that the loop will give out as a step, `lets-go` SHALL write each reply that is missing. A reply is missing when the last report of the session holds a message that is not open, that is not with a session that still works or that waits itself, and that no message of the record answers. A message that replaced it counts as that message. `lets-go` SHALL write the reply with `lets go message write --answers <id>`, from the last report of the session that got the message, or from the result that the message has. The loop then gives the step out with that reply.
+
+Then `lets-go` SHALL run each waiting session again whose `messages` holds an id and that the loop will not give out as a step. It SHALL leave such a session alone while a message that it sent is open, or is with a session that still works or that waits itself. For every other one, it SHALL act in this order:
 
 1. Read the session's last report, `.workspace/lets-go/<session>-report.json`. When it holds a question that has no answer in `.workspace/lets-go/<session>-answers.yaml`, relay its questions as for a step, or in a story run's child, pass them up.
-2. When the report holds a message and no reply to it is open, write the reply with `lets go message write --answers <id>`, from the last report of the session that got the message, or from the result that the message has.
-3. Run the session again, once, as *lets-go passes a message on to the session that did the work* says: with `--answers-file` when its answers file exists, and with `--message` for each open message to it. With answers alone, it is a new session, and `lets` gives it the earlier messages again. Its assignment is `message <id>`, with the ids that the waiting assignment holds.
+2. Run the session again, once, as *lets-go passes a message on to the session that did the work* says: with `--answers-file` when its answers file exists, and with `--message` for each open message to it. With answers alone, it is a new session, and `lets` gives it the earlier messages again. Its assignment is `message <id>`, with the ids that the waiting assignment holds.
 
 A message to a waiting session whose last report holds a question with no answer SHALL stay open until the question has its answer, so that the session gets both in one run. The procedure SHALL be a part of *Handle the messages* in `skills/lets-go/references/messages.md`.
 
@@ -55,6 +56,10 @@ A message to a waiting session whose last report holds a question with no answer
 #### Scenario: The answer is for the loop's step
 - **WHEN** `lets-go-story-build` has `"waits":true`, and the latest output maps `build` to `false`
 - **THEN** `lets-go` does not run it as a waiting session: the loop gives out build
+
+#### Scenario: The build waits for a reply that nobody wrote
+- **WHEN** `lets-go-story-build` ended `needs-input` with the message `3f2a9c1d` to `test`, `lets-go-story-test` got it and ended `done` with the evidence `The test matches the scenario A plan commit.` and no message, and the run stopped then
+- **THEN** the new run writes a message that answers `3f2a9c1d` and holds that evidence, and gives out build with `--message` and the id of that reply
 
 #### Scenario: The message is with the build
 - **WHEN** `lets-go-story-plan` waits for a reply to a message to `build`, and that message is open until the loop gives out build
@@ -583,7 +588,7 @@ The rounds at `auto` SHALL have a limit. From a step's sixth `needs-input` repor
 ### Requirement: Exit 3 runs the step in a subagent
 When `step run` exits 3 and its meta file names the prompt `lets` saved, `.workspace/lets-delegate/<session>.prompt.md`, `lets-go` SHALL run the step in a subagent. The subagent SHALL start with no context from the `lets-go` session. Its prompt SHALL be that saved file. It SHALL follow the saved prompt, work only in this repository, on the branch `<name>` or, for shape, on the default branch, and make only the changes that the step calls for. `lets-go` SHALL then save the subagent's final message, unchanged, to `.workspace/lets-go/<session>-message.md`, and run `lets delegate step read --message-file .workspace/lets-go/<session>-message.md`, with its stdout written to `.workspace/lets-go/<session>-report.json`. It SHALL read that report as it reads a report from `step run`. It SHALL NOT read the `step-report` block, check the report or add its date itself: `lets delegate step read` does that, as the `delegate-step` capability says. When `step read` exits with any code but 0, `lets-go` SHALL show the user its stderr, name the step, and stop. In an epic run's walk, `lets-go` SHALL save the message file in the story's worktree and run `step read` from that worktree, as it runs every other walk command there.
 
-When `step run` with `--message` exits 3, its meta file names two prompts. `lets-go` SHALL continue the subagent that did the work with `.workspace/lets-delegate/<session>.message.md` when its harness can do that. Otherwise a new subagent SHALL get `.workspace/lets-delegate/<session>.prompt.md`. For a reviewer, the subagent SHALL be read-only, and `lets-go` SHALL compare `git status --porcelain` and `git rev-parse HEAD` from before and after, stop when one of them differs, and write the answer as a message with `lets go message write --answers`, in place of `step read`. The text of that message SHALL start with the line `Answer of <session>:`, because the record names the coordinator as its sender.
+When `step run` with `--message` exits 3, its meta file names two prompts. `lets-go` SHALL continue the subagent that did the work with `.workspace/lets-delegate/<session>.messages.md` when its harness can do that. Otherwise a new subagent SHALL get `.workspace/lets-delegate/<session>.prompt.md`. For a reviewer, the subagent SHALL be read-only, and `lets-go` SHALL compare `git status --porcelain` and `git rev-parse HEAD` from before and after, stop when one of them differs, and write the answer as a message with `lets go message write --answers`, in place of `step read`. The text of that message SHALL start with the line `Answer of <session>:`, because the record names the coordinator as its sender.
 
 #### Scenario: The subagent step
 - **WHEN** `step run --for build` exits 3 and its stderr names `.workspace/lets-delegate/lets-go-chore-build.prompt.md`
@@ -591,7 +596,7 @@ When `step run` with `--message` exits 3, its meta file names two prompts. `lets
 
 #### Scenario: A message for the subagent that did the work
 - **WHEN** `step run --for test --message 3f2a9c1d` exits 3, and the harness can continue the subagent that ran `lets-go-chore-test`
-- **THEN** `lets-go` gives that subagent the text of `.workspace/lets-delegate/lets-go-chore-test.message.md`, and runs `lets delegate step read` on its final message
+- **THEN** `lets-go` gives that subagent the text of `.workspace/lets-delegate/lets-go-chore-test.messages.md`, and runs `lets delegate step read` on its final message
 
 #### Scenario: What the subagent may change
 - **WHEN** a reader reads *Run a step in a subagent*

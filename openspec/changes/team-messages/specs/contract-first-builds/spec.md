@@ -28,6 +28,31 @@ When someone runs `lets-build` alone, there is no coordinator. The agent SHALL t
 - **WHEN** a person runs `lets-build` outside `lets-go`, the agent thinks that a test of the test writer is wrong, and the person agrees
 - **THEN** the agent changes no test, and says to run `lets-test` in a session of its own or to change the test by hand
 
+### Requirement: The build session answers a message about its work
+`skills/lets-build/SKILL.md` SHALL tell the build session what to do with a `## Messages` section, in the session that did the work and in a new one. It SHALL read this rule before the table of branch states, because that table stops when every task is ticked. In each case the session SHALL judge the message from the specs, the contracts, the code and the evidence in the message. When it does not agree, it SHALL change nothing for that message and say why. It SHALL reply when the `## Messages` section asks for it. What it does when it agrees depends on the state:
+
+- **The contracts round:** the prompt says `in its contracts round`, and the `build-contracts` record is not `null`. The message is about a contract. The session SHALL change only the contract, and write no test and no code, in one commit whose trailer block holds `Lets-Step: build-contracts`, so that the test writer reads the changed contract. The message of the commit SHALL repeat the lines of the `Deviations Ledger:` paragraph of the contracts commit before it, because the code round copies the notes of the newest one only. The reply SHALL name the commit and each file that holds a contract of the change. When the record is `null`, the round has not run: the session SHALL run it, with the message in mind.
+- **The code round, with an unticked task:** the session SHALL act on the message and build the unticked tasks as *The code round keeps the test writer's tests* says.
+- **Every task is ticked:** the session SHALL make the change that the message asks for, and SHALL NOT stop because no task is open. It SHALL write a failing test of its own first when no test shows the problem, unless the change is about wording that no test can check. It SHALL run the project's checks, commit the change with no `Lets-Step` trailer, and tick and add no task. When the change needs a different requirement, it SHALL send a message `to: plan` and change no spec.
+
+In no case SHALL it change a test, helper or fixture of the test writer.
+
+#### Scenario: A rework after the code review
+- **WHEN** every task is ticked, a new session gets the prompt of the build step with a message from the code review that the command must read a second record, and the session agrees
+- **THEN** it does not stop because every task is ticked, commits a failing test of its own and the fix, and its reply names the commits
+
+#### Scenario: A message while a task is open
+- **WHEN** the change state is `ready`, task 2.4 is not ticked, and the message from the plan review says what task 2.4 asks for
+- **THEN** the session builds task 2.4 with the facts of the message, and ticks it
+
+#### Scenario: A wrong contract
+- **WHEN** the test writer sends `3f2a9c1d` because a type of the contracts commit `5e1f0aa` has no key that the scenario *A plan commit* names, and the session `<name>-build-contracts` agrees
+- **THEN** it commits only the changed type, with the trailer `Lets-Step: build-contracts` and the notes of `5e1f0aa`, and its reply names the commit and the contract files
+
+#### Scenario: The session does not agree
+- **WHEN** the message asks for a change that contradicts a requirement
+- **THEN** the session commits nothing for it, and its reply names the requirement
+
 ### Requirement: The code round asks the user about an unnamed requirement
 An unnamed requirement is a requirement with new, changed or removed behavior that the pending tasks build, that the test commit names in neither its `Tested:` paragraph nor its `No test:` paragraph, and that no commit after the test commit added or changed in the delta specs. When the `test` record is not `null`, `skills/lets-build/SKILL.md` SHALL tell the build agent to write no test for it, and to ask the user. The question SHALL name the requirement and its spec scenarios, ask whether the build agent should write a test for it, and carry no recommendation, so that `lets-go` asks the user at either question mode. In a `lets-go` step, the agent asks by stopping with a `needs-input` report, and it SHALL first leave no uncommitted change outside `.workspace/`. When someone runs `lets-build` alone, it asks in its own session. A requirement that the `No test:` paragraph names is not an unnamed requirement: the agent writes its own failing test for it in Phase 2, unless it is a wording requirement, and asks nothing.
 

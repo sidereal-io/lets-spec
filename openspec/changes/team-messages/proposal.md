@@ -30,7 +30,7 @@ When a delegate finds a problem in the work of a different delegate, `lets-go` c
 - `go-records`: a change to the plan does not void the `test` record. A message to a step that the run has settled does not change that it is settled.
 - `lets-go`: the coordinator handles messages, runs a session that waits again, and decides disputes. The session of the plan answers a message about a finished plan. The dispute round and the facts of the missed work go away.
 - `test-step`: the test writer answers a message about its tests, in place of a dispute round.
-- `contract-first-builds`: the build agent sends a message about a test that it thinks is wrong, and never changes a test of the test writer.
+- `contract-first-builds`: the build agent sends a message about a test that it thinks is wrong, and never changes a test of the test writer. It also acts on a message in its contracts round, and after every task is ticked.
 - `delegate-review`: the review steps send a message for a fix that is not theirs, or about a finding that they cannot settle.
 - `test-ownership`: the text of a flagged commit no longer speaks of a change that the user approved.
 
