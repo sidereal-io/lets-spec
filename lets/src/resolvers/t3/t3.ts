@@ -621,11 +621,13 @@ export function createAdapter(io: Io): Adapter {
 
   // Wait for the thread's run to end, and read its final message. With
   // messageId, only the run that this message starts and the later ones count.
-  // Throws a SpawnError when that run does not appear in time.
+  // Throws a SpawnError when that run does not appear in time, also at the
+  // time limit: the run at work is then a person's, which nothing may stop.
   async function waitForText(handle: Handle, timeoutMs: number, messageId?: string): Promise<{ text: string }> {
     // How long the thread had neither that run nor a different one at work.
     let idleMs = 0;
     let lastLook = io.now();
+    let appeared = messageId === undefined;
     // The newest run seen completed while awaited work was pending, and when
     // a poll first saw that work cleared.
     let heldRun: string | null = null;
@@ -644,6 +646,7 @@ export function createAdapter(io: Io): Adapter {
         if (idleMs < APPEAR_TIMEOUT_MS) return undefined;
         throw new SpawnError(`T3 took the message, and no run of it appeared in ${APPEAR_TIMEOUT_MS / 60_000} minutes`);
       }
+      appeared = true;
       if (run === null) return undefined;
       // A question always leaves a pending request. A run with none can
       // still read waiting for a moment, while T3 captures the checkpoint at
@@ -679,7 +682,12 @@ export function createAdapter(io: Io): Adapter {
       if (message.streaming) return undefined;
       return { text: message.text };
     });
-    return pollUntil(check, { intervalMs: POLL_MS, timeoutMs, now: io.now, sleep: io.sleep });
+    try {
+      return await pollUntil(check, { intervalMs: POLL_MS, timeoutMs, now: io.now, sleep: io.sleep });
+    } catch (error) {
+      if (error instanceof TimeoutError && !appeared) throw new SpawnError('T3 took the message, and no run of it appeared before the time limit');
+      throw error;
+    }
   }
 
   // Launch a thread, wait for its final message, and add what done reads
@@ -787,7 +795,8 @@ export function createAdapter(io: Io): Adapter {
     // T3 has no such thread, it is deleted, T3 rejects a request, or the new
     // run fails before it gives an assistant message. A SpawnError that names
     // the thread, and says to check it before the message is passed on again:
-    // no reply from T3 in time, or no run of the message in APPEAR_TIMEOUT_MS.
+    // no reply from T3 in time, or no run of the message in APPEAR_TIMEOUT_MS
+    // or before the time limit.
     async resume(handle: Handle, text: string, { timeoutMs }) {
       const { archived } = threadOf(handle);
       let takenOut = false;

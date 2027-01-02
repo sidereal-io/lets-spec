@@ -545,6 +545,15 @@ test('a run that T3 records between two reads of one look does not make an earli
   assert.equal(text, 'NEW');
 });
 
+test('a person\'s run that is at work at the time limit, before the run of the message appears, is not stopped', async () => {
+  const db = endedThread();
+  addRun(db, 'T', 'run-2', 2, 'running');
+  const log: Log = [];
+  await assert.rejects(continuing(db, () => {}, { log, timeoutMs: 10 * 60_000 }), (error) => error instanceof SpawnError
+    && error.message === 'T3 took the message, and no run of it appeared before the time limit (thread T). Check that thread before the message is passed on again');
+  assert.deepEqual(sentTypes(log), ['message.dispatch']);
+});
+
 test('run waits for the run to complete and the message to stop streaming', async () => {
   const db = database();
   addThread(db, 'T');

@@ -103,8 +103,9 @@ end.
 - When T3 has no such thread, rejects the message, or the new run fails before
   the model answers, `t3` refuses, and `lets` starts a new session.
 - When the run of the message does not appear in 2 minutes, nobody knows what
-  T3 did with it. The command exits 4 and names the thread. Check that thread
-  before you pass the message on again.
+  T3 did with it. The time in which a person's run works does not count, but
+  the time limit of the step does. The command exits 4, names the thread and
+  does not stop it. Check that thread before you pass the message on again.
 
 ### Which model runs
 

@@ -7,7 +7,7 @@ The continued session SHALL end as follows:
 
 - A `done` report, or the answer of a reviewer, SHALL put the thread in the archive again. A `needs-input` or `failed` report SHALL keep it out of the archive.
 - T3 SHALL be taken to refuse when it has no such thread, when the thread is deleted, when it rejects one of the two requests, and when the new run fails before it gives an assistant message. `t3` SHALL then put the thread in the archive again when it was there before, and say why, so that `lets delegate step run` starts a new session.
-- When T3 does not answer a request in time, or the run that the message starts does not appear in those 2 minutes, the outcome is unknown, because T3 can still act on the message: the command SHALL exit 4, name the thread on stderr, say to check it before the message is passed on again, and start no other session.
+- When T3 does not answer a request in time, or the run that the message starts does not appear in those 2 minutes or before the time limit, the outcome is unknown, because T3 can still act on the message: the command SHALL exit 4, name the thread on stderr, say to check it before the message is passed on again, and start no other session. `t3` SHALL NOT stop the thread then: a run that is active in it is not the run of the message.
 
 #### Scenario: A thread in the archive
 - **WHEN** the thread `t-1` of the session `team-messages-test` is in the archive, and `lets delegate step run` continues that session
@@ -32,6 +32,10 @@ The continued session SHALL end as follows:
 #### Scenario: A person's run is active
 - **WHEN** a run that a person started in the thread is active for 10 minutes after T3 accepts the message, and the run of the message then starts and ends with a `done` report
 - **THEN** the command exits 0 with that report
+
+#### Scenario: A person's run is active at the time limit
+- **WHEN** T3 accepts the message, and a run that a person started in the thread is still active at the time limit of the step
+- **THEN** the command exits 4, stderr names `t-1`, T3 gets no request to stop the thread, and no new session starts
 
 #### Scenario: The new run passes the time limit
 - **WHEN** the run that the message starts is still running at the time limit
