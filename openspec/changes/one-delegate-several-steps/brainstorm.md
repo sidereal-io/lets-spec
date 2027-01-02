@@ -1,0 +1,36 @@
+## Story
+
+#440 one-delegate-several-steps — lets-go gives one delegate several steps of a small goal, and says why
+https://github.com/sidereal-io/lets-spec/issues/440
+
+## Decisions
+
+| # | Question | Answer | Source |
+|---|---|---|---|
+| D1 | What must the change deliver? | `lets-go` can give one delegate an assignment of two or more steps that follow each other. The delegate runs the skill of each step in sequence, and ends with one step report that names each step that it completed. `lets-go` checks each named step against its record, and prints why it joined the steps. | Evidence: #440 packet, **Scope** in 1 to 3 |
+| D2 | What stays out? | One step that two or more delegates share ([#446 parallel-tasks-in-a-story](https://github.com/sidereal-io/lets-spec/issues/446)), and work that is not a step ([#441 added-assignments](https://github.com/sidereal-io/lets-spec/issues/441)). | Evidence: #440 packet, **Scope** out |
+| D3 | Does a read-only reviewer get its own session? | Yes, always. The delegate that runs review build starts the code reviewer in a separate session, as today. | Evidence: #440 packet, **Scope** in 4 |
+| D4 | What does the delegate leave when it stops to ask? | The records agree, and the step that it stopped in is not done. The steps that it completed before that stay done. | Evidence: #440 packet, **Scope** in 2; `docs/decisions/ADR-056-a-step-that-stops-to-ask-leaves-the-records-in-agreement.md` |
+| D5 | Which goals are small? | A goal whose route is `lets-minimal` and whose Size is XS or S. A Chore with no Size is small only when its packet names one narrow edit. These goals can be small, but do not have to be: the coordinator judges, and in doubt it gives each step to its own delegate. Every other goal gets one delegate for each step, as today. | Assumption |
+| D6 | What is the smallest assignment? | One step, or one build round. This stays the default. No assignment holds a part of a step. | Assumption |
+| D7 | What is the largest assignment? | Plan, build and review build, in one session. The other joined assignments are plan and build, and build and review build. Review plan, build contracts and test are never joined: a plan that needs a review or a contracts round is not small, and the test writer must not write the code. So a small Bug gets plan, then test, then build and review build. | Assumption |
+| D8 | On the standard flow, the coordinator chooses the plan review after plan, and the code review after build (ADR-066). How does one delegate go past these two points? | The coordinator makes both choices when it gives out the work, and only the two safe ones: omit the plan review, and run the code review. After plan, the delegate goes on only when `lets` says that the plan holds only a ledger and a task list, and needs no contracts round and no test step. Otherwise it stops and reports that plan is done, and the coordinator goes on step by step. The pull request records both choices, as today. When the coordinator expects to omit the code review, such as for a dependency bump, the assignment ends after build, and the coordinator chooses from what the build touched. | Assumption |
+| D9 | Which role does a joined assignment have? | `build`. Each joined assignment holds build, and review build has the role `build` today. The role picks the models and the instructions of the operator. | Assumption |
+| D10 | What happens when the operator wrote different guidance for `plan` and for `build`? | Plan is not joined with build, because the delegate would get only the guidance of `build`. Build and review build can still be joined. | Assumption |
+| D11 | How does `lets go records` show the steps of one delegate? | The `steps` key keeps one entry for each step, in the same order, and `done` stays one answer for each step. Each entry that is not done also names the later steps that its delegate can get with it, so the rule of D7 is in code. The `session` of an entry is the session that has the step, so the steps of one delegate show the same session. | Assumption |
+| D12 | Where does `lets` keep which steps an assignment has? | In the assignment record: each assignment holds the list of its steps, and `lets go assignments` prints it. | Assumption |
+| D13 | What does `lets-go` print? | The assignment line names each step: `Assigning plan, build and review build to <session>: role build; models <models>.` The line after it gives the reason: `Joined: <reason>`. The reason says why the goal is small, and which state of the delegate is hard to move. After the report, `lets-go` prints one `Done` line for each completed step. | Assumption. Evidence for the kinds of state: #440 packet, **Scope** in 5 |
+| D14 | Can a `done` report name fewer steps than the delegate got? | Yes, when the delegate stops after plan as D8 says. The report then gives the reason, and `lets-go` gives out the steps that are left. A named step that is not done in the records is a failed step, as today. | Assumption |
+| D15 | Who gets the work after a question is answered? | A new delegate, as today. It gets the steps that are not done, with the answers. The answers and the limit of five `needs-input` reports count for the step that the delegate stopped in. | Assumption. Evidence for the new session: `docs/decisions/ADR-069-step-run-continues-the-session-that-did-the-work.md` |
+| D16 | Who gets a fix? | The delegate that did the work, as #486 says. A message about the plan goes to the session that wrote it, also when that session has the role `build`. | Evidence: #440 packet, **Scope** in 5 |
+| D17 | Who makes the rework that a code review asks for, when one delegate built the code and runs review build? | That delegate, in its own session, because it is its own work. It sends no message to itself. The rework then gets a new review in a new reviewer session, as today. | Assumption |
+| D18 | Who retries a failed session? | A new delegate. It gets the prompt, each later instruction (the answers and the messages) and the last report of the failed session. As today, a run never runs a failed step again: the next run does. | Evidence: #440 packet, **Scope** in 5, for what the delegate gets; `skills/lets-go/SKILL.md`, *After a failed step*, for the next run |
+| D19 | How long can a delegate with several steps run? | The time limit of one step, multiplied by the number of its steps. | Assumption |
+| D20 | Who joins the steps in an epic run? | The child session of each story run, for its own story, because it gives out the steps of that story. | Assumption |
+| D21 | Does the meaning of a term change? | Tentative, the user has not agreed it. `openspec/glossary.md` says that a step runs in its own session. The first sentence of **Step** would become: "One unit of work that `lets-go` gives to a delegate: shape, plan, review plan, build, test or review build." The sentence "A step runs in its own session and ends with a step report" would become: "A delegate runs one step in a session, or several steps of a small goal that follow each other, and ends with one step report." **Part**, **Build round** and **Step report** would change only to agree with it. No new term is added. | Assumption |
+
+## Changes from the story
+
+None.
+
+Confirmed by user: no
