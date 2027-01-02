@@ -27,8 +27,13 @@ export const REASON_LIMIT = 500;
 
 // reason without the spaces around it. Throws a UsageError that names --reason
 // when it is missing, blank, longer than REASON_LIMIT or holds a line break.
-export function checkReason(_reason: string | undefined): string {
-  throw new Error('not implemented');
+export function checkReason(reason: string | undefined): string {
+  if (reason === undefined) throw new UsageError('give --reason, why, on one line.');
+  if (/[\r\n]/.test(reason)) throw new UsageError('--reason holds a line break: give it on one line.');
+  const trimmed = reason.trim();
+  if (trimmed === '') throw new UsageError('--reason is blank: say why.');
+  if (trimmed.length > REASON_LIMIT) throw new UsageError(`--reason has ${trimmed.length} characters, and at most ${REASON_LIMIT} fit in the record.`);
+  return trimmed;
 }
 
 // The absolute path of the text of the message id: messages/<id>.md beside

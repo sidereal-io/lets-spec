@@ -11,10 +11,12 @@ import { findRepoRoot } from '../delegate/git.ts';
 import { guarded } from '../delegate/guarded.ts';
 import { MESSAGE_ROLES } from '../delegate/intents.ts';
 import type { MessageRole } from '../delegate/intents.ts';
-import { findMessage, messageFile, recordMessage } from '../delegate/messages.ts';
+import { checkReason, findMessage, messageFile, recordMessage } from '../delegate/messages.ts';
 import type { Deps, Io } from '../io.ts';
 import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { oneLine } from './read.ts';
+import { failed, oneLine, READ_TIMEOUT_MS, runner } from './read.ts';
+import { pullRequest } from './records.ts';
+import { withSection } from './section.ts';
 
 // The values of --result, with the words that print holds for each.
 export const SETTLE_WORDS = {
@@ -109,8 +111,35 @@ function readText(path: string, { io, cwd }: Pick<Deps, 'io' | 'cwd'>): string {
 // SETTLE_WORDS, a --reason that checkReason refuses, or decided with no open
 // pull request; 4 as for write, or a gh command failed. At 2 and 4, the message
 // is still open.
-export async function settle(_options: SettleOptions, _deps: MessageDeps): Promise<number> {
-  throw new Error('not implemented');
+export function settle(options: SettleOptions, deps: MessageDeps): Promise<number> {
+  return guarded(deps, async () => {
+    const { io } = deps;
+    if (options.words.length !== 1) throw new UsageError(`settle takes exactly one message id, and was given ${options.words.length}.`);
+    const [id] = options.words;
+    const values = Object.keys(SETTLE_WORDS) as SettleResult[];
+    if (options.result === undefined) throw new UsageError(`give --result: ${values.join(', ')}.`);
+    const result = values.find((value) => value === options.result);
+    if (result === undefined) throw new UsageError(`--result ${oneLine(options.result)} is not ${values.join(', ')}.`);
+    const reason = checkReason(options.reason);
+    const { root, open, folded } = await openRun(deps);
+    const message = findMessage(folded, id, true);
+    if (result === 'decided') await writeDecision(io, root, { id, from: message.session ?? 'coordinator', to: message.to, reason });
+    append(open.record, resultOf(io, id, result, reason), io);
+    const line: SettleLine = { id, result, reason, print: `Message ${id}: ${SETTLE_WORDS[result]}. ${reason}` };
+    deps.stdout(`${JSON.stringify(line)}\n`);
+    return EXIT.ok;
+  }, 'lets go: ');
+}
+
+// Writes decision to the open pull request of the current branch of root.
+async function writeDecision(io: Pick<Io, 'execFile'>, root: string, decision: Decision): Promise<void> {
+  const branch = (await runner(io, root)('git', ['branch', '--show-current'])).trim();
+  if (branch === '') throw new UsageError('HEAD is on no branch, so it has no open pull request for the decision.');
+  const pr = await pullRequest(io, root, branch);
+  if (pr?.state !== 'OPEN') throw new UsageError(`${branch} has no open pull request for the decision${pr === null ? '' : `: #${pr.number} is ${oneLine(pr.state)}`}.`);
+  const input = withDecision(pr.body, decision);
+  const edit = await io.execFile('gh', ['pr', 'edit', String(pr.number), '--body-file', '-'], { cwd: root, timeoutMs: READ_TIMEOUT_MS, input });
+  if (edit.code !== 0) throw failed('gh pr edit', edit);
 }
 
 export const DECISIONS_HEADING = '## Coordinator decisions';
@@ -125,6 +154,13 @@ export type Decision = { id: string; from: string; to: MessageRole; reason: stri
 // and a comma, and otherwise follows the last line of the section. A body with
 // no section gets one at its end. Every character outside the section stays as
 // it is.
-export function withDecision(_body: string, _decision: Decision): string {
-  throw new Error('not implemented');
+export function withDecision(body: string, { id, from, to, reason }: Decision): string {
+  const start = `- Message ${id},`;
+  const line = `${start} ${from} to ${to}: ${reason}`;
+  return withSection(body, DECISIONS_HEADING, (lines) => {
+    const at = lines.findIndex((one) => one.startsWith(start));
+    if (at !== -1) return lines.with(at, line);
+    const last = lines.findLastIndex((one) => one.trim() !== '');
+    return last === -1 ? ['', line] : [...lines.slice(0, last + 1), line, ...lines.slice(last + 1)];
+  });
 }
