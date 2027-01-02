@@ -10,17 +10,19 @@ import type { Deps, Io } from '../io.ts';
 import { append, fold, isoAt, openRecord, processAlive, refuseTaken } from './assignment-record.ts';
 import type { Folded } from './assignment-record.ts';
 import { readConfig } from './config.ts';
-import { EXIT, SessionFailed, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { EXIT, Refused, SessionFailed, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { findRepoRoot, headCommit, isTreeClean, repoRoot, treeStatus } from './git.ts';
 import { guarded } from './guarded.ts';
-import { checkReason, findMessage, givenMessages, keepReport, keptReport, messagesForNewSession, resultsOf, withRecorded } from './messages.ts';
-import { checkModels, finishSession, pick, withModels } from './lookup.ts';
+import { checkReason, continuation, findMessage, givenMessages, keepReport, keptReport, messagesForNewSession, resultsOf, withRecorded } from './messages.ts';
+import type { Continuation } from './messages.ts';
+import { checkModels, finishSession, inAdapter, pick, withModels } from './lookup.ts';
 import { readPromptFile } from './prompt-file.ts';
 import { printedReport, readAnswers, readReport, withAnswers, withAuthor, withEarlierReport, withMessages, withTeam } from './report.ts';
 import type { Report } from './report.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Adapter, Handle, RunInput } from '../resolvers/kit/adapter.ts';
 import { parseModel } from '../resolvers/kit/families.ts';
+import { saveMessages, savePrompt } from '../resolvers/kit/saved-prompt.ts';
 import type { Effort, Family } from '../resolvers/kit/families.ts';
 import { isReviewer, kindFor, MESSAGE_ROLES, recordsAuthor } from './intents.ts';
 import type { Intent } from './intents.ts';
@@ -204,18 +206,33 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
     const authored = recordsAuthor(intent) ? withAuthor(written, model) : written;
     return answered(earlier === null ? authored : withMessages(withEarlierReport(authored, earlier.report), intent, earlier.messages));
   };
+  const how: Continuation = run === null || named.ids.length === 0 ? { kind: 'new' } : continuation({
+    assignments: run.folded.assignments, session: name, role: intent, newSession: options.newSession === true,
+    exists: (checkout) => io.exists(checkout), canResume: () => false,
+  });
   // What is already uncommitted is the user's, not the reviewer's.
   const before = isReviewer(intent) ? await treeStatus(cwd, io) : [];
 
   recordStart(options, cwd, io, recording, work, all);
+  // Saves both texts for the caller's subagent, and says where they are.
+  const saved = () => {
+    const prompt = savePrompt(io, cwd, normalizeName(name), promptFor(models[0]));
+    const goesOn = saveMessages(io, cwd, normalizeName(name), answered(withMessages('', intent, givenMessages(run!.folded, named.ids, io))));
+    return `The whole prompt for a new subagent is saved in ${prompt}, and the text for the subagent that did the work, which can go on with it, in ${goesOn}.`
+      + (isReviewer(intent) ? '' : ' Then run lets delegate step read --message-file <file> on its final message.');
+  };
+  if (how.kind === 'subagent') throw new Refused(`the last session ${name} ran in a subagent, so no resolver was asked. ${await inAdapter(async () => saved())}`);
   const adapter = await pick(kindFor(intent), { ...deps, config, fileOf });
   const timeoutMs = timeoutFor(intent, effort, timeoutMinutes) * 60000;
   const input = (model: string) => ({ name: normalizeName(name), prompt: promptFor(model), cwd, ...parseModel(model)!, effort });
   const session: Session = { adapter, models, input, cwd, timeoutMs, deps };
   if (all.length > 0) recording.continued = false;
-  const { report: given, sent, fields } = isReviewer(intent)
-    ? await reviewerSession(session, options.sourceFamily, before)
-    : await stepSession(session);
+  const { report: given, sent, fields } = await (isReviewer(intent)
+    ? reviewerSession(session, options.sourceFamily, before)
+    : stepSession(session)).catch(async (error: unknown) => {
+    if (error instanceof Refused && named.ids.length > 0) error.message += `\n${await inAdapter(async () => saved())}`;
+    throw error;
+  });
 
   const warn = (error: Error) => deps.stderr(`lets delegate: ${error.message}\n`);
   const open = openRecord(cwd, io);

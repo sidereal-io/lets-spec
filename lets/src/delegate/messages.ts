@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import type { Io } from '../io.ts';
 import { normalizeName } from '../resolvers/kit/adapter.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
-import { SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import { append, fold, isoAt, readLines, writeWhole } from './assignment-record.ts';
 import type { Assignment, Folded, MessageResultEvent, RecordedMessage, Sender } from './assignment-record.ts';
 import { isReviewer, MESSAGE_ROLES } from './intents.ts';
@@ -188,8 +188,13 @@ export type ContinuationInput = {
 //      its resolver cannot resume: new.
 //   4. Any other: resume.
 // A resolver can still refuse, and the caller then starts a new session.
-export function continuation(_input: ContinuationInput): Continuation {
-  throw new Error('not implemented');
+export function continuation({ assignments, session, role, newSession, exists, canResume }: ContinuationInput): Continuation {
+  const last = assignments.findLast((entry) => entry.session === session && entry.role === role);
+  if (newSession || last === undefined) return { kind: 'new' };
+  if (last.exit === EXIT.noSession) return { kind: 'subagent' };
+  const { resolver, handle, model, checkout } = last;
+  if (handle === null || resolver === null || !exists(checkout) || !canResume(resolver)) return { kind: 'new' };
+  return { kind: 'resume', resolver, handle, model };
 }
 
 // The ids that a new session of session and role gets, each once: first the
