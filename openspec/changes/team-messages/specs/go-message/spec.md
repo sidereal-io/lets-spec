@@ -20,7 +20,7 @@ The command SHALL print one JSON line with the keys `id`, `to`, `file`, the abso
 - **THEN** `lets go assignments` lists the new message with `"answers":"3f2a9c1d"`, and the `result` of `3f2a9c1d` is unchanged
 
 ### Requirement: lets go message write can replace a message
-`lets go message write --replaces <id>` SHALL record the new message, and give the open message `<id>` the result `replaced`, with the reason `message <new id>`. The coordinator uses it when a message must not go on as it is, such as a message to the test writer that holds code. When `<id>` has a sender session and an `answers` value, the new message SHALL keep both, so that a reply to the new message still goes to the session that sent the first one.
+`lets go message write --replaces <id>` SHALL record the new message, and give the open message `<id>` the result `replaced`, with the reason `message <new id>`. The coordinator uses it when a message must not go on as it is, such as a message to the test writer that holds code. The new message SHALL keep the sender session and the `answers` value of `<id>`, when it has them, so that a reply to the new message still goes to the session that sent the first one.
 
 #### Scenario: A message to the test writer that holds code
 - **WHEN** the open message `3f2a9c1d` from the session `team-messages-build` to `test` holds a part of the build's code, and the coordinator runs `lets go message write --to test --replaces 3f2a9c1d --text-file m.md`

@@ -79,7 +79,8 @@ The `## Messages` section SHALL hold each message, in the order of the `--messag
 - the rules of the first prompt and of the skills that it names still hold, and the session changes only the work of its own role;
 - the session acts on a message also when its step is done;
 - when it agrees, it makes the change and commits it; when it does not agree, it changes nothing for that message, and says why, with the evidence;
-- it replies with a message in its report, to the role that sent the message, or to no one for a message of the coordinator that asks for no reply, and names the id in `answers`;
+- it replies with a message in its report, with the id in `answers`, to the role that the section names for the reply: the role of the session that sent the message, also when the coordinator replaced its text;
+- for a message of the coordinator with no sender session, the section names no role. The session then says in the evidence of its report what it did. When it does not agree, it sends a message, with the id in `answers`, to the role that it does not agree with;
 - it ends with a step report.
 
 For a reviewer, the section SHALL say instead that the session answers the message about its findings, reviews nothing else, sets no verdict and changes no file, and that its final message is the answer.
@@ -92,12 +93,16 @@ For a reviewer, the section SHALL say instead that the session answers the messa
 - **WHEN** `3f2a9c1d` is from `build`, and a session of the role `test` gets it
 - **THEN** the section names `3f2a9c1d`, `build` and `answers`, says that the session acts on it also when its step is done, and asks for a step report
 
+#### Scenario: The section for a message of the coordinator
+- **WHEN** `9d8c7b6a` is from `coordinator`, with no sender session, and a session of the role `build` gets it
+- **THEN** the section names the coordinator, names no role for the reply, and says to put what the session did in the evidence
+
 #### Scenario: The section for a reviewer
 - **WHEN** a session of the role `review-plan` gets a message
 - **THEN** the section says to change no file and to review nothing else, and asks for no step report
 
 ### Requirement: A reviewer's answer comes back as a message
-When a reviewer gets a message, `lets delegate step run` SHALL make the checks that it makes for a review: the final message is not empty, and the tree is unchanged outside `.workspace/`. It SHALL print the final message as `findings`, as for a review. When the record is `open`, it SHALL also record the final message as a message from the reviewer's role, `to` the role that sent the first message, with `answers`, and print it in `messages` with its id.
+When a reviewer gets a message, `lets delegate step run` SHALL make the checks that it makes for a review: the final message is not empty, and the tree is unchanged outside `.workspace/`. It SHALL print the final message as `findings`, as for a review. When the record is `open`, and the section names a role for the reply, it SHALL also record the final message as a message from the reviewer's role to that role, with `answers`, and print it in `messages` with its id, its `to`, its `text` and its `answers`.
 
 #### Scenario: The reviewer answers
 - **WHEN** `3f2a9c1d` is from the role `plan`, and the session `team-messages-plan-review` gets it and ends with `The finding stands: step.ts:40 reads the old value.`

@@ -36,7 +36,7 @@ It SHALL print the `print` of each `lets go message settle`. What only the user 
 ### Requirement: lets-go passes a message on to the session that did the work
 `lets-go` SHALL choose the session that gets a message in this way:
 
-- A message with `answers` goes to the session that sent the message that it answers.
+- A message with `answers` goes to the session that sent the message that it answers, when that message has one.
 - Any other message goes to the session that made the work in question. For a role, that is the last assignment of that role in `lets go assignments` that made it, such as `<name>-plan`, `<name>-test` or `<name>-build`, and for a reviewer `<name>-plan-review` or `<name>-code-review`. The own session of a review step has the role `plan` or `build` too, but it made neither the plan nor the code.
 
 There SHALL be no fixed list of roles, so a role that `lets` adds later needs no new rule. When that session belongs to a step whose `done` is `false` in the latest output, the message SHALL stay open, and the loop SHALL give the step out with it. Otherwise `lets-go` SHALL give the message to the session at once. Either way it SHALL do so as *Run a step* runs a step, with `--message <id>` for each open message to that session, and `--reason` in one line. The prompt file is the one of that step, or the prompt that the review step wrote for its reviewer: `lets` uses it only when it must start a new session. `lets-go` SHALL add `--new-session` when it has a reason to start one, and `--reason` SHALL then give it. For a reviewer, it SHALL pass the `models` of the reviewer's assignment.

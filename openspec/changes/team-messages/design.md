@@ -40,7 +40,7 @@
 
 **D-2. `step run` takes messages, and there is no new command that starts a session.** `lets delegate step run --message <id> --reason <text>` is the same call that gives out a step, with one more input. It tries to continue the session first and starts a new one when it cannot. So the caller needs no branch, and `--name`, `--for`, the report file, exit 3 and the time limit keep their meaning. This keeps [ADR-034](../../../docs/decisions/ADR-034-one-delegate-command-starts-every-session.md). Alternative: a command `lets delegate step send`. It needs a second copy of the options, and the skill must decide which of the two commands to run. Record: [ADR-069](../../../docs/decisions/ADR-069-step-run-continues-the-session-that-did-the-work.md).
 
-**D-3. `lets` gives each message its id when it reads the report.** The id is 8 random hexadecimal characters. Alternative: a number in the record. Two children of an epic run write at the same time, and a number needs a lock. A check that the record does not hold the id yet is enough.
+**D-3. `lets` gives each message its id when it reads the report.** The id is 8 random hexadecimal characters. Alternative: a number in the record. Two children of an epic run write at the same time, and a number needs a lock. A check that the record does not hold the id yet is enough. A message goes to a role, never to the coordinator, as the glossary says. The coordinator reads each one, so a delegate that does not agree with the coordinator writes to the role whose work or view is in dispute.
 
 **D-4. Two new events.** They go in `assignment-record.ts`:
 
