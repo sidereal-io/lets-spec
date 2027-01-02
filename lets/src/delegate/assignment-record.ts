@@ -8,8 +8,9 @@
 import { join } from 'node:path';
 import type { Io } from '../io.ts';
 import type { Handle } from '../resolvers/kit/adapter.ts';
-import { SpawnError, UsageError } from '../resolvers/kit/errors.ts';
+import { EXIT, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
 import type { Report } from './report.ts';
+import { isReviewer } from './intents.ts';
 import type { Intent, MessageRole } from './intents.ts';
 
 // The record's file under a repository root, and the pointer's.
@@ -148,17 +149,16 @@ export type Assignment = {
   exit: number | null;
   startedAt: string;
   endedAt: string | null;
-  // These three are optional only until fold gives them.
   // The ids of the start event, [] for none.
-  messages?: string[];
+  messages: string[];
   // true: the session of an earlier assignment went on with the messages.
   // false: a new session got them. null with no message, until the session
   // ends, and when a subagent has the assignment.
-  continued?: boolean | null;
+  continued: boolean | null;
   // true when the assignment ended with a needs-input report, its role is
   // neither shape nor story, and the record holds no later assignment with its
   // session and its role. Its work needs a reply or an answer to continue.
-  waits?: boolean;
+  waits: boolean;
 };
 
 // One message as lets go assignments prints it, keys in this order.
@@ -189,7 +189,7 @@ export type RecordedMessage = {
 // The line lets go assignments prints, keys in this order. running and
 // handed-back are taken from assignments: running in start order,
 // handed-back in the order they were handed back. messages is in the order
-// they were recorded, and is optional only until fold gives it.
+// they were recorded.
 export type RecordLine = {
   goal: string;
   record: string;
@@ -197,7 +197,7 @@ export type RecordLine = {
   assignments: Assignment[];
   running: Assignment[];
   'handed-back': Assignment[];
-  messages?: RecordedMessage[];
+  messages: RecordedMessage[];
 };
 
 // True while the process pid is the one whose start time was processStart.
@@ -208,8 +208,7 @@ export type Alive = (pid: number, processStart: string | null) => boolean;
 // What fold gives: the record's state, every assignment in start order, the
 // handed-back ones in the order they were handed back, and every message in
 // the order they were recorded, [] for a record with no message event.
-// messages is optional only until fold gives it.
-export type Folded = { state: RecordState; assignments: Assignment[]; handedBack: Assignment[]; messages?: RecordedMessage[] };
+export type Folded = { state: RecordState; assignments: Assignment[]; handedBack: Assignment[]; messages: RecordedMessage[] };
 
 // The absolute path of the record of goal under root.
 export function recordPath(root: string, goal: string): string {
@@ -289,7 +288,7 @@ const keyOf = (event: { session: string; pid: number }) => `${event.pid} ${event
 // with no end, lost or handed-back event is running while alive says so,
 // else lost.
 export function fold(lines: string[] | null, alive: Alive): Folded {
-  if (lines === null) return { state: 'none', assignments: [], handedBack: [] };
+  if (lines === null) return { state: 'none', assignments: [], handedBack: [], messages: [] };
   const events = eventsOf(lines);
   let state: RecordState = 'open';
   // The last end, lost and handed-back of each assignment, and where its
@@ -331,12 +330,51 @@ export function fold(lines: string[] | null, alive: Alive): Folded {
       exit: end !== undefined ? end.exit : (handOff?.event.exit ?? null),
       startedAt: start.at,
       endedAt: end?.at ?? null,
+      messages: start.messages ?? [],
+      continued: end?.continued ?? null,
+      waits: false,
     };
     assignments.push(assignment);
     if (assignmentState === 'handed-back') handedBack.push({ assignment, at: handOff!.at });
   }
   handedBack.sort((a, b) => a.at - b.at);
-  return { state, assignments, handedBack: handedBack.map(({ assignment }) => assignment) };
+  assignments.forEach((entry, i) => {
+    entry.waits = entry.outcome === 'needs-input' && entry.role !== 'shape' && entry.role !== 'story'
+      && !assignments.slice(i + 1).some((later) => later.session === entry.session && later.role === entry.role);
+  });
+  return { state, assignments, handedBack: handedBack.map(({ assignment }) => assignment), messages: messagesOf(events, assignments) };
+}
+
+// The messages of events, each with its last result.
+function messagesOf(events: RecordEvent[], assignments: Assignment[]): RecordedMessage[] {
+  const sent = events.filter((event) => event.event === 'message');
+  const byId = new Map(sent.map((event) => [event.id, event]));
+  const results = new Map(events.filter((event) => event.event === 'message-result').map((event) => [event.id, event]));
+  const got = new Map(assignments.map((entry) => [keyOf(entry), entry]));
+  return sent.map(({ id, from, session, to, answers, file, checkout, at }) => {
+    const last = results.get(id);
+    const receiver = last === undefined || last.session === null || last.pid === null
+      ? undefined
+      : got.get(keyOf({ session: last.session, pid: last.pid }));
+    return {
+      id, from, session, to, answers,
+      replyTo: answers === null ? null : (byId.get(answers)?.session ?? null),
+      file, checkout, at,
+      result: last?.result ?? null,
+      reason: last?.reason ?? null,
+      sentTo: last?.session ?? null,
+      open: last === undefined || ((last.result === 'passed-on' || last.result === 'rerouted') && !hasTaken(receiver)),
+    };
+  });
+}
+
+// True when the session of entry has the message it was given, or acted on
+// it. A reviewer's exit 3 is an end, and its subagent has the message.
+function hasTaken(entry: Assignment | undefined): boolean {
+  if (entry === undefined) return false;
+  if (entry.state === 'running' || entry.state === 'handed-back') return true;
+  return entry.state === 'ended'
+    && (entry.outcome === 'done' || entry.outcome === 'needs-input' || (isReviewer(entry.role) && entry.exit === EXIT.noSession));
 }
 
 // The done of the confirmed event of the assignment session and pid, or
