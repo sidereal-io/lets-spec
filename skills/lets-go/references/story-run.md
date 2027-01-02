@@ -201,13 +201,13 @@ run settles the story from the report. The report is one of these:
 
   For a session that failed on a message, print the `Failed` line of
   [the message](messages.md#read-the-report-of-a-session-with-a-message). The
-  reason is `failed at message <id>: ` followed by the session's reason, and
-  `<step name>` is `message <id>` in every reason of this file.
+  reason is `failed at message <id>: ` followed by the session's reason. For
+  such a session, `<step name>` is `message <id>` in the other reasons too.
 
 - **The guidance allows no listed model:** the `lets-choose-model`
   skill returned `none-allowed` for one of the story's steps, or for a
-  session that gets a message. This session asks the user nothing, so it starts no
-  session for that step. End with a `failed` report whose reason starts
+  session that gets a message. This session asks the user nothing, so it
+  starts no session for that step. End with a `failed` report whose reason starts
   `stopped: the guidance allows no listed model for <step name>`,
   followed by the guidance and the listed models. `<step name>` is the
   step's name in plain words, as for a failed step. For the test step,
