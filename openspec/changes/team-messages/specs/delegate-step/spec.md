@@ -1,0 +1,303 @@
+## ADDED Requirements
+
+### Requirement: lets records the messages of a report
+When the pointer of the repository root names an `open` record, `lets delegate step run` SHALL record each message of the report that it prints, as *The record holds each message and its result*, in *go-assignments*, says: with a new id, the `--for` value as `from`, the `--name` value as `session`, and the repository root as `checkout`. `lets delegate step read` SHALL do the same for the one `handed-back` session whose hand-off it ends. Both SHALL print each message with its id. They SHALL keep the report that they print as the last report of the session. With no open record, they SHALL record nothing, and print each message with no id. When a message or a report cannot be written, the command SHALL say so on stderr, and its report and its exit code SHALL stay as they are.
+
+#### Scenario: A build that sends a message
+- **WHEN** the session `team-messages-build` ends with a `needs-input` report with one message to `test`, in a run on 486
+- **THEN** the printed message has an id, and `lets go assignments 486` lists that id with `"from":"build"`, `"session":"team-messages-build"`, `"to":"test"` and `"open":true`
+
+#### Scenario: A message from a subagent
+- **WHEN** `team-messages-build` is `handed-back`, and `lets delegate step read` reads a final message whose report holds one message to `plan`
+- **THEN** the message is recorded with `"session":"team-messages-build"`
+
+#### Scenario: Outside a run
+- **WHEN** the checkout holds no `.workspace/lets-go/goal.json`, and a step's report holds one message
+- **THEN** the printed message has no `id`, and no file is written under `.workspace/lets-go/`
+
+### Requirement: step run takes messages for a session
+`lets delegate step run` MAY take `--message <id>`, more than once, with `--reason <text>`, and with `--new-session`. Each `<id>` SHALL be an open message in the open record that the pointer names. `--name` and `--for` name the session that gets the messages and its role, whatever role a message names. `--reason` says in one line why the messages go to that session.
+
+When the session starts or goes on, the command SHALL record, for each message, the result `passed-on`, or `rerouted` when `--for` is not the message's `to`, with the reason, and the assignment SHALL hold the ids.
+
+The command SHALL exit 2, name the cause on stderr, start no session and record nothing when there is no open record; when the record does not hold a message, or the message is not open; when `--reason` is missing, blank or holds a line break; when `--reason` or `--new-session` is given without `--message`; when `--for` is `story`; and when a reviewer is given more than one message.
+
+#### Scenario: A message goes to its role
+- **WHEN** `3f2a9c1d` is open and for `test`, and `lets delegate step run --for test --name team-messages-test --message 3f2a9c1d --reason 'It is about a test of the test writer.'` runs with the other required options
+- **THEN** `lets go assignments` lists the message with `"result":"passed-on"`, that reason and `"sentTo":"team-messages-test"`, and the last assignment of `team-messages-test` with `"messages":["3f2a9c1d"]`
+
+#### Scenario: A message goes to a different role
+- **WHEN** `3f2a9c1d` is open and for `test`, and the command runs with `--for plan --name team-messages-plan`
+- **THEN** the message has `"result":"rerouted"` and `"sentTo":"team-messages-plan"`
+
+#### Scenario: A message that is not open
+- **WHEN** `3f2a9c1d` has the result `no-work`, and the command runs with `--message 3f2a9c1d`
+- **THEN** it exits 2, stderr names `3f2a9c1d`, and no resolver is asked
+
+#### Scenario: No reason
+- **WHEN** the command runs with `--message 3f2a9c1d` and no `--reason`
+- **THEN** it exits 2, and stderr names `--reason`
+
+### Requirement: step run continues the session that did the work
+With `--message`, the command SHALL continue the last session that the open record holds for `--name` and `--for`, when all of these hold: `--new-session` is not given; the record holds a handle for that session; the checkout that the record names for it exists; the resolver that made it can run here and can continue a session; and the resolver does not refuse. The text that it sends SHALL then hold only the `## Messages` section, and after it the `## Answers` section when `--answers-file` is given: the session has its first prompt and its work. Of the built-in resolvers, `t3` can continue a session, and `cli` and `subagent` cannot.
+
+In every other case, a new session SHALL get the whole prompt, in this order: the prompt file's text, the `## Operator instructions` and `## Author` sections as for any step, `## Earlier report`, `## Messages` and `## Answers`. `## Earlier report` SHALL hold the last report that `lets` kept for the session, or say that there is none. When the resolver refused to continue, the command SHALL say so on stderr, with the reason, before it starts the new session.
+
+The command SHALL print the report of the session that got the messages as for any step. The `--model` values SHALL apply to a new session only. A continued session keeps its model, and the record line SHALL name it.
+
+#### Scenario: The session goes on
+- **WHEN** the record of 486 holds `team-messages-test` as ended `done` by `t3` with the handle `thread t-1`, and the command runs with `--for test --name team-messages-test --message 3f2a9c1d`
+- **THEN** `t3` is asked to continue `t-1`, the text it gets holds `## Messages` and not the prompt file's text, no new session starts, and the record line holds `"continued":true` and the handle `t-1`
+
+#### Scenario: A session of a command-line tool
+- **WHEN** the record holds `team-messages-build` as ended by `cli`, and the command runs with `--message 3f2a9c1d` and the prompt file of the build
+- **THEN** a new session gets a prompt that starts with the prompt file's text, then holds `## Earlier report` with the last report of `team-messages-build`, then `## Messages`, and the record line holds `"continued":false`
+
+#### Scenario: The coordinator wants a new session
+- **WHEN** the command runs with `--message 3f2a9c1d --new-session --reason 'The session lost track of the task.'`, and the session could go on
+- **THEN** no resolver is asked to continue, and a new session starts with the whole prompt
+
+#### Scenario: The checkout is gone
+- **WHEN** the record names a checkout for the session that no longer exists
+- **THEN** no resolver is asked to continue, and a new session starts
+
+#### Scenario: The resolver refuses
+- **WHEN** the resolver refuses to continue the session, and can start a new one
+- **THEN** stderr names the refusal, a new session starts with the whole prompt, and the command exits 0 with its report
+
+#### Scenario: Answers and a reply together
+- **WHEN** the session can go on, and the command runs with `--message 77b0c1e2 --answers-file a.yaml`
+- **THEN** the text that the session gets holds `## Messages`, then `## Answers` with the pairs of `a.yaml`
+
+#### Scenario: A session that an earlier run started
+- **WHEN** a run on 486 stopped, a new run started on it while its record was `open`, and the command runs with a message for a session of the earlier run
+- **THEN** the command continues that session, as for a session of the same run
+
+### Requirement: The Messages section tells the session how to act
+The `## Messages` section SHALL hold each message, in the order of the `--message` options, with its id, the role that sent it or the coordinator, and its text and evidence, unchanged, in a fenced block whose fence is longer than any run of backticks in them. It SHALL say that the coordinator read the messages, and that:
+
+- the rules of the first prompt and of the skills that it names still hold, and the session changes only the work of its own role;
+- the session acts on a message also when its step is done;
+- when it agrees, it makes the change and commits it; when it does not agree, it changes nothing for that message, and says why, with the evidence;
+- it replies with a message in its report, to the role that sent the message, or to no one for a message of the coordinator that asks for no reply, and names the id in `answers`;
+- it ends with a step report.
+
+For a reviewer, the section SHALL say instead that the session answers the message about its findings, reviews nothing else, sets no verdict and changes no file, and that its final message is the answer.
+
+#### Scenario: A message that quotes a fence
+- **WHEN** the text of `3f2a9c1d` holds a line of three backticks
+- **THEN** the fence of its block is at least four backticks long, and the text is unchanged inside it
+
+#### Scenario: The section for a step
+- **WHEN** `3f2a9c1d` is from `build`, and a session of the role `test` gets it
+- **THEN** the section names `3f2a9c1d`, `build` and `answers`, says that the session acts on it also when its step is done, and asks for a step report
+
+#### Scenario: The section for a reviewer
+- **WHEN** a session of the role `review-plan` gets a message
+- **THEN** the section says to change no file and to review nothing else, and asks for no step report
+
+### Requirement: A reviewer's answer comes back as a message
+When a reviewer gets a message, `lets delegate step run` SHALL make the checks that it makes for a review: the final message is not empty, and the tree is unchanged outside `.workspace/`. It SHALL print the final message as `findings`, as for a review. When the record is `open`, it SHALL also record the final message as a message from the reviewer's role, `to` the role that sent the first message, with `answers`, and print it in `messages` with its id.
+
+#### Scenario: The reviewer answers
+- **WHEN** `3f2a9c1d` is from the role `plan`, and the session `team-messages-plan-review` gets it and ends with `The finding stands: step.ts:40 reads the old value.`
+- **THEN** stdout holds that text as `findings`, and one message with `"to":"plan"` and `"answers":"3f2a9c1d"`, which `lets go assignments` lists as open with `"from":"review-plan"`
+
+#### Scenario: The reviewer changes a file
+- **WHEN** the session changed `src/a.ts`
+- **THEN** the report is `failed`, its reason names the changed files, and no reply is recorded
+
+### Requirement: Exit 3 with a message names both prompts
+When `lets delegate step run` with `--message` exits 3, it SHALL save two texts in `.workspace/lets-delegate/`, and name both on stderr: the whole prompt for a new session in `<name>.prompt.md`, and the text for a session that goes on in `<name>.message.md`. This SHALL hold for a reviewer too. So the caller can continue the subagent that did the work, or start a new one. When the last session for `--name` and `--for` ran in a subagent, the command SHALL ask no resolver, and exit 3 at once with both files, unless `--new-session` is given.
+
+#### Scenario: The work was done in a subagent
+- **WHEN** `team-messages-test` ran in a subagent, its hand-off has ended, and the command runs with `--message 3f2a9c1d`
+- **THEN** it exits 3, stderr names `.workspace/lets-delegate/team-messages-test.prompt.md` and `.workspace/lets-delegate/team-messages-test.message.md`, and `lets go assignments` lists the session as `handed-back` with the message
+
+#### Scenario: A message file holds only the messages
+- **WHEN** the command exits 3 with `--message 3f2a9c1d`
+- **THEN** `team-messages-test.message.md` holds the `## Messages` section and not the prompt file's text, and `team-messages-test.prompt.md` holds both
+
+## MODIFIED Requirements
+
+### Requirement: The step's session ends its final message with a step report
+For every intent but `review-plan` and `review-build`, the session's final message SHALL end with a step report. A reviewer writes none, as *A reviewer's final message is its findings* says. A step report SHALL be a fenced code block tagged `step-report`, holding one YAML mapping, at the end of the session's final message. The block SHALL open with a line of three or more backticks followed by `step-report`. It SHALL close with a line of at least as many backticks and nothing else, so a shorter fence inside the block does not close it. The mapping SHALL hold `outcome`, one of `done`, `needs-input` or `failed`. A `done` report SHALL hold `evidence`, a non-empty list of strings. A `needs-input` report SHALL hold `questions`, `messages`, or both. `questions` SHALL be a non-empty list of mappings, each with a string `question`, an optional string `recommendation` and an optional boolean `ask`. `ask: true` marks a question that the caller asks the user whatever its question mode. `messages`, which a `done` report MAY hold too, SHALL be a non-empty list of mappings, each with a string `to`, a string `text`, a string `evidence` and an optional string `answers`. `to` SHALL be the role that the message is for: a `--for` value of `lets delegate step run` other than `story`. `text` says what is wrong, or is a reply, and `evidence` says where the proof is. Both SHALL hold text other than white space. `answers` SHALL be the id of the message that this one replies to. A `messages`, a `questions` or an `answers` of `null` SHALL count as none. `lets` SHALL drop the `messages` of a `failed` report. The help text of `lets delegate step run` SHALL name `messages` with its four keys. A `failed` report SHALL hold a string `reason`. `lets delegate step run` SHALL read the last such block in the final message. It SHALL ignore the text before the block and after it.
+
+#### Scenario: A done report
+- **WHEN** the final message ends with a `step-report` block holding `outcome: done` and `evidence` listing `commit 3f2a1c0` and `pull request #164`
+- **THEN** `lets delegate step run` reads a `done` report with those two evidence lines
+
+#### Scenario: A needs-input report with a recommendation
+- **WHEN** the block holds `outcome: needs-input` and one question `Which schema?` with the recommendation `lets-minimal`
+- **THEN** the report read has one question, `Which schema?`, with the recommendation `lets-minimal`
+
+#### Scenario: A needs-input report without a recommendation
+- **WHEN** the block holds `outcome: needs-input` and one question with no `recommendation`
+- **THEN** the report read has that question, and no recommendation
+
+#### Scenario: A fence inside the block
+- **WHEN** the block opens with four backticks and `step-report`, a `reason` inside it quotes three lines fenced with three backticks, and the block closes with four backticks
+- **THEN** the report is read whole, and its `reason` holds the quoted lines
+
+#### Scenario: Prose before the block
+- **WHEN** the final message holds two paragraphs of prose, then a valid `step-report` block
+- **THEN** the report is read from the block, and the prose is not part of it
+
+#### Scenario: A question marked for the user
+- **WHEN** the block holds `outcome: needs-input` and one question `Which schema?` with the recommendation `lets-minimal` and `ask: true`
+- **THEN** the report read has that question, its recommendation, and `ask` true
+
+#### Scenario: An ask that is not a boolean
+- **WHEN** the block holds `outcome: needs-input` and one question with `ask: "yes"`
+- **THEN** the report read is `failed`, and its `reason` names `questions[0].ask`
+
+#### Scenario: A question about a disputed test
+- **WHEN** the block holds `outcome: needs-input`, and one question with the old `dispute` mapping
+- **THEN** the report read has that question, and no `dispute`
+
+#### Scenario: The help text names dispute
+- **WHEN** the user runs `lets delegate step run --help`
+- **THEN** the output names `messages`, `to`, `text`, `evidence` and `answers`, and does not name `dispute`
+
+#### Scenario: A dispute that is not a mapping
+- **WHEN** the block holds `outcome: needs-input` and one question with `dispute: true`
+- **THEN** the report read is `needs-input` with that question, and no `dispute`
+
+#### Scenario: A dispute with no file
+- **WHEN** the block holds `outcome: needs-input` and one question whose `dispute` holds only `test: records print the plan key`
+- **THEN** the report read is `needs-input` with that question, and no `dispute`
+
+#### Scenario: A report with only a message
+- **WHEN** the block holds `outcome: needs-input`, no `questions`, and one message with `to: test`, a `text` and an `evidence`
+- **THEN** the report read is `needs-input` with that message
+
+#### Scenario: A done report with a message
+- **WHEN** the block holds `outcome: done`, one evidence line, and one message with `to: build`
+- **THEN** the report read is `done` with that evidence and that message
+
+#### Scenario: A message to a role that lets does not know
+- **WHEN** the block holds one message with `to: tester`
+- **THEN** the report read is `failed`, and its `reason` names `messages[0].to` and `tester`
+
+#### Scenario: A message with no evidence
+- **WHEN** the block holds one message with a `to` and a `text` only
+- **THEN** the report read is `failed`, and its `reason` names `messages[0].evidence`
+
+#### Scenario: A needs-input report with nothing to act on
+- **WHEN** the block holds `outcome: needs-input`, and no question and no message
+- **THEN** the report read is `failed`, and its `reason` names `questions` and `messages`
+
+### Requirement: The command prints the report as one JSON line
+When the session ends with a valid step report, `lets delegate step run` SHALL exit 0 and print the report on stdout as one JSON line whose first field is `outcome`. A `done` report SHALL also carry `date`: the time `lets` printed it, in ISO 8601 UTC, such as `2026-11-04T09:30:00Z`. A `needs-input` report's `questions` SHALL keep their order, each `recommendation` given, and `"ask":true` on each question marked `ask: true`. A question with `ask: false`, or with no `ask`, SHALL have no `ask` in the line. A `done` or `needs-input` report with messages SHALL hold `messages` in the line, in their order, each with its `id` when the message is recorded, then `to`, `text`, `evidence` and, when it has one, `answers`. A report without messages SHALL have no `messages` in the line, and a `needs-input` report without questions SHALL have no `questions`. Exit 0 SHALL mean that a report is on stdout, whatever its outcome.
+
+#### Scenario: A done report with its date
+- **WHEN** the session ends with a `done` report, and the clock reads `2026-11-04T09:30:00Z`
+- **THEN** stdout is one JSON line starting `{"outcome":"done",` that holds `"evidence"` and `"date":"2026-11-04T09:30:00Z"`
+
+#### Scenario: A needs-input report
+- **WHEN** the session ends with a `needs-input` report holding two questions, the second with a recommendation
+- **THEN** the command exits 0, and stdout is one JSON line starting `{"outcome":"needs-input",` whose `questions` has the two questions in order, the second with its `recommendation`
+
+#### Scenario: A failed report from the session
+- **WHEN** the session ends with a `failed` report whose reason is `tests fail on main`
+- **THEN** the command exits 0, and stdout is one JSON line starting `{"outcome":"failed",` with `"reason":"tests fail on main"`
+
+#### Scenario: A needs-input report with a marked question
+- **WHEN** the session ends with a `needs-input` report holding two questions, the first with `ask: true` and the second with `ask: false`
+- **THEN** stdout is one JSON line whose first question holds `"ask":true`, and whose second question holds no `ask`
+
+#### Scenario: A needs-input report with a disputed test
+- **WHEN** the session ends with a `needs-input` report whose one question has a `dispute` that holds `test: records print the plan key` and `file: tests/go/records.test.ts`
+- **THEN** stdout is one JSON line whose question holds no `dispute`
+
+#### Scenario: A needs-input report with a message
+- **WHEN** the record of the run is `open`, and the session ends with a `needs-input` report whose one message has `to: test`
+- **THEN** stdout is one JSON line with no `questions`, whose `messages` holds one object that starts with an `id` of 8 hexadecimal characters, then `"to":"test"`
+
+### Requirement: The step record names the session that ran it
+When `lets delegate step run` exits 0, for every intent but `review-plan` and `review-build`, it SHALL print one JSON line on stderr that holds `for`, the intent `--for` gives, as its first field, then `resolver`, `family`, `model`, `handle` and `durationSeconds`, and nothing else. With `--message`, it SHALL also hold `continued`, after `handle`: `true` when the earlier session went on, and `false` when a new session got the message. *The reviewer's record says what the review was for* gives a reviewer's record. `model` SHALL be the model the resolver ran, or the `--model` value when that value names only a family. `handle` SHALL be the session's handle, or `null` when the resolver reported the session failed without one.
+
+#### Scenario: The record
+- **WHEN** `t3` answers `lets delegate step run --for plan --model claude/claude-opus-5-5` with handle `thread t-1` and a valid report
+- **THEN** stderr ends with one JSON line that starts `{"for":"plan",` and holds `"resolver":"t3"`, `"family":"claude"`, `"model":"claude-opus-5-5"`, the handle and `durationSeconds`, with no `continued`
+
+### Requirement: The reviewer's record says what the review was for
+When `lets delegate step run --for review-plan` or `--for review-build` exits 0, it SHALL print one JSON line on stderr that holds `for`, the intent `--for` gives, as its first field, then `resolver`, `family`, `model`, `independent`, `handle`, `checkout`, `commit`, `gitClean` and `durationSeconds`. `independent` SHALL be true when the family that answered is not the `--source-family`, and `null` with no `--source-family`, as for the answer to a message, which is no review. With `--message`, the line SHALL also hold `continued`, after `handle`, as a step's record does. `gitClean` SHALL be true when the session changed no file outside `.workspace/`, and false when it did. When the resolver reported the session failed without a handle, `handle`, `checkout` and `commit` SHALL be `null`.
+
+#### Scenario: A code review
+- **WHEN** a resolver answers `lets delegate step run --for review-build --source-family claude --model gpt` with a clean tree
+- **THEN** the command exits 0, and its stderr ends with one JSON line that starts `{"for":"review-build",` and holds `"family":"gpt"`, `"independent":true`, `handle`, `checkout`, `commit`, `"gitClean":true` and `durationSeconds`
+
+#### Scenario: A plan review by the author's family
+- **WHEN** a resolver answers `lets delegate step run --for review-plan --source-family gpt --model gpt` with a clean tree
+- **THEN** the command exits 0, and its stderr ends with one JSON line that starts `{"for":"review-plan",` and holds `"independent":false`
+
+#### Scenario: A reviewer that changed the tree
+- **WHEN** the reviewer's session changed `src/a.ts`
+- **THEN** the record on stderr holds `"gitClean":false`
+
+### Requirement: Only a reviewer takes a source family
+`lets delegate step run` and `lets delegate step start` SHALL require `--source-family <family>` for `--for review-plan` and `--for review-build`, where the family is `gpt`, `claude` or `gemini`: the family that wrote the work under review. With `--message`, a reviewer answers a message and reviews nothing, so `--source-family` SHALL then be optional. For every other intent, `--source-family` SHALL be a usage error. In each case the command SHALL exit 2, name `--source-family` on stderr, and ask no resolver.
+
+#### Scenario: A reviewer without a source family
+- **WHEN** the user runs `lets delegate step run --for review-build` with every other required option and no `--source-family`
+- **THEN** the command exits 2, stderr names `--source-family`, and no resolver is asked
+
+#### Scenario: A reviewer that answers a message
+- **WHEN** the user runs `lets delegate step run --for review-plan` with one open message, `--reason` and every other required option, and no `--source-family`
+- **THEN** the command starts or continues a session, and its record line holds `"independent":null`
+
+#### Scenario: A step with a source family
+- **WHEN** the user runs `lets delegate step run --for build --source-family claude` with every other required option
+- **THEN** the command exits 2, stderr names `--source-family`, and no resolver is asked
+
+#### Scenario: A test step with a source family
+- **WHEN** the user runs `lets delegate step run --for test --source-family claude` with every other required option
+- **THEN** the command exits 2, stderr names `--source-family`, and no resolver is asked
+
+#### Scenario: A background reviewer
+- **WHEN** the user runs `lets delegate step start --for review-plan --source-family claude` with every other required option
+- **THEN** the command exits 0, and the background `lets delegate step run` is given `--source-family claude`
+
+### Requirement: step start runs a step in the background
+`lets delegate step start` SHALL take every option of `lets delegate step run` but `--message`, `--reason` and `--new-session`, plus `--report-file <path>` and `--meta-file <path>`, which are required, and `--checkout <path>`, which is optional. It SHALL start, in the background, the session that `lets delegate step run` would run with the same options, and return at once. The background step SHALL pick its resolver as `lets delegate step run` would in the process where `step start` ran: the first resolver in `delegate.resolvers` that answers. A resolver that would answer `step run` there, `t3` included, SHALL answer the background step too, except that `t3` declines once the T3 server that was an ancestor of `step start` has stopped. The session SHALL run with the repository root of `--checkout` as its working directory, or the repository root of the working directory when `--checkout` is not given. Every relative path SHALL be read from the working directory `step start` ran in. When the background step ends, the report file SHALL hold what `lets delegate step run` would have printed on stdout, and the meta file what it would have printed on stderr. Once the step has started, `step start` SHALL print one JSON line, `{"name":"<name>","pid":<pid>}`, with the normalized `--name` and the background process's id, and exit 0. The name SHALL be normalized as a session's name is, but SHALL NOT be cut to that name's 32 characters. It SHALL keep what it needs to know about the run under `.workspace/` in the repository root where it ran.
+
+#### Scenario: A story run in a worktree
+- **WHEN** the user runs `lets delegate step start --for story --name Fix X --checkout .workspace/lets-go/worktrees/fix-x --prompt-file p.md --report-file r.json --meta-file m.txt --effort high --model gpt/gpt-6-luna`
+- **THEN** the command exits 0 at once, prints one JSON line starting `{"name":"fix-x","pid":`, and the resolver is asked for a `step` session named `fix-x` whose working directory is the root of `.workspace/lets-go/worktrees/fix-x`
+
+#### Scenario: A story run started inside T3 Code
+- **WHEN** the config's `delegate.resolvers` is `[t3, subagent]`, the running T3 server is an ancestor of the process, and the user runs `lets delegate step start --for story --name fix-x --prompt-file p.md --report-file r.json --meta-file m.txt --effort high --model claude/claude-opus-5-5`, then exits that process before the background step picks its resolver
+- **THEN** `t3` is asked for the `step` session, and `subagent` is not asked
+
+#### Scenario: A resolver listed before t3 inside T3 Code
+- **WHEN** the config's `delegate.resolvers` is `[cli, t3]`, `claude` is on `PATH`, the running T3 server is an ancestor of the process, and the user runs `lets delegate step start --for build` with every required option and `--model claude`
+- **THEN** `cli` is asked for the `step` session, as `lets delegate step run` with the same options would ask it, and no T3 thread is created
+
+#### Scenario: A name longer than 32 characters
+- **WHEN** the user runs `lets delegate step start --name openspec-cli-is-the-projects-own-story` with the other options
+- **THEN** the command prints one JSON line starting `{"name":"openspec-cli-is-the-projects-own-story","pid":`, and `lets delegate step wait --name openspec-cli-is-the-projects-own-story` names the step by that same name once it ends
+
+#### Scenario: Paths for a step in a worktree
+- **WHEN** the user runs `lets delegate step start --for story --name Fix X --checkout .workspace/lets-go/worktrees/fix-x --prompt-file p.md --report-file r.json --meta-file m.txt --model gpt/gpt-6-luna` in the repository root `/repo`
+- **THEN** the background `lets delegate step run` is given `--prompt-file /repo/p.md` and `--exit-file /repo/.workspace/lets-delegate/fix-x.exit.json`, and none of `--checkout`, `--report-file` and `--meta-file`
+
+#### Scenario: The report once the step ends
+- **WHEN** a step started with `--report-file r.json --meta-file m.txt` ends with a `done` report
+- **THEN** `r.json` holds one JSON line starting `{"outcome":"done",`, and `m.txt` holds the record line that `lets delegate step run` prints on stderr
+
+#### Scenario: A usage error starts nothing
+- **WHEN** the user runs `lets delegate step start` with no `--report-file`
+- **THEN** the command exits 2, prints nothing on stdout, and starts no background process
+
+#### Scenario: A message for a background step
+- **WHEN** the user runs `lets delegate step start --message 3f2a9c1d` with the other required options
+- **THEN** the command exits 2, its stderr names `--message`, and no background process starts
+
+#### Scenario: A prompt file that cannot be read
+- **WHEN** `--prompt-file` names a file that does not exist
+- **THEN** the command exits 2, its stderr names the file, and no background process starts
+
+#### Scenario: The help text
+- **WHEN** the user runs `lets delegate step start --help`
+- **THEN** the output names `--checkout`, `--report-file` and `--meta-file`, lists exit codes 0 and 2, and says that `lets delegate step wait` tells when the step ends
