@@ -12,6 +12,8 @@ description: Architecture decision record (ADR) for how lets go records finds th
 
 > Supersedes part of [ADR-046](ADR-046-the-test-step-records-itself-after-the-contracts-commit.md): its sentence "When the contracts record is `null`, the test record is `null` too." With a contracts commit, its rule still holds: the test record is the newest `Lets-Step: test` commit after the contracts commit.
 
+> Partly superseded by [ADR-071](ADR-071-the-test-record-names-the-test-commit-and-the-done-answer-says-if-it-is-current.md): a change to the plan no longer makes the test record `null`. The rule of this record now says only if the test step is done.
+
 ## Context
 
 `lets go records` prints a record for each step of a change, read from
