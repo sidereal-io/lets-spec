@@ -161,10 +161,10 @@ commits are the earliest contracts commit, the first on the branch whose
 trailer block holds `Lets-Step: build-contracts`, and every later commit
 on the branch except a test commit, one whose trailer block holds
 `Lets-Step: test`. With no contracts round, every commit except a test
-commit is the builder's. A dispute round's commit is not the builder's
-either: a commit whose message starts `test:` and whose `Co-Authored-By`
-lines name at least one model family, and only the test writer's
-families. A model family seen only before the earliest contracts commit
+commit is the builder's. A later commit of the test writer, such as one
+that resolves a dispute about a test, is not the builder's either: a
+commit whose message starts `test:` and whose `Co-Authored-By` lines name
+at least one model family, and only the test writer's families. A model family seen only before the earliest contracts commit
 wrote the plan, not the code.
 
 ## Test step
@@ -178,27 +178,29 @@ verify, which review build runs before it archives a change.
 
 ## Test writer
 
-The session that runs the test step, or a dispute round for one of
-its tests. The selection of the role `test` picks its model. Where the
+The session that runs the test step, or that answers a message about one
+of its tests. The selection of the role `test` picks its model. Where the
 selection leaves a choice, a model from a family other than the
 builder's comes first. It writes tests only, never the code they test.
-The builder never changes its tests on its own judgment, only as the
-user's answer to the builder's question says.
+Only the test writer changes its tests, also after the coordinator or the
+user decided a dispute about one. The builder never changes them.
 
-## Dispute round
+## Dispute
 
-The one round in which `lets-go` sends a test the builder disputes back
-to the test writer, before the user is asked. The test writer changes
-the test, or keeps it with a reason taken from the specs. A second
-dispute of the same test, or a gap in the specs, goes to the user.
+A disagreement of one delegate with the work of a different delegate, or
+with a message, with the evidence. It can be about any work, such as a
+plan, a design, a test, code or a finding of a review. The delegates
+exchange messages until they agree, or until the coordinator decides or
+raises a flag to the user.
 
 ## Question mode
 
 How `lets-go` handles a step's questions. `ask` puts every question to
 the user, with the step's recommendation as the suggested answer. `auto`
 answers each question that has a recommendation, tells the user what it
-chose, and asks the user the rest. At either mode, a question in which
-the builder disputes a test goes to its dispute round first.
+chose, and asks the user the rest. The mode does not apply to a dispute:
+at either mode, the delegates exchange messages, and the coordinator can
+decide.
 
 ## Empty epic
 
@@ -286,9 +288,10 @@ A session that `lets delegate` starts, in a subagent or a thread, for
 the coordinator or for another delegate. A subagent that the `lets-go`
 session starts from a prompt that `lets delegate` saved, when
 `lets delegate step run` exits 3, is a delegate too. A step's session,
-a build round, a dispute round, a story run's child and a reviewer are
-each a delegate. One session is one delegate: a later round of a step,
-with answers, is a new delegate. A session that `lets delegate` starts
+a build round, a story run's child and a reviewer are each a delegate.
+One session is one delegate: a session that continues with a message is
+the same delegate, and a new session that gets answers or a message is a
+new delegate. A session that `lets delegate` starts
 outside a `lets-go` run, such as the reviewer of `lets-review-plan` run
 alone, is not a delegate.
 
@@ -341,8 +344,9 @@ the user with its answer.
 ## Assignment record
 
 The file in which `lets` keeps every assignment of one goal, with its
-delegate, role, models and state. Only `lets` writes it. It is not a
-step record, and it does not decide which work is done.
+delegate, role, models and state, and every message with its result. Only
+`lets` writes it. It is not a step record, and it does not decide which
+work is done.
 
 ## Check pattern
 
