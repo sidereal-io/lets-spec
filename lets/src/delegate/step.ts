@@ -11,9 +11,9 @@ import { append, fold, isoAt, openRecord, processAlive, refuseTaken } from './as
 import type { Folded } from './assignment-record.ts';
 import { readConfig } from './config.ts';
 import { EXIT, Refused, SessionFailed, SpawnError, UsageError } from '../resolvers/kit/errors.ts';
-import { findRepoRoot, headCommit, isTreeClean, repoRoot, treeStatus } from './git.ts';
+import { changedPaths, findRepoRoot, headCommit, repoRoot, treeStatus } from './git.ts';
 import { guarded } from './guarded.ts';
-import { checkReason, continuation, findMessage, givenMessages, keepReport, keptReport, messagesForNewSession, resultsOf, withRecorded } from './messages.ts';
+import { checkReason, continuation, findMessage, givenMessages, keepReport, keptReport, messagesForNewSession, replyRole, resultsOf, withRecorded } from './messages.ts';
 import type { Continuation } from './messages.ts';
 import { checkModels, finishSession, inAdapter, pick, withModels } from './lookup.ts';
 import { readPromptFile } from './prompt-file.ts';
@@ -25,7 +25,7 @@ import { parseModel } from '../resolvers/kit/families.ts';
 import { saveMessages, savePrompt } from '../resolvers/kit/saved-prompt.ts';
 import type { Effort, Family } from '../resolvers/kit/families.ts';
 import { isReviewer, kindFor, MESSAGE_ROLES, recordsAuthor } from './intents.ts';
-import type { Intent } from './intents.ts';
+import type { Intent, MessageRole } from './intents.ts';
 
 // How long a step may run, in minutes, at every effort. A step such as
 // build runs far longer than a review.
@@ -45,7 +45,7 @@ export function timeoutFor(intent: Intent, effort: Effort, timeoutMinutes: numbe
 // for: the intent, recorded in the record line. models: each <family> or
 // <family>/<model>, best first, asked for one at a time until one is not
 // refused. sourceFamily: for a reviewer, the family that wrote the work
-// under review. answersFile: the user's answers to the questions of the
+// under review; optional with messages. answersFile: the user's answers to the questions of the
 // last needs-input report, which lets appends to the prompt. exitFile:
 // where to record the exit code once it is known, for lets delegate step
 // wait; a hidden option, which lets delegate step start gives. messages: the
@@ -175,11 +175,12 @@ type Session = { adapter: Adapter; models: string[]; input: (model: string) => R
 type Outcome = { report: Report; sent: string; fields: Record<string, unknown> };
 
 // Throws a UsageError naming the option when it does not fit the intent:
-// only a reviewer takes --source-family, and needs it, and a reviewer,
-// which never reports needs-input, has no questions to answer.
-export function checkIntentOptions({ for: intent, sourceFamily, answersFile }: Pick<StepOptions, 'for' | 'sourceFamily' | 'answersFile'>): void {
+// only a reviewer takes --source-family, and needs it, except with
+// --message, when it reviews nothing. A reviewer, which never reports
+// needs-input, has no questions to answer.
+export function checkIntentOptions({ for: intent, sourceFamily, answersFile, messages = [] }: Pick<StepOptions, 'for' | 'sourceFamily' | 'answersFile' | 'messages'>): void {
   if (isReviewer(intent)) {
-    if (sourceFamily === undefined) throw new UsageError(`--for ${intent} needs --source-family, the family that wrote the work under review.`);
+    if (sourceFamily === undefined && messages.length === 0) throw new UsageError(`--for ${intent} needs --source-family, the family that wrote the work under review.`);
     if (answersFile !== undefined) throw new UsageError(`--for ${intent} takes no --answers-file: a reviewer never asks questions.`);
   } else if (sourceFamily !== undefined) {
     throw new UsageError(`--for ${intent} takes no --source-family: only review-plan and review-build do.`);
@@ -212,6 +213,8 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
   });
   // What is already uncommitted is the user's, not the reviewer's.
   const before = isReviewer(intent) ? await treeStatus(cwd, io) : [];
+  const [message] = isReviewer(intent) ? named.ids.map((id) => findMessage(run!.folded, id, true)) : [];
+  const asked = message === undefined ? null : { id: message.id, replyTo: replyRole(message), head: await headCommit(cwd, io) };
 
   recordStart(options, cwd, io, recording, work, all);
   // Saves both texts for the caller's subagent, and says where they are.
@@ -228,7 +231,7 @@ async function step(options: StepOptions, deps: Deps, recording: Recording) {
   const session: Session = { adapter, models, input, cwd, timeoutMs, deps };
   if (all.length > 0) recording.continued = false;
   const { report: given, sent, fields } = await (isReviewer(intent)
-    ? reviewerSession(session, options.sourceFamily, before)
+    ? reviewerSession(session, options.sourceFamily, before, asked)
     : stepSession(session)).catch(async (error: unknown) => {
     if (error instanceof Refused && named.ids.length > 0) error.message += `\n${await inAdapter(async () => saved())}`;
     throw error;
@@ -280,7 +283,11 @@ async function stepSession({ adapter, models, input, cwd, timeoutMs, deps }: Ses
 // Only a done reviewer is cleaned up. Any other is kept for a person to
 // read. Throws a SpawnError when the tree cannot be checked after the
 // session, since lets cannot tell whether the reviewer kept to read-only.
-async function reviewerSession({ adapter, models, input, cwd, timeoutMs, deps }: Session, sourceFamily: Family | undefined, before: string[]): Promise<Outcome> {
+// asked: the message that the reviewer answers, the role that the answer goes
+// to, or null when no session sent the message, and HEAD of cwd before the
+// session. No step reads the commit of an answer, so lets checks it here. null
+// for a review.
+async function reviewerSession({ adapter, models, input, cwd, timeoutMs, deps }: Session, sourceFamily: Family | undefined, before: string[], asked: { id: string; replyTo: MessageRole | null; head: string | null } | null): Promise<Outcome> {
   const { io } = deps;
   type Ran = { handle: Handle; text: string; checkout: string | null } | { handle: null; reason: string; checkout: null };
   // As for a step, a session the resolver reports failed gives no handle.
@@ -298,21 +305,25 @@ async function reviewerSession({ adapter, models, input, cwd, timeoutMs, deps }:
   // Read after the session, so a commit it made shows.
   const commit = checkout === null ? null : await headCommit(checkout, io);
 
-  let gitClean;
+  const head = asked === null ? null : await headCommit(cwd, io);
+
+  let changed: string[];
   try {
-    gitClean = await isTreeClean(cwd, io, before);
+    changed = await changedPaths(cwd, io, before);
   } catch (error) {
     if (!(error instanceof SpawnError)) throw error;
     await finish(false);
     throw new SpawnError(`could not check the tree after the session: ${error.message}${where}`);
   }
+  const gitClean = changed.length === 0;
   let report: Report;
   if (!('text' in ran)) report = { outcome: 'failed', reason: ran.reason };
   else if (ran.text.trim() === '') report = { outcome: 'failed', reason: `${adapter.name} gave an empty final message${where}` };
-  else if (!gitClean) report = { outcome: 'failed', reason: `the session changed files outside .workspace/${where}` };
-  else report = { outcome: 'done', findings: ran.text };
+  else if (!gitClean) report = { outcome: 'failed', reason: `the session changed files outside .workspace/${where}${asked === null ? '' : `: ${changed.join(', ')}`}` };
+  else if (asked !== null && head !== asked.head) report = { outcome: 'failed', reason: `the session moved HEAD from ${asked.head} to ${head}${where}` };
+  else report = { outcome: 'done', findings: ran.text, ...(asked?.replyTo && { messages: [{ to: asked.replyTo, text: ran.text, answers: asked.id }] }) };
   await finish(report.outcome === 'done');
-  const independent = parseModel(sent)!.family !== sourceFamily;
+  const independent = sourceFamily === undefined ? null : parseModel(sent)!.family !== sourceFamily;
   return { report, sent, fields: { independent, handle, checkout, commit, gitClean } };
 }
 
