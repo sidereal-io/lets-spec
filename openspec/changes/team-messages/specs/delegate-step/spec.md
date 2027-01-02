@@ -20,7 +20,7 @@ When the pointer of the repository root names an `open` record, `lets delegate s
 
 When the session starts or goes on, the command SHALL record, for each message, the result `passed-on`, or `rerouted` when `--for` is not the message's `to`, with the reason, and the assignment SHALL hold the ids.
 
-The command SHALL exit 2, name the cause on stderr, start no session and record nothing when there is no open record; when the record does not hold a message, or the message is not open; when `--reason` is missing, blank or holds a line break; when `--reason` or `--new-session` is given without `--message`; when `--for` is `story`; and when a reviewer is given more than one message.
+The command SHALL exit 2, name the cause on stderr, start no session and record nothing when there is no open record; when the record does not hold a message, or the message is not open; when `--reason` is missing, blank, longer than 500 characters or holds a line break; when `--reason` or `--new-session` is given without `--message`; when `--for` is `story`; and when a reviewer is given more than one message.
 
 #### Scenario: A message goes to its role
 - **WHEN** `3f2a9c1d` is open and for `test`, and `lets delegate step run --for test --name team-messages-test --message 3f2a9c1d --reason 'It is about a test of the test writer.'` runs with the other required options

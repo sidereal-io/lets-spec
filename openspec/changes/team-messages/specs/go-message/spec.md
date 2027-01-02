@@ -71,7 +71,7 @@ Before `lets go message settle --result decided` records the result, it SHALL wr
 The exit codes of `lets go message write` and `lets go message settle` SHALL be:
 
 - `0`: the message or the result is recorded, and one JSON line is on stdout.
-- `2`: a usage error. stdout is empty, and nothing is written. It is a usage error when the checkout has no pointer to an `open` record; when the record does not hold the message that `<id>`, `--answers` or `--replaces` names; when a message to settle or to replace is not open; when `--to` or `--result` has another value than the ones above; when the text file cannot be read or holds only white space; when `--reason` is missing, blank or holds a line break; when both `--answers` and `--replaces` are given; and when `decided` finds no open pull request.
+- `2`: a usage error. stdout is empty, and nothing is written. It is a usage error when the checkout has no pointer to an `open` record; when the record does not hold the message that `<id>`, `--answers` or `--replaces` names; when a message to settle or to replace is not open; when `--to` or `--result` has another value than the ones above; when the text file cannot be read or holds only white space; when `--reason` is missing, blank, longer than 500 characters or holds a line break; when both `--answers` and `--replaces` are given; and when `decided` finds no open pull request.
 - `4`: the working directory is not in a Git repository, a file cannot be read or written, or a `gh` command fails.
 
 Both commands SHALL start no session, ask no resolver and read no lets config. `lets go --help` SHALL name `message`. The help of each command SHALL say what each flag, result, key and exit code means.
