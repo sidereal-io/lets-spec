@@ -25,7 +25,7 @@ A fix used to go to a new session, which read the whole change again. The sessio
 - Easier: a refused or deleted session never stops a run.
 - Harder: the caller must always write the prompt file and rank the models, also when the session goes on and uses neither.
 - Harder: `lets` must keep the last report of each session, because the caller's own copy is overwritten.
-- Harder: the T3 resolver depends on two more commands of a private protocol. When they change, each message costs a new session until the resolver is fixed.
+- Harder: the T3 resolver depends on two more commands of a private protocol. When T3 Code refuses a changed command, each message costs a new session until the resolver is fixed. When it accepts the message but `lets` cannot find the run that the message started, the run of `lets-go` stops, and the next one starts a new session.
 - Harder: a session that goes on keeps its model, also when the operator changed the selection in the meantime. The caller can ask for a new session.
 
 ## Alternatives Considered

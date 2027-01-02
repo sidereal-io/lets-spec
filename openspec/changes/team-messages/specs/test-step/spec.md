@@ -3,7 +3,7 @@
 ### Requirement: The test writer answers a message about its tests
 `skills/lets-test/SKILL.md` SHALL tell the test writer what to do with a message about one of its tests. This SHALL hold in the session that wrote the tests and in a new one. The message says what is wrong, such as a test that does not match a scenario, or a test that an edit of the specs made old.
 
-The test writer SHALL decide only from the requirements and scenarios of the change's delta specs and of the main specs that they change, and from the contracts. It MAY read what *The test writer reads only the specs, the contracts, and the tests and what runs them* allows, the message, and its own tests as they stand at `HEAD`. It SHALL read a file that the contracts commit changes only as it stands at that commit, with `git show <contracts>:<file>`: by now the file holds the code of the builder. It SHALL give no weight to evidence that comes from that code or from the plan. Then it SHALL do one of these, and reply with a message to the role that sent the message:
+The test writer SHALL decide only from the requirements and scenarios of the change's delta specs and of the main specs that they change, and from the contracts. It MAY read what *The test writer reads only the specs, the contracts, and the tests and what runs them* allows, the message, and its own tests as they stand at `HEAD`. It SHALL read a file that the contracts commit changes only as it stands at that commit, with `git show <contracts>:<file>`: by now the file holds the code of the builder. It SHALL give no weight to evidence that comes from that code or from the plan. Then it SHALL do one of these, and reply when the `## Messages` section of its prompt asks for it. When no reply is asked for, the evidence of its report says what a reply would say:
 
 - **The specs show that the test is wrong:** it changes only the test, helper or fixture that the message is about, in one commit. The message of the commit SHALL start `test:`, name the test, its file and the spec line that it now matches, hold the `Co-Authored-By` line of the prompt when there is one, and carry no `Lets-Step: test` trailer, so that the `test` record still names the test step's commit. The changed test need not fail. The reply names the commit.
 - **The specs show that the test is right:** it commits nothing. The reply quotes the requirement or the scenario that the test matches.
@@ -28,6 +28,34 @@ When a message of the coordinator says that the coordinator or the user decided,
 - **THEN** the test writer changes its test to expect `plan`, in one commit whose message starts `test:`
 
 ## MODIFIED Requirements
+
+### Requirement: The test writer commits its tests in one test commit
+The test writer SHALL commit all its tests in exactly one commit, whose message starts `test:`, while they fail. The commit's trailer block, the message's last paragraph, SHALL hold `Lets-Step: test`, beside the `Co-Authored-By` line from the prompt's `## Author` section when the prompt has one. Before the trailer block, the message SHALL hold:
+
+- a paragraph whose first line is `Tested:`, with one `- ` line for each requirement it gave a test: the capability, the requirement's name, and the names of its tests with their files, the existing tests it rewrote included. For a bug it reproduced, the paragraph SHALL also hold one `- ` line that starts `bug`, then the issue's label, as the `label` field of `lets backlog item` gives it, and names the reproduction's tests with their files;
+- a paragraph whose first line is `No test:`, with one `- ` line for each requirement under `## ADDED Requirements`, `## MODIFIED Requirements` or `## REMOVED Requirements` that it gave no test: the capability, the requirement's name, and the reason. For a requirement about wording that no test can check, the reason SHALL start `about wording that no test can check`. For a bug it could not reproduce with an automated test, the paragraph SHALL also hold one `- ` line that starts `bug`, then the issue's label, and gives the reason.
+
+A paragraph with no line SHALL be left out. When the test writer gives no requirement and no bug a test, it SHALL make the commit empty, with `git commit --allow-empty`, so the step still has a record. When a commit hook refuses the commit, for example because it runs the tests, the test writer SHALL stop with a `failed` report that names the hook, and SHALL never bypass the hook, for example with `--no-verify`. It SHALL not push. It SHALL end with a `done` report whose evidence names the commit.
+
+#### Scenario: The tests are committed
+- **WHEN** the test writer has written failing tests for a change, under a prompt whose `## Author` section names `gpt/gpt-6-luna`
+- **THEN** the branch gains exactly one commit from the step, its message starts `test:`, and its trailer block holds `Lets-Step: test` and `Co-Authored-By: gpt/gpt-6-luna`
+
+#### Scenario: The requirement lists
+- **WHEN** the test writer gives the go-records requirement *Test's record is the newest test commit of the change* two tests in `tests/go/records.test.ts`, and gives a MODIFIED requirement with no new scenario no test
+- **THEN** its commit's message has a `Tested:` paragraph whose line names `go-records`, that requirement and both tests, and a `No test:` paragraph whose line names the MODIFIED requirement and says it has no new or changed scenario
+
+#### Scenario: A reproduced bug
+- **WHEN** the test writer reproduces bug #412 with the test "records: a bug with no delta spec" in `tests/go/records.test.ts`, on a change with no delta spec
+- **THEN** its commit's message has a `Tested:` paragraph with one line that starts `- bug #412` and names that test and its file, and no `No test:` paragraph
+
+#### Scenario: Nothing to test
+- **WHEN** the test writer gives no requirement a test, because each is a MODIFIED requirement with no new or changed scenario or a requirement about wording that no test can check, and the change is not a bug
+- **THEN** it makes one empty commit whose message starts `test:`, has a `No test:` paragraph that names each requirement, and whose trailer block holds `Lets-Step: test`
+
+#### Scenario: A hook runs the tests
+- **WHEN** the project's pre-commit hook runs the test suite and refuses the commit of failing tests
+- **THEN** the test writer reports `failed` with a reason that names the hook, and does not commit with `--no-verify`
 
 ### Requirement: The lets-test skill runs the test step
 Let's Spec SHALL ship a skill named `lets-test`, in `skills/lets-test/SKILL.md`. It SHALL run the test step for the change named by the current branch, `<name>`. Before it writes anything, it SHALL check, in this order:
